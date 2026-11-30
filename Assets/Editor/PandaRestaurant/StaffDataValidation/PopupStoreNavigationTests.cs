@@ -181,7 +181,6 @@ public sealed class PopupStoreNavigationTests
     }
 
     [TestCase("_popupStoreButton")]
-    [TestCase("_popupStoreView")]
     public void UnconfiguredEntryGuardLeavesFloor3Open(string missingReference)
     {
         using (var host = new Host())
@@ -193,6 +192,23 @@ public sealed class PopupStoreNavigationTests
             Assert.That(host.Navigation.Count, Is.EqualTo(1));
             Assert.That(host.Navigation.FirstView, Is.SameAs(host.Floor));
             Assert.That(host.Store.gameObject.activeSelf, Is.False);
+        }
+    }
+
+    [Test]
+    public void MissingCachedViewDuringInitStillBindsDedicatedEntryAndResolvesTheRegistry()
+    {
+        using (var host = new Host())
+        {
+            Write(host.Floor, "_popupStoreView", null);
+            host.Floor.Init(); host.Floor.gameObject.SetActive(true);
+            host.Entry.onClick.Invoke();
+            Assert.That(host.Navigation.FirstView, Is.SameAs(host.Store));
+            Assert.That(host.Floor.LastPopupStoreEntryError, Is.Null);
+            host.Close.onClick.Invoke();
+            host.Entry.onClick.Invoke();
+            Assert.That(host.Navigation.FirstView, Is.SameAs(host.Store));
+            Assert.That(host.Navigation.Count, Is.EqualTo(2));
         }
     }
 

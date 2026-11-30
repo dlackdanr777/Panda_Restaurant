@@ -29,23 +29,39 @@ public class UIFloor3 : MobileUIView
     {
         gameObject.SetActive(false);
 
-        if (_buttons == null) return;
-        for(int i = 0; i < _buttons.Length; i++)
+        for(int i = 0; _buttons != null && i < _buttons.Length; i++)
         {
             var button = _buttons[i];
             if (button == null) continue;
             button.onClick.RemoveListener(OnButtonClicked);
             button.onClick.RemoveListener(OnPopupStoreClicked);
-            if (button == _popupStoreButton && _popupStoreView != null)
+            // Content identity does not change when its runtime View is being replaced.
+            if (button == _popupStoreButton)
                 button.onClick.AddListener(OnPopupStoreClicked);
             else
                 button.onClick.AddListener(OnButtonClicked);
+        }
+        // The authored dedicated button need not also appear in the generic-content array.
+        if (_popupStoreButton != null)
+        {
+            _popupStoreButton.onClick.RemoveListener(OnButtonClicked);
+            _popupStoreButton.onClick.RemoveListener(OnPopupStoreClicked);
+            _popupStoreButton.onClick.AddListener(OnPopupStoreClicked);
         }
     }
 
     private void OnPopupStoreClicked()
     {
-        if (_openingPopupStore || _popupStoreButton == null || _popupStoreView == null || _uiNav == null
+        if (_openingPopupStore || _popupStoreButton == null || _uiNav == null) return;
+        if (!(_uiNav is MobileUINavigation navigation)
+            || !navigation.TryGetRegisteredView(UIPopupStore.ViewName, out var registered)
+            || !(registered is UIPopupStore current))
+        {
+            LastPopupStoreEntryError = "Popup store view is not registered in this navigation.";
+            return;
+        }
+        _popupStoreView = current;
+        if (_popupStoreView == null
             || !_popupStoreView.IsBoundTo(_uiNav) || _uiNav.IsViewsInactive
             || _uiNav.FirstView != this || VisibleState != VisibleState.Appeared
             || !_uiNav.ViewsVisibleStateCheck() || PopupManager.IsCustomerEncounterPresentationBlocked

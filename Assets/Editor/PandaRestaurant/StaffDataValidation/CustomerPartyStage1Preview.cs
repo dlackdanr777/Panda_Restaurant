@@ -312,14 +312,13 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
     internal static bool IsExternalRoot(GameObject root) => root.GetComponentsInChildren<MonoBehaviour>(true).Any(c => c is BackendManager || c is GoogleLoginManager || c is LevelPlayBoot || c is IAPManager || c is FirstLoadingScene);
     private static void InitializeCompletedCustomerTutorialNavigation(Scene scene)
     {
-        // Stage1 keeps this child canvas inactive. Its Start has therefore not bound
-        // the customer tutorial view, although completed-event commands query it.
-        // Initialize only this inactive navigation for the completed memory account;
+        // Start may not have run yet even when Stage1's tutorial canvas is active.
+        // Initialize only this still-empty navigation for the completed memory account;
         // never reinitialize the active shop/gacha/exchange navigation.
         Require(UserInfo.IsGatecrasher1TutorialClear && UserInfo.IsGatecrasher2TutorialClear
             && UserInfo.IsSpecialCustomer1TutorialClear && UserInfo.IsSpecialCustomer2TutorialClear, "Completed tutorial memory account required");
         var nav = Find<UITutorialCanvas>(scene).GetComponent<Muks.MobileUI.MobileUINavigation>();
-        if (!nav.gameObject.activeInHierarchy && Get<IDictionary>(nav, "_viewDic").Count == 0)
+        if (Get<IDictionary>(nav, "_viewDic").Count == 0)
             typeof(Muks.MobileUI.MobileUINavigation).GetMethod("Init", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(nav, null);
         var customerTutorial = Get<UICustomerTutorial>(controller, "_uiCustomerTutorial");
         Require(ReferenceEquals(Field(typeof(Muks.UI.UIView), "_uiNav").GetValue(customerTutorial), nav), "Customer tutorial navigation not bound");

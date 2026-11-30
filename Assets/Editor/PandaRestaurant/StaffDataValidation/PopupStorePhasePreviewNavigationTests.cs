@@ -15,6 +15,75 @@ using Object = UnityEngine.Object;
 public sealed class PopupStorePhasePreviewNavigationTests
 {
     [Test]
+    public void RepeatedCloseWhileAcceptedAbandonmentIsCleaningCannotReopenThePauseModal()
+    {
+        using (var h = new Harness())
+        {
+            h.Ready(); h.Pack();
+            Assert.That(h.View.TryRequestExit(), Is.True);
+            Assert.That(h.Exit.TryConfirmAbandon(), Is.True);
+            Assert.That(h.Preview.Session.PendingEndReason, Is.EqualTo(PopupStorePhaseEndReason.Abandoned));
+            // A queued second X/back request arrives before receipt delivery/departure has finished.
+            h.View.TryRequestExit();
+            Assert.That(h.Exit.IsVisible, Is.False, "A second close must not pause an already accepted abandonment.");
+            Assert.That(h.Exit.TryContinue(), Is.False);
+            Assert.That(h.Preview.Session.IsPaused, Is.False);
+            h.Deliver(); h.Entrance.TickEntrance(2);
+            Assert.That(h.Preview.TickCleanup(), Is.True);
+            h.ShowResult(); h.ConfirmToMap();
+        }
+    }
+
+    [TestCase(0)] [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)]
+    [TestCase(5)] [TestCase(6)] [TestCase(7)] [TestCase(8)] [TestCase(9)]
+    [TestCase(10)] [TestCase(11)]
+    public void ScorePhaseAbandonBoundariesCannotBeResumedByASecondClick(int boundary)
+    {
+        var catalog = Resources.Load<PopupStoreMaterialCatalog>("UI/PopupStore/PopupStoreMaterials");
+        Assert.That(PopupStorePhasePreviewSettings.CreateProposalV1().TryCreateSnapshot(catalog,
+            out var profile, out var scoring, out var error), Is.True, error);
+        using (var h = new Harness(true, boundary != 0, profile, scoring))
+        {
+            if (boundary > 0) h.Ready();
+            if (boundary == 2 || boundary == 3)
+                for (int i = 0; i < (boundary == 2 ? 1 : 5); i++)
+                    Assert.That(h.Counter.TryAdd(h.Entries(0)[0]), Is.True);
+            if (boundary >= 4 && boundary <= 8)
+            {
+                h.Pack();
+                if (boundary >= 5) h.Presentation.TickPresentation(.15f);
+                if (boundary >= 6) h.Deliver();
+                if (boundary >= 7) h.Entrance.TickEntrance(2);
+                if (boundary == 8)
+                {
+                    h.Pack(); h.Deliver(); h.Entrance.TickEntrance(2);
+                    h.Clock.AdvanceTime(h.Clock.RemainingSeconds);
+                    Assert.That(h.Preview.TickCleanup(), Is.True);
+                }
+            }
+            if (boundary == 9) h.Clock.AdvanceTime(h.Clock.RemainingSeconds - .001);
+            Assert.That(h.View.TryRequestExit(), Is.True);
+            if (boundary >= 10)
+            {
+                Assert.That(h.Exit.TryContinue(), Is.True);
+                Assert.That(h.Preview.Session.IsTerminal, Is.False);
+                Assert.That(h.View.TryRequestExit(), Is.True);
+            }
+            var abandon = (Button)typeof(PopupStoreExitConfirmation).GetField("_abandonButton",
+                BindingFlags.Instance | BindingFlags.NonPublic).GetValue(h.Exit);
+            abandon.onClick.Invoke();
+            Assert.That(h.Exit.IsVisible, Is.False, "Accepted abandonment must dismiss the confirmation immediately.");
+            Assert.That(h.Exit.TryContinue(), Is.False);
+            abandon.onClick.Invoke();
+            h.Deliver(); h.Entrance.TickEntrance(2); h.Preview.TickCleanup();
+            Assert.That(h.Preview.Session.State, Is.EqualTo(PopupStorePhaseState.Abandoned));
+            h.ShowResult(); h.ConfirmToMap(); h.Reenter();
+            Assert.That(h.Preview.Session.FinalizationCount, Is.EqualTo(1));
+            h.AssertSingleUseAndNoR1();
+        }
+    }
+
+    [Test]
     public void RepeatedCloseAndContinueKeepOneModalTheSamePhaseOrdersAndCounter()
     {
         using (var h = new Harness())

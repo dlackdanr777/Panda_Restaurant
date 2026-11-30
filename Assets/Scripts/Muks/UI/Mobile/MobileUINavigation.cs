@@ -30,6 +30,12 @@ namespace Muks.MobileUI
 
 
 
+        /// <summary>Read the current registration without opening or initializing any view.</summary>
+        public bool TryGetRegisteredView(string key, out MobileUIView view)
+        {
+            view = null;
+            return !string.IsNullOrEmpty(key) && _viewDic.TryGetValue(key, out view) && view != null;
+        }
         private bool _replacingInactiveView;
 
         /// <summary>Atomically replaces one inactive registered view. Does not show, pop or publish navigation events.</summary>

@@ -10,6 +10,46 @@ using Host = PopupStorePhasePreviewIntegrationTests.Host;
 /// <summary>Approved-font geometry checks at both reference pixel scales; not a GameView screenshot assertion.</summary>
 public sealed class PopupStorePhasePreviewTypographyTests
 {
+    [TestCase(0)] [TestCase(50)] [TestCase(100)] [TestCase(150)] [TestCase(199)] [TestCase(200)]
+    public void CumulativeScoreUsesTheWholeAuthoredTrackFromLeftToRight(int points)
+    {
+        var catalog = Resources.Load<PopupStoreMaterialCatalog>("UI/PopupStore/PopupStoreMaterials");
+        Assert.That(PopupStorePhasePreviewSettings.CreateProposalV1().TryCreateSnapshot(catalog,
+            out var profile, out var scoring, out var error), Is.True, error);
+        using (var h = new PopupStorePhasePreviewNavigationTests.Harness(true, true, profile, scoring))
+        {
+            var session = h.Preview.Session;
+            // Intermediate scores unavailable through normal packing are isolated model inputs only.
+            if (points > 0) Assert.That(session.TryRecordPacking(new PopupStorePhasePackingEvidence(
+                session.BusinessSessionId, session.PhaseRunId, "qa-order", "qa-receipt", points)), Is.True);
+            h.Preview.RenderHud();
+            var fill = h.Root.GetComponentsInChildren<UnityEngine.UI.Image>(true).Single(x => x.name == "Grade Progress Fill");
+            var track = (RectTransform)fill.transform.parent;
+            Assert.That(fill.fillAmount, Is.EqualTo(points / 200f).Within(.00001f));
+            Assert.That(fill.type, Is.EqualTo(UnityEngine.UI.Image.Type.Filled));
+            Assert.That(fill.fillMethod, Is.EqualTo(UnityEngine.UI.Image.FillMethod.Horizontal));
+            Assert.That(fill.fillOrigin, Is.EqualTo((int)UnityEngine.UI.Image.OriginHorizontal.Left));
+            foreach (float width in new[] { 455.68f, 565f, 650f })
+            {
+                track.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+                Assert.That(track.rect.width - fill.rectTransform.rect.width, Is.EqualTo(17.26f).Within(.05f));
+                using (var mesh = new UnityEngine.UI.VertexHelper())
+                {
+                    fill.GetComponent<PopupStorePaddedFillVisual>().ModifyMesh(mesh);
+                    if (points == 0) { Assert.That(mesh.currentVertCount, Is.Zero); continue; }
+                    var vertex = new UIVertex();
+                    float left = float.PositiveInfinity, right = float.NegativeInfinity;
+                    for (int i = 0; i < mesh.currentVertCount; i++)
+                    { mesh.PopulateUIVertex(ref vertex, i); left = Mathf.Min(left, vertex.position.x); right = Mathf.Max(right, vertex.position.x); }
+                    float padding = 6 * fill.rectTransform.rect.height / fill.sprite.rect.height;
+                    var rect = fill.GetPixelAdjustedRect();
+                    Assert.That(left, Is.EqualTo(rect.xMin + padding).Within(.01f));
+                    Assert.That(right - left, Is.EqualTo((rect.width - padding * 2) * points / 200f).Within(.01f));
+                }
+            }
+        }
+    }
+
     [TestCase(1920, 1080)]
     [TestCase(1280, 720)]
     public void EveryStageAndTransitionFitsTheExistingHudAtBothReferencePixelScales(int width, int height)
