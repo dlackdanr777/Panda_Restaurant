@@ -22,7 +22,16 @@ public sealed class PopupStoreExitConfirmation : MonoBehaviour
     public bool IsVisible => _shown && _overlay != null && _overlay.activeInHierarchy;
     public int ShowCount { get; private set; }
     public int ContinueCount { get; private set; }
-    public bool CanConfirmAbandon => !_changing && isActiveAndEnabled && IsVisible
+    private bool AbandonmentAccepted
+    {
+        get
+        {
+            var session = GetComponent<PopupStorePhasePreview>()?.Session;
+            return session != null && (session.PendingEndReason == PopupStorePhaseEndReason.Abandoned
+                || session.State == PopupStorePhaseState.Abandoned);
+        }
+    }
+    public bool CanConfirmAbandon => !_changing && !AbandonmentAccepted && isActiveAndEnabled && IsVisible
         && _view != null && !_view.IsClosing && _view.CanRequestExit
         && _clock != null && (_clock.State == PopupStoreBusinessState.Running || _clock.State == PopupStoreBusinessState.Paused)
         && GetComponent<PopupStoreSessionLifetime>() != null && !GetComponent<PopupStoreSessionLifetime>().IsRetired;
@@ -68,6 +77,9 @@ public sealed class PopupStoreExitConfirmation : MonoBehaviour
     public bool TryRequestExit()
     {
         if (_changing || !isActiveAndEnabled || !Refresh() || !_view.CanRequestExit) return false;
+        // A queued second X/back must not reopen the pause modal while committed work drains.
+        // The phase owner has already accepted abandonment; only cleanup/result may follow.
+        if (AbandonmentAccepted) return true;
         _clock.SynchronizeNow();
         if (_clock.State == PopupStoreBusinessState.Abandoned) return false;
         if (_clock.State == PopupStoreBusinessState.NotStarted || _clock.State == PopupStoreBusinessState.Ended)
@@ -110,7 +122,7 @@ public sealed class PopupStoreExitConfirmation : MonoBehaviour
 
     public bool TryContinue()
     {
-        if (_changing || !isActiveAndEnabled || !IsVisible || _view == null || !_view.CanRequestExit
+        if (_changing || AbandonmentAccepted || !isActiveAndEnabled || !IsVisible || _view == null || !_view.CanRequestExit
             || _clock == null || (_clock.State != PopupStoreBusinessState.Running
                 && _clock.State != PopupStoreBusinessState.Paused)) return false;
         _changing = true;
@@ -182,7 +194,7 @@ public sealed class PopupStoreExitConfirmation : MonoBehaviour
     private void UpdateButtons()
     {
         if (_abandonButton != null) _abandonButton.interactable = CanConfirmAbandon;
-        if (_continueButton != null) _continueButton.interactable = !_changing
+        if (_continueButton != null) _continueButton.interactable = !_changing && !AbandonmentAccepted
             && _clock != null && _clock.State != PopupStoreBusinessState.Abandoned;
     }
     private void Unbind()

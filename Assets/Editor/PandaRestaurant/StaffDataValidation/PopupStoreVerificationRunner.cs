@@ -1157,7 +1157,7 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-floor3-art-feedback" && request != "run-floor3-art" && request != "run-fairy-house"
                 && request != "run-floor3-details" && request != "run-floor3-details-ui"
                 && request != "run-fairy-physics" && request != "run-fairy-physics-regression"
-                && request != "run-reentry")
+                && request != "run-reentry" && request != "run-floor3-p0")
                 throw new InvalidOperationException("Only explicit popup/server regression requests are supported.");
             if (_report.compiling || _report.updating || _report.scriptCompilationFailed)
                 throw new InvalidOperationException("Compilation must finish successfully before popup-store verification.");
@@ -1220,7 +1220,10 @@ public static partial class PopupStoreVerificationRunner
     {
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
-        var selected = request == "run-reentry" ? new[] {
+        var selected = request == "run-floor3-p0" ? new[] {
+                "PopupStorePhasePreviewNavigationTests", "PopupStorePhasePreviewTypographyTests",
+                "PopupStoreNavigationTests", "PopupStoreAccountPhaseConnectionTests", "PopupStorePhaseResultLayoutTests"
+            } : request == "run-reentry" ? new[] {
                 "PopupStoreAccountPhaseConnectionTests", "PopupStoreSessionLifetimeTests", "PopupStoreNavigationTests",
                 "PopupStoreAdmissionTests", "PopupStoreExitConfirmationTests"
             }

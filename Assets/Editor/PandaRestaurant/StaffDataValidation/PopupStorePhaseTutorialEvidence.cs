@@ -275,6 +275,7 @@ public static class PopupStorePhaseTutorialEvidence
                 PopupStorePhasePreviewIntegrationTests.CompleteInitialPresentation(host.Preview, host.Clock);
                 host.Ready(); Capture(host, view, camera, target, "hud-zero-C", frames);
                 host.Pack(); host.Deliver(); host.Entrance.TickEntrance(2);
+                Capture(host, view, camera, target, "hud-half-C", frames);
                 host.Pack(); host.Deliver(); host.Entrance.TickEntrance(2);
                 Capture(host, view, camera, target, "hud-earned-score-C", frames);
                 host.Clock.AdvanceTime(host.Clock.RemainingSeconds);
