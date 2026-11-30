@@ -88,9 +88,11 @@ namespace Muks.BackEnd
                 || collection.Applications.Any(a => a.Status == StaffStageApplicationStatus.Failed))
             { status = FirstTutorialPreparationStatus.Blocked; error = "Stage 원본 또는 메모리 적용을 확인하지 못했습니다."; return false; }
             if (collection.RequiredStages.Count != 3 || collection.Applications.Any(a => a.Status != StaffStageApplicationStatus.Succeeded)) return false;
-            if (_ordinaryStage1Writes != null && _ordinaryStage1Writes.Values.Any(account => account == query.AccountInDate))
+            bool queuedWrite = HasOrdinaryStage1SaveInFlight(query.AccountInDate, out bool queuedUnknown);
+            if (queuedWrite || _ordinaryStage1Writes != null && _ordinaryStage1Writes.Values.Any(account => account == query.AccountInDate))
             {
-                bool unknown = _ordinaryStage1Writes.Any(p => p.Value == query.AccountInDate && _ordinaryStage1WriteFailures?.Contains(p.Key) == true);
+                bool unknown = queuedUnknown || _ordinaryStage1Writes != null
+                    && _ordinaryStage1Writes.Any(p => p.Value == query.AccountInDate && _ordinaryStage1WriteFailures?.Contains(p.Key) == true);
                 if (unknown) status = FirstTutorialPreparationStatus.Blocked;
                 error = unknown ? "먼저 전송된 Stage1 저장 결과 확인이 필요합니다." : "먼저 요청된 Stage1 저장 결과를 기다리고 있습니다.";
                 return false;
@@ -216,13 +218,15 @@ namespace Muks.BackEnd
             if (_ordinaryStage1Writes == null) _ordinaryStage1Writes = new Dictionary<object, string>();
             if (_ordinaryStage1WriteFailures == null) _ordinaryStage1WriteFailures = new HashSet<object>();
             _ordinaryStage1Writes.Add(key, account);
+            bool confirmed = false;
             try { send(response =>
             {
-                if (response != null && response.IsSuccess()) { _ordinaryStage1Writes.Remove(key); _ordinaryStage1WriteFailures.Remove(key); }
+                if (confirmed) return;
+                if (response != null && response.IsSuccess()) { confirmed = true; _ordinaryStage1Writes.Remove(key); _ordinaryStage1WriteFailures.Remove(key); }
                 else _ordinaryStage1WriteFailures.Add(key);
                 reply?.Invoke(response);
             }); }
-            catch { _ordinaryStage1WriteFailures.Add(key); throw; }
+            catch { if (!confirmed) _ordinaryStage1WriteFailures.Add(key); throw; }
         }
         private BackendReturnObject ObserveOrdinaryStageWrite(string table, Func<BackendReturnObject> send)
         {

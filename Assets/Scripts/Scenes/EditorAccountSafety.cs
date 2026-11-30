@@ -175,7 +175,7 @@ namespace Muks.BackEnd
     public partial class BackendManager
     {
         // Read only: do not drain, retry, complete, or replace existing Stage writes.
-        public bool EditorHasPendingStageSaves => _stageSaveQueues.Values.Any(queue => queue.Count != 0);
+        public bool EditorHasPendingStageSaves => StageSaveQueues.Values.Any(queue => queue.Requests.Count != 0);
     }
 }
 #endif

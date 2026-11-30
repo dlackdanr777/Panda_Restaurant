@@ -2,10 +2,11 @@ using System;
 using System.Collections.Generic;
 using BackEnd;
 using Newtonsoft.Json.Linq;
+using UnityEngine;
 
 namespace Muks.BackEnd
 {
-    public enum StageSaveStatus { Pending, Succeeded, Failed, Held, Superseded }
+    public enum StageSaveStatus { Pending, Succeeded, Failed, Held, Superseded, Indeterminate }
 
     // A Stage request receipt, not a global dirty flag. Success confirms only its
     // transmitted fields; an omitted waiting queue remains protected/unvalidated.
@@ -18,6 +19,7 @@ namespace Muks.BackEnd
         internal GameDataRestoreQuery Query;
         internal bool Finished;
         internal bool Started, WriteStarted;
+        internal bool Indeterminate;
         public StageSaveStatus Status => !Finished && Current != null && !Current() ? StageSaveStatus.Superseded : _status;
         public string Reason { get; internal set; }
         public bool WaitingQueuePreserved { get; internal set; }
@@ -25,6 +27,15 @@ namespace Muks.BackEnd
         public Func<StageSaveRequest> Retry { get; internal set; }
         internal void Finish(StageSaveStatus status, string reason)
         { if (Finished) return; Finished = true; _status = status; Reason = reason; Completed?.Invoke(this); }
+        internal void MarkIndeterminate(string reason)
+        {
+            if (Finished || Indeterminate) return;
+            Indeterminate = true; _status = StageSaveStatus.Indeterminate; Reason = reason;
+            Debug.LogWarning("[BackendManager] Stage update result is unknown; subsequent writes to the row are blocked.");
+            // This notification is followed by a separate completion only if the
+            // original request later returns a confirmed success.
+            if (Current == null || Current()) Completed?.Invoke(this);
+        }
         internal static StageSaveRequest Held(string reason, Action<StageSaveRequest> completed = null)
         { var request = new StageSaveRequest { Completed = completed }; request.Finish(StageSaveStatus.Held, reason); return request; }
     }
@@ -42,8 +53,17 @@ namespace Muks.BackEnd
     {
         private sealed class StageDestination
         { internal GameDataRestoreQuery Query; internal StageInfo Source; internal string Row; }
+        private sealed class StageSaveQueue
+        {
+            internal string Account;
+            internal EStage Stage;
+            internal readonly Queue<StageSaveRequest> Requests = new Queue<StageSaveRequest>();
+            internal bool Completing;
+        }
         private readonly Dictionary<EStage, StageDestination> _stageSaveDestinations = new Dictionary<EStage, StageDestination>();
-        private readonly Dictionary<string, Queue<StageSaveRequest>> _stageSaveQueues = new Dictionary<string, Queue<StageSaveRequest>>();
+        private static readonly Dictionary<string, StageSaveQueue> LiveStageSaveQueues = new Dictionary<string, StageSaveQueue>();
+        private readonly Dictionary<string, StageSaveQueue> _offlineStageSaveQueues = new Dictionary<string, StageSaveQueue>();
+        private Dictionary<string, StageSaveQueue> StageSaveQueues => IsOfflineOwner ? _offlineStageSaveQueues : LiveStageSaveQueues;
 
         internal void BindStageSaveDestination(EStage stage, StageInfo source, BackendReturnObject response)
         {
@@ -85,25 +105,40 @@ namespace Muks.BackEnd
                 && GameDataRestore.IsCurrent(query) && ReferenceEquals(GameDataRestore.LegacyQuery, query)
                 && sameDestination() && _stageSaveDestinations.TryGetValue(stage, out var current)
                 && ReferenceEquals(current, binding);
-            request.Retry = () => request.Current() ? RequestStageSave(stage, source, asynchronous, sameDestination, completed)
-                : StageSaveRequest.Held("Retry belongs to an expired Stage/account", completed);
+            request.Retry = () => !request.Current() ? StageSaveRequest.Held("Retry belongs to an expired Stage/account")
+                : request.WriteStarted && !request.Finished ? StageSaveRequest.Held("Stage write result is unresolved; retry is blocked")
+                : RequestStageSave(stage, source, asynchronous, sameDestination, completed);
             if (!request.Current()) { request.Finish(StageSaveStatus.Held, "Stage save session is unavailable"); return request; }
 
             string key = query.AccountInDate + ":" + stage + ":" + binding.Row;
-            if (!_stageSaveQueues.TryGetValue(key, out var queue))
-                _stageSaveQueues[key] = queue = new Queue<StageSaveRequest>();
+            var queues = StageSaveQueues;
+            if (!queues.TryGetValue(key, out var gate))
+                queues[key] = gate = new StageSaveQueue { Account = query.AccountInDate, Stage = stage };
+            var queue = gate.Requests;
             // An expired GET/queued intent can be dropped. A sent write to this
             // same account/row must retain the gate until its response arrives.
-            while (queue.Count > 0 && !queue.Peek().Current() && !queue.Peek().WriteStarted)
-                queue.Dequeue().Finish(StageSaveStatus.Superseded, "Stage save session changed before transmission");
+            void StartHead()
+            {
+                if (!gate.Completing && queue.Count > 0) queue.Peek().Start();
+            }
+            void HoldUnknown(string reason)
+            {
+                bool wasCompleting = gate.Completing;
+                gate.Completing = true;
+                try { request.MarkIndeterminate(reason); }
+                finally { gate.Completing = wasCompleting; StartHead(); }
+            }
             void Finish(StageSaveStatus status, string reason)
             {
                 if (request.Finished) return;
-                if (!request.Current()) status = StageSaveStatus.Superseded;
+                bool current = request.Current();
+                if (!current) { status = StageSaveStatus.Superseded; request.Completed = null; }
                 bool ownsHead = queue.Count > 0 && ReferenceEquals(queue.Peek(), request);
                 if (ownsHead) queue.Dequeue();
+                bool wasCompleting = gate.Completing;
+                gate.Completing = true;
                 try { request.Finish(status, reason); }
-                finally { if (ownsHead && queue.Count > 0) queue.Peek().Start(); }
+                finally { gate.Completing = wasCompleting; if (ownsHead) StartHead(); }
             }
             request.Start = () =>
             {
@@ -133,25 +168,70 @@ namespace Muks.BackEnd
                         request.WriteStarted = true;
                         return values;
                     }
+                    bool callbackThrew = false;
+                    void ReceiveWrite(BackendReturnObject reply)
+                    {
+                        try
+                        {
+                            if (request.Finished) return;
+                            if (reply != null && reply.IsSuccess() && request.WriteStarted)
+                                Finish(StageSaveStatus.Succeeded, null);
+                            else if (!request.WriteStarted)
+                                Finish(StageSaveStatus.Failed, "Stage write rejected before transmission");
+                            else
+                                HoldUnknown("Stage write result is unknown; later saves are blocked");
+                        }
+                        catch { callbackThrew = true; throw; }
+                    }
                     try
                     {
                         writer.Update(stage, query.AccountInDate, row, Latest,
-                            () => !request.Finished && request.Current(), asynchronous,
-                            reply => Finish(reply != null && reply.IsSuccess() ? StageSaveStatus.Succeeded : StageSaveStatus.Failed,
-                                reply != null && reply.IsSuccess() ? null : "Stage update failed; latest values remain in memory"));
+                            () => !request.Finished && request.Current(), asynchronous, ReceiveWrite);
                     }
-                    catch (InvalidOperationException error) { Finish(StageSaveStatus.Held, error.Message); }
-                    catch (Exception error) { Finish(StageSaveStatus.Failed, error.GetType().Name); }
+                    catch (Exception error)
+                    {
+                        if (callbackThrew || request.Finished) throw;
+                        if (request.WriteStarted)
+                            HoldUnknown("Stage write result is unknown after " + error.GetType().Name);
+                        else Finish(StageSaveStatus.Held, "Stage write rejected before transmission: " + error.Message);
+                    }
                 }
                 try
                 {
                     writer.ReadForSave(stage, query.AccountInDate, request.Current, asynchronous, Receive);
                 }
-                catch (Exception error) { Finish(StageSaveStatus.Failed, error.GetType().Name); }
+                catch (Exception error)
+                {
+                    if (request.Finished || request.WriteStarted) throw;
+                    Finish(StageSaveStatus.Failed, "Stage read failed: " + error.GetType().Name);
+                }
             };
             queue.Enqueue(request);
-            queue.Peek().Start();
+            // Superseded unsent requests are finished by Start; their callbacks are not
+            // delivered into a different session.
+            if (queue.Count > 1 && !queue.Peek().WriteStarted && !queue.Peek().Current())
+            {
+                var expired = queue.Dequeue();
+                expired.Completed = null;
+                expired.Finish(StageSaveStatus.Superseded, "Stage save session changed before transmission");
+            }
+            StartHead();
             return request;
+        }
+
+        private bool HasOrdinaryStage1SaveInFlight(string account, out bool unknown)
+        {
+            unknown = false;
+            bool found = false;
+            foreach (var gate in StageSaveQueues.Values)
+            {
+                if (gate.Stage != EStage.Stage1 || gate.Account != account || gate.Requests.Count == 0) continue;
+                var request = gate.Requests.Peek();
+                if (!request.WriteStarted || request.Finished) continue;
+                found = true;
+                unknown |= request.Indeterminate;
+            }
+            return found;
         }
 
         private void ReadStageForSave(EStage stage, string account, Func<bool> current, bool asynchronous, Action<BackendReturnObject> reply)
@@ -166,7 +246,11 @@ namespace Muks.BackEnd
                     bool received = false;
                     try { Backend.GameData.Get(stage + "Data", where, response =>
                     { if (received) return; received = true; last = response; if (current()) callback(response); else reply(response); }); }
-                    catch (Exception) { if (!received) { received = true; reply(null); } }
+                    catch (Exception)
+                    {
+                        if (received) throw;
+                        received = true; reply(null);
+                    }
                 },
                     reply, _ => reply(last), 2, false, current);
             }
@@ -177,34 +261,13 @@ namespace Muks.BackEnd
             Func<bool> current, bool asynchronous, Action<BackendReturnObject> reply)
         {
             string table = stage + "Data";
+            if (!current() || _gameDataInitializationPolicy == null || !_gameDataInitializationPolicy.IsSupported)
+                throw new InvalidOperationException("Stage write SDK policy or session unavailable");
+            var values = latest();
             if (asynchronous)
-            {
-                BackendReturnObject last = null;
-                ProcessBackendAPI(table + " update", callback => AttemptStageWrite(latest,
-                    (values, received) => ObserveOrdinaryStageWrite(table,
-                        done => Backend.GameData.UpdateV2(table, row, account, values, response => done(response)), received),
-                    response => { last = response; if (current()) callback(response); else reply(response); }, () => reply(null)),
-                    reply, _ => reply(last), 3, false, current);
-            }
-            else reply(ProcessBackendAPISync(table + " update", () =>
-            {
-                var values = latest();
-                return ObserveOrdinaryStageWrite(table, () => Backend.GameData.UpdateV2(table, row, account, values));
-            }, 3, false, current));
-            // A failed request may be retried through its receipt or the next existing
-            // autosave. A retry builds current values; no popup replays an old payload.
-        }
-
-        // Invoked on EVERY asynchronous attempt, including retries after the first
-        // call stack has returned. A local factory failure must release the row gate.
-        internal static void AttemptStageWrite(Func<Param> latest, Action<Param, Action<BackendReturnObject>> send,
-            Action<BackendReturnObject> received, Action failed)
-        {
-            bool finished = false;
-            void Complete(BackendReturnObject response)
-            { if (finished) return; finished = true; received(response); }
-            try { var values = latest(); send(values, Complete); }
-            catch (Exception) { if (!finished) { finished = true; failed(); } }
+                ObserveOrdinaryStageWrite(table,
+                    done => Backend.GameData.UpdateV2(table, row, account, values, response => done(response)), reply);
+            else reply(ObserveOrdinaryStageWrite(table, () => Backend.GameData.UpdateV2(table, row, account, values)));
         }
     }
 }

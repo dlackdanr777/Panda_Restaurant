@@ -143,12 +143,103 @@ public class StageWaitingSaveGuardTests
         using (var f = new MemorySession())
         {
             var original = new JValue("{\"version\":99,\"unknown\":[1,2]}"); f.SetQueue(EStage.Stage2, original); f.LoadAll();
+            f.RejectNextWrite = true;
             Set(f.Stages[1], "_tip", 31); var request = UserInfo.SaveStageDataAsync(EStage.Stage2);
-            f.Writes[0].Reply(Response("500", "")); Assert.That(request.Status, Is.EqualTo(StageSaveStatus.Failed));
+            Assert.That(request.Status, Is.EqualTo(StageSaveStatus.Failed));
             Assert.That((int)f.Rows[EStage.Stage2]["Tip"], Is.EqualTo(17));
-            Set(f.Stages[1], "_tip", 64); var retry = request.Retry(); f.Ack(1);
+            Set(f.Stages[1], "_tip", 64); var retry = request.Retry(); f.Ack(0);
             Assert.That(retry.Status, Is.EqualTo(StageSaveStatus.Succeeded)); Assert.That(f.Reload(EStage.Stage2).Tip, Is.EqualTo(64));
             Assert.That(JToken.DeepEquals(f.Queue(EStage.Stage2), original), Is.True);
+        }
+    }
+
+    [TestCase("408")] [TestCase("500")] [TestCase("ConnectionError")] [TestCase("HttpRequestException")] [TestCase("null")]
+    public void UnknownWrite_BlocksRetryAndLaterSave_EvenIfServerAlreadyApplied(string failure)
+    {
+        using (var f = new MemorySession())
+        {
+            var original = new JValue("{broken"); f.SetQueue(EStage.Stage2, original); f.LoadAll();
+            Set(f.Stages[1], "_tip", 31);
+            var states = new List<StageSaveStatus>();
+            var first = UserInfo.SaveStageDataAsync(EStage.Stage2, completed: r => states.Add(r.Status));
+            f.ApplyWrite(0);
+            BackendReturnObject error = failure == "null" ? null : Response(failure.EndsWith("Error") || failure == "HttpRequestException" ? "400" : failure, "");
+            if (failure == "ConnectionError" || failure == "HttpRequestException")
+            {
+                typeof(BackendReturnObject).GetProperty("ErrorCode", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).SetValue(error, failure);
+                Assert.That(error.IsClientRequestFailError(), Is.True);
+            }
+            f.Writes[0].Reply(error);
+            f.Writes[0].Reply(error);
+            Assert.That(first.Status, Is.EqualTo(StageSaveStatus.Indeterminate));
+            Assert.That(states, Is.EqualTo(new[] { StageSaveStatus.Indeterminate }));
+            Assert.That(f.Reload(EStage.Stage2).Tip, Is.EqualTo(31));
+            Assert.That(first.Retry().Status, Is.EqualTo(StageSaveStatus.Held));
+            Set(f.Stages[1], "_tip", 64);
+            var second = UserInfo.SaveStageDataAsync(EStage.Stage2);
+            Assert.That(second.Status, Is.EqualTo(StageSaveStatus.Pending));
+            Assert.That(f.Writes.Count, Is.EqualTo(1));
+            f.Writes[0].Reply(Response("204", ""));
+            Assert.That(states, Is.EqualTo(new[] { StageSaveStatus.Indeterminate, StageSaveStatus.Succeeded }));
+            Assert.That(f.Writes.Count, Is.EqualTo(2));
+            f.Writes[0].Reply(Response("204", ""));
+            f.Writes[0].Reply(Response("500", ""));
+            Assert.That(f.Writes.Count, Is.EqualTo(2));
+            f.Ack(1);
+            Assert.That(second.Status, Is.EqualTo(StageSaveStatus.Succeeded));
+            Assert.That(f.Reload(EStage.Stage2).Tip, Is.EqualTo(64));
+            Assert.That(JToken.DeepEquals(f.Queue(EStage.Stage2), original), Is.True);
+        }
+    }
+
+    [Test]
+    public void UnknownNotification_ReentrantOriginalSuccessAndSave_StartsNextOnlyAfterNotification()
+    {
+        using (var f = new MemorySession())
+        {
+            f.LoadAll();
+            StageSaveRequest second = null;
+            bool insideNotification = false;
+            var first = UserInfo.SaveStageDataAsync(EStage.Stage1, completed: r =>
+            {
+                if (r.Status != StageSaveStatus.Indeterminate) return;
+                insideNotification = true;
+                second = UserInfo.SaveStageDataAsync(EStage.Stage1);
+                f.Writes[0].Reply(Response("204", ""));
+                Assert.That(f.Writes.Count, Is.EqualTo(1));
+                insideNotification = false;
+            });
+            f.Writes[0].Reply(Response("408", ""));
+            Assert.That(insideNotification, Is.False);
+            Assert.That(first.Status, Is.EqualTo(StageSaveStatus.Succeeded));
+            Assert.That(f.Writes.Count, Is.EqualTo(2));
+            f.Ack(1);
+            Assert.That(second.Status, Is.EqualTo(StageSaveStatus.Succeeded));
+        }
+    }
+
+    [Test]
+    public void UnknownOldAccountResponse_DoesNotNotifyNewSession_ButReleasesSameRowOnOriginalSuccess()
+    {
+        using (var f = new MemorySession())
+        {
+            f.LoadAll(); int notifications = 0;
+            var old = UserInfo.SaveStageDataAsync(EStage.Stage1, completed: _ => notifications++);
+            f.Writes[0].Reply(Response("408", ""));
+            Assert.That(notifications, Is.EqualTo(1));
+            f.Authenticate("B"); f.LoadAll();
+            f.Writes[0].Reply(Response("500", ""));
+            Assert.That(notifications, Is.EqualTo(1));
+            f.Authenticate("A"); f.LoadAll(); Set(f.Stages[0], "_tip", 89);
+            var current = UserInfo.SaveStageDataAsync(EStage.Stage1);
+            Assert.That(f.Writes.Count, Is.EqualTo(1));
+            f.Writes[0].Reply(Response("204", ""));
+            Assert.That(old.Status, Is.EqualTo(StageSaveStatus.Superseded));
+            Assert.That(notifications, Is.EqualTo(1));
+            Assert.That(f.Writes.Count, Is.EqualTo(2));
+            f.Ack(1);
+            Assert.That(current.Status, Is.EqualTo(StageSaveStatus.Succeeded));
+            Assert.That(f.Reload(EStage.Stage1).Tip, Is.EqualTo(89));
         }
     }
 
@@ -350,15 +441,16 @@ public class StageWaitingSaveGuardTests
     }
 
     [Test]
-    public void DelayedRetryFactoryFailure_CompletesReceiptAndReleasesQueuedSave()
+    public void ExceptionAfterTransportEntry_HoldsQueuedSaveUntilOriginalSuccess()
     {
         using (var f = new MemorySession())
         {
-            f.LoadAll(); f.RetryFactoryFailure = true;
+            f.LoadAll(); f.ThrowAfterWrite = true;
             var first = UserInfo.SaveStageDataAsync(EStage.Stage1); Set(f.Stages[0], "_tip", 76);
             var second = UserInfo.SaveStageDataAsync(EStage.Stage1);
-            f.RetryFactoryFailure = false; f.Writes[0].Reply(Response("500", ""));
-            Assert.That(first.Status, Is.EqualTo(StageSaveStatus.Failed)); Assert.That(f.Writes.Count, Is.EqualTo(2)); f.Ack(1);
+            Assert.That(first.Status, Is.EqualTo(StageSaveStatus.Indeterminate));
+            Assert.That(f.Writes.Count, Is.EqualTo(1));
+            f.Ack(0); Assert.That(f.Writes.Count, Is.EqualTo(2)); f.Ack(1);
             Assert.That(second.Status, Is.EqualTo(StageSaveStatus.Succeeded)); Assert.That(f.Reload(EStage.Stage1).Tip, Is.EqualTo(76));
         }
     }
@@ -434,10 +526,10 @@ public class StageWaitingSaveGuardTests
             Assert.That(saved.CleaningBowlProcessed,Is.False);
             Assert.That(stage.TryProcessCleaningBowl(floor,TableType.Table1,saved),Is.True);
             Assert.That(saved.NeedCleaning&&saved.CleaningBowlProcessed,Is.True);
-            var request=UserInfo.SaveStageDataAsync(EStage.Stage2);
-            f.Writes[0].Reply(Response("500","")); Assert.That(request.Status,Is.EqualTo(StageSaveStatus.Failed));
+            f.RejectNextWrite=true; var request=UserInfo.SaveStageDataAsync(EStage.Stage2);
+            Assert.That(request.Status,Is.EqualTo(StageSaveStatus.Failed));
             Assert.That(stage.GetSinkBowlCount(floor),Is.EqualTo(1)); Assert.That(saved.CleaningBowlProcessed,Is.True);
-            Set(stage,"_tip",91); var retry=request.Retry(); f.Ack(1);
+            Set(stage,"_tip",91); var retry=request.Retry(); f.Ack(0);
             Assert.That(retry.Status,Is.EqualTo(StageSaveStatus.Succeeded));
             var loaded=f.Reload(EStage.Stage2); var table=loaded.GetTableData(floor,TableType.Table1);
             Assert.That(table.CleaningBowlProcessed&&table.NeedCleaning,Is.True);
@@ -525,7 +617,7 @@ public class StageWaitingSaveGuardTests
         internal readonly BackendManager Owner;
         private readonly object oldStages, oldOwner;
         internal bool DelayReads;
-        internal bool FailSaveRead, RetryFactoryFailure;
+        internal bool FailSaveRead, RejectNextWrite, ThrowAfterWrite;
         internal string ReadMode;
         public bool LoggedIn { get; private set; }
         public bool NativeLoggedIn => LoggedIn;
@@ -562,9 +654,13 @@ public class StageWaitingSaveGuardTests
         { var result = new StageInfo(); Assert.That(UserInfo.TryApplyStageDataResponse(stage, Read(stage, AccountInDate), () => true, result.LoadData, null), Is.True); return result; }
         internal void Ack(int index)
         {
+            ApplyWrite(index);
+            Writes[index].Reply(Response("204", ""));
+        }
+        internal void ApplyWrite(int index)
+        {
             var write = Writes[index]; Assert.That(write.Account, Is.EqualTo(AccountInDate));
             foreach (var value in JObject.Parse(write.Json).Properties()) Rows[write.Stage][value.Name] = value.Value.DeepClone();
-            write.Reply(Response("204", ""));
         }
         internal BackendReturnObject Read(EStage stage, string account)
         {
@@ -586,16 +682,11 @@ public class StageWaitingSaveGuardTests
         public void Update(EStage stage, string account, string row, Func<Param> latest, Func<bool> current, bool asynchronous, Action<BackendReturnObject> reply)
         {
             Assert.That(current(), Is.True);
-            if (RetryFactoryFailure)
-            {
-                Action<BackendReturnObject> retry = _ => Attempt(() => throw new InvalidOperationException("Later retry guard"),
-                    (values, received) => Assert.Fail("Must not transmit a rejected retry"), reply, () => reply(null));
-                Attempt(latest, (values, received) => Writes.Add(new Write { Account = account, Stage = stage, Json = values.GetJson(), Reply = received }), retry, () => reply(null));
-            }
-            else { Writes.Add(new Write { Account = account, Stage = stage, Json = latest().GetJson(), Reply = reply }); if (!asynchronous) Ack(Writes.Count - 1); }
+            if (RejectNextWrite) { RejectNextWrite = false; reply(null); return; }
+            Writes.Add(new Write { Account = account, Stage = stage, Json = latest().GetJson(), Reply = reply });
+            if (ThrowAfterWrite) { ThrowAfterWrite = false; throw new InvalidOperationException("Transport after send"); }
+            if (!asynchronous) Ack(Writes.Count - 1);
         }
-        private static void Attempt(Func<Param> latest, Action<Param, Action<BackendReturnObject>> send, Action<BackendReturnObject> received, Action failed)
-            => typeof(BackendManager).GetMethod("AttemptStageWrite", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { latest, send, received, failed });
         public IReadOnlyList<StaffData> ReadCatalog() => Resources.LoadAll<StaffData>("StaffData");
         public bool Restore(BackendReturnObject response) => true;
         public Param InitialValues() => throw new Exception("No account Insert");
