@@ -9,6 +9,7 @@ using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
+using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
 public partial class StaffStageMigrationCollectionTests
@@ -365,6 +366,146 @@ public partial class StaffStageMigrationCollectionTests
     }
 
     [Test]
+    public void PopupClock_SdkDelayedSuccessIsUtcAndConsumerExceptionCannotFailOrResend()
+    {
+        var fixture = CreateAccountRuntimeFixture(out _);
+        try
+        {
+            Action<BackendReturnObject> reply = null;
+            int sends = 0, successes = 0, failures = 0;
+            ConfigureServerTimeFake(fixture, callback => { sends++; reply = callback; });
+            fixture.Manager.GetServerTimeAsync(utc => {
+                successes++;
+                Assert.That(utc, Is.EqualTo(PopupStoreGameDataTestData.Utc));
+                Assert.That(utc.Kind, Is.EqualTo(DateTimeKind.Utc));
+                throw new InvalidOperationException("TEST_ONLY consumer failure");
+            }, _ => failures++);
+            Assert.That(successes + failures, Is.Zero);
+            Assert.Throws<InvalidOperationException>(() => reply(ServerTimeSuccess()));
+            reply(ServerTimeSuccess()); reply(null);
+            Assert.That(successes, Is.EqualTo(1)); Assert.That(failures, Is.Zero);
+            Assert.That(sends, Is.EqualTo(1)); Assert.That(fixture.Game.Writes, Is.Zero);
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void PopupClock_SdkRetryIgnoresDuplicatesFromEachAttemptAndFailsOnlyOnce()
+    {
+        var fixture = CreateAccountRuntimeFixture(out _);
+        try
+        {
+            var replies = new List<Action<BackendReturnObject>>();
+            int successes = 0, failures = 0;
+            ConfigureServerTimeFake(fixture, replies.Add);
+            fixture.Manager.GetServerTimeAsync(_ => successes++, _ => failures++);
+            replies[0](Bro("503", ""));
+            Assert.That(replies.Count, Is.EqualTo(2));
+            replies[0](ServerTimeSuccess());
+            Assert.That(successes + failures, Is.Zero);
+            LogAssert.Expect(LogType.Error, "[BackendManager] 서버 시간 조회 실패: BackendReturnObject is null");
+            replies[1](null); replies[1](ServerTimeSuccess()); replies[0](null);
+            Assert.That(failures, Is.EqualTo(1)); Assert.That(successes, Is.Zero);
+            Assert.That(replies.Count, Is.EqualTo(2));
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PopupClock_InvalidatedSdkRequestCannotDeliverOrRetry(bool switchAccount)
+    {
+        var fixture = CreateAccountRuntimeFixture(out _);
+        try
+        {
+            Action<BackendReturnObject> reply = null;
+            int sends = 0, completions = 0;
+            bool current = true;
+            ConfigureServerTimeFake(fixture, callback => { sends++; reply = callback; });
+            var query = (Action<Action<DateTime>, Action<BackendState>, Func<bool>>)Delegate.CreateDelegate(
+                typeof(Action<Action<DateTime>, Action<BackendState>, Func<bool>>), fixture.Manager,
+                typeof(BackendManager).GetMethod("QueryServerTime", BindingFlags.Instance | BindingFlags.NonPublic));
+            query(_ => completions++, _ => completions++, () => current);
+            if (switchAccount) Authenticate(fixture, "TEST_ONLY-next-clock-account");
+            else current = false; // The popup's timeout/cancellation predicate.
+            reply(Bro("503", "")); reply(ServerTimeSuccess()); reply(null);
+            Assert.That(completions, Is.Zero); Assert.That(sends, Is.EqualTo(1));
+            Assert.That(fixture.Game.Writes, Is.Zero);
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void PopupClock_DelayedStartAndDuplicateClockRepliesConsumeOneTicketOnlyAfterSave()
+    {
+        using (var scope = new PopupEconomyUserScope())
+        {
+            var fixture = CreateAccountRuntimeFixture(out _);
+            try
+            {
+                var clock = new PopupEconomyManualClock(); var bridge = PopupBridge(fixture, null, out _, clock);
+                var request = new PopupStoreBusinessStartRequest(fixture.Account, "TEST_ONLY-async-start",
+                    PopupStoreBusinessMode.Rewarded, PopupStoreGameDataAccountBridge.AccessVersion);
+                int completions = 0;
+                bridge.TryStartBusiness(request, "TEST_ONLY-async-business", response => {
+                    Assert.That(response.Kind, Is.EqualTo(PopupStoreBusinessStartResponseKind.Started)); completions++;
+                });
+                for (int i = 0; i < 6; i++)
+                    bridge.TryStartBusiness(request, "TEST_ONLY-async-business",
+                        response => Assert.That(response.Kind, Is.EqualTo(PopupStoreBusinessStartResponseKind.Indeterminate)));
+                Assert.That(clock.Queries, Is.EqualTo(1)); Assert.That(fixture.Game.Writes, Is.Zero);
+                Assert.That(bridge.CurrentRecord.UsedCount, Is.Zero); Assert.That(completions, Is.Zero);
+                clock.Success(PopupStoreGameDataTestData.Utc); clock.Success(PopupStoreGameDataTestData.Utc);
+                clock.Failed("TEST_ONLY duplicate failure");
+                Assert.That(fixture.Game.Writes, Is.EqualTo(1)); Assert.That(completions, Is.Zero);
+                Assert.That(bridge.CurrentRecord.UsedCount, Is.Zero);
+                AckPopupWrites(fixture);
+                Assert.That(completions, Is.EqualTo(1)); Assert.That(bridge.CurrentRecord.UsedCount, Is.EqualTo(1));
+                Assert.That(UserInfo.Dia, Is.EqualTo(110));
+            }
+            finally { fixture.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PopupClock_FailureOrAccountSwitchNeverAuthorizesStartFromDeviceTime(bool switchAccount)
+    {
+        using (var scope = new PopupEconomyUserScope())
+        {
+            var fixture = CreateAccountRuntimeFixture(out _);
+            try
+            {
+                var clock = new PopupEconomyManualClock(); var bridge = PopupBridge(fixture, null, out _, clock);
+                int completions = 0;
+                bridge.TryStartBusiness(new PopupStoreBusinessStartRequest(fixture.Account, "TEST_ONLY-failed-clock",
+                    PopupStoreBusinessMode.Rewarded, PopupStoreGameDataAccountBridge.AccessVersion),
+                    "TEST_ONLY-no-business", response => {
+                        Assert.That(response.Kind, Is.EqualTo(PopupStoreBusinessStartResponseKind.RejectedBeforeSend)); completions++;
+                    });
+                if (switchAccount) Authenticate(fixture, "TEST_ONLY-switched-clock-account");
+                clock.Failed("TEST_ONLY unavailable"); clock.Success(PopupStoreGameDataTestData.Utc);
+                bridge.ObserveElapsed(11);
+                Assert.That(completions, Is.EqualTo(switchAccount ? 0 : 1));
+                Assert.That(fixture.Game.Writes, Is.Zero); Assert.That(bridge.CurrentRecord.UsedCount, Is.Zero);
+                Assert.That(UserInfo.Dia, Is.EqualTo(110));
+            }
+            finally { fixture.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
+    private void ConfigureServerTimeFake(Fixture fixture, Action<Action<BackendReturnObject>> send)
+    {
+        Assert.That(Field(typeof(BackendManager), "_gameDataTransport").GetValue(fixture.Manager), Is.SameAs(fixture.Game));
+        Field(typeof(BackendManager), "_editorServerTimeQuery").SetValue(fixture.Manager, send);
+        // The detached FormatterServices fixture does not run field initializers.
+        Field(typeof(BackendManager), "_gachaExchangeClock").SetValue(fixture.Manager, new GachaExchangeAnchoredClock(() => 0));
+        Field(typeof(BackendManager), "_isUploadingErrorLog").SetValue(fixture.Manager, true);
+    }
+    private BackendReturnObject ServerTimeSuccess()
+        => Bro("200", new JObject { ["utcTime"] = PopupStoreGameDataTestData.Utc.ToString("O") }.ToString());
+
+    [Test]
     public void PopupEconomy_O_TenSecondClockTimeoutRejectsStartAndIgnoresLateClock()
     {
         using (var scope = new PopupEconomyUserScope())
@@ -380,9 +521,17 @@ public partial class StaffStageMigrationCollectionTests
                 Assert.That(response, Is.Null); bridge.ObserveElapsed(9.9); Assert.That(response, Is.Null);
                 bridge.ObserveElapsed(.2);
                 Assert.That(response?.Kind, Is.EqualTo(PopupStoreBusinessStartResponseKind.RejectedBeforeSend));
-                clock.Success(PopupStoreGameDataTestData.Utc);
+                var late = clock.Success;
+                late(PopupStoreGameDataTestData.Utc);
                 Assert.That(responses, Is.EqualTo(1)); Assert.That(fixture.Game.Writes, Is.Zero);
                 Assert.That(bridge.CurrentRecord.UsedCount, Is.Zero); Assert.That(UserInfo.Dia, Is.EqualTo(110));
+                response = null;
+                bridge.TryStartBusiness(request, "TEST_ONLY-clock-business", value => { response = value; responses++; });
+                late(PopupStoreGameDataTestData.Utc);
+                Assert.That(response, Is.Null); Assert.That(fixture.Game.Writes, Is.Zero);
+                clock.Success(PopupStoreGameDataTestData.Utc); AckPopupWrites(fixture);
+                Assert.That(response?.Kind, Is.EqualTo(PopupStoreBusinessStartResponseKind.Started));
+                Assert.That(responses, Is.EqualTo(2)); Assert.That(bridge.CurrentRecord.UsedCount, Is.EqualTo(1));
             }
             finally { fixture.Manager.InvalidateGameDataRestore(); }
         }
@@ -573,7 +722,8 @@ public partial class StaffStageMigrationCollectionTests
     private sealed class PopupEconomyManualClock : IPopupStoreAccountClock
     {
         internal Action<DateTime> Success; internal Action<string> Failed;
-        public void Query(Action<DateTime> success, Action<string> failed) { Success = success; Failed = failed; }
+        internal int Queries;
+        public void Query(Action<DateTime> success, Action<string> failed) { Queries++; Success = success; Failed = failed; }
     }
     private sealed class PopupEconomyTutorialGate : IGameDataBackendTransport
     {

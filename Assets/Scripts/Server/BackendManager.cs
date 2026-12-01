@@ -1061,33 +1061,81 @@ namespace Muks.BackEnd
         #region 사용자 인증 관련 메서드 (비동기)
 
         /// <summary>
-        /// 서버 시간을 비동기적으로 가져옵니다
+        /// 서버 시간을 SDK 메인 스레드 콜백으로 가져옵니다. 팝업 대기 수명은 호출자가 관리합니다.
         /// </summary>
         public void GetServerTimeAsync(Action<DateTime> onSuccess = null, Action<BackendState> onFail = null)
+            => QueryServerTime(onSuccess, onFail, null);
+
+#if UNITY_EDITOR
+        private Action<Action<BackendReturnObject>> _editorServerTimeQuery = null;
+#endif
+
+        internal void QueryServerTime(Action<DateTime> onSuccess, Action<BackendState> onFail, Func<bool> isCurrent)
         {
+            RequireLiveBackendOwner();
+            var query = GameDataRestore.LegacyQuery;
+            string account = GameDataTransport.AccountInDate;
+            bool completed = false;
+            bool Current() => !completed && !_destroyCleanupDone && (isCurrent == null || isCurrent())
+                && (query == null || IsCurrentGameDataQuery(query))
+                && string.Equals(account, GameDataTransport.AccountInDate, StringComparison.Ordinal);
+            void Fail(BackendState state)
+            {
+                if (!Current()) return;
+                completed = true;
+                onFail?.Invoke(state);
+            }
+
             ProcessBackendAPI(
                 "서버 시간 조회",
-                cb => cb(Backend.Utils.GetServerTime()), // ← 결과를 cb로 전달
+                cb =>
+                {
+                    bool responded = false;
+                    void Receive(BackendReturnObject response)
+                    {
+                        if (responded || !Current()) return;
+                        responded = true;
+                        cb(response);
+                    }
+                    try
+                    {
+#if UNITY_EDITOR
+                        if (_editorServerTimeQuery != null) _editorServerTimeQuery(Receive);
+                        else
+#endif
+                        // SDK 5.15 queues this overload through CallbackUpdateManager.Update.
+                        Backend.Utils.GetServerTime(response => Receive(response));
+                    }
+                    catch (Exception ex) when (!responded)
+                    {
+                        Debug.LogException(ex);
+                        Fail(BackendState.Failure);
+                    }
+                },
                 bro =>
                 {
+                    DateTime dt;
                     try
                     {
                         string time = bro.GetReturnValuetoJSON()["utcTime"].ToString();
-                        var dt = DateTime.Parse(time, null,
+                        dt = DateTime.Parse(time, null,
                             System.Globalization.DateTimeStyles.AssumeUniversal |
                             System.Globalization.DateTimeStyles.AdjustToUniversal);
-                        RecordGachaEconomyServerUtc(dt);
-                        onSuccess?.Invoke(dt);
                     }
                     catch (Exception ex)
                     {
                         Debug.LogException(ex);
-                        onFail?.Invoke(BackendState.Failure);
+                        Fail(BackendState.Failure);
+                        return;
                     }
+                    completed = true;
+                    RecordGachaEconomyServerUtc(dt);
+                    onSuccess?.Invoke(dt);
                 },
-                onFail,
+                Fail,
                 1,
-                false
+                false,
+                Current
             );
         }
         

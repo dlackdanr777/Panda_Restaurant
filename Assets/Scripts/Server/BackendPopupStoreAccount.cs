@@ -104,12 +104,14 @@ namespace Muks.BackEnd
         private string ValidatePopupStoreOrdinaryBalance(GameDataSavePayload payload)
             => EnsurePopupStoreAccountState(out var state) ? state.ValidateOrdinaryBalance(payload) : null;
 
-        private sealed class BackendPopupClock : IPopupStoreAccountClock
+        internal sealed class BackendPopupClock : IPopupStoreAccountClock
         {
             private readonly BackendManager _owner;
             public BackendPopupClock(BackendManager owner) { _owner = owner; }
             public void Query(Action<DateTime> success, Action<string> failed)
-                => _owner.GetServerTimeAsync(success, _ => failed("서버 시간을 확인할 수 없습니다. 영업권을 사용하지 않았습니다."));
+                => Query(success, failed, null);
+            internal void Query(Action<DateTime> success, Action<string> failed, Func<bool> isCurrent)
+                => _owner.QueryServerTime(success, _ => failed("서버 시간을 확인할 수 없습니다. 영업권을 사용하지 않았습니다."), isCurrent);
         }
     }
 
@@ -465,7 +467,8 @@ namespace Muks.BackEnd
         private static string NewId(string purpose) => "popup:" + purpose + ":" + Guid.NewGuid().ToString("N");
         public void ObserveElapsed(double elapsed)
         {
-            if (!IsReady || double.IsNaN(elapsed) || double.IsInfinity(elapsed) || elapsed < 0) return;
+            if (!IsReady) { _clockTimeout = null; _starting = false; return; }
+            if (double.IsNaN(elapsed) || double.IsInfinity(elapsed) || elapsed < 0) return;
             if (_clockTimeout != null && (_clockSeconds += elapsed) >= 10) { var timeout = _clockTimeout; _clockTimeout = null; timeout(); }
             var operation = _state.Operation;
             if (operation != null && !operation.Committed && operation.Status == GameDataSaveRequestStatus.Sending
@@ -476,15 +479,28 @@ namespace Muks.BackEnd
         {
             if (_clockTimeout != null) { failed("앞선 서버 시각 조회가 끝난 뒤 다시 확인해 주세요."); return; }
             bool returned = false;
+            bool Current() => !returned && IsReady;
             _clockSeconds = 0;
             _clockTimeout = () => { if (!returned) { returned = true; failed("서버 시간 조회가 지연됐습니다. 영업권은 사용하지 않았습니다."); } };
-            try { _clock.Query(utc => {
-                if (returned) return; returned = true; _clockTimeout = null;
-                if (!IsReady || utc.Kind != DateTimeKind.Utc || utc < DateTime.MinValue.AddHours(3)
+            void Success(DateTime utc)
+            {
+                if (!Current()) return; returned = true; _clockTimeout = null;
+                if (utc.Kind != DateTimeKind.Utc || utc < DateTime.MinValue.AddHours(3)
                     || utc > DateTime.MaxValue.AddHours(-9)) { failed("현재 계정의 서버 UTC 시각을 확인할 수 없습니다."); return; }
                 success(utc);
-            }, error => { if (!returned) { returned = true; _clockTimeout = null; failed(error); } }); }
-            catch (Exception ex) { if (!returned) { returned = true; _clockTimeout = null; failed("서버 시각 조회 실패: " + ex.GetType().Name); } }
+            }
+            void Failed(string error)
+            { if (Current()) { returned = true; _clockTimeout = null; failed(error); } }
+            try
+            {
+                if (_clock is BackendManager.BackendPopupClock backendClock) backendClock.Query(Success, Failed, Current);
+                else _clock.Query(Success, Failed);
+            }
+            catch (Exception ex) when (!returned)
+            {
+                Debug.LogException(ex);
+                Failed("서버 시각 조회 실패: " + ex.GetType().Name);
+            }
         }
     }
 }

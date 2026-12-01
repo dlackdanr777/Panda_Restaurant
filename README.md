@@ -1,5 +1,29 @@
 # Panda_Restaurant
 
+## Popup-store asynchronous server time
+
+The installed Backend SDK is 5.15.0.0. Server-time requests use
+`Backend.Utils.GetServerTime(BackendCallback)`, whose native async response is
+delivered by the SDK's `CallbackUpdateManager.Update` on Unity's main thread.
+`ProcessBackendAPI` itself does not move a synchronous delegate off that thread.
+The existing UTC parsing policy and one read retry remain unchanged.
+
+The account bridge retains its single pending clock request and 10-second
+`ObserveElapsed` timeout. Its validity predicate also gates SDK delivery/retry;
+old account/query responses, timed-out requests and duplicate attempt replies
+cannot approve a start. Success observers run outside the parsing failure
+handler. No device-time fallback, ticket, reward or save-confirmation policy
+was added or changed.
+
+SDK-free EditMode regressions in `StaffStageMigrationCollectionTests`:
+`PopupClock_*`, `PopupEconomy_O_TenSecondClockTimeoutRejectsStartAndIgnoresLateClock`,
+`PopupEconomy_L_RepeatStartAndDuplicateCallbackNeverConsumeTwoTickets`, and
+`PopupEconomy_Q_NextNoonUsesFreshAuthorityClockAndFailureDoesNotInventQuota`.
+The existing `PopupStoreAdmissionTests.PendingSubmitDisablesRepeatedStartUntilTimeoutReconciliation`
+and `RepeatedPanelBindingAndDoubleStartClickCannotMultiplyApproval` cover the
+real prefab's repeated start-button path. These tests use injected responses,
+not production server time, tickets, rewards or storage.
+
 ## Popup-store HUD refresh
 
 - The phase presenter merges HUD changes until its LateUpdate. Score, secured
