@@ -244,6 +244,196 @@ public class StageWaitingSaveGuardTests
     }
 
     [Test]
+    public void MissingRead_TimesOutWithoutResetByQueuedSave_AndLateReadCannotWrite()
+    {
+        using (var f = new MemorySession())
+        {
+            f.LoadAll(); f.DelayReads = true; int notifications = 0;
+            var first = UserInfo.SaveStageDataAsync(EStage.Stage2, completed: _ => notifications++);
+            var lateRead = f.Reads.Last();
+            f.Advance(29, 29);
+            var second = UserInfo.SaveStageDataAsync(EStage.Stage2);
+            f.DelayReads = false;
+            Assert.That(first.Status, Is.EqualTo(StageSaveStatus.Pending));
+            f.Advance(1, 1);
+            Assert.That(first.Status, Is.EqualTo(StageSaveStatus.Failed));
+            Assert.That(first.Reason, Does.Contain("read timed out"));
+            Assert.That(notifications, Is.EqualTo(1));
+            Assert.That(f.Writes.Count, Is.EqualTo(1));
+            lateRead(); lateRead(); f.Advance(30, 30);
+            Assert.That(notifications, Is.EqualTo(1));
+            // The second request has its own write deadline.
+            Assert.That(second.Status, Is.EqualTo(StageSaveStatus.Indeterminate));
+            Assert.That(f.Writes.Count, Is.EqualTo(1));
+            f.Ack(0);
+            Assert.That(second.Status, Is.EqualTo(StageSaveStatus.Succeeded));
+        }
+    }
+
+    [Test]
+    public void MissingWrite_BackgroundDeadlineHoldsRow_UntilOriginalSuccess()
+    {
+        using (var f = new MemorySession())
+        {
+            f.LoadAll(); var states = new List<StageSaveStatus>();
+            var first = UserInfo.SaveStageDataAsync(EStage.Stage1, completed: r => states.Add(r.Status));
+            f.Advance(0, 29);
+            var second = UserInfo.SaveStageDataAsync(EStage.Stage1);
+            f.Advance(0, 1);
+            Assert.That(first.Status, Is.EqualTo(StageSaveStatus.Indeterminate));
+            Assert.That(states, Is.EqualTo(new[] { StageSaveStatus.Indeterminate }));
+            Assert.That(first.Retry().Status, Is.EqualTo(StageSaveStatus.Held));
+            Assert.That(second.Status, Is.EqualTo(StageSaveStatus.Pending));
+            Assert.That(f.Writes.Count, Is.EqualTo(1));
+            f.Advance(30, 30); f.Writes[0].Reply(Response("500", ""));
+            Assert.That(states, Is.EqualTo(new[] { StageSaveStatus.Indeterminate }));
+            Assert.That(f.Writes.Count, Is.EqualTo(1));
+            f.Ack(0); f.Writes[0].Reply(Response("204", ""));
+            Assert.That(states, Is.EqualTo(new[] { StageSaveStatus.Indeterminate, StageSaveStatus.Succeeded }));
+            Assert.That(f.Writes.Count, Is.EqualTo(2));
+            f.Ack(1);
+            Assert.That(second.Status, Is.EqualTo(StageSaveStatus.Succeeded));
+        }
+    }
+
+    [Test]
+    public void ExpiredReadCallbackBeforePoll_CannotStartWrite()
+    {
+        using (var f = new MemorySession())
+        {
+            f.LoadAll(); f.DelayReads = true;
+            var first = UserInfo.SaveStageDataAsync(EStage.Stage2);
+            var lateRead = f.Reads.Last();
+            f.Monotonic = 30; f.Wall = 30;
+            lateRead();
+            Assert.That(first.Status, Is.EqualTo(StageSaveStatus.Failed));
+            Assert.That(f.Writes, Is.Empty);
+        }
+    }
+
+    [Test]
+    public void ExpiredWriteCallbackBeforePoll_NotifiesUnknownBeforeSuccess()
+    {
+        using (var f = new MemorySession())
+        {
+            f.LoadAll(); var states = new List<StageSaveStatus>();
+            var first = UserInfo.SaveStageDataAsync(EStage.Stage1, completed: r => states.Add(r.Status));
+            var second = UserInfo.SaveStageDataAsync(EStage.Stage1);
+            f.Monotonic = 30; f.Wall = 30;
+            f.Ack(0);
+            Assert.That(states, Is.EqualTo(new[] { StageSaveStatus.Indeterminate, StageSaveStatus.Succeeded }));
+            Assert.That(first.Status, Is.EqualTo(StageSaveStatus.Succeeded));
+            Assert.That(f.Writes.Count, Is.EqualTo(2));
+            f.Ack(1);
+            Assert.That(second.Status, Is.EqualTo(StageSaveStatus.Succeeded));
+        }
+    }
+
+    [Test]
+    public void WriteTimeoutNotification_ReentrantSuccessAndSave_DoesNotStartNextTwice()
+    {
+        using (var f = new MemorySession())
+        {
+            f.LoadAll(); var states = new List<StageSaveStatus>();
+            StageSaveRequest second = null;
+            var first = UserInfo.SaveStageDataAsync(EStage.Stage1, completed: r =>
+            {
+                states.Add(r.Status);
+                if (r.Status != StageSaveStatus.Indeterminate) return;
+                second = UserInfo.SaveStageDataAsync(EStage.Stage1);
+                f.Writes[0].Reply(Response("204", ""));
+                Assert.That(f.Writes.Count, Is.EqualTo(1));
+            });
+            f.Advance(30, 30);
+            Assert.That(states, Is.EqualTo(new[] { StageSaveStatus.Indeterminate, StageSaveStatus.Succeeded }));
+            Assert.That(first.Status, Is.EqualTo(StageSaveStatus.Succeeded));
+            Assert.That(f.Writes.Count, Is.EqualTo(2));
+            f.Ack(1);
+            Assert.That(second.Status, Is.EqualTo(StageSaveStatus.Succeeded));
+        }
+    }
+
+    [Test]
+    public void MissingCallbacks_AfterAccountChange_DoNotNotifyOrWriteIntoNewSession()
+    {
+        using (var f = new MemorySession())
+        {
+            f.LoadAll(); int oldNotifications = 0;
+            var oldWrite = UserInfo.SaveStageDataAsync(EStage.Stage1, completed: _ => oldNotifications++);
+            f.DelayReads = true;
+            var oldRead = UserInfo.SaveStageDataAsync(EStage.Stage2, completed: _ => oldNotifications++);
+            var lateRead = f.Reads.Last();
+            f.Authenticate("B"); f.DelayReads = false; f.LoadAll();
+            Set(f.Stages[0], "_tip", 89);
+            var current = UserInfo.SaveStageDataAsync(EStage.Stage1);
+            f.Advance(30, 30);
+            Assert.That(oldNotifications, Is.Zero);
+            Assert.That(oldWrite.Status, Is.EqualTo(StageSaveStatus.Superseded));
+            Assert.That(oldRead.Status, Is.EqualTo(StageSaveStatus.Superseded));
+            Assert.That(current.Status, Is.EqualTo(StageSaveStatus.Indeterminate));
+            lateRead(); f.Writes[0].Reply(Response("204", ""));
+            Assert.That(oldNotifications, Is.Zero);
+            Assert.That(f.Stages[0].Tip, Is.EqualTo(89));
+            Assert.That(f.Writes.Count, Is.EqualTo(2));
+            f.Ack(1);
+            Assert.That(current.Status, Is.EqualTo(StageSaveStatus.Succeeded));
+        }
+    }
+
+    [Test]
+    public void DestroyedOwner_WriteTimeoutKeepsGateAndSuppressesOldNotifications()
+    {
+        using (var f = new MemorySession())
+        {
+            f.LoadAll(); int notifications = 0;
+            var old = UserInfo.SaveStageDataAsync(EStage.Stage1, completed: _ => notifications++);
+            f.Owner.DestroyEditorOfflineOwner();
+            f.Advance(30, 30);
+            Assert.That(old.Status, Is.EqualTo(StageSaveStatus.Superseded));
+            Assert.That(f.Owner.EditorHasPendingStageSaves, Is.True);
+            Assert.That(notifications, Is.Zero);
+            f.Writes[0].Reply(Response("204", ""));
+            Assert.That(f.Owner.EditorHasPendingStageSaves, Is.False);
+            Assert.That(notifications, Is.Zero);
+        }
+    }
+
+    [Test]
+    public void ReplacementOwner_PollsOldWriteWithoutReleasingItsSharedGate()
+    {
+        using (var f = new MemorySession())
+        {
+            f.LoadAll(); int notifications = 0;
+            var old = UserInfo.SaveStageDataAsync(EStage.Stage1, completed: _ => notifications++);
+            var replacement = BackendManager.CreateEditorOfflineOwner(f, f, UserInfo.StaffPurchaseWallet,
+                _ => throw new Exception("No draws"), _ => { });
+            try
+            {
+                replacement.SetEditorStageSaveClocks(() => f.Monotonic, () => f.Wall);
+                var field = typeof(BackendManager).GetField("_offlineStageSaveQueues", BindingFlags.Instance | BindingFlags.NonPublic);
+                var oldQueues = (System.Collections.IDictionary)field.GetValue(f.Owner);
+                var newQueues = (System.Collections.IDictionary)field.GetValue(replacement);
+                foreach (System.Collections.DictionaryEntry entry in oldQueues) newQueues.Add(entry.Key, entry.Value);
+                f.Owner.DestroyEditorOfflineOwner();
+                Static(typeof(BackendManager), "_instance").SetValue(null, replacement);
+                f.Authenticate("A", replacement); replacement.LoadAllStageData(false);
+                var current = UserInfo.SaveStageDataAsync(EStage.Stage1);
+                f.Monotonic = 30; f.Wall = 30; replacement.PollEditorStageSaveTimeouts();
+                Assert.That(old.Status, Is.EqualTo(StageSaveStatus.Superseded));
+                Assert.That(current.Status, Is.EqualTo(StageSaveStatus.Pending));
+                Assert.That(notifications, Is.Zero);
+                Assert.That(f.Writes.Count, Is.EqualTo(1));
+                f.Writes[0].Reply(Response("204", ""));
+                Assert.That(notifications, Is.Zero);
+                Assert.That(f.Writes.Count, Is.EqualTo(2));
+                f.Ack(1);
+                Assert.That(current.Status, Is.EqualTo(StageSaveStatus.Succeeded));
+            }
+            finally { replacement.DestroyEditorOfflineOwner(); }
+        }
+    }
+
+    [Test]
     public void AccountChange_LateGetAndAckAndRetryCannotUseAnotherAccountsStage()
     {
         using (var f = new MemorySession())
@@ -618,6 +808,7 @@ public class StageWaitingSaveGuardTests
         private readonly object oldStages, oldOwner;
         internal bool DelayReads;
         internal bool FailSaveRead, RejectNextWrite, ThrowAfterWrite;
+        internal double Monotonic, Wall;
         internal string ReadMode;
         public bool LoggedIn { get; private set; }
         public bool NativeLoggedIn => LoggedIn;
@@ -635,21 +826,25 @@ public class StageWaitingSaveGuardTests
                 Rows[(EStage)i] = JObject.Parse(data.GetParam().GetJson());
             }
             Owner = BackendManager.CreateEditorOfflineOwner(this, this, UserInfo.StaffPurchaseWallet, _ => throw new Exception("No draws"), _ => { });
+            Owner.SetEditorStageSaveClocks(() => Monotonic, () => Wall);
             Static(typeof(BackendManager), "_instance").SetValue(null, Owner);
             Authenticate("A");
         }
-        internal void Authenticate(string account)
+        internal void Authenticate(string account, BackendManager owner = null)
         {
-            LoggedIn = false; var auth = Owner.BeginGameDataAuthentication(GameDataAuthenticationKind.Guest);
+            owner = owner ?? Owner;
+            LoggedIn = false; var auth = owner.BeginGameDataAuthentication(GameDataAuthenticationKind.Guest);
             // Match real SDK inDate strings; Json.NET must not normalize these as dates.
             AccountInDate = account == "A" ? "2026-10-14T00:00:00.001Z" : "2026-10-14T00:00:00.002Z"; LoggedIn = true;
-            Assert.That(Owner.NotifyFederationLoginSuccess(auth, Response("200", "")), Is.True);
-            Owner.GetAndRestoreGameDataAsync((_, result) => Assert.That(result.Status, Is.EqualTo(GameDataRestoreStatus.Ready), result.Reason));
+            Assert.That(owner.NotifyFederationLoginSuccess(auth, Response("200", "")), Is.True);
+            owner.GetAndRestoreGameDataAsync((_, result) => Assert.That(result.Status, Is.EqualTo(GameDataRestoreStatus.Ready), result.Reason));
         }
         internal void SetQueue(EStage stage, JToken value, bool legacy = false)
         { if (legacy) Rows[stage].Remove(WaitingPartySaveData.FieldName); Rows[stage][legacy ? "WaitingCustomerIdList" : WaitingPartySaveData.FieldName] = value.DeepClone(); }
         internal JToken Queue(EStage stage, bool legacy = false) => Rows[stage][legacy ? "WaitingCustomerIdList" : WaitingPartySaveData.FieldName];
         internal void LoadAll() => Owner.LoadAllStageData(false);
+        internal void Advance(double monotonic, double wall)
+        { Monotonic += monotonic; Wall += wall; Owner.PollEditorStageSaveTimeouts(); }
         internal StageInfo Reload(EStage stage)
         { var result = new StageInfo(); Assert.That(UserInfo.TryApplyStageDataResponse(stage, Read(stage, AccountInDate), () => true, result.LoadData, null), Is.True); return result; }
         internal void Ack(int index)

@@ -15,6 +15,7 @@ namespace Muks.BackEnd
         private StageSaveStatus _status = StageSaveStatus.Pending;
         internal Func<bool> Current;
         internal Action Start;
+        internal Action CheckTimeout;
         internal Action<StageSaveRequest> Completed;
         internal GameDataRestoreQuery Query;
         internal bool Finished;
@@ -64,6 +65,43 @@ namespace Muks.BackEnd
         private static readonly Dictionary<string, StageSaveQueue> LiveStageSaveQueues = new Dictionary<string, StageSaveQueue>();
         private readonly Dictionary<string, StageSaveQueue> _offlineStageSaveQueues = new Dictionary<string, StageSaveQueue>();
         private Dictionary<string, StageSaveQueue> StageSaveQueues => IsOfflineOwner ? _offlineStageSaveQueues : LiveStageSaveQueues;
+        private const double StageResponseTimeoutSeconds = 30;
+        private Func<double> _stageMonotonicSeconds = () => (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
+        private Func<double> _stageWallSeconds = () => (double)DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond;
+        private readonly List<StageSaveRequest> _stageTimeoutHeads = new List<StageSaveRequest>();
+        private bool _pollingStageTimeouts;
+
+#if UNITY_EDITOR
+        public void SetEditorStageSaveClocks(Func<double> monotonic, Func<double> wall)
+        {
+            if (!IsOfflineOwner || monotonic == null || wall == null)
+                throw new InvalidOperationException("An offline owner and explicit Stage clocks are required.");
+            foreach (var gate in StageSaveQueues.Values)
+                if (gate.Requests.Count != 0) throw new InvalidOperationException("Stage requests are already pending.");
+            _stageMonotonicSeconds = monotonic;
+            _stageWallSeconds = wall;
+        }
+
+        public void PollEditorStageSaveTimeouts()
+        {
+            if (!IsOfflineOwner) throw new InvalidOperationException("Only an offline owner can poll Stage test clocks.");
+            PollStageSaveTimeouts();
+        }
+#endif
+
+        private void PollStageSaveTimeouts()
+        {
+            if (_pollingStageTimeouts) return;
+            _pollingStageTimeouts = true;
+            try
+            {
+                foreach (var gate in StageSaveQueues.Values)
+                    if (gate.Requests.Count != 0 && gate.Requests.Peek().CheckTimeout != null)
+                        _stageTimeoutHeads.Add(gate.Requests.Peek());
+                foreach (var head in _stageTimeoutHeads) head.CheckTimeout?.Invoke();
+            }
+            finally { _stageTimeoutHeads.Clear(); _pollingStageTimeouts = false; }
+        }
 
         internal void BindStageSaveDestination(EStage stage, StageInfo source, BackendReturnObject response)
         {
@@ -123,6 +161,7 @@ namespace Muks.BackEnd
             }
             void HoldUnknown(string reason)
             {
+                request.CheckTimeout = null;
                 bool wasCompleting = gate.Completing;
                 gate.Completing = true;
                 try { request.MarkIndeterminate(reason); }
@@ -131,6 +170,7 @@ namespace Muks.BackEnd
             void Finish(StageSaveStatus status, string reason)
             {
                 if (request.Finished) return;
+                request.CheckTimeout = null;
                 bool current = request.Current();
                 if (!current) { status = StageSaveStatus.Superseded; request.Completed = null; }
                 bool ownsHead = queue.Count > 0 && ReferenceEquals(queue.Peek(), request);
@@ -140,6 +180,21 @@ namespace Muks.BackEnd
                 try { request.Finish(status, reason); }
                 finally { gate.Completing = wasCompleting; if (ownsHead) StartHead(); }
             }
+            void ArmTimeout(Action timeout)
+            {
+                double monotonicStart = _stageMonotonicSeconds();
+                double wallStart = _stageWallSeconds();
+                request.CheckTimeout = () =>
+                {
+                    if (request.Finished) { request.CheckTimeout = null; return; }
+                    // The wall clock counts suspension; monotonic time also handles a
+                    // backwards wall-clock adjustment. A forward adjustment can expire early.
+                    if (_stageMonotonicSeconds() - monotonicStart < StageResponseTimeoutSeconds
+                        && _stageWallSeconds() - wallStart < StageResponseTimeoutSeconds) return;
+                    request.CheckTimeout = null;
+                    timeout();
+                };
+            }
             request.Start = () =>
             {
                 if (request.Started || request.Finished) return;
@@ -147,10 +202,13 @@ namespace Muks.BackEnd
                 if (!request.Current()) { Finish(StageSaveStatus.Superseded, "Stage save session changed"); return; }
                 var writer = StageDataTransport as IStageDataWriteTransport;
                 if (writer == null) { Finish(StageSaveStatus.Held, "Stage write transport unavailable"); return; }
+                ArmTimeout(() => Finish(StageSaveStatus.Failed, "Stage read timed out before transmission"));
                 bool readHandled = false;
                 void Receive(BackendReturnObject response)
                 {
+                    request.CheckTimeout?.Invoke();
                     if (readHandled || request.Finished) return; readHandled = true;
+                    request.CheckTimeout = null;
                     if (!request.Current()) { Finish(StageSaveStatus.Superseded, "Late Stage read"); return; }
                     if (response == null || !response.IsSuccess()) { Finish(StageSaveStatus.Failed, "Stage read failed"); return; }
                     // Never decode the protected queue to locate the row. Never insert
@@ -159,6 +217,7 @@ namespace Muks.BackEnd
                     { Finish(StageSaveStatus.Held, "Exact existing Stage row unavailable"); return; }
                     Param Latest()
                     {
+                        request.CheckTimeout?.Invoke();
                         if (!request.Current() || request.Finished) throw new InvalidOperationException("Stale Stage save");
                         var values = source.SaveData().GetParam(true);
                         if (!BindFirstTutorialStageSaveGuard(stage + "Data", values, request.Current)())
@@ -166,6 +225,7 @@ namespace Muks.BackEnd
                         request.WaitingQueuePreserved = !source.WaitingParties.CanSave;
                         request.TransmittedJson = values.GetJson();
                         request.WriteStarted = true;
+                        ArmTimeout(() => HoldUnknown("Stage write response timed out; later saves are blocked"));
                         return values;
                     }
                     bool callbackThrew = false;
@@ -173,6 +233,7 @@ namespace Muks.BackEnd
                     {
                         try
                         {
+                            request.CheckTimeout?.Invoke();
                             if (request.Finished) return;
                             if (reply != null && reply.IsSuccess() && request.WriteStarted)
                                 Finish(StageSaveStatus.Succeeded, null);
@@ -185,6 +246,11 @@ namespace Muks.BackEnd
                     }
                     try
                     {
+                        ArmTimeout(() =>
+                        {
+                            if (!request.WriteStarted)
+                                Finish(StageSaveStatus.Failed, "Stage write timed out before transmission");
+                        });
                         writer.Update(stage, query.AccountInDate, row, Latest,
                             () => !request.Finished && request.Current(), asynchronous, ReceiveWrite);
                     }
@@ -198,7 +264,7 @@ namespace Muks.BackEnd
                 }
                 try
                 {
-                    writer.ReadForSave(stage, query.AccountInDate, request.Current, asynchronous, Receive);
+                    writer.ReadForSave(stage, query.AccountInDate, () => !request.Finished && request.Current(), asynchronous, Receive);
                 }
                 catch (Exception error)
                 {

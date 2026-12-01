@@ -201,6 +201,7 @@ namespace Muks.BackEnd
         }
         private void Update()
         {
+            PollStageSaveTimeouts();
             if (_deferredTutorialStageSave == null) return;
             if (!GameDataRestore.IsCurrent(_deferredTutorialStageSave)) { _deferredTutorialStageSave = null; return; }
             if (!StaffRuntime.CanMutate || IsFirstTutorialProtected || IsOfflineOwner) return;
