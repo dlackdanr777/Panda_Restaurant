@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Muks.UI;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -46,7 +47,18 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         public float DisplayedAt;
         public float HouseReturnSpeed, HouseReturnTimeout;
         public long DisplaySequence;
+        public bool FloorMinYValid;
+        public Vector2[] FloorMinYVertices;
+        public bool FloorMinYFacingLeft;
+        public float FloorMinYScaleX, FloorMinYScaleY;
+        public Quaternion FloorMinYRotation;
+        public float FloorMinY;
     }
+
+    private static readonly ProfilerMarker FloorMinYMarker = new ProfilerMarker("EnhancementFairy.FloorMinY");
+#if UNITY_EDITOR
+    internal int FloorMinYRecalculationCount { get; private set; }
+#endif
 
     private readonly Dictionary<string, GachaItemData> _catalog = new Dictionary<string, GachaItemData>(StringComparer.Ordinal);
     private readonly HashSet<string> _owned = new HashSet<string>(StringComparer.Ordinal);
@@ -863,6 +875,7 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         view.SpriteCenter = bounds.center;
         view.SpriteVertices = sprite.vertices;
         view.SpriteTriangles = sprite.triangles;
+        InvalidateFloorMinY(view);
         view.Scale = _settings.SpriteHeight / Mathf.Max(0.01f, bounds.size.y);
         view.ArrivalRemaining = 0f;
         view.ArrivalStarted = false;
@@ -1120,6 +1133,7 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         view.Root.gameObject.SetActive(false);
         view.Body.sprite = null;
         view.Brain = null;
+        InvalidateFloorMinY(view);
         _views.RemoveAt(index);
         _pool.Add(view);
     }
@@ -1187,6 +1201,48 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
             Reconcile();
     }
 
+    private static void InvalidateFloorMinY(View view)
+    {
+        view.FloorMinYValid = false;
+        view.FloorMinYVertices = null;
+    }
+
+    // Lift and root position do not change the transformed mesh, so only the
+    // exact vertex/flip/scale/rotation inputs decide whether to rescan.
+    private float GetFloorMinY(View view, bool facingLeft, Vector3 bodyScale, Quaternion rotation)
+    {
+        var vertices = view.SpriteVertices;
+        if (view.FloorMinYValid && ReferenceEquals(view.FloorMinYVertices, vertices)
+            && view.FloorMinYFacingLeft == facingLeft
+            && view.FloorMinYScaleX == bodyScale.x && view.FloorMinYScaleY == bodyScale.y
+            && view.FloorMinYRotation.x == rotation.x && view.FloorMinYRotation.y == rotation.y
+            && view.FloorMinYRotation.z == rotation.z && view.FloorMinYRotation.w == rotation.w)
+            return view.FloorMinY;
+        using (FloorMinYMarker.Auto())
+        {
+#if UNITY_EDITOR
+            FloorMinYRecalculationCount++;
+#endif
+            // A sprite's pivot, tilt, flip and squash must not lift its lowest mesh point.
+            float minY = float.PositiveInfinity;
+            foreach (var vertex in vertices)
+            {
+                var point = new Vector3((facingLeft ? -vertex.x : vertex.x) * bodyScale.x,
+                    vertex.y * bodyScale.y, 0f);
+                minY = Mathf.Min(minY, (rotation * point).y);
+            }
+            if (float.IsInfinity(minY)) minY = 0f;
+            view.FloorMinYVertices = vertices;
+            view.FloorMinYFacingLeft = facingLeft;
+            view.FloorMinYScaleX = bodyScale.x;
+            view.FloorMinYScaleY = bodyScale.y;
+            view.FloorMinYRotation = rotation;
+            view.FloorMinY = minY;
+            view.FloorMinYValid = true;
+            return minY;
+        }
+    }
+
     private void Render(View view)
     {
         if (view.Root == null || view.Body == null || view.Brain == null) return;
@@ -1223,15 +1279,7 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         }
         var rotation = Quaternion.Euler(0f, 0f, revealed ? Mathf.Sin(jumpWave * 2f) * 7f : brain.Tilt);
         if (physical) rotation = Quaternion.Euler(0f, 0f, view.PhysicsBody.Angle);
-        // A sprite's pivot, tilt, flip and squash must not lift its lowest mesh point.
-        float minY = float.PositiveInfinity;
-        foreach (var vertex in view.SpriteVertices)
-        {
-            var point = new Vector3((brain.FacingLeft ? -vertex.x : vertex.x) * bodyScale.x,
-                vertex.y * bodyScale.y, 0f);
-            minY = Mathf.Min(minY, (rotation * point).y);
-        }
-        if (float.IsInfinity(minY)) minY = 0f;
+        float minY = GetFloorMinY(view, brain.FacingLeft, bodyScale, rotation);
         float lift = revealed
             ? Mathf.Abs(Mathf.Sin(jumpWave)) * Mathf.Max(0f, _settings.HopHeight) * Mathf.Lerp(1f, .7f, progress)
             : brain.VisualHeight + view.HouseLift;

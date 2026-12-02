@@ -473,6 +473,133 @@ public sealed class EnhancementFairyTests
         }
     }
 
+    [Test]
+    public void FloorMinYIsReusedForUnchangedPoseButPositionAndLiftStillUpdate()
+    {
+        using (var f = new Fixture())
+        {
+            f.Habitat.RestoreOwnership(new[] { "ITEM0" });
+            object view = FairyView(f, "ITEM0");
+            var brain = f.Habitat.GetActiveBrain(0);
+            var body = f.Host.transform.Find("Fairy ITEM0/Item sprite").GetComponent<SpriteRenderer>();
+            RenderView(f, view);
+            int count = f.Habitat.FloorMinYRecalculationCount;
+            for (int i = 0; i < 5; i++) RenderView(f, view);
+            Assert.That(f.Habitat.FloorMinYRecalculationCount, Is.EqualTo(count), "Identical pose must not rescan vertices");
+
+            var ground = brain.GroundPosition + new Vector2(1.25f, 0f);
+            Set(brain, "<GroundPosition>k__BackingField", ground);
+            EnhancementFairyStage1Host.Set(view, "HouseLift", .3f);
+            RenderView(f, view);
+            Assert.That(f.Habitat.FloorMinYRecalculationCount, Is.EqualTo(count), "Position and lift do not transform the mesh");
+            Assert.That((Vector2)body.transform.parent.localPosition, Is.EqualTo(ground));
+            AssertFloorContact(body, brain.VisualHeight + .3f);
+        }
+    }
+
+    [Test]
+    public void FloorMinYRecomputesForFlipRotationScaleSquashAndTouchPress()
+    {
+        var texture = new Texture2D(4, 4);
+        var offset = Sprite.Create(texture, new Rect(0f, 0f, 4f, 4f), new Vector2(.1f, .5f));
+        try
+        {
+            using (var f = new Fixture())
+            {
+                Set(f.Items[0], "_sprite", offset);
+                f.Habitat.RestoreOwnership(new[] { "ITEM0" });
+                object view = FairyView(f, "ITEM0");
+                var brain = f.Habitat.GetActiveBrain(0);
+                var body = f.Host.transform.Find("Fairy ITEM0/Item sprite").GetComponent<SpriteRenderer>();
+                Set(brain, "<Tilt>k__BackingField", 12f);
+                var changes = new Action[]
+                {
+                    () => Set(brain, "<FacingLeft>k__BackingField", !brain.FacingLeft),
+                    () => Set(brain, "<Tilt>k__BackingField", -9f),
+                    () => EnhancementFairyStage1Host.Set(view, "Scale", (float)EnhancementFairyStage1Host.Get(view, "Scale") * 1.3f),
+                    () => EnhancementFairyStage1Host.Set(view, "HouseScale", .7f),
+                    () => Set(brain, "<Squash>k__BackingField", .08f),
+                    () => { Set(f.Habitat, "_touchView", view); Set(f.Habitat, "_touchElapsed", f.Settings.SafeTouchPressSeconds); },
+                };
+                RenderView(f, view);
+                foreach (var change in changes)
+                {
+                    int count = f.Habitat.FloorMinYRecalculationCount;
+                    change();
+                    RenderView(f, view);
+                    Assert.That(f.Habitat.FloorMinYRecalculationCount, Is.EqualTo(count + 1));
+                    AssertFloorContact(body, brain.VisualHeight);
+                }
+                Set(f.Habitat, "_touchView", null);
+            }
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(offset);
+            UnityEngine.Object.DestroyImmediate(texture);
+        }
+    }
+
+    [Test]
+    public void PooledViewReusedForAnotherFairyDoesNotKeepTheOldFloorMinY()
+    {
+        var texture = new Texture2D(4, 4);
+        var offset = Sprite.Create(texture, new Rect(0f, 0f, 4f, 4f), new Vector2(.1f, .5f));
+        try
+        {
+            using (var f = new Fixture())
+            {
+                Set(f.Items[1], "_sprite", offset);
+                f.Habitat.RestoreOwnership(new[] { "ITEM0" });
+                object view = FairyView(f, "ITEM0");
+                RenderView(f, view);
+                f.Habitat.RestoreOwnership(Array.Empty<string>());
+                Assert.That((bool)EnhancementFairyStage1Host.Get(view, "FloorMinYValid"), Is.False);
+                Assert.That(EnhancementFairyStage1Host.Get(view, "FloorMinYVertices"), Is.Null);
+                int count = f.Habitat.FloorMinYRecalculationCount;
+                f.Habitat.RestoreOwnership(new[] { "ITEM1" });
+                Assert.That(FairyView(f, "ITEM1"), Is.SameAs(view));
+                Assert.That(f.Habitat.FloorMinYRecalculationCount, Is.GreaterThan(count), "A new sprite must rescan its own vertices");
+                var brain = f.Habitat.GetActiveBrain(0);
+                Set(brain, "<FacingLeft>k__BackingField", true);
+                Set(brain, "<Tilt>k__BackingField", 15f);
+                RenderView(f, view);
+                var body = f.Host.transform.Find("Fairy ITEM1/Item sprite").GetComponent<SpriteRenderer>();
+                Assert.That(body.sprite, Is.SameAs(offset));
+                AssertFloorContact(body, brain.VisualHeight);
+            }
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(offset);
+            UnityEngine.Object.DestroyImmediate(texture);
+        }
+    }
+
+    private static object FairyView(Fixture f, string id)
+    {
+        foreach (object view in (System.Collections.IList)EnhancementFairyStage1Host.Get(f.Habitat, "_views"))
+            if (((EnhancementFairyBrain)EnhancementFairyStage1Host.Get(view, "Brain")).ItemId == id) return view;
+        throw new InvalidOperationException(id);
+    }
+
+    private static void RenderView(Fixture f, object view) => EnhancementFairyStage1Host.Invoke(f.Habitat, "Render", view);
+
+    // Reference: the original per-vertex scan over the rendered flip/scale/rotation.
+    private static void AssertFloorContact(SpriteRenderer body, float lift)
+    {
+        var transform = body.transform;
+        float expected = float.PositiveInfinity;
+        foreach (var vertex in body.sprite.vertices)
+        {
+            var point = new Vector3((body.flipX ? -vertex.x : vertex.x) * transform.localScale.x,
+                vertex.y * transform.localScale.y, 0f);
+            expected = Mathf.Min(expected, (transform.localRotation * point).y);
+        }
+        Assert.That(transform.localPosition.y, Is.EqualTo(-expected + lift).Within(1e-5f));
+        Assert.That(MeshBottom(body) - transform.parent.position.y, Is.EqualTo(lift).Within(1e-4f));
+    }
+
     internal static float MeshBottom(SpriteRenderer body)
     {
         float result = float.PositiveInfinity;
