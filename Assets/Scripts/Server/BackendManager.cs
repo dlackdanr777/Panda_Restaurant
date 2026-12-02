@@ -1956,9 +1956,47 @@ namespace Muks.BackEnd
                 if (!TryAddQuestStaffGrantSaveField(values, out error)) throw new InvalidOperationException(error);
                 return values;
             }, isSessionCurrent: () => IsCurrentGameDataSaveSession(query, target));
+            owner.UseResponseClocks(() => (_gameDataSaveMonotonicSeconds ?? GameDataSaveCoordinator.DefaultMonotonicSeconds)(),
+                () => (_gameDataSaveWallSeconds ?? GameDataSaveCoordinator.DefaultWallSeconds)());
             _gameDataSaveQuery = query;
             _gameDataSaveCoordinator = owner;
             return owner;
+        }
+
+        // Stage 저장과 같은 SDK 쓰기 응답 기준. 팝업스토어 영업 저장은 기존 10초 감시를 그대로 유지한다.
+        private const double GameDataResponseTimeoutSeconds = 30;
+        private const double PopupStoreGameDataResponseTimeoutSeconds = 10;
+        // Uninitialized test owners skip field initializers, so null means the coordinator default clocks.
+        private Func<double> _gameDataSaveMonotonicSeconds, _gameDataSaveWallSeconds;
+
+#if UNITY_EDITOR
+        internal void SetEditorGameDataSaveClocks(Func<double> monotonic, Func<double> wall)
+        {
+            if (monotonic == null || wall == null) throw new ArgumentNullException(nameof(monotonic));
+            if (_gameDataSaveCoordinator?.State == GameDataSaveCoordinatorState.Sending)
+                throw new InvalidOperationException("GameData 저장 응답을 기다리는 중에는 시계를 바꿀 수 없습니다.");
+            _gameDataSaveMonotonicSeconds = monotonic;
+            _gameDataSaveWallSeconds = wall;
+        }
+
+        internal bool PollEditorGameDataSaveResponseTimeout() => PollGameDataSaveResponseTimeout();
+#endif
+
+        /// <summary>
+        /// 화면과 무관한 DontDestroyOnLoad 소유자의 Update에서 현재 세션 조정기만 검사한다.
+        /// 계정 전환/로그아웃으로 교체된 이전 조정기는 참조하지 않으며, 파괴 후에는 검사하지 않는다.
+        /// 앱 일시정지 중에는 Update가 없고, 복귀 후 첫 검사에서 UTC 경과 시간으로 만료를 판단한다.
+        /// </summary>
+        private bool PollGameDataSaveResponseTimeout()
+        {
+            if (_destroyCleanupDone) return false;
+            var coordinator = _gameDataSaveCoordinator;
+            if (coordinator == null || coordinator.State != GameDataSaveCoordinatorState.Sending) return false;
+            var popup = _popupAccountState?.Operation;
+            bool popupSave = popup != null && !popup.Committed && popup.Identity.Matches(coordinator.CurrentIdentity);
+            return popupSave
+                ? coordinator.PollResponseTimeout(PopupStoreGameDataResponseTimeoutSeconds, "저장 응답 확인 중입니다. 같은 요청을 다시 보내지 않습니다.")
+                : coordinator.PollResponseTimeout(GameDataResponseTimeoutSeconds, "저장 응답이 지연되어 결과를 확인 중입니다. 같은 요청을 다시 보내지 않습니다.");
         }
 
         /// <summary>접수/전송/성공은 ticket에서 구분한다. 앞선 완료 후 전체 최신 자료를 생성하며 병합 시 Param을 보관하지 않는다.</summary>

@@ -546,9 +546,16 @@ public partial class StaffStageMigrationCollectionTests
             try
             {
                 var bridge = PopupBridge(fixture, PopupStoreGameDataTestData.Finalized(PopupStoreGradeTier.C, 0), out var journal);
+                double seconds = 0;
+                fixture.Manager.SetEditorGameDataSaveClocks(() => seconds, () => seconds);
                 PopupStoreAccountClaimResult response = null;
                 bridge.ClaimRecovery(value => response = value);
-                bridge.ObserveElapsed(10);
+                bridge.ObserveElapsed(60);
+                Assert.That(response, Is.Null, "The screen tick no longer owns the save-response watch.");
+                seconds = 9.9; Assert.That(fixture.Manager.PollEditorGameDataSaveResponseTimeout(), Is.False);
+                Assert.That(response, Is.Null);
+                seconds = 10; Assert.That(fixture.Manager.PollEditorGameDataSaveResponseTimeout(), Is.True);
+                Assert.That(fixture.Manager.PollEditorGameDataSaveResponseTimeout(), Is.False);
                 Assert.That(response?.State, Is.EqualTo(PopupStoreAccountClaimState.Pending));
                 Assert.That(UserInfo.Dia, Is.EqualTo(110)); Assert.That(journal.Intents.Count, Is.EqualTo(1));
                 bridge.ClaimRecovery(value => Assert.That(value.State, Is.EqualTo(PopupStoreAccountClaimState.Pending)));

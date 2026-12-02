@@ -51,6 +51,44 @@ public partial class StaffStageMigrationCollectionTests
     }
 
     [Test]
+    public void AccountRuntime_OrdinaryAutosaveResponseWatchRunsOnOwnerAndStopsAtSessionChange()
+    {
+        using (var scope = new RuntimeStaffScope(Catalog()))
+        {
+            var fixture = CreateAccountRuntimeFixture(out _);
+            double clock = 0;
+            fixture.Manager.SetEditorGameDataSaveClocks(() => clock, () => clock);
+            int successes = 0, failures = 0;
+            var request = fixture.Manager.RequestGameDataAutosave(_ => successes++, _ => failures++);
+            var coordinator = fixture.Manager.CurrentGameDataSaveCoordinator;
+            Assert.That(fixture.Game.Writes, Is.EqualTo(1));
+            clock = 29.9;
+            Assert.That(fixture.Manager.PollEditorGameDataSaveResponseTimeout(), Is.False);
+            clock = 30;
+            Assert.That(fixture.Manager.PollEditorGameDataSaveResponseTimeout(), Is.True);
+            Assert.That(fixture.Manager.PollEditorGameDataSaveResponseTimeout(), Is.False);
+            Assert.That(request.Status, Is.EqualTo(GameDataSaveRequestStatus.Indeterminate));
+            Assert.That(failures, Is.EqualTo(1));
+            Assert.That(fixture.Game.Writes, Is.EqualTo(1), "Timeout never resends.");
+            fixture.Game.WriteReplies[0](Bro("204", ""));
+            Assert.That(successes, Is.EqualTo(1));
+            Assert.That(request.Status, Is.EqualTo(GameDataSaveRequestStatus.SuccessConfirmed));
+            Assert.That(coordinator.State, Is.EqualTo(GameDataSaveCoordinatorState.Idle));
+
+            fixture.Manager.RequestGameDataAutosave(_ => successes++, _ => failures++);
+            Assert.That(fixture.Game.Writes, Is.EqualTo(2));
+            fixture.Manager.InvalidateGameDataRestore();
+            clock = 100;
+            Assert.That(fixture.Manager.PollEditorGameDataSaveResponseTimeout(), Is.False);
+            Assert.That(coordinator.State, Is.EqualTo(GameDataSaveCoordinatorState.InvalidatedAfterSend));
+            Assert.That(Owners().Contains(coordinator), Is.True, "The sent write keeps its target protection.");
+            fixture.Game.WriteReplies[1](Bro("204", ""));
+            Assert.That(successes, Is.EqualTo(1));
+            Assert.That(failures, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
     public void AccountRuntime_LegacyAccountHasNoFallbackTokenWallet()
     {
         using (var scope = new RuntimeStaffScope(Catalog()))

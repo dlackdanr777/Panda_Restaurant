@@ -30,6 +30,14 @@ namespace Muks.BackEnd
         private bool _sendInvoked;
         private SaveBatch _active;
         private GameDataMailSaveLease _mailLease;
+        // 응답 미도착 감시: 실제 SDK 전송 직전에만 기록한다. 대기 중 배치/후속 자동 저장은 이 값을 바꾸지 않는다.
+        private Func<double> _monotonicSeconds = DefaultMonotonicSeconds;
+        private Func<double> _wallSeconds = DefaultWallSeconds;
+        private GameDataSaveIdentity _watchedIdentity;
+        private double _watchMonotonicStart, _watchWallStart;
+        internal static double DefaultMonotonicSeconds()
+            => (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
+        internal static double DefaultWallSeconds() => (double)DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond;
         internal StaffMigrationExecution ActiveStaffMigration => _active?.Migration;
         internal StaffGachaPurchaseExecution ActiveStaffPurchase => _active?.Purchase;
         internal FirstTutorialExecution ActiveFirstTutorial => _active?.Tutorial;
@@ -382,6 +390,36 @@ namespace Muks.BackEnd
             return true;
         }
 
+        /// <summary>
+        /// 전송 시각 기준 시계. Time.timeScale과 무관하다. 소유자 생성 직후 또는 테스트에서만 교체한다.
+        /// </summary>
+        internal void UseResponseClocks(Func<double> monotonicSeconds, Func<double> wallSeconds)
+        {
+            if (monotonicSeconds == null || wallSeconds == null) throw new ArgumentNullException(nameof(monotonicSeconds));
+            if (_watchedIdentity != null && State == GameDataSaveCoordinatorState.Sending)
+                throw new InvalidOperationException("응답 감시 중에는 시계를 바꿀 수 없습니다.");
+            _monotonicSeconds = monotonicSeconds;
+            _wallSeconds = wallSeconds;
+        }
+
+        /// <summary>
+        /// 실제 전송된 현재 요청이 제한 시간 안에 응답하지 않으면 MarkResponseMissing으로 한 번만 미확정 처리한다.
+        /// 재전송·잠금 해제·실패 확정은 하지 않는다. 원래 요청의 늦은 성공 응답은 기존 경로로 계속 수용한다.
+        /// 단조 시계는 시계 역행을, UTC 벽시계는 앱 일시정지 동안 흐른 시간을 반영한다(둘 중 먼저 도달하면 만료).
+        /// </summary>
+        public bool PollResponseTimeout(double limitSeconds, string reason)
+        {
+            var identity = _watchedIdentity;
+            if (identity == null) return false;
+            if (State != GameDataSaveCoordinatorState.Sending || !ReferenceEquals(identity, CurrentIdentity))
+            { _watchedIdentity = null; return false; }
+            if (!(limitSeconds > 0)) return false;
+            if (_monotonicSeconds() - _watchMonotonicStart < limitSeconds
+                && _wallSeconds() - _watchWallStart < limitSeconds) return false;
+            _watchedIdentity = null; // 알림 콜백 재진입 전에 감시를 종료한다.
+            return MarkResponseMissing(identity, reason);
+        }
+
         private bool IsStopped => State == GameDataSaveCoordinatorState.Indeterminate
             || State == GameDataSaveCoordinatorState.LocalCompletionFailed
             || State == GameDataSaveCoordinatorState.InvalidatedAfterSend;
@@ -451,6 +489,9 @@ namespace Muks.BackEnd
                 request.SetState(GameDataSaveRequestStatus.Sending, null, null);
             if (!CheckAutosaveGuard(batch, out error)) { RejectBeforeSend(batch, error); return false; }
             if (!EnsureSession()) return false;
+            _watchedIdentity = batch.Identity;
+            _watchMonotonicStart = _monotonicSeconds();
+            _watchWallStart = _wallSeconds();
             _sendInvoked = true; // 이후 전송 전 거절 receipt가 오면 미전송임을 다시 확정할 수 있다.
             _updater.Send(batch.Identity, payload, HandleReceipt);
             if (LastReceipt != null && batch.Identity.Matches(LastReceipt.Identity)

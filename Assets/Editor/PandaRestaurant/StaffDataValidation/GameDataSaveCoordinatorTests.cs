@@ -212,6 +212,145 @@ public class GameDataSaveCoordinatorTests
     }
 
     [Test]
+    public void ResponseWatch_TimesOutOnlySentRequestOnceAndLateSuccessConfirmsQueuedSaveOnce()
+    {
+        var target = Target();
+        var transport = new FakeTransport();
+        double monotonic = 0, wall = 0;
+        int latestCalls = 0, firstConfirmed = 0, queuedConfirmed = 0, indeterminate = 0;
+        var coordinator = new GameDataSaveCoordinator(target, Sender(target, transport),
+            () => { latestCalls++; return Values(110, Account(55)); });
+        coordinator.UseResponseClocks(() => monotonic, () => wall);
+        Assert.That(coordinator.PollResponseTimeout(30, "idle"), Is.False);
+
+        var first = coordinator.RequestAutosave(_ => firstConfirmed++, request =>
+        { if (request.Status == GameDataSaveRequestStatus.Indeterminate) indeterminate++; });
+        var firstIdentity = coordinator.CurrentIdentity;
+        Assert.That(transport.Calls.Count, Is.EqualTo(1));
+        monotonic = wall = 20; // A later autosave waits in FIFO and must not re-arm the sent request.
+        var queued = coordinator.EnqueueSave(() => Values(90, Account(55)), _ => queuedConfirmed++);
+        Assert.That(queued.Status, Is.EqualTo(GameDataSaveRequestStatus.Accepted));
+        monotonic = wall = 29.9;
+        Assert.That(coordinator.PollResponseTimeout(30, "watch"), Is.False);
+        Assert.That(coordinator.State, Is.EqualTo(GameDataSaveCoordinatorState.Sending));
+
+        monotonic = wall = 30;
+        Assert.That(coordinator.PollResponseTimeout(30, "watch timeout"), Is.True);
+        Assert.That(coordinator.State, Is.EqualTo(GameDataSaveCoordinatorState.Indeterminate));
+        Assert.That(first.Status, Is.EqualTo(GameDataSaveRequestStatus.Indeterminate));
+        Assert.That(coordinator.LastReceipt.SendStarted, Is.True);
+        Assert.That(queued.Status, Is.EqualTo(GameDataSaveRequestStatus.Accepted), "Unsent work is never timed out.");
+        monotonic = wall = 500;
+        Assert.That(coordinator.PollResponseTimeout(30, "repeat"), Is.False);
+        Assert.That(coordinator.MarkResponseMissing(firstIdentity, "repeat"), Is.False);
+        Assert.That(indeterminate, Is.EqualTo(1));
+        Assert.That(coordinator.MarkAutosaveNeeded(), Is.False);
+        Assert.That(coordinator.RequestAutosave().Status, Is.EqualTo(GameDataSaveRequestStatus.RejectedBeforeSend));
+        Assert.That(coordinator.CanStartPurchase, Is.False);
+        Assert.That(GameDataSaveCoordinator.IsTargetBlocked(target), Is.True);
+        Assert.That(transport.Calls.Count, Is.EqualTo(1), "No resend or later write while unresolved.");
+
+        transport.Reply(0, firstIdentity, Success());
+        Assert.That(firstConfirmed, Is.EqualTo(1));
+        Assert.That(first.Status, Is.EqualTo(GameDataSaveRequestStatus.SuccessConfirmed));
+        Assert.That(transport.Calls.Count, Is.EqualTo(2), "The queued save starts once after the late success.");
+        Assert.That(coordinator.CurrentIdentity, Is.SameAs(queued.Identity));
+        transport.Reply(0, firstIdentity, Success());
+        transport.Reply(0, firstIdentity, Success());
+        Assert.That(firstConfirmed, Is.EqualTo(1));
+        Assert.That(transport.Calls.Count, Is.EqualTo(2));
+        Assert.That(indeterminate, Is.EqualTo(1));
+
+        // The queued save waited 480s before sending; only time after its own send counts.
+        monotonic = wall = 529.9;
+        Assert.That(coordinator.PollResponseTimeout(30, "second"), Is.False);
+        transport.Reply(1, queued.Identity, Success());
+        Assert.That(queuedConfirmed, Is.EqualTo(1));
+        // The dirty mark recorded while unresolved becomes exactly one fresh autosave after the FIFO.
+        Assert.That(transport.Calls.Count, Is.EqualTo(3));
+        Assert.That(latestCalls, Is.EqualTo(2));
+        transport.Reply(2, transport.Calls[2].Identity, Success());
+        Assert.That(coordinator.State, Is.EqualTo(GameDataSaveCoordinatorState.Idle));
+        monotonic = wall = 1000;
+        Assert.That(coordinator.PollResponseTimeout(30, "after success"), Is.False);
+        Assert.That(transport.Calls.Count, Is.EqualTo(3));
+        Assert.That(indeterminate, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void ResponseWatch_SuccessBeforePollReentryAndPausedWallClock()
+    {
+        var target = Target();
+        var transport = new FakeTransport();
+        double monotonic = 0, wall = 0;
+        int confirmed = 0, indeterminate = 0, reentrantPolls = 0, reentrantRejected = 0;
+        GameDataSaveCoordinator coordinator = null;
+        coordinator = new GameDataSaveCoordinator(target, Sender(target, transport), () => Values(110, Account(55)));
+        coordinator.UseResponseClocks(() => monotonic, () => wall);
+        GameDataSaveRequest nested = null;
+        coordinator.RequestAutosave(_ =>
+        {
+            confirmed++;
+            nested = coordinator.RequestAutosave(null, request =>
+            {
+                if (request.Status != GameDataSaveRequestStatus.Indeterminate) return;
+                indeterminate++;
+                // Callback re-entry cannot report twice or start another write.
+                if (coordinator.PollResponseTimeout(30, "reentrant")) reentrantPolls++;
+                if (coordinator.RequestAutosave().Status == GameDataSaveRequestStatus.RejectedBeforeSend) reentrantRejected++;
+            });
+        });
+        var firstIdentity = coordinator.CurrentIdentity;
+        monotonic = wall = 40; // The success is delivered before this frame's watch poll.
+        transport.Reply(0, firstIdentity, Success());
+        Assert.That(confirmed, Is.EqualTo(1));
+        Assert.That(transport.Calls.Count, Is.EqualTo(2), "The re-entrant request is sent after confirmation.");
+        Assert.That(nested.Status, Is.EqualTo(GameDataSaveRequestStatus.Sending));
+        Assert.That(coordinator.PollResponseTimeout(30, "late poll"), Is.False);
+        Assert.That(indeterminate, Is.Zero);
+
+        // App suspension: Update and the monotonic clock may stall, while UTC wall time still advances.
+        monotonic = 41; wall = 70;
+        Assert.That(coordinator.PollResponseTimeout(30, "resume"), Is.True);
+        Assert.That(indeterminate, Is.EqualTo(1));
+        Assert.That(reentrantPolls, Is.Zero);
+        Assert.That(reentrantRejected, Is.EqualTo(1));
+        Assert.That(transport.Calls.Count, Is.EqualTo(2));
+        transport.Reply(1, nested.Identity, Success());
+        Assert.That(nested.Status, Is.EqualTo(GameDataSaveRequestStatus.SuccessConfirmed));
+        Assert.That(confirmed, Is.EqualTo(1));
+        Assert.That(coordinator.State, Is.EqualTo(GameDataSaveCoordinatorState.Idle));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ResponseWatch_SessionChangeNeverNotifiesNewSessionOrReleasesSentOwnership(bool explicitInvalidate)
+    {
+        var target = Target();
+        var transport = new FakeTransport();
+        double clock = 0;
+        bool current = true;
+        int confirmed = 0, notifications = 0;
+        var coordinator = new GameDataSaveCoordinator(target, Sender(target, transport),
+            () => Values(110, Account(55)), isSessionCurrent: () => current);
+        coordinator.UseResponseClocks(() => clock, () => clock);
+        var request = coordinator.RequestAutosave(_ => confirmed++, _ => notifications++);
+        var identity = coordinator.CurrentIdentity;
+        int sendingNotifications = notifications;
+        if (explicitInvalidate) coordinator.InvalidateSession(); else current = false;
+        clock = 31;
+        coordinator.PollResponseTimeout(30, "old session");
+        Assert.That(coordinator.State, Is.EqualTo(GameDataSaveCoordinatorState.InvalidatedAfterSend));
+        Assert.That(request.Status, Is.EqualTo(GameDataSaveRequestStatus.InvalidatedAfterSend));
+        Assert.That(notifications, Is.EqualTo(sendingNotifications), "Old callbacks are cleared before any timeout notice.");
+        Assert.That(GameDataSaveCoordinator.IsTargetBlocked(target), Is.True, "Timer cleanup keeps sent-write protection.");
+        transport.Reply(0, identity, Success());
+        Assert.That(confirmed, Is.Zero);
+        Assert.That(GameDataSaveCoordinator.IsTargetBlocked(target), Is.True);
+        Assert.That(transport.Calls.Count, Is.EqualTo(1));
+    }
+
+    [Test]
     public void Correlation_IgnoresOtherAccountsRowsRequestsAndDuplicateOrLateCompletion()
     {
         var target = Target();

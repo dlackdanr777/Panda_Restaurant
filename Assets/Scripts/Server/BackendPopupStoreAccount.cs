@@ -272,8 +272,7 @@ namespace Muks.BackEnd
         private readonly PopupStoreRewardAccountSession _account;
         private PopupStoreGameDataRecord _frozenFinal;
         private bool _starting;
-        private GameDataSaveCoordinator _activeCoordinator;
-        private double _pendingSeconds, _clockSeconds;
+        private double _clockSeconds;
         private Action _clockTimeout;
         public PopupStoreAdmissionHost AdmissionHost { get; }
         public bool IsReady => _state.IsCurrent && _state.Record != null && _state.Error == null;
@@ -442,7 +441,6 @@ namespace Muks.BackEnd
             { completed(Response(PopupStoreAccountClaimState.Retryable, reserveError)); return; }
             var identity = new GameDataSaveIdentity(candidate.LastRequestId + ":attempt:" + Guid.NewGuid().ToString("N"), _state.Target);
             var operation = new PopupStoreGameDataOperation(identity, CurrentRecord, candidate, coordinator, _state, _state);
-            _activeCoordinator = coordinator; _pendingSeconds = 0;
             _state.Operation = operation;
             bool notified = false;
             Action changed = () => {
@@ -470,10 +468,7 @@ namespace Muks.BackEnd
             if (!IsReady) { _clockTimeout = null; _starting = false; return; }
             if (double.IsNaN(elapsed) || double.IsInfinity(elapsed) || elapsed < 0) return;
             if (_clockTimeout != null && (_clockSeconds += elapsed) >= 10) { var timeout = _clockTimeout; _clockTimeout = null; timeout(); }
-            var operation = _state.Operation;
-            if (operation != null && !operation.Committed && operation.Status == GameDataSaveRequestStatus.Sending
-                && (_pendingSeconds += elapsed) >= 10)
-                _activeCoordinator?.MarkResponseMissing(operation.Identity, "저장 응답 확인 중입니다. 같은 요청을 다시 보내지 않습니다.");
+            // 영업 저장 응답 감시는 BackendManager의 공용 GameData 저장 감시가 화면과 무관하게 담당한다.
         }
         private void ReadClock(Action<DateTime> success, Action<string> failed)
         {
