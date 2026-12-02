@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 
 // Presentation-only room spacing within the existing habitat, views and brain.
@@ -17,7 +18,18 @@ public sealed partial class EnhancementFairyHabitat
         public bool HasPlannedExit;
         public bool SpacingYielding;
         public Vector2 PlannedExitTarget;
+        public int IntervalPass;
+        public float IntervalGroundX, IntervalHalfWidth, IntervalMin, IntervalMax;
     }
+
+    private static readonly ProfilerMarker HouseSpacingMarker = new ProfilerMarker("EnhancementFairy.HouseSpacing");
+    // Non-zero only while UpdateHouseSpacing runs; every call gets a new value.
+    private int _spacingPass;
+    private int _spacingPassSerial;
+#if UNITY_EDITOR
+    internal int DrawnIntervalComputeCount { get; private set; }
+    internal int BodiesOverlapCount { get; private set; }
+#endif
 
     private Func<EnhancementFairyBrain, Vector2, Vector2> _spacingTargetResolver;
     private readonly Dictionary<string, float> _houseRequestDeadlines = new Dictionary<string, float>(StringComparer.Ordinal);
@@ -85,6 +97,7 @@ public sealed partial class EnhancementFairyHabitat
         view.HouseExitSide = 0;
         view.HasPlannedExit = false;
         view.PlannedExitTarget = Vector2.zero;
+        view.IntervalPass = 0;
         view.SpacingHalfWidth = EstimateHalfWidth(view.Body.sprite);
         if (_spacingTargetResolver == null) _spacingTargetResolver = ResolveSpacedWalkingTarget;
         view.Brain.TargetResolver = _spacingTargetResolver;
@@ -109,6 +122,7 @@ public sealed partial class EnhancementFairyHabitat
     private void BeginSpacingWalk(View view, Vector2 target, float speedMultiplier = 1f)
     {
         view.InitialHouseDispersal = false;
+        view.IntervalPass = 0;
         view.DispersalTarget = target;
         view.DispersalDeadline = _clock + Mathf.Min(180f,
             Vector2.Distance(view.Brain.GroundPosition, target) / Mathf.Max(.001f, FurnitureWalkSpeed) + 30f);
@@ -130,9 +144,32 @@ public sealed partial class EnhancementFairyHabitat
     private static int SideOf(float x, float center, long sequence)
         => x < center - .001f ? -1 : x > center + .001f ? 1 : (sequence & 1) == 0 ? -1 : 1;
 
+    // Inside one UpdateHouseSpacing pass nothing renders or moves a transform, so
+    // the drawn bounds stay fixed; ground X and half width are still compared exactly.
     private void DrawnInterval(View view, out float min, out float max)
     {
         float center = view.Brain.GroundPosition.x;
+        if (_spacingPass != 0 && view.IntervalPass == _spacingPass
+            && view.IntervalGroundX == center && view.IntervalHalfWidth == view.SpacingHalfWidth)
+        {
+            min = view.IntervalMin;
+            max = view.IntervalMax;
+            return;
+        }
+        ComputeDrawnInterval(view, center, out min, out max);
+        if (_spacingPass == 0) return;
+        view.IntervalPass = _spacingPass;
+        view.IntervalGroundX = center;
+        view.IntervalHalfWidth = view.SpacingHalfWidth;
+        view.IntervalMin = min;
+        view.IntervalMax = max;
+    }
+
+    private void ComputeDrawnInterval(View view, float center, out float min, out float max)
+    {
+#if UNITY_EDITOR
+        DrawnIntervalComputeCount++;
+#endif
         min = center - view.SpacingHalfWidth;
         max = center + view.SpacingHalfWidth;
         if (view.Body == null || !view.Body.enabled || view.Body.sprite == null) return;
@@ -153,6 +190,9 @@ public sealed partial class EnhancementFairyHabitat
 
     private bool BodiesOverlap(View first, View second)
     {
+#if UNITY_EDITOR
+        BodiesOverlapCount++;
+#endif
         DrawnInterval(first, out float a, out float b);
         DrawnInterval(second, out float c, out float d);
         return Mathf.Min(b, d) - Mathf.Max(a, c) > .02f;
@@ -370,11 +410,22 @@ public sealed partial class EnhancementFairyHabitat
 
     private void UpdateHouseSpacing(float deltaTime)
     {
-        if (!HasActiveHouse || !IsVisible)
+        using (HouseSpacingMarker.Auto())
         {
-            if (DispersingCount > 0) CancelAllSpacing();
-            return;
+            if (!HasActiveHouse || !IsVisible)
+            {
+                if (DispersingCount > 0) CancelAllSpacing();
+                return;
+            }
+            if (++_spacingPassSerial == 0) _spacingPassSerial = 1;
+            _spacingPass = _spacingPassSerial;
+            try { UpdateHouseSpacingPass(deltaTime); }
+            finally { _spacingPass = 0; }
         }
+    }
+
+    private void UpdateHouseSpacingPass(float deltaTime)
+    {
         Vector2 center = HouseSpacingCenter;
         int residentsKept = 0;
         // _views preserves display order. Keep the same earliest residents rather
@@ -414,6 +465,7 @@ public sealed partial class EnhancementFairyHabitat
         view.Dispersing = false;
         view.InitialHouseDispersal = false;
         view.SpacingYielding = false;
+        view.IntervalPass = 0;
         view.DispersalTarget = Vector2.zero;
         view.DispersalDeadline = 0f;
         if (view.Brain != null) view.Brain.CancelDirectedWalk();

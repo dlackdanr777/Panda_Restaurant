@@ -1047,6 +1047,98 @@ public sealed class ThirdFloorFairyHouseTests
         }
     }
 
+    [Test]
+    public void HouseSpacingComputesEachDrawnIntervalOncePerPassAndMatchesTheUncachedValue()
+    {
+        using (var f = new Fixture(6, baseLimit: 6))
+        {
+            var views = CrowdAtEntrance(f);
+            int intervals = f.Habitat.DrawnIntervalComputeCount, overlaps = f.Habitat.BodiesOverlapCount;
+            Invoke(f.Habitat, "UpdateHouseSpacing", .05f);
+            int firstPass = f.Habitat.DrawnIntervalComputeCount - intervals;
+            Assert.That(f.Habitat.BodiesOverlapCount, Is.GreaterThan(overlaps), "The crowd must actually exercise pair overlap checks");
+            Assert.That(firstPass, Is.InRange(1, views.Count), "Each view's drawn range is measured at most once per pass");
+            Assert.That(Field(typeof(EnhancementFairyHabitat), "_spacingPass").GetValue(f.Habitat), Is.EqualTo(0));
+            foreach (object view in views)
+            {
+                if ((int)Field(view.GetType(), "IntervalPass").GetValue(view) == 0) continue;
+                var fresh = UncachedInterval(f, view);
+                Assert.That((float)Field(view.GetType(), "IntervalMin").GetValue(view), Is.EqualTo(fresh.x));
+                Assert.That((float)Field(view.GetType(), "IntervalMax").GetValue(view), Is.EqualTo(fresh.y));
+            }
+            intervals = f.Habitat.DrawnIntervalComputeCount;
+            Invoke(f.Habitat, "UpdateHouseSpacing", .05f);
+            Assert.That(f.Habitat.DrawnIntervalComputeCount, Is.GreaterThan(intervals),
+                "A second update in the same frame is a new pass and must re-measure");
+        }
+    }
+
+    [Test]
+    public void DrawnIntervalCacheIsInvalidatedByMovementDispersalChangesAndOutsideThePass()
+    {
+        using (var f = new Fixture(2, baseLimit: 2))
+        {
+            object view = CrowdAtEntrance(f)[0];
+            var brain = (EnhancementFairyBrain)Field(view.GetType(), "Brain").GetValue(view);
+            Field(typeof(EnhancementFairyHabitat), "_spacingPass").SetValue(f.Habitat, 777);
+            try
+            {
+                int count = f.Habitat.DrawnIntervalComputeCount;
+                CachedInterval(f, view);
+                CachedInterval(f, view);
+                Assert.That(f.Habitat.DrawnIntervalComputeCount, Is.EqualTo(count + 1));
+
+                Set(brain, "<GroundPosition>k__BackingField", brain.GroundPosition + Vector2.right * .5f);
+                Invoke(f.Habitat, "Render", view);
+                Assert.That(CachedInterval(f, view), Is.EqualTo(UncachedInterval(f, view)));
+                Assert.That(f.Habitat.DrawnIntervalComputeCount, Is.EqualTo(count + 3), "Moved ground position re-measures");
+
+                count = f.Habitat.DrawnIntervalComputeCount;
+                Invoke(f.Habitat, "BeginSpacingWalk", view, brain.GroundPosition + Vector2.right * 5f, 1f);
+                CachedInterval(f, view);
+                Invoke(f.Habitat, "EndSpacingWalk", view);
+                CachedInterval(f, view);
+                Assert.That(f.Habitat.DrawnIntervalComputeCount, Is.EqualTo(count + 2), "Dispersal start/end invalidates");
+            }
+            finally { Field(typeof(EnhancementFairyHabitat), "_spacingPass").SetValue(f.Habitat, 0); }
+            int outside = f.Habitat.DrawnIntervalComputeCount;
+            CachedInterval(f, view);
+            CachedInterval(f, view);
+            Assert.That(f.Habitat.DrawnIntervalComputeCount, Is.EqualTo(outside + 2), "Brain-step callers outside the pass are never cached");
+            f.Habitat.RestoreOwnership(Array.Empty<string>());
+            f.Habitat.RestoreOwnership(f.OwnedIds);
+            Assert.That(((System.Collections.IList)Field(typeof(EnhancementFairyHabitat), "_views").GetValue(f.Habitat)).Contains(view), Is.True);
+            Assert.That((int)Field(view.GetType(), "IntervalPass").GetValue(view), Is.Zero, "Pool reuse starts without a range");
+        }
+    }
+
+    private static List<object> CrowdAtEntrance(Fixture f)
+    {
+        var views = ((System.Collections.IEnumerable)Field(typeof(EnhancementFairyHabitat), "_views").GetValue(f.Habitat))
+            .Cast<object>().ToList();
+        for (int i = 0; i < views.Count; i++)
+        {
+            ((EnhancementFairyBrain)Field(views[i].GetType(), "Brain").GetValue(views[i])).PlaceForHouse(new Vector2(i * .1f, 0f));
+            Invoke(f.Habitat, "Render", views[i]);
+        }
+        return views;
+    }
+
+    private static Vector2 CachedInterval(Fixture f, object view)
+    {
+        var args = new object[] { view, 0f, 0f };
+        Invoke(f.Habitat, "DrawnInterval", args);
+        return new Vector2((float)args[1], (float)args[2]);
+    }
+
+    private static Vector2 UncachedInterval(Fixture f, object view)
+    {
+        var brain = (EnhancementFairyBrain)Field(view.GetType(), "Brain").GetValue(view);
+        var args = new object[] { view, brain.GroundPosition.x, 0f, 0f };
+        Invoke(f.Habitat, "ComputeDrawnInterval", args);
+        return new Vector2((float)args[2], (float)args[3]);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly Scene _scene = EditorSceneManager.NewPreviewScene();
