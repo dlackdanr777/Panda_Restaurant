@@ -84,6 +84,7 @@ public sealed class PopupStoreMaterialCatalog : ScriptableObject
 
     // Inspector or runtime edits are detected by comparing validated fields, so every supported change refreshes the cache.
     private PopupStoreMaterialEntry[] _cachedEntries;
+    private PopupStoreMaterialEntry[] _cachedEntryItems;
     private string[] _cachedIds;
     private Sprite[] _cachedSprites;
     private int[] _cachedKinds, _cachedOrders;
@@ -97,7 +98,8 @@ public sealed class PopupStoreMaterialCatalog : ScriptableObject
         for (int i = 0; i < entries.Length; i++)
         {
             var entry = entries[i];
-            if (entry == null || entry.Sprite == null || !ReferenceEquals(entry.Sprite, _cachedSprites[i])
+            if (entry == null || !ReferenceEquals(entry, _cachedEntryItems[i])
+                || entry.Sprite == null || !ReferenceEquals(entry.Sprite, _cachedSprites[i])
                 || !string.Equals(entry.Id, _cachedIds[i], StringComparison.Ordinal)
                 || (int)entry.Kind != _cachedKinds[i] || entry.DisplayOrder != _cachedOrders[i]) return false;
         }
@@ -108,6 +110,7 @@ public sealed class PopupStoreMaterialCatalog : ScriptableObject
     {
         int count = _entries.Length;
         _cachedEntries = _entries;
+        _cachedEntryItems = (PopupStoreMaterialEntry[])_entries.Clone();
         _cachedIds = new string[count];
         _cachedSprites = new Sprite[count];
         _cachedKinds = new int[count];

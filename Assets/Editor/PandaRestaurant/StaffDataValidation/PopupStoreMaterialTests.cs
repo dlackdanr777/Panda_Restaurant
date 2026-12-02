@@ -163,6 +163,24 @@ public sealed class PopupStoreMaterialTests
     }
 
     [Test]
+    public void CachedListsNoticeAnEntryReplacedWithIdenticalFields()
+    {
+        var catalog = Object.Instantiate(Catalog());
+        var replacementCatalog = Object.Instantiate(Catalog());
+        try
+        {
+            Assert.That(catalog.TryGetMaterials(PopupStoreMaterialKind.Plush, out var before, out string error), Is.True, error);
+            var replacement = Entries(replacementCatalog).Single(item => item.Id == before[0].Id);
+            var entries = Entries(catalog);
+            int index = Array.IndexOf(entries, before[0]);
+            entries[index] = replacement;
+            Assert.That(catalog.TryGetMaterials(PopupStoreMaterialKind.Plush, out var after, out error), Is.True, error);
+            Assert.That(after[0], Is.SameAs(replacement));
+        }
+        finally { Object.DestroyImmediate(catalog); Object.DestroyImmediate(replacementCatalog); }
+    }
+
+    [Test]
     public void DisplayOrderCanBeEditedWithoutChangingStableIdsOrSprites()
     {
         var catalog = Object.Instantiate(Catalog());
@@ -317,11 +335,16 @@ public sealed class PopupStoreMaterialTests
             Assert.That(counter.Count, Is.Zero);
             var originalIcons = host.Lists.SelectMany(Icons).Select(icon => icon.GetInstanceID()).ToArray();
             Assert.That(originalIcons, Has.Length.EqualTo(38));
+            var plushScroll = Scroll(host.List(PopupStoreMaterialKind.Plush));
+            plushScroll.horizontalNormalizedPosition = .4f;
+            host.Layout();
             for (int i = 0; i < 3; i++)
             {
                 foreach (var list in host.Lists) Assert.That(list.Refresh(), Is.True);
                 host.Root.SetActive(false);
                 host.Root.SetActive(true);
+                host.Layout();
+                Assert.That(plushScroll.horizontalNormalizedPosition, Is.EqualTo(.4f).Within(.001f));
             }
             host.Layout();
             CollectionAssert.AreEquivalent(originalIcons, host.Lists.SelectMany(Icons).Select(icon => icon.GetInstanceID()).ToArray());
@@ -356,6 +379,122 @@ public sealed class PopupStoreMaterialTests
         Assert.That(UserInfo.Dia, Is.EqualTo(dia));
         Assert.That(UserInfo.TotalCumulativeCustomerCount, Is.EqualTo(visits));
         Assert.That(UserInfo.CustomerEncounterContextGeneration, Is.EqualTo(encounterContext));
+    }
+
+    [Test]
+    public void InactivePreparationAndRepeatedActivationDoNotRebindUnchangedSlots()
+    {
+        var root = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath));
+        try
+        {
+            Assert.That(root.activeSelf, Is.False);
+            var lists = root.GetComponentsInChildren<PopupStoreMaterialList>(true);
+            foreach (var list in lists) Assert.That(list.Refresh(), Is.True);
+            var counts = lists.Select(list => new { list.SlotCreateCount, list.SlotBindCount }).ToArray();
+            Assert.That(counts.Sum(count => count.SlotCreateCount), Is.EqualTo(38));
+            Assert.That(counts.Sum(count => count.SlotBindCount), Is.EqualTo(38));
+            for (int i = 0; i < 3; i++)
+            {
+                root.SetActive(true);
+                foreach (var list in lists) Assert.That(list.Refresh(), Is.True);
+                root.SetActive(false);
+            }
+            for (int i = 0; i < lists.Length; i++)
+            {
+                Assert.That(lists[i].SlotCreateCount, Is.EqualTo(counts[i].SlotCreateCount));
+                Assert.That(lists[i].SlotBindCount, Is.EqualTo(counts[i].SlotBindCount));
+            }
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
+    [Test]
+    public void FilterAndViewportChangesReprepareOnlyTheNecessaryWork()
+    {
+        using (var host = new Host())
+        {
+            var list = host.List(PopupStoreMaterialKind.Plush);
+            var owner = host.Root.GetComponent<UIPopupStore>();
+            Assert.That(Catalog().TryGetMaterials(PopupStoreMaterialKind.Plush, out var materials, out string error), Is.True, error);
+            var ids = materials.Take(4).Select(material => material.Id).ToArray();
+            int created = list.SlotCreateCount;
+            int bound = list.SlotBindCount;
+            Assert.That(list.TrySetEditorPlushFilter(owner, ids, out error), Is.True, error);
+            Assert.That(list.MaterialCount, Is.EqualTo(4));
+            Assert.That(list.SlotCreateCount, Is.EqualTo(created));
+            Assert.That(list.SlotBindCount, Is.EqualTo(bound + 4));
+            int layouts = list.LayoutCount;
+            Assert.That(list.TrySetEditorPlushFilter(owner, ids, out error), Is.True, error);
+            Assert.That(list.SlotBindCount, Is.EqualTo(bound + 4));
+            Assert.That(list.LayoutCount, Is.EqualTo(layouts));
+            var nextIds = materials.Skip(1).Take(4).Select(material => material.Id).ToArray();
+            Assert.That(list.TrySetEditorPlushFilter(owner, nextIds, out error), Is.True, error);
+            Assert.That(list.SlotBindCount, Is.EqualTo(bound + 8));
+            CollectionAssert.AreEqual(nextIds, Icons(list).Select(icon => icon.name).ToArray());
+            host.Layout();
+            layouts = list.LayoutCount;
+            Scroll(list).viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 180f);
+            Assert.That(list.Refresh(), Is.True);
+            Assert.That(list.LayoutCount, Is.GreaterThan(layouts));
+            Assert.That(list.SlotBindCount, Is.EqualTo(bound + 8));
+        }
+    }
+
+    [Test]
+    public void ReplacingContentAndTemplateRecreatesSlotsAndResetsPosition()
+    {
+        using (var host = new Host())
+        {
+            var list = host.List(PopupStoreMaterialKind.Plush);
+            var scroll = Scroll(list);
+            scroll.horizontalNormalizedPosition = .8f;
+            int created = list.SlotCreateCount;
+            var content = new GameObject("replacement content", typeof(RectTransform)).GetComponent<RectTransform>();
+            content.SetParent(scroll.viewport, false);
+            var template = Object.Instantiate((Image)Read(list, "_itemTemplate"), content, false);
+            scroll.content = content;
+            Write(list, "_content", content);
+            Write(list, "_itemTemplate", template);
+            Assert.That(list.Refresh(), Is.True);
+            Assert.That(list.SlotCreateCount, Is.EqualTo(created + 32));
+            Assert.That(list.MaterialCount, Is.EqualTo(32));
+            Assert.That(content.anchoredPosition.x, Is.EqualTo(0f).Within(.01f));
+            Assert.That(Icons(list), Has.Length.EqualTo(32));
+        }
+    }
+
+    [Test]
+    public void CatalogEditsRebindAndInvalidDataStillBlocksUntilRepaired()
+    {
+        var catalog = Object.Instantiate(Catalog());
+        try
+        {
+            using (var host = new Host())
+            {
+                var list = host.List(PopupStoreMaterialKind.Plush);
+                Write(list, "_catalog", catalog);
+                Assert.That(list.Refresh(), Is.True);
+                var entries = Entries(catalog);
+                var first = entries.Single(item => item.Id == "STAFF01");
+                var second = entries.Single(item => item.Id == "STAFF02");
+                int firstOrder = first.DisplayOrder, secondOrder = second.DisplayOrder;
+                int bound = list.SlotBindCount;
+                Write(first, "_displayOrder", secondOrder);
+                Write(second, "_displayOrder", firstOrder);
+                Assert.That(list.Refresh(), Is.True);
+                Assert.That(list.SlotBindCount, Is.EqualTo(bound + 32));
+                Assert.That(Icons(list)[0].name, Is.EqualTo("STAFF02"));
+                Write(first, "_displayOrder", firstOrder);
+                LogAssert.Expect(LogType.Error, new Regex("^PopupStoreMaterialList: "));
+                Assert.That(list.Refresh(), Is.False);
+                Assert.That(list.IsReady, Is.False);
+                Write(second, "_displayOrder", secondOrder);
+                Assert.That(list.Refresh(), Is.True);
+                Assert.That(list.IsReady, Is.True);
+                Assert.That(Icons(list)[0].name, Is.EqualTo("STAFF01"));
+            }
+        }
+        finally { Object.DestroyImmediate(catalog); }
     }
 
     private static void ApplyInput(PopupStoreMaterialList list, string input, int amount)
