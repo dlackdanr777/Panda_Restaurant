@@ -3,8 +3,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Serialization;
 using BackEnd;
 using Muks.BackEnd;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using TMPro;
@@ -540,34 +542,70 @@ public partial class StaffStageMigrationCollectionTests
     [Test]
     public void PopupEconomy_P_TenSecondWriteTimeoutNeverResendsAndLateAckAddsExactlyOneDelta()
     {
-        using (var scope = new PopupEconomyUserScope())
-        {
-            var fixture = CreateAccountRuntimeFixture(out _);
-            try
-            {
-                var bridge = PopupBridge(fixture, PopupStoreGameDataTestData.Finalized(PopupStoreGradeTier.C, 0), out var journal);
-                double seconds = 0;
-                fixture.Manager.SetEditorGameDataSaveClocks(() => seconds, () => seconds);
-                PopupStoreAccountClaimResult response = null;
-                bridge.ClaimRecovery(value => response = value);
-                bridge.ObserveElapsed(60);
-                Assert.That(response, Is.Null, "The screen tick no longer owns the save-response watch.");
-                seconds = 9.9; Assert.That(fixture.Manager.PollEditorGameDataSaveResponseTimeout(), Is.False);
-                Assert.That(response, Is.Null);
-                seconds = 10; Assert.That(fixture.Manager.PollEditorGameDataSaveResponseTimeout(), Is.True);
-                Assert.That(fixture.Manager.PollEditorGameDataSaveResponseTimeout(), Is.False);
-                Assert.That(response?.State, Is.EqualTo(PopupStoreAccountClaimState.Pending));
-                Assert.That(UserInfo.Dia, Is.EqualTo(110)); Assert.That(journal.Intents.Count, Is.EqualTo(1));
-                bridge.ClaimRecovery(value => Assert.That(value.State, Is.EqualTo(PopupStoreAccountClaimState.Pending)));
-                Assert.That(fixture.Game.Writes, Is.EqualTo(1));
-                fixture.Game.WriteReplies[0](Bro("204", "")); AckPopupWrites(fixture);
-                fixture.Game.WriteReplies[0](Bro("204", ""));
-                Assert.That(UserInfo.Dia, Is.EqualTo(111)); Assert.That(journal.Intents, Is.Empty);
-                Assert.That(bridge.CurrentRecord.State, Is.EqualTo(PopupStoreGameDataState.Claimed));
-                AssertSavedPopupAndBalance(fixture, bridge.CurrentRecord, 111);
-            }
-            finally { fixture.Manager.InvalidateGameDataRestore(); }
-        }
+        Assert.That(Backend.IsInitialized || Backend.IsLogin, Is.False);
+        Assert.That(BackendManager.ExistingInstance, Is.Null);
+        Assert.That(Owners(), Is.Empty, "Do not run while another save owns a target.");
+        var userState = new PopupUserStateWitness();
+        bool saveEnabled = BackendManager.IsSaveEnabled;
+        var memory = new PopupEconomyMemory(110);
+        var game = new FakeGame { Catalog = Catalog() };
+        var stage = new FakeStage();
+        var manager = (BackendManager)FormatterServices.GetUninitializedObject(typeof(BackendManager));
+        Field(typeof(BackendManager), "_editorOfflineOwner").SetValue(manager, true);
+        Field(typeof(BackendManager), "_gameDataTransport").SetValue(manager, game);
+        Field(typeof(BackendManager), "_stageDataTransport").SetValue(manager, stage);
+        Field(typeof(BackendManager), "_gameDataInitializationPolicy").SetValue(manager, Policy());
+        manager.StaffPurchaseWallet = memory.Wallet;
+        var journal = new PopupEconomyJournal();
+        manager.ConfigureEditorPopupStoreAccount(new PopupEconomyClock(), journal, memory);
+        var fixture = new Fixture { Manager = manager, Game = game, Stage = stage, Row = Unique("popup-row") };
+        Authenticate(fixture, Unique("popup-account"));
+        RestorePopupRaw(fixture, PopupStoreGameDataTestData.Finalized(PopupStoreGradeTier.C, 0).ToJson(), memory.Diamonds);
+        game.LatestFactory = () => { var values = new Param(); values.Add("Dia", memory.Diamonds); return values; };
+        var bridge = manager.CreatePopupStoreAccountBridge(PopupStoreGameDataTestData.Phase().Profile, PopupStoreGameDataTestData.Policy());
+        Assert.That(bridge, Is.Not.Null); Assert.That(bridge.IsReady, Is.True, bridge.Status);
+        double seconds = 0;
+        manager.SetEditorGameDataSaveClocks(() => seconds, () => seconds);
+        int responses = 0;
+        PopupStoreAccountClaimResult response = null;
+        bridge.ClaimRecovery(value => { response = value; responses++; });
+        Assert.That(game.Writes, Is.EqualTo(1));
+        Assert.That(memory.Wallet.HasReservation, Is.True);
+        Assert.That(memory.Diamonds, Is.EqualTo(110));
+        userState.AssertUnchanged();
+        seconds = 9.9; Assert.That(manager.PollEditorGameDataSaveResponseTimeout(), Is.False);
+        Assert.That(responses, Is.Zero); Assert.That(response, Is.Null);
+        seconds = 10; Assert.That(manager.PollEditorGameDataSaveResponseTimeout(), Is.True);
+        Assert.That(manager.PollEditorGameDataSaveResponseTimeout(), Is.False);
+        Assert.That(responses, Is.EqualTo(1));
+        Assert.That(response?.State, Is.EqualTo(PopupStoreAccountClaimState.Pending));
+        Assert.That(memory.Diamonds, Is.EqualTo(110)); Assert.That(memory.Notifications, Is.Zero);
+        Assert.That(memory.Wallet.HasReservation, Is.True);
+        Assert.That(journal.Intents.Count, Is.EqualTo(1));
+        bridge.ClaimRecovery(value => Assert.That(value.State, Is.EqualTo(PopupStoreAccountClaimState.Pending)));
+        Assert.That(game.Writes, Is.EqualTo(1));
+        userState.AssertUnchanged();
+        game.WriteReplies[0](Bro("204", ""));
+        Assert.That(memory.Diamonds, Is.EqualTo(111)); Assert.That(memory.Notifications, Is.EqualTo(1));
+        Assert.That(memory.Wallet.HasReservation, Is.False);
+        Assert.That(game.Writes, Is.EqualTo(2), "Confirmation queues one latest-state save.");
+        game.WriteReplies[0](Bro("204", ""));
+        Assert.That(game.Writes, Is.EqualTo(2));
+        Assert.That(memory.Diamonds, Is.EqualTo(111)); Assert.That(memory.Notifications, Is.EqualTo(1));
+        game.WriteReplies[1](Bro("204", ""));
+        game.WriteReplies[0](Bro("204", ""));
+        game.WriteReplies[1](Bro("204", ""));
+        Assert.That(game.Writes, Is.EqualTo(2)); Assert.That(responses, Is.EqualTo(1));
+        Assert.That(memory.Diamonds, Is.EqualTo(111)); Assert.That(memory.Notifications, Is.EqualTo(1));
+        Assert.That(journal.Intents, Is.Empty);
+        Assert.That(bridge.CurrentRecord.State, Is.EqualTo(PopupStoreGameDataState.Claimed));
+        Assert.That(memory.Record, Is.EqualTo(bridge.CurrentRecord.ToJson()));
+        Assert.That(manager.CurrentGameDataSaveCoordinator.State, Is.EqualTo(GameDataSaveCoordinatorState.Idle));
+        AssertSavedPopupAndBalance(fixture, bridge.CurrentRecord, 111);
+        Assert.That(BackendManager.IsSaveEnabled, Is.EqualTo(saveEnabled));
+        Assert.That(Backend.IsInitialized || Backend.IsLogin, Is.False);
+        Assert.That(BackendManager.ExistingInstance, Is.Null);
+        userState.AssertUnchanged();
     }
 
     [Test]
@@ -641,12 +679,12 @@ public partial class StaffStageMigrationCollectionTests
 
     private void RestorePopupRecord(Fixture fixture, PopupStoreGameDataRecord record)
         => RestorePopupRaw(fixture, record.ToJson());
-    private void RestorePopupRaw(Fixture fixture, string popupJson)
+    private void RestorePopupRaw(Fixture fixture, string popupJson, int? diamonds = null)
     {
         bool restored = false;
         fixture.Manager.GetAndRestoreGameDataAsync((_, result) => restored = result.CanContinueLegacy);
         var row = new JObject { ["owner_inDate"] = S(fixture.Account), ["inDate"] = S(fixture.Row),
-            ["Dia"] = N(UserInfo.Dia.ToString()), ["StaffAccount"] = S(CommonAccountJson()),
+            ["Dia"] = N((diamonds ?? UserInfo.Dia).ToString()), ["StaffAccount"] = S(CommonAccountJson()),
             [PopupStoreGameDataRecord.FieldName] = S(popupJson) };
         fixture.Game.GetReplies.Last()(Bro("200", Rows(row)));
         Assert.That(restored, Is.True);
@@ -726,6 +764,65 @@ public partial class StaffStageMigrationCollectionTests
 
     private sealed class PopupEconomyClock : IPopupStoreAccountClock
     { public void Query(Action<DateTime> success, Action<string> failed) => success(PopupStoreGameDataTestData.Utc); }
+    private sealed class PopupEconomyMemory : IPopupStoreAccountMemory
+    {
+        private int _diamonds;
+        internal readonly StaffPurchaseDiamondWallet Wallet;
+        internal string Record;
+        internal int Notifications;
+        internal PopupEconomyMemory(int diamonds)
+        {
+            _diamonds = diamonds;
+            Wallet = new StaffPurchaseDiamondWallet(() => _diamonds, value => _diamonds = value, () => Notifications++);
+        }
+        public int Diamonds => Wallet.Diamonds;
+        public void SetRecord(string json) => Record = json;
+        public bool TryReserveReward(object owner, out string error) => Wallet.TryReserveReward(owner, Wallet.Diamonds, out error);
+        public bool TryCommitReward(object owner, int amount, out string error) => Wallet.TryCommitReservedReward(owner, amount, out error);
+        public void ReleaseReward(object owner) => Wallet.ReleaseBeforeSend(owner);
+        public void NotifyReward() => Wallet.NotifyCommittedReward();
+    }
+
+    private sealed class PopupUserStateWitness
+    {
+        private readonly Dictionary<FieldInfo, string> _values = new Dictionary<FieldInfo, string>();
+        private readonly Dictionary<FieldInfo, object> _references = new Dictionary<FieldInfo, object>();
+        private readonly Dictionary<FieldInfo, object> _walletFields = new Dictionary<FieldInfo, object>();
+        private readonly object _wallet;
+        internal PopupUserStateWitness()
+        {
+            foreach (string name in new[] { "_lastAttendanceTime", "_totalAttendanceDays", "_money", "_totalAddMoney",
+                "_dailyAddMoney", "_weeklyAddMoney", "_dailyAdDiaRewardCount", "_popupStoreAccountJson",
+                "_giveGachaItemCountDic", "_giveGachaItemLevelDic", "_giveRecipeLevelDic", "_dia",
+                "_diamondDataGeneration", "_totalUseGachaMachineCount", "_staffCostCommitDepth",
+                "_notificationMessageSet", "_clearNotificationMessageSet", "_giveStaffSkinSet" })
+            {
+                var field = Field(typeof(UserInfo), name, true);
+                object value = field.GetValue(null);
+                _values.Add(field, JsonConvert.SerializeObject(value));
+                if (value is System.Collections.IEnumerable && !(value is string)) _references.Add(field, value);
+            }
+            foreach (string name in new[] { "OnChangeDiaHandler", "OnChangePandaTokensHandler", "OnGiveStaffSkinHandler",
+                "OnGiveGachaItemHandler", "OnGiveRecipeHandler", "OnGiveStaffHandler", "OnUseGachaMachineHandler", "OnAddNotificationHandler" })
+            {
+                var field = typeof(UserInfo).GetField(name, BindingFlags.Static | BindingFlags.NonPublic);
+                if (field != null) _references.Add(field, field.GetValue(null));
+            }
+            _wallet = Field(typeof(UserInfo), "DiamondWallet", true).GetValue(null);
+            foreach (var field in _wallet.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic))
+                if (!field.IsInitOnly) _walletFields.Add(field, field.GetValue(_wallet));
+        }
+        internal void AssertUnchanged()
+        {
+            foreach (var pair in _values)
+                Assert.That(JsonConvert.SerializeObject(pair.Key.GetValue(null)) == pair.Value, Is.True, "UserInfo field changed: " + pair.Key.Name);
+            foreach (var pair in _references)
+                Assert.That(ReferenceEquals(pair.Key.GetValue(null), pair.Value), Is.True, "UserInfo reference changed: " + pair.Key.Name);
+            Assert.That(ReferenceEquals(Field(typeof(UserInfo), "DiamondWallet", true).GetValue(null), _wallet), Is.True);
+            foreach (var pair in _walletFields)
+                Assert.That(Equals(pair.Key.GetValue(_wallet), pair.Value), Is.True, "UserInfo wallet field changed: " + pair.Key.Name);
+        }
+    }
     private sealed class PopupEconomyManualClock : IPopupStoreAccountClock
     {
         internal Action<DateTime> Success; internal Action<string> Failed;

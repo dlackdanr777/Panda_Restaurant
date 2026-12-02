@@ -8,6 +8,53 @@ using Object = UnityEngine.Object;
 // call an SDK, alter UserInfo, or replace the Editor session's safety latch.
 public sealed class EditorAccountSafetyTests
 {
+    [TestCase("compiling", "true")]
+    [TestCase("updating", "true")]
+    [TestCase("scriptCompilationFailed", "true")]
+    [TestCase("testRunnerApiAvailable", "false")]
+    [TestCase("testRunnerActive", "true")]
+    [TestCase("playingOrChanging", "true")]
+    [TestCase("sdkInitialized", "true")]
+    [TestCase("sdkLoggedIn", "true")]
+    [TestCase("backendOwnerAlive", "true")]
+    [TestCase("protectedWritesPresent", "true")]
+    [TestCase("prefabStageOpen", "true")]
+    [TestCase("hasLoadedScene", "false")]
+    [TestCase("hasDirtyScene", "true")]
+    [TestCase("sdkLoggedIn", "error: unavailable")]
+    public void VerificationPreflight_ReportsEachUnsafeOrUnreadableCondition(string fieldName, string value)
+    {
+        var preflight = SafeVerificationPreflight();
+        typeof(PopupStoreVerificationRunner.Preflight).GetField(fieldName).SetValue(preflight, value);
+        var failures = preflight.FindFailures();
+        Assert.That(failures, Has.Length.EqualTo(1));
+        Assert.That(failures[0], Does.StartWith(fieldName + "=" + value));
+    }
+
+    [Test]
+    public void VerificationPreflight_ReportsMultipleFailuresAndAcceptsOnlyFullySafeState()
+    {
+        var preflight = SafeVerificationPreflight();
+        Assert.That(preflight.FindFailures(), Is.Empty);
+        preflight.sdkInitialized = "true";
+        preflight.sdkLoggedIn = "true";
+        preflight.testRunnerActive = "unavailable";
+        var failures = preflight.FindFailures();
+        Assert.That(failures, Has.Length.EqualTo(3));
+        Assert.That(failures, Has.Some.StartsWith("sdkInitialized=true"));
+        Assert.That(failures, Has.Some.StartsWith("sdkLoggedIn=true"));
+        Assert.That(failures, Has.Some.StartsWith("testRunnerActive=unavailable"));
+    }
+
+    private static PopupStoreVerificationRunner.Preflight SafeVerificationPreflight()
+        => new PopupStoreVerificationRunner.Preflight
+        {
+            compiling = "false", updating = "false", scriptCompilationFailed = "false",
+            testRunnerApiAvailable = "true", testRunnerActive = "false", playingOrChanging = "false",
+            sdkInitialized = "false", sdkLoggedIn = "false", backendOwnerAlive = "false", protectedWritesPresent = "false",
+            prefabStageOpen = "false", hasLoadedScene = "true", hasDirtyScene = "false"
+        };
+
     [TestCase(false, false, false)]
     [TestCase(false, true, true)]
     [TestCase(true, false, true)]

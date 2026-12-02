@@ -26,6 +26,20 @@ public static partial class PopupStoreVerificationRunner
 {
     private const string DirectoryPath = "Temp/PopupStoreVerification";
     private const string RequestPath = DirectoryPath + "/request.txt";
+    private const string SaveWatchSingle = "run-save-watch-single";
+    private const string SaveWatchResponse = "run-save-watch-response";
+    private const string SaveWatchAccount = "run-save-watch-account";
+    private const string SaveWatchPopup = "run-save-watch-popup";
+    private const string SaveWatchPreflight = "inspect-save-watch-preflight";
+    private const string ReentryTest = "GameDataSaveCoordinatorTests.ConfirmationReentrancyAndException_NeverSendPendingAutosaveBeforeLocalApplyCompletes";
+    private static readonly string[] SaveWatchMethods =
+    {
+        "GameDataSaveCoordinatorTests.ResponseWatch_TimesOutOnlySentRequestOnceAndLateSuccessConfirmsQueuedSaveOnce",
+        "GameDataSaveCoordinatorTests.ResponseWatch_SuccessBeforePollReentryAndPausedWallClock",
+        "GameDataSaveCoordinatorTests.ResponseWatch_SessionChangeNeverNotifiesNewSessionOrReleasesSentOwnership",
+        "StaffStageMigrationCollectionTests.AccountRuntime_OrdinaryAutosaveResponseWatchRunsOnOwnerAndStopsAtSessionChange",
+        "StaffStageMigrationCollectionTests.PopupEconomy_P_TenSecondWriteTimeoutNeverResendsAndLateAckAddsExactlyOneDelta"
+    };
     private const string ResultReviewKey = "Panda.PopupStore.ResultReviewOnce";
     private const string ReviewModeKey = "Panda.PopupStore.ResultReviewMode";
     private const string PausePlayKey = "Panda.PopupStore.PausePlayReview";
@@ -103,8 +117,20 @@ public static partial class PopupStoreVerificationRunner
     [Serializable] private sealed class LogRecord { public string type, message, stackTrace; }
     [Serializable] private sealed class CaseResult
     {
-        public string id, fullName, status, message, stackTrace;
+        public string id, fullName, status, message, stackTrace, originalMessage, originalStackTrace;
         public double seconds;
+    }
+    [Serializable] private sealed class RootChange
+    {
+        public string change, sceneHandle, scenePath, name, parentName, hideFlags, diagnosticError;
+        public int instanceId, parentInstanceId;
+        public bool available, activeSelf, activeInHierarchy;
+        public string[] componentTypes;
+    }
+    [Serializable] private sealed class RootDiagnostic
+    {
+        public string testName, checkedUtc, phase, failure, originalMessage, originalStackTrace, diagnosticError;
+        public RootChange[] changes;
     }
     [Serializable] private sealed class Workspace
     {
@@ -118,16 +144,55 @@ public static partial class PopupStoreVerificationRunner
         public string[] dirtySceneComponents;
         public Workspace workspace;
     }
+    [Serializable] internal sealed class Preflight
+    {
+        public string capturedUtc, playing, playingOrChanging, compiling, updating, scriptCompilationFailed;
+        public string testRunnerApiAvailable, testRunnerActive, sdkInitialized, sdkLoggedIn;
+        public string backendOwnerAlive, backendOwnerReferencePresent, backendOwnerLoggedIn, backendSaveEnabled;
+        public string backendSaveCoordinatorPresent, backendSaveQueryPresent, backendAuthenticationInFlight;
+        public string protectedWritesPresent;
+        public string[] protectedWriteStates;
+        public string enterPlayModeOptionsEnabled, domainReloadDisabled, sceneReloadDisabled;
+        public string prefabStageOpen, hasLoadedScene, hasDirtyScene;
+        public string[] failures;
+
+        internal string[] FindFailures()
+        {
+            var result = new List<string>();
+            void Require(string name, string actual, string expected)
+            {
+                if (actual != expected) result.Add(name + "=" + actual + " (required " + expected + ")");
+            }
+            Require("compiling", compiling, "false");
+            Require("updating", updating, "false");
+            Require("scriptCompilationFailed", scriptCompilationFailed, "false");
+            Require("testRunnerApiAvailable", testRunnerApiAvailable, "true");
+            Require("testRunnerActive", testRunnerActive, "false");
+            Require("playingOrChanging", playingOrChanging, "false");
+            Require("sdkInitialized", sdkInitialized, "false");
+            Require("sdkLoggedIn", sdkLoggedIn, "false");
+            Require("backendOwnerAlive", backendOwnerAlive, "false");
+            Require("protectedWritesPresent", protectedWritesPresent, "false");
+            Require("prefabStageOpen", prefabStageOpen, "false");
+            Require("hasLoadedScene", hasLoadedScene, "true");
+            Require("hasDirtyScene", hasDirtyScene, "false");
+            return result.ToArray();
+        }
+    }
     [Serializable] private sealed class Report
     {
         public string startedUtc, finishedUtc, error;
         public string scope = "Popup-store fixtures, synchronous NUnit on the existing Editor main thread. Memory objects only; no scene creation/replacement/save, Play transition or account operation. A workspace difference stops further cases without automatic rollback.";
-        public bool success, compiling, updating, scriptCompilationFailed, workspaceUnchanged;
+        public string testExecutionStatus = "NotRun", workspaceComparison = "NotCompared";
+        public bool success, compiling, updating, scriptCompilationFailed, workspaceUnchanged, workspaceCompared;
         public int discovered, total, passed, failed, skipped, inconclusive;
+        public Preflight preflight;
         public Workspace before, after;
         public CaseResult[] tests;
         public LogRecord[] logs;
         public string[] physicsMetrics;
+        public string[] selectedTests;
+        public RootDiagnostic rootDiagnostic;
     }
 
     static PopupStoreVerificationRunner()
@@ -179,14 +244,15 @@ public static partial class PopupStoreVerificationRunner
         try
         {
             request = File.ReadAllText(RequestPath).Trim();
-            if (SessionState.GetBool(PausePlayKey, false) && request != "inspect") return;
-            if (request != "inspect" && !request.StartsWith("ui-capture-", StringComparison.Ordinal)
+            if (SessionState.GetBool(PausePlayKey, false) && request != "inspect" && request != SaveWatchPreflight) return;
+            if (request != "inspect" && request != SaveWatchPreflight && !request.StartsWith("ui-capture-", StringComparison.Ordinal)
                 && !request.StartsWith("ui-gameview-", StringComparison.Ordinal)
                 && EditorApplication.isPlayingOrWillChangePlaymode) return;
             File.Delete(RequestPath); // Consume only this explicit request; never retry a failed run automatically.
         }
         catch (IOException) { return; } // A writer may still own the request file.
         if (request == "inspect") InspectWorkspace();
+        else if (request == SaveWatchPreflight) InspectSaveWatchPreflight();
         else if (request == "floor3-art-evidence")
             RunApprovedUiOperation("ThirdFloorApprovedArtEvidence", "Run", null);
         else if (request == "floor3-play-area-evidence")
@@ -1111,6 +1177,91 @@ public static partial class PopupStoreVerificationRunner
         catch (Exception error) { text.AppendLine("readError=" + Unwrap(error).GetType().Name + ":" + Unwrap(error).Message); }
     }
 
+    private static string ObservePreflight(Func<bool> read)
+    {
+        try { return read() ? "true" : "false"; }
+        catch (Exception error) { return "error: " + Unwrap(error); }
+    }
+
+    private static string ObserveOwnerField(string name)
+    {
+        var owner = Muks.BackEnd.BackendManager.ExistingInstance;
+        if (owner == null) return "not_applicable";
+        return ObservePreflight(() =>
+        {
+            var field = typeof(Muks.BackEnd.BackendManager).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            if (field == null) throw new MissingFieldException(typeof(Muks.BackEnd.BackendManager).FullName, name);
+            return field.GetValue(owner) != null;
+        });
+    }
+
+    private static Preflight CapturePreflight()
+    {
+        MethodInfo activeRunMethod = null;
+        string runnerAvailable = ObservePreflight(() =>
+        {
+            activeRunMethod = typeof(UnityEditor.TestTools.TestRunner.Api.TestRunnerApi).GetMethod("IsRunActive",
+                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            return activeRunMethod != null;
+        });
+        var p = new Preflight
+        {
+            capturedUtc = DateTime.UtcNow.ToString("O"),
+            playing = ObservePreflight(() => EditorApplication.isPlaying),
+            playingOrChanging = ObservePreflight(() => EditorApplication.isPlayingOrWillChangePlaymode),
+            compiling = ObservePreflight(() => EditorApplication.isCompiling),
+            updating = ObservePreflight(() => EditorApplication.isUpdating),
+            scriptCompilationFailed = ObservePreflight(() => EditorUtility.scriptCompilationFailed),
+            testRunnerApiAvailable = runnerAvailable,
+            testRunnerActive = activeRunMethod == null ? "unavailable" : ObservePreflight(() => (bool)activeRunMethod.Invoke(null, null)),
+            sdkInitialized = ObservePreflight(() => BackEnd.Backend.IsInitialized),
+            sdkLoggedIn = ObservePreflight(() => BackEnd.Backend.IsLogin),
+            backendOwnerAlive = ObservePreflight(() => Muks.BackEnd.BackendManager.ExistingInstance != null),
+            backendOwnerReferencePresent = ObservePreflight(() => !ReferenceEquals(Muks.BackEnd.BackendManager.ExistingInstance, null)),
+            backendSaveEnabled = ObservePreflight(() => Muks.BackEnd.BackendManager.IsSaveEnabled),
+            enterPlayModeOptionsEnabled = ObservePreflight(() => EditorSettings.enterPlayModeOptionsEnabled),
+            domainReloadDisabled = ObservePreflight(() => EditorSettings.enterPlayModeOptionsEnabled
+                && (EditorSettings.enterPlayModeOptions & EnterPlayModeOptions.DisableDomainReload) != 0),
+            sceneReloadDisabled = ObservePreflight(() => EditorSettings.enterPlayModeOptionsEnabled
+                && (EditorSettings.enterPlayModeOptions & EnterPlayModeOptions.DisableSceneReload) != 0),
+            prefabStageOpen = ObservePreflight(() => PrefabStageUtility.GetCurrentPrefabStage() != null),
+            hasLoadedScene = ObservePreflight(() => SceneManager.sceneCount > 0),
+            hasDirtyScene = ObservePreflight(() => Enumerable.Range(0, SceneManager.sceneCount).Any(i => SceneManager.GetSceneAt(i).isDirty))
+        };
+        var owner = Muks.BackEnd.BackendManager.ExistingInstance;
+        p.backendOwnerLoggedIn = owner == null ? "not_applicable" : ObservePreflight(() => owner.IsLogin);
+        p.backendSaveCoordinatorPresent = ObserveOwnerField("_gameDataSaveCoordinator");
+        p.backendSaveQueryPresent = ObserveOwnerField("_gameDataSaveQuery");
+        p.backendAuthenticationInFlight = ObserveOwnerField("_authenticationInFlight");
+        p.protectedWritesPresent = ObservePreflight(() =>
+        {
+            var field = typeof(Muks.BackEnd.GameDataSaveCoordinator).GetField("BlockedCoordinators",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            if (field == null) throw new MissingFieldException(typeof(Muks.BackEnd.GameDataSaveCoordinator).FullName, "BlockedCoordinators");
+            var owners = field.GetValue(null) as HashSet<Muks.BackEnd.GameDataSaveCoordinator>;
+            if (owners == null) throw new InvalidOperationException("Protected save registry is unavailable.");
+            p.protectedWriteStates = owners.Select(value => value.State.ToString()).OrderBy(value => value, StringComparer.Ordinal).ToArray();
+            return owners.Count != 0;
+        });
+        p.failures = p.FindFailures();
+        return p;
+    }
+
+    private static void InspectSaveWatchPreflight()
+    {
+        try
+        {
+            var preflight = CapturePreflight();
+            Directory.CreateDirectory(DirectoryPath);
+            string path = Path.Combine(DirectoryPath, "preflight-save-watch-" + Guid.NewGuid().ToString("N") + ".json");
+            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            using (var writer = new StreamWriter(stream))
+                writer.Write(JsonUtility.ToJson(preflight, true));
+            Debug.Log("POPUP_STORE_PREFLIGHT_COMPLETED: result=" + path);
+        }
+        catch (Exception error) { Debug.LogException(Unwrap(error)); }
+    }
+
     // Explicit original-project CLI entry; never launches Play or changes account mode.
     // Delay until the startup editor lifecycle has settled before taking the workspace witness.
     public static void RunFairyHouseBatch()
@@ -1157,22 +1308,13 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-floor3-art-feedback" && request != "run-floor3-art" && request != "run-fairy-house"
                 && request != "run-floor3-details" && request != "run-floor3-details-ui"
                 && request != "run-fairy-physics" && request != "run-fairy-physics-regression"
-                && request != "run-reentry" && request != "run-floor3-p0")
+                && request != "run-reentry" && request != "run-floor3-p0"
+                && request != SaveWatchSingle && request != SaveWatchResponse
+                && request != SaveWatchAccount && request != SaveWatchPopup)
                 throw new InvalidOperationException("Only explicit popup/server regression requests are supported.");
-            if (_report.compiling || _report.updating || _report.scriptCompilationFailed)
-                throw new InvalidOperationException("Compilation must finish successfully before popup-store verification.");
-            var activeRunMethod = typeof(UnityEditor.TestTools.TestRunner.Api.TestRunnerApi).GetMethod("IsRunActive",
-                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            if (activeRunMethod == null || (bool)activeRunMethod.Invoke(null, null))
-                throw new InvalidOperationException("The existing Unity Test Runner must be idle; only its status is read, never its scene-changing launcher.");
-            if (EditorApplication.isPlayingOrWillChangePlaymode || BackEnd.Backend.IsInitialized || BackEnd.Backend.IsLogin
-                || Muks.BackEnd.BackendManager.ExistingInstance != null)
-                throw new InvalidOperationException("Verification requires idle Edit Mode without a live backend account.");
-            if (PrefabStageUtility.GetCurrentPrefabStage() != null)
-                throw new InvalidOperationException("Close Prefab editing before this memory-only verification; no automatic closing is performed.");
-            var scenes = Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt).ToArray();
-            if (scenes.Length == 0 || scenes.Any(scene => scene.isDirty))
-                throw new InvalidOperationException("A loaded, unmodified edit scene is required. User scenes will not be saved or discarded.");
+            _report.preflight = CapturePreflight();
+            if (_report.preflight.failures.Length != 0)
+                throw new InvalidOperationException("Verification preflight failed: " + string.Join("; ", _report.preflight.failures));
             _report.before = ReadWorkspace();
             _report.scope += " Group=" + request + ".";
             if (request == "run-server-economy" || request == "run-server-fairy"
@@ -1184,15 +1326,20 @@ public static partial class PopupStoreVerificationRunner
                     + "Workspace differences stop subsequent cases; no automatic rollback. Group=" + request + ".";
             ExecuteFixtures(request);
         }
-        catch (Exception error) { _report.error = Unwrap(error).ToString(); }
+        catch (Exception error) { _report.error = (_report.error ?? "") + "\n" + Unwrap(error); }
         finally
         {
             try
             {
                 _report.after = ReadWorkspace();
-                _report.workspaceUnchanged = _report.before != null && Same(_report.before, _report.after);
-                if (_report.before != null && !_report.workspaceUnchanged)
-                    _report.error = (_report.error ?? "") + "\nWorkspace changed. No automatic restoration was attempted.";
+                if (_report.before != null)
+                {
+                    _report.workspaceUnchanged = Same(_report.before, _report.after);
+                    _report.workspaceCompared = true;
+                    _report.workspaceComparison = _report.workspaceUnchanged ? "Unchanged" : "Changed";
+                    if (!_report.workspaceUnchanged)
+                        _report.error = (_report.error ?? "") + "\nWorkspace changed. No automatic restoration was attempted.";
+                }
             }
             catch (Exception error) { _report.error = (_report.error ?? "") + "\nWorkspace evidence: " + Unwrap(error); }
             Application.logMessageReceived -= CaptureLog;
@@ -1208,19 +1355,33 @@ public static partial class PopupStoreVerificationRunner
             try
             {
                 Directory.CreateDirectory(DirectoryPath);
-                File.WriteAllText(DirectoryPath + "/result.json", JsonUtility.ToJson(_report, true));
+                File.WriteAllText(DirectoryPath + "/" + ResultFile(request), JsonUtility.ToJson(_report, true));
             }
             finally { _running = false; }
             Debug.Log("POPUP_STORE_VERIFICATION_COMPLETED: success=" + _report.success + "; total=" + _report.total
-                + "; passed=" + _report.passed + "; failed=" + _report.failed + "; result=" + DirectoryPath + "/result.json");
+                + "; passed=" + _report.passed + "; failed=" + _report.failed + "; result=" + DirectoryPath + "/" + ResultFile(request));
         }
     }
+
+    private static string ResultFile(string request)
+        => request == SaveWatchSingle ? "result-save-watch-single.json"
+            : request == SaveWatchResponse ? "result-save-watch-response.json"
+            : request == SaveWatchAccount ? "result-save-watch-account.json"
+            : request == SaveWatchPopup ? "result-save-watch-popup.json" : "result.json";
 
     private static void ExecuteFixtures(string request)
     {
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
-        var selected = request == "run-floor3-p0" ? new[] {
+        bool targeted = request == SaveWatchSingle || request == SaveWatchResponse
+            || request == SaveWatchAccount || request == SaveWatchPopup;
+        string[] expectedMethods = request == SaveWatchSingle ? new[] { ReentryTest }
+            : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
+            : request == SaveWatchAccount ? new[] { SaveWatchMethods[3] }
+            : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] } : null;
+        var selected = request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
+            : request == SaveWatchAccount || request == SaveWatchPopup ? new[] { "StaffStageMigrationCollectionTests" }
+            : request == "run-floor3-p0" ? new[] {
                 "PopupStorePhasePreviewNavigationTests", "PopupStorePhasePreviewTypographyTests",
                 "PopupStoreNavigationTests", "PopupStoreAccountPhaseConnectionTests", "PopupStorePhaseResultLayoutTests"
             } : request == "run-reentry" ? new[] {
@@ -1297,6 +1458,8 @@ public static partial class PopupStoreVerificationRunner
             int beforeCount = names.Count;
             foreach (var method in fixture.GetMethods(BindingFlags.Instance | BindingFlags.Public))
             {
+                string methodName = fixture.FullName + "." + method.Name;
+                if (targeted && !expectedMethods.Contains(methodName)) continue;
                 // This video/audio recording requires its dedicated evidence runner.
                 // Keep the actual birth/input assertions in this house regression group.
                 if ((request == "run-fairy-house" || request == "run-floor3-details" || request == "run-fairy-physics-regression") && fixtureName == "FairyBirthInputTests"
@@ -1342,6 +1505,19 @@ public static partial class PopupStoreVerificationRunner
         string[] leaves = Flatten(tree).Where(test => !test.IsSuite && methods.Contains(test.ClassName + "." + test.MethodName))
             .Select(test => test.FullName).ToArray();
         _report.discovered = leaves.Length;
+        _report.selectedTests = leaves;
+        if (targeted)
+        {
+            string[] expectedLeaves = request == SaveWatchResponse ? new[]
+            {
+                SaveWatchMethods[0], SaveWatchMethods[1], SaveWatchMethods[2] + "(True)",
+                SaveWatchMethods[2] + "(False)"
+            } : expectedMethods;
+            if (names.Count != expectedMethods.Length || !new HashSet<string>(names, StringComparer.Ordinal).SetEquals(expectedMethods)
+                || leaves.Length != expectedLeaves.Length || !new HashSet<string>(leaves, StringComparer.Ordinal).SetEquals(expectedLeaves))
+                throw new InvalidOperationException("The selected save-watch tests do not exactly match the expected methods and cases.");
+            Debug.Log("POPUP_STORE_VERIFICATION_SELECTED: count=" + leaves.Length + "; tests=" + string.Join(", ", leaves));
+        }
         if (leaves.Length == 0) throw new InvalidOperationException("NUnit discovered no popup-store cases.");
         var filter = new OrFilter(leaves.Select(name => (ITestFilter)new FullNameFilter(name)).ToArray());
         var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -1358,10 +1534,11 @@ public static partial class PopupStoreVerificationRunner
             WorkItem work = WorkItem.CreateWorkItem(tree, filter);
             work.InitializeContext(context);
             TestExecutionContext previous = TestExecutionContext.CurrentContext;
-            try { RequireEditorThread(); work.Execute(); }
+            try { RequireEditorThread(); _report.testExecutionStatus = "Incomplete"; work.Execute(); }
             finally { SetExecutionContext(previous); }
             if (work.State.ToString() != "Complete")
                 throw new InvalidOperationException("NUnit did not finish synchronously; no background or blocking execution is allowed.");
+            _report.testExecutionStatus = work.Result.ResultState.Status.ToString();
             if (work.Result.ResultState.Status != TestStatus.Passed)
                 _report.error = (_report.error ?? "") + "\nNUnit assembly result: " + work.Result.ResultState
                     + "\n" + work.Result.Message;
@@ -1383,6 +1560,7 @@ public static partial class PopupStoreVerificationRunner
         {
             RequireEditorThread();
             if (result.Test.IsSuite) return;
+            string originalMessage = result.Message, originalStackTrace = result.StackTrace;
             // TestContext.WriteLine may be buffered on the leaf result instead of arriving through TestOutput.
             CapturePhysicsMetricOutput(result.Output);
             try
@@ -1392,9 +1570,11 @@ public static partial class PopupStoreVerificationRunner
             }
             catch (Exception error) { MarkFailure(result, "Unexpected or missing Unity diagnostic: " + Unwrap(error)); }
             finally { Dispose(); }
+            Workspace observed = null;
             try
             {
-                if (!Same(_report.before, ReadWorkspace()))
+                observed = ReadWorkspace();
+                if (!Same(_report.before, observed))
                     throw new InvalidOperationException("Workspace changed after " + result.FullName + "; subsequent cases are cancelled without rollback.");
             }
             catch (Exception error)
@@ -1402,9 +1582,23 @@ public static partial class PopupStoreVerificationRunner
                 _abort = true;
                 MarkFailure(result, Unwrap(error).ToString());
                 _report.error = (_report.error ?? "") + "\n" + Unwrap(error);
+                if (observed != null && _report.before.roots != observed.roots)
+                {
+                    var diagnostic = new RootDiagnostic
+                    {
+                        testName = result.FullName, checkedUtc = DateTime.UtcNow.ToString("O"),
+                        phase = "TestFinished, after per-test execution and teardown",
+                        failure = Unwrap(error).ToString(),
+                        originalMessage = originalMessage, originalStackTrace = originalStackTrace
+                    };
+                    _report.rootDiagnostic = diagnostic;
+                    try { diagnostic.changes = DescribeRootChanges(_report.before.roots, observed.roots); }
+                    catch (Exception diagnosticError) { diagnostic.diagnosticError = Unwrap(diagnosticError).ToString(); }
+                }
             }
             Cases.Add(new CaseResult { id = result.Test.Id, fullName = result.FullName, status = result.ResultState.Status.ToString(),
-                message = result.Message, stackTrace = result.StackTrace, seconds = result.Duration });
+                message = result.Message, stackTrace = result.StackTrace, originalMessage = originalMessage,
+                originalStackTrace = originalStackTrace, seconds = result.Duration });
         }
         public void Dispose() { _logScope?.Dispose(); _logScope = null; }
     }
@@ -1418,6 +1612,51 @@ public static partial class PopupStoreVerificationRunner
             work.Execute();
         }
         public void CancelRun(bool force) { RequireEditorThread(); _abort = true; }
+    }
+
+    private static RootChange[] DescribeRootChanges(string before, string after)
+    {
+        var oldRoots = ParseRoots(before);
+        var newRoots = ParseRoots(after);
+        return oldRoots.Except(newRoots).Select(key => DescribeRootChange(key, "removed"))
+            .Concat(newRoots.Except(oldRoots).Select(key => DescribeRootChange(key, "added"))).ToArray();
+    }
+
+    private static HashSet<string> ParseRoots(string roots)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string scene in roots.Split('\n'))
+        {
+            string[] parts = scene.Split('|');
+            if (parts.Length != 2) throw new FormatException("Invalid workspace root snapshot.");
+            if (parts[1] == "unloaded" || parts[1].Length == 0) continue;
+            foreach (string id in parts[1].Split(',')) result.Add(parts[0] + "|" + id);
+        }
+        return result;
+    }
+
+    private static RootChange DescribeRootChange(string key, string change)
+    {
+        string[] parts = key.Split('|');
+        int id = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+        var result = new RootChange { change = change, sceneHandle = parts[0], instanceId = id };
+        try
+        {
+            var obj = EditorUtility.InstanceIDToObject(id) as GameObject;
+            if (obj == null) return result;
+            result.available = true;
+            result.name = obj.name;
+            result.scenePath = obj.scene.path;
+            result.activeSelf = obj.activeSelf;
+            result.activeInHierarchy = obj.activeInHierarchy;
+            result.hideFlags = obj.hideFlags.ToString();
+            var parent = obj.transform.parent;
+            if (parent != null) { result.parentInstanceId = parent.gameObject.GetInstanceID(); result.parentName = parent.name; }
+            result.componentTypes = obj.GetComponents<Component>()
+                .Select(component => component == null ? "<missing script>" : component.GetType().FullName).ToArray();
+        }
+        catch (Exception error) { result.diagnosticError = Unwrap(error).ToString(); }
+        return result;
     }
 
     private static Workspace ReadWorkspace()

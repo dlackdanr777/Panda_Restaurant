@@ -614,6 +614,7 @@ public partial class StaffStageMigrationCollectionTests
     private static string GameState()
     {
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        var backend = BackendManager.ExistingInstance;
         var stages = (StageInfo[])typeof(UserInfo).GetField("_stageInfos", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
         var stageState = stages?.Select(stage => stage == null ? null : new
         {
@@ -625,7 +626,9 @@ public partial class StaffStageMigrationCollectionTests
         }).ToArray();
         return JsonConvert.SerializeObject(new
         {
-            UserInfo.Dia, UserInfo.Money, UserInfo.PandaTokens, UserInfo.TotalUseGachaMachineCount, UserInfo.CurrentStage,
+            UserInfo.Dia, UserInfo.Money, HasBackendOwner = backend != null,
+            PandaTokens = backend == null ? (long?)null : backend.StaffRuntime.Snapshot?.PandaTokens,
+            UserInfo.TotalUseGachaMachineCount, UserInfo.CurrentStage,
             UserInfo.IsFirstTutorialClear, UserInfo.IsTutorialStart, Stages = stageState,
             PaymentInfo.PaymentDatas, PaymentInfo.GachaPaymentDatas
         });
