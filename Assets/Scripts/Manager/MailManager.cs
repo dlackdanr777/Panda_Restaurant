@@ -57,6 +57,8 @@ public class MailManager : MonoBehaviour
     private Action _receiveSucceeded;
     private Action _receiveFailed;
     private bool _receiveNotificationSent;
+    private bool _destroyed;
+    private Func<double> _receiveMonotonicSeconds, _receiveWallSeconds;
     private int _mailListLoadSerial;
     public MailReceiveOperation CurrentReceiveOperation => _receiveOperation;
     public GameDataSaveRequest CurrentReceiveSaveRequest { get; private set; }
@@ -65,7 +67,8 @@ public class MailManager : MonoBehaviour
     // The operation outlives all mailbox windows. This boundary also permits account-free EditMode fakes.
     public void ConfigureReceiveBoundary(IMailReceiveEnvironment environment, IMailReceiveTransport transport,
         Func<GameDataRestoreQuery> readQuery, Func<GameDataRestoreQuery, bool> isCurrent,
-        Func<MailData, bool> isExpired, Action<MailData> recordMemoryApplied)
+        Func<MailData, bool> isExpired, Action<MailData> recordMemoryApplied,
+        Func<double> monotonicSeconds = null, Func<double> wallSeconds = null)
     {
         if (_receiveOperation != null) throw new InvalidOperationException("An existing mail operation cannot be reset.");
         _receiveEnvironment = environment ?? throw new ArgumentNullException(nameof(environment));
@@ -74,12 +77,31 @@ public class MailManager : MonoBehaviour
         _isReceiveQueryCurrent = isCurrent ?? throw new ArgumentNullException(nameof(isCurrent));
         _isReceiveExpired = isExpired ?? throw new ArgumentNullException(nameof(isExpired));
         _recordMemoryApplied = recordMemoryApplied ?? throw new ArgumentNullException(nameof(recordMemoryApplied));
+        if ((monotonicSeconds == null) != (wallSeconds == null)) throw new ArgumentException("Both response clocks are required.");
+        _receiveMonotonicSeconds = monotonicSeconds;
+        _receiveWallSeconds = wallSeconds;
+    }
+
+    // Same 30-second SDK response threshold as ordinary GameData/Stage writes; this is not failure proof.
+    private const double MailResponseTimeoutSeconds = 30;
+
+    // DontDestroyOnLoad owner, independent of the mailbox UI and Time.timeScale.
+    // No Update runs while suspended; on resume either elapsed monotonic or UTC time can expire the watch.
+    private void Update() => PollReceiveResponseTimeout();
+
+    private bool PollReceiveResponseTimeout()
+        => !_destroyed && _receiveOperation != null && _receiveOperation.PollResponseTimeout(MailResponseTimeoutSeconds);
+
+    private void OnDestroy()
+    {
+        _destroyed = true;
+        _receiveOperation?.Detach();
     }
 
     private GameDataRestoreQuery ReadReceiveQuery() => _readReceiveQuery != null
         ? _readReceiveQuery() : BackendManager.Instance.CurrentMailReceiveQuery;
     private bool IsReceiveCurrent(GameDataRestoreQuery query) => query != null &&
-        (_isReceiveQueryCurrent != null ? _isReceiveQueryCurrent(query) : BackendManager.Instance.IsCurrentGameDataQuery(query));
+        !_destroyed && (_isReceiveQueryCurrent != null ? _isReceiveQueryCurrent(query) : BackendManager.Instance.IsCurrentGameDataQuery(query));
     private bool IsReceiveExpired(MailData mail) => _isReceiveExpired != null ? _isReceiveExpired(mail) : mail.IsExpired;
 
     public bool CanReceive(MailData mail)
@@ -472,7 +494,8 @@ public class MailManager : MonoBehaviour
         LastReceiveError = null;
         if (_receiveOperation == null)
             _receiveOperation = new MailReceiveOperation(_receiveEnvironment ?? new RuntimeMailEnvironment(),
-                _receiveTransport ?? new RuntimeMailTransport(), OnMemoryApplied, OnReceiveChanged);
+                _receiveTransport ?? new RuntimeMailTransport(), OnMemoryApplied, OnReceiveChanged,
+                _receiveMonotonicSeconds, _receiveWallSeconds);
         var targets = mails.Select(mail => new MailReceiveTarget(mail.PostType, mail.InDate,
             mail.RewardManifest, mail.SourceQuery)).ToArray();
         if (!_receiveOperation.TryStart(targets, out string error))
@@ -505,9 +528,9 @@ public class MailManager : MonoBehaviour
 
     private void OnReceiveChanged(MailReceiveOperation operation)
     {
-        LastReceiveError = operation.Error;
         var query = _receivingMails != null && _receivingMails.Count > 0 ? _receivingMails[0].SourceQuery : null;
         if (!IsReceiveCurrent(query)) return; // old replies must not drive a new account's UI or persistence
+        LastReceiveError = operation.Error;
         InvokeReceiveCallbacks(query, OnMailListRefreshed);
         if (OnAlarmChanged != null)
             foreach (Action<bool> handler in OnAlarmChanged.GetInvocationList())

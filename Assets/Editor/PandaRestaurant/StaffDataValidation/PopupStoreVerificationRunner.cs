@@ -31,6 +31,14 @@ public static partial class PopupStoreVerificationRunner
     private const string SaveWatchAccount = "run-save-watch-account";
     private const string SaveWatchPopup = "run-save-watch-popup";
     private const string SaveWatchPreflight = "inspect-save-watch-preflight";
+    private const string MailWatch = "run-mail-response-watch";
+    private static readonly string[] MailWatchMethods =
+    {
+        "StaffStageMigrationCollectionTests.MailReceive_ResponseWatch_ManagerSurvivesMailboxCloseAndSeparatesSaveTimeout",
+        "StaffStageMigrationCollectionTests.MailReceive_ResponseWatch_SequentialSendUsesOwnClockAndNeverRepeatsPrefix",
+        "StaffStageMigrationCollectionTests.MailReceive_ResponseWatch_LateFirstSuccessContinuesBatchWithoutReleasingProtection",
+        "StaffStageMigrationCollectionTests.MailReceive_ResponseWatch_StaleSessionOrDestroyedOwnerNeverNotifiesOrUnlocks"
+    };
     private const string ReentryTest = "GameDataSaveCoordinatorTests.ConfirmationReentrancyAndException_NeverSendPendingAutosaveBeforeLocalApplyCompletes";
     private static readonly string[] SaveWatchMethods =
     {
@@ -1310,7 +1318,7 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-fairy-physics" && request != "run-fairy-physics-regression"
                 && request != "run-reentry" && request != "run-floor3-p0"
                 && request != SaveWatchSingle && request != SaveWatchResponse
-                && request != SaveWatchAccount && request != SaveWatchPopup)
+                && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch)
                 throw new InvalidOperationException("Only explicit popup/server regression requests are supported.");
             _report.preflight = CapturePreflight();
             if (_report.preflight.failures.Length != 0)
@@ -1367,20 +1375,22 @@ public static partial class PopupStoreVerificationRunner
         => request == SaveWatchSingle ? "result-save-watch-single.json"
             : request == SaveWatchResponse ? "result-save-watch-response.json"
             : request == SaveWatchAccount ? "result-save-watch-account.json"
-            : request == SaveWatchPopup ? "result-save-watch-popup.json" : "result.json";
+            : request == SaveWatchPopup ? "result-save-watch-popup.json"
+            : request == MailWatch ? "result-mail-response-watch.json" : "result.json";
 
     private static void ExecuteFixtures(string request)
     {
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
         bool targeted = request == SaveWatchSingle || request == SaveWatchResponse
-            || request == SaveWatchAccount || request == SaveWatchPopup;
+            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch;
         string[] expectedMethods = request == SaveWatchSingle ? new[] { ReentryTest }
             : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
             : request == SaveWatchAccount ? new[] { SaveWatchMethods[3] }
-            : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] } : null;
+            : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] }
+            : request == MailWatch ? MailWatchMethods : null;
         var selected = request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
-            : request == SaveWatchAccount || request == SaveWatchPopup ? new[] { "StaffStageMigrationCollectionTests" }
+            : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch ? new[] { "StaffStageMigrationCollectionTests" }
             : request == "run-floor3-p0" ? new[] {
                 "PopupStorePhasePreviewNavigationTests", "PopupStorePhasePreviewTypographyTests",
                 "PopupStoreNavigationTests", "PopupStoreAccountPhaseConnectionTests", "PopupStorePhaseResultLayoutTests"
