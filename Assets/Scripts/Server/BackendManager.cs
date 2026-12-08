@@ -2500,9 +2500,6 @@ namespace Muks.BackEnd
 
         #region 로그 및 오류 처리
 
-        // 오류 로그 업로드 재귀 방지 플래그
-        private bool _isUploadingErrorLog;
-
         /// <summary>
         /// 백엔드 오류를 분류하고 적절한 처리 방향을 결정합니다
         /// </summary>
@@ -2513,21 +2510,6 @@ namespace Muks.BackEnd
                 
             if (bro.IsSuccess())
                 return BackendState.Success;
-            
-            if (!_isUploadingErrorLog)
-            {
-                try
-                {
-                    _isUploadingErrorLog = true;
-                    // 오류 로그 업로드 (실패해도 계속 진행)
-                    ErrorLogUpload(bro);
-                }
-                catch {}
-                finally
-                {
-                    _isUploadingErrorLog = false;
-                }
-            }
             
             // 오류 유형 분석
             string errorCode = bro.GetErrorCode();

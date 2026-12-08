@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
@@ -368,6 +369,37 @@ public partial class StaffStageMigrationCollectionTests
     }
 
     [Test]
+    public void HandleError_NoAutomaticLogUploadAndOriginalFailureCompletes()
+    {
+        string source = File.ReadAllText(Path.Combine(Application.dataPath, "Scripts", "Server", "BackendManager.cs"));
+        int start = source.IndexOf("public BackendState HandleError(", StringComparison.Ordinal);
+        int end = source.IndexOf("public bool RefreshTheBackendToken(", StringComparison.Ordinal);
+        Assert.That(start, Is.GreaterThanOrEqualTo(0));
+        Assert.That(end, Is.GreaterThan(start));
+        string handler = source.Substring(start, end - start);
+        Assert.That(handler, Does.Not.Contain("ErrorLogUpload("));
+        Assert.That(handler, Does.Not.Contain("LogUpload("));
+        Assert.That(handler, Does.Not.Contain("Backend.GameLog"));
+
+        var fixture = CreateAccountRuntimeFixture(out _);
+        try
+        {
+            Action<BackendReturnObject> reply = null;
+            int sends = 0, failures = 0;
+            BackendState result = BackendState.Success;
+            ConfigureServerTimeFake(fixture, callback => { sends++; reply = callback; });
+            fixture.Manager.GetServerTimeAsync(_ => Assert.Fail("Unexpected success"), state => { failures++; result = state; });
+            LogAssert.Expect(LogType.Error, "[BackendManager] 서버 시간 조회 실패: ");
+            reply(Bro("400", ""));
+            Assert.That(result, Is.EqualTo(BackendState.Failure));
+            Assert.That(failures, Is.EqualTo(1));
+            Assert.That(sends, Is.EqualTo(1));
+            Assert.That(fixture.Game.Writes, Is.Zero);
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
     public void PopupClock_SdkDelayedSuccessIsUtcAndConsumerExceptionCannotFailOrResend()
     {
         var fixture = CreateAccountRuntimeFixture(out _);
@@ -502,7 +534,6 @@ public partial class StaffStageMigrationCollectionTests
         Field(typeof(BackendManager), "_editorServerTimeQuery").SetValue(fixture.Manager, send);
         // The detached FormatterServices fixture does not run field initializers.
         Field(typeof(BackendManager), "_gachaExchangeClock").SetValue(fixture.Manager, new GachaExchangeAnchoredClock(() => 0));
-        Field(typeof(BackendManager), "_isUploadingErrorLog").SetValue(fixture.Manager, true);
     }
     private BackendReturnObject ServerTimeSuccess()
         => Bro("200", new JObject { ["utcTime"] = PopupStoreGameDataTestData.Utc.ToString("O") }.ToString());
