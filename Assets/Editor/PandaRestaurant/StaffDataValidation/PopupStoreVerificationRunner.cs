@@ -33,6 +33,16 @@ public static partial class PopupStoreVerificationRunner
     private const string SaveWatchPreflight = "inspect-save-watch-preflight";
     private const string MailWatch = "run-mail-response-watch";
     private const string ErrorHandling = "run-error-handling";
+    private const string SingleWrites = "run-single-writes";
+    private static readonly string[] SingleWriteMethods =
+    {
+        "StaffStageMigrationCollectionTests.SingleWrites_RetryableResponsesNeverResendAndRemainIndeterminate",
+        "StaffStageMigrationCollectionTests.SingleWrites_SuccessAndConfirmedFailureAreDeliveredOnce",
+        "StaffStageMigrationCollectionTests.SingleWrites_StaleSessionOrDestroyedOwnerCannotComplete",
+        "StaffStageMigrationCollectionTests.SingleWrites_LateOldCallbackCannotCompleteNewRequestOrRepeatUpsert",
+        "StaffStageMigrationCollectionTests.SingleWrites_OrdinaryReadStillRetriesAndSyncWriteSendsOnce",
+        "StaffStageMigrationCollectionTests.LegacyApiBoundary_RechecksCurrentSessionBeforeSendAndBeforeResponseFollowUp"
+    };
     private static readonly string[] ErrorHandlingMethods =
     {
         "StaffStageMigrationCollectionTests.HandleError_NoAutomaticLogUploadAndOriginalFailureCompletes",
@@ -1325,7 +1335,7 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-reentry" && request != "run-floor3-p0"
                 && request != SaveWatchSingle && request != SaveWatchResponse
                 && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch
-                && request != ErrorHandling)
+                && request != ErrorHandling && request != SingleWrites)
                 throw new InvalidOperationException("Only explicit popup/server regression requests are supported.");
             _report.preflight = CapturePreflight();
             if (_report.preflight.failures.Length != 0)
@@ -1384,21 +1394,23 @@ public static partial class PopupStoreVerificationRunner
             : request == SaveWatchAccount ? "result-save-watch-account.json"
             : request == SaveWatchPopup ? "result-save-watch-popup.json"
             : request == MailWatch ? "result-mail-response-watch.json"
-            : request == ErrorHandling ? "result-error-handling.json" : "result.json";
+            : request == ErrorHandling ? "result-error-handling.json"
+            : request == SingleWrites ? "result-single-writes.json" : "result.json";
 
     private static void ExecuteFixtures(string request)
     {
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
         bool targeted = request == SaveWatchSingle || request == SaveWatchResponse
-            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling;
+            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites;
         string[] expectedMethods = request == SaveWatchSingle ? new[] { ReentryTest }
             : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
             : request == SaveWatchAccount ? new[] { SaveWatchMethods[3] }
             : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] }
-            : request == MailWatch ? MailWatchMethods : request == ErrorHandling ? ErrorHandlingMethods : null;
+            : request == MailWatch ? MailWatchMethods : request == ErrorHandling ? ErrorHandlingMethods
+            : request == SingleWrites ? SingleWriteMethods : null;
         var selected = request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
-            : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling ? new[] { "StaffStageMigrationCollectionTests" }
+            : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites ? new[] { "StaffStageMigrationCollectionTests" }
             : request == "run-floor3-p0" ? new[] {
                 "PopupStorePhasePreviewNavigationTests", "PopupStorePhasePreviewTypographyTests",
                 "PopupStoreNavigationTests", "PopupStoreAccountPhaseConnectionTests", "PopupStorePhaseResultLayoutTests"

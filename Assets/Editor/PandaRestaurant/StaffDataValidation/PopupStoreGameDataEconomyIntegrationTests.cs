@@ -17,6 +17,282 @@ using Object = UnityEngine.Object;
 
 public partial class StaffStageMigrationCollectionTests
 {
+    [Test]
+    public void SingleWrites_RetryableResponsesNeverResendAndRemainIndeterminate()
+    {
+        var fixture = Create();
+        var config = ScriptableObject.CreateInstance<MailRewardConfig>();
+        config.TableName = "TEST_ONLY"; config.Column = "item"; config.RowInDate = "row";
+        try
+        {
+            foreach (string status in new[] { "408", "500", "502", "503", "429" })
+            foreach (string kind in new[] { "data", "upsert", "history", "history-before", "reward" })
+            {
+                var replies = new List<Action<BackendReturnObject>>();
+                var manager = CreateSingleWriteMailFixture(fixture, replies);
+                var mail = SingleWriteMail(fixture, status + kind);
+                Field(typeof(MailManager), "_mailList").SetValue(manager, new List<MailData> { mail });
+                int success = 0, failure = 0, unknown = 0;
+                Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                    new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+                Field(typeof(BackendManager), "_editorOrdinaryGet").SetValue(fixture.Manager,
+                    new Action<string, Where, Action<BackendReturnObject>>((_, __, reply) => reply(Bro("200", Rows()))));
+                if (kind == "data")
+                    fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++,
+                        state => { if (state == BackendState.Indeterminate) unknown++; else failure++; }, false);
+                else if (kind == "upsert")
+                    fixture.Manager.SaveGameDataAsync("TEST_ONLY_UPSERT_" + status, new Param(), _ => success++,
+                        state => { if (state == BackendState.Indeterminate) unknown++; else failure++; }, null, false);
+                else if (kind == "reward")
+                    manager.SendRewardMailToSelfAsync(config, () => success++, () => failure++, () => unknown++);
+                else
+                    SingleWriteHistory(manager, mail, kind == "history-before");
+
+                Assert.That(replies.Count, Is.EqualTo(1), status + " " + kind);
+                Assert.That(success + failure + unknown, Is.Zero);
+                replies[0](Bro(status, ""));
+                replies[0](Bro("200", "{\"inDate\":\"late\"}"));
+                if (kind == "history" || kind == "history-before")
+                {
+                    SingleWriteHistory(manager, mail, kind != "history-before");
+                    Assert.That(mail.HistoryInDate, Is.Null.Or.Empty);
+                    var refreshed = SingleWriteMail(fixture, status + kind);
+                    Field(typeof(MailManager), "_mailList").SetValue(manager, new List<MailData> { refreshed });
+                    Field(typeof(MailManager), "_historyOrigInDates").SetValue(manager, new HashSet<string>());
+                    typeof(MailManager).GetMethod("SaveNewMailsToHistory", BindingFlags.Instance | BindingFlags.NonPublic)
+                        .Invoke(manager, null);
+                }
+                else
+                {
+                    Assert.That(unknown, Is.EqualTo(1), status + " " + kind);
+                    Assert.That(success + failure, Is.Zero);
+                }
+                Assert.That(replies.Count, Is.EqualTo(1), status + " " + kind);
+            }
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); Object.DestroyImmediate(config); }
+    }
+
+    [Test]
+    public void SingleWrites_SuccessAndConfirmedFailureAreDeliveredOnce()
+    {
+        var fixture = Create();
+        var config = ScriptableObject.CreateInstance<MailRewardConfig>();
+        config.TableName = "TEST_ONLY"; config.Column = "item"; config.RowInDate = "row";
+        try
+        {
+            foreach (string status in new[] { "200", "400" })
+            foreach (string kind in new[] { "data", "upsert", "history", "history-before", "reward" })
+            {
+                var replies = new List<Action<BackendReturnObject>>();
+                var manager = CreateSingleWriteMailFixture(fixture, replies);
+                var mail = SingleWriteMail(fixture, status + kind);
+                Field(typeof(MailManager), "_mailList").SetValue(manager, new List<MailData> { mail });
+                int success = 0, failure = 0, unknown = 0;
+                Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                    new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+                Field(typeof(BackendManager), "_editorOrdinaryGet").SetValue(fixture.Manager,
+                    new Action<string, Where, Action<BackendReturnObject>>((_, __, reply) => reply(Bro("200", Rows()))));
+                if (kind == "data")
+                    fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++,
+                        state => { if (state == BackendState.Indeterminate) unknown++; else failure++; }, false);
+                else if (kind == "upsert")
+                    fixture.Manager.SaveGameDataAsync("TEST_ONLY_UPSERT_" + status, new Param(), _ => success++,
+                        state => { if (state == BackendState.Indeterminate) unknown++; else failure++; }, null, false);
+                else if (kind == "reward")
+                    manager.SendRewardMailToSelfAsync(config, () => success++, () => failure++, () => unknown++);
+                else
+                    SingleWriteHistory(manager, mail, kind == "history-before");
+
+                Assert.That(replies.Count, Is.EqualTo(1));
+                if (status == "400")
+                {
+                    LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(@"^\[BackendManager\].* 실패: "));
+                    if (kind == "reward")
+                        LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(@"^\[MailManager\] 보상 우편 발송 실패:"));
+                }
+                replies[0](Bro(status, "{\"inDate\":\"TEST_ONLY-row\"}"));
+                replies[0](Bro(status == "200" ? "400" : "200", "{\"inDate\":\"duplicate\"}"));
+                if (kind == "history" || kind == "history-before")
+                {
+                    Assert.That(string.IsNullOrEmpty(mail.HistoryInDate), Is.EqualTo(status != "200"));
+                    SingleWriteHistory(manager, mail, kind == "history-before");
+                }
+                else
+                {
+                    Assert.That(success, Is.EqualTo(status == "200" ? 1 : 0));
+                    Assert.That(failure, Is.EqualTo(status == "400" ? 1 : 0));
+                    Assert.That(unknown, Is.Zero);
+                }
+                Assert.That(replies.Count, Is.EqualTo(1));
+            }
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); Object.DestroyImmediate(config); }
+    }
+
+    [Test]
+    public void SingleWrites_StaleSessionOrDestroyedOwnerCannotComplete()
+    {
+        foreach (bool destroy in new[] { false, true })
+        {
+            var fixture = Create();
+            var config = ScriptableObject.CreateInstance<MailRewardConfig>();
+            config.TableName = "TEST_ONLY"; config.Column = "item"; config.RowInDate = "row";
+            var replies = new List<Action<BackendReturnObject>>();
+            var manager = CreateSingleWriteMailFixture(fixture, replies);
+            var mail = SingleWriteMail(fixture, "stale");
+            Field(typeof(MailManager), "_mailList").SetValue(manager, new List<MailData> { mail });
+            int callbacks = 0;
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            Field(typeof(BackendManager), "_editorOrdinaryGet").SetValue(fixture.Manager,
+                new Action<string, Where, Action<BackendReturnObject>>((_, __, reply) => reply(Bro("200", Rows()))));
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => callbacks++, _ => callbacks++, false);
+            fixture.Manager.SaveGameDataAsync("TEST_ONLY_UPSERT", new Param(), _ => callbacks++, _ => callbacks++, null, false);
+            SingleWriteHistory(manager, mail, true);
+            manager.SendRewardMailToSelfAsync(config, () => callbacks++, () => callbacks++, () => callbacks++);
+            Assert.That(replies.Count, Is.EqualTo(4));
+            if (destroy)
+                typeof(BackendManager).GetMethod("OnDestroy", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(fixture.Manager, null);
+            else
+                Authenticate(fixture, Unique("new-write-account"));
+            foreach (var reply in replies) { reply(Bro("200", "{\"inDate\":\"old\"}")); reply(Bro("503", "")); }
+            Assert.That(callbacks, Is.Zero);
+            Assert.That(mail.HistoryInDate, Is.Null.Or.Empty);
+            Assert.That(replies.Count, Is.EqualTo(4));
+            fixture.Manager.InvalidateGameDataRestore();
+            Object.DestroyImmediate(config);
+        }
+    }
+
+    [Test]
+    public void SingleWrites_LateOldCallbackCannotCompleteNewRequestOrRepeatUpsert()
+    {
+        var fixture = Create();
+        try
+        {
+            var replies = new List<Action<BackendReturnObject>>();
+            int success = 0, unknown = 0, reads = 0;
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++,
+                state => { if (state == BackendState.Indeterminate) unknown++; }, false);
+            replies[0](Bro("503", ""));
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++,
+                state => { if (state == BackendState.Indeterminate) unknown++; }, false);
+            replies[0](Bro("200", ""));
+            Assert.That(success, Is.Zero); Assert.That(unknown, Is.EqualTo(1));
+            replies[1](Bro("200", "")); replies[0](Bro("503", "")); replies[1](Bro("200", ""));
+            Assert.That(success, Is.EqualTo(1)); Assert.That(unknown, Is.EqualTo(1));
+
+            Field(typeof(BackendManager), "_editorOrdinaryGet").SetValue(fixture.Manager,
+                new Action<string, Where, Action<BackendReturnObject>>((_, __, reply) =>
+                { reads++; reply(Bro("200", Rows())); }));
+            Action<BackendState> fail = state => { Assert.That(state, Is.EqualTo(BackendState.Indeterminate)); unknown++; };
+            fixture.Manager.SaveGameDataAsync("TEST_ONLY_UPSERT", new Param(), _ => success++, fail, null, false);
+            Assert.That(replies.Count, Is.EqualTo(3));
+            replies[2](Bro("503", ""));
+            fixture.Manager.SaveGameDataAsync("TEST_ONLY_UPSERT", new Param(), _ => success++, fail, null, false);
+            Assert.That(reads, Is.EqualTo(2));
+            Assert.That(replies.Count, Is.EqualTo(3));
+            Assert.That(unknown, Is.EqualTo(3));
+
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) =>
+                { replies.Add(reply); throw new InvalidOperationException("TEST_ONLY transport"); }));
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, fail, false);
+            Assert.That(replies.Count, Is.EqualTo(4)); Assert.That(unknown, Is.EqualTo(4));
+            replies[3](Bro("200", ""));
+            Assert.That(success, Is.EqualTo(1));
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+
+            int afterSwitch = 0;
+            Action<BackendReturnObject> changeSession = _ => fixture.Manager.InvalidateGameDataRestore();
+            Action<BackendReturnObject> staleObserver = _ => afterSwitch++;
+            BackendManager.OnInsertGameDataHandler += changeSession;
+            BackendManager.OnInsertGameDataHandler += staleObserver;
+            try
+            {
+                fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, fail, false);
+                Assert.That(replies.Count, Is.EqualTo(5));
+                replies[4](Bro("200", ""));
+                Assert.That(afterSwitch, Is.Zero);
+                Assert.That(success, Is.EqualTo(1));
+            }
+            finally
+            {
+                BackendManager.OnInsertGameDataHandler -= changeSession;
+                BackendManager.OnInsertGameDataHandler -= staleObserver;
+            }
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void SingleWrites_OrdinaryReadStillRetriesAndSyncWriteSendsOnce()
+    {
+        var fixture = Create();
+        try
+        {
+            var asyncMethod = typeof(BackendManager).GetMethod("ProcessBackendAPI", BindingFlags.Instance | BindingFlags.NonPublic);
+            var syncMethod = typeof(BackendManager).GetMethod("ProcessBackendAPISync", BindingFlags.Instance | BindingFlags.NonPublic);
+            var policyType = typeof(BackendManager).Assembly.GetType("Muks.BackEnd.BackendRetryPolicy");
+            object single = Enum.Parse(policyType, "SingleWrite");
+            foreach (string status in new[] { "408", "500", "502", "503", "429" })
+            {
+                int writes = 0;
+                Func<BackendReturnObject> send = () => { writes++; return Bro(status, ""); };
+                syncMethod.Invoke(fixture.Manager, new object[] { "TEST_ONLY write", send, 3, false,
+                    new Func<bool>(() => fixture.Manager.IsCurrentGameDataQuery(fixture.Manager.CurrentMailReceiveQuery)), single });
+                Assert.That(writes, Is.EqualTo(1), status);
+            }
+            int reads = 0, success = 0;
+            Action<Action<BackendReturnObject>> read = callback => { reads++; callback(Bro(reads < 3 ? "503" : "200", "")); };
+            asyncMethod.Invoke(fixture.Manager, new object[] { "TEST_ONLY read", read,
+                new Action<BackendReturnObject>(_ => success++), new Action<BackendState>(_ => Assert.Fail("Unexpected failure")),
+                3, false, new Func<bool>(() => fixture.Manager.IsCurrentGameDataQuery(fixture.Manager.CurrentMailReceiveQuery)), Type.Missing });
+            Assert.That(reads, Is.EqualTo(3)); Assert.That(success, Is.EqualTo(1));
+
+            reads = 0;
+            int failures = 0;
+            Action<Action<BackendReturnObject>> exhausted = callback => { reads++; callback(Bro("503", "")); };
+            LogAssert.Expect(LogType.Error, "[BackendManager] TEST_ONLY exhausted 실패: ");
+            asyncMethod.Invoke(fixture.Manager, new object[] { "TEST_ONLY exhausted", exhausted,
+                new Action<BackendReturnObject>(_ => Assert.Fail("Unexpected success")),
+                new Action<BackendState>(state => { Assert.That(state, Is.EqualTo(BackendState.Retry)); failures++; }),
+                3, false, new Func<bool>(() => fixture.Manager.IsCurrentGameDataQuery(fixture.Manager.CurrentMailReceiveQuery)), Type.Missing });
+            Assert.That(reads, Is.EqualTo(4)); Assert.That(failures, Is.EqualTo(1));
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    private MailManager CreateSingleWriteMailFixture(Fixture fixture, List<Action<BackendReturnObject>> replies)
+    {
+        var manager = (MailManager)FormatterServices.GetUninitializedObject(typeof(MailManager));
+        Field(typeof(MailManager), "_editorWriteOwner").SetValue(manager, fixture.Manager);
+        Field(typeof(MailManager), "_readReceiveQuery").SetValue(manager,
+            new Func<GameDataRestoreQuery>(() => fixture.Manager.CurrentMailReceiveQuery));
+        Field(typeof(MailManager), "_isReceiveQueryCurrent").SetValue(manager,
+            new Func<GameDataRestoreQuery, bool>(fixture.Manager.IsCurrentGameDataQuery));
+        Field(typeof(MailManager), "_editorHistoryInsert").SetValue(manager,
+            new Action<Param, Action<BackendReturnObject>>((_, reply) => replies.Add(reply)));
+        Field(typeof(MailManager), "_editorRewardSend").SetValue(manager,
+            new Action<string, PostItem, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+        return manager;
+    }
+
+    private MailData SingleWriteMail(Fixture fixture, string id) => new MailData(PostType.Admin,
+        LitJson.JsonMapper.ToObject(new JObject { ["inDate"] = id, ["title"] = "TEST_ONLY",
+            ["items"] = new JArray() }.ToString()), fixture.Manager.CurrentMailReceiveQuery);
+
+    private static void SingleWriteHistory(MailManager manager, MailData mail, bool before)
+    {
+        var method = typeof(MailManager).GetMethod(before ? "SaveMailRecordToHistory" : "SaveMailToHistory",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        method.Invoke(manager, before ? new object[] { mail } : new object[] { mail, mail.SourceQuery });
+    }
+
     // The SDK transport/clock/journal and presentation are detached. The account adapter,
     // shared save coordinator, UserInfo wallet and named economy commit methods are real.
     // These are not live ads/payments, multi-device server tests or complete minigame plays.

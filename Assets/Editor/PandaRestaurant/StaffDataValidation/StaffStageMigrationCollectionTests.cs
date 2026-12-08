@@ -430,7 +430,7 @@ public partial class StaffStageMigrationCollectionTests
         Action<BackendReturnObject> followed = _ => success++;
         Action<BackendState> failed = _ => failures++;
         Func<bool> current = () => collection.RefreshValidity();
-        method.Invoke(fixture.Manager, new object[] { "Stage test read", fakeSdk, followed, failed, 3, false, current });
+        method.Invoke(fixture.Manager, new object[] { "Stage test read", fakeSdk, followed, failed, 3, false, current, Type.Missing });
         Assert.That(sends, Is.EqualTo(1));
         Assert.That(success, Is.Zero);
         fixture.Manager.InvalidateGameDataRestore();
@@ -439,13 +439,13 @@ public partial class StaffStageMigrationCollectionTests
         Assert.That(success, Is.Zero, "Old success must not start downstream Stage/A2 save work");
         Assert.That(failures, Is.Zero, "Old error must not reach HandleError, retry or failure popup handling");
         Assert.That(sends, Is.EqualTo(1));
-        method.Invoke(fixture.Manager, new object[] { "Stage delayed retry", fakeSdk, followed, failed, 3, false, current });
+        method.Invoke(fixture.Manager, new object[] { "Stage delayed retry", fakeSdk, followed, failed, 3, false, current, Type.Missing });
         Assert.That(sends, Is.EqualTo(1));
 
         // Even if the first entry check passes, the send boundary must check again.
         int checks = 0;
         Func<bool> invalidatedBeforeSend = () => ++checks == 1;
-        method.Invoke(fixture.Manager, new object[] { "Stage pre-send", fakeSdk, followed, failed, 3, false, invalidatedBeforeSend });
+        method.Invoke(fixture.Manager, new object[] { "Stage pre-send", fakeSdk, followed, failed, 3, false, invalidatedBeforeSend, Type.Missing });
         Assert.That(checks, Is.EqualTo(2));
         Assert.That(sends, Is.EqualTo(1));
         Assert.That(fixture.Game.Writes, Is.Zero);

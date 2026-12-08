@@ -143,6 +143,46 @@ public class MailManager : MonoBehaviour
 
     /// <summary>이미 MailHistory에 저장된 우편의 originalInDate 모음</summary>
     private HashSet<string> _historyOrigInDates = new HashSet<string>();
+    private HashSet<Tuple<string, PostType, string>> _historyInsertAttempts = new HashSet<Tuple<string, PostType, string>>();
+
+#if UNITY_EDITOR
+    private BackendManager _editorWriteOwner;
+    private Action<Param, Action<BackendReturnObject>> _editorHistoryInsert;
+    private Action<string, PostItem, Action<BackendReturnObject>> _editorRewardSend;
+#endif
+    private BackendManager WriteOwner
+    {
+        get
+        {
+#if UNITY_EDITOR
+            if (!ReferenceEquals(_editorWriteOwner, null)) return _editorWriteOwner;
+#endif
+            return BackendManager.Instance;
+        }
+    }
+
+    private void SendHistoryInsert(Param param, Action<BackendReturnObject> callback)
+    {
+#if UNITY_EDITOR
+        if (_editorHistoryInsert != null) { _editorHistoryInsert(param, callback); return; }
+#endif
+        Backend.GameData.Insert(HISTORY_TABLE, param, bro => callback(bro));
+    }
+
+    private void SendRewardPost(string receiver, PostItem item, Action<BackendReturnObject> callback)
+    {
+#if UNITY_EDITOR
+        if (_editorRewardSend != null) { _editorRewardSend(receiver, item, callback); return; }
+#endif
+        Backend.UPost.SendUserPost(receiver, item, bro => callback(bro));
+    }
+
+    private bool TryBeginHistoryInsert(MailData mail, GameDataRestoreQuery query)
+    {
+        if (!IsReceiveCurrent(query) || string.IsNullOrEmpty(mail.InDate)) return false;
+        if (_historyInsertAttempts == null) _historyInsertAttempts = new HashSet<Tuple<string, PostType, string>>();
+        return _historyInsertAttempts.Add(Tuple.Create(query.AccountInDate, mail.PostType, mail.InDate));
+    }
 
     /// <summary>사용자가 삭제(숨김) 처리한 우편의 originalInDate 모음</summary>
     private HashSet<string> _hiddenOrigInDates = new HashSet<string>();
@@ -319,20 +359,23 @@ public class MailManager : MonoBehaviour
 
     private void SaveMailToHistory(MailData mail, GameDataRestoreQuery expectedQuery = null)
     {
+        var query = expectedQuery ?? mail.SourceQuery;
+        if (!TryBeginHistoryInsert(mail, query)) return;
         Param param = mail.ToHistoryParam();
-        BackendManager.Instance.ProcessBackendAPI(
+        WriteOwner.ProcessBackendAPI(
             "수령 이력 저장",
-            callback => Backend.GameData.Insert(HISTORY_TABLE, param, bro => callback(bro)),
+            callback => SendHistoryInsert(param, callback),
             bro =>
             {
                 string histInDate = bro.GetInDate();
                 mail.SetHistoryInDate(histInDate);
                 Debug.Log($"[MailManager] ?섎졊 ?대젰 ????꾨즺: {mail.Title}");
             },
-            state => Debug.LogWarning($"[MailManager] ?섎졊 ?대젰 ????ㅽ뙣: {state}"),
+            state => Debug.LogWarning($"[MailManager] 메일 이력 저장 결과: {state}"),
             maxRetries: 1,
             usePopup: false,
-            isCurrent: expectedQuery == null ? (Func<bool>)null : () => IsReceiveCurrent(expectedQuery)
+            isCurrent: () => IsReceiveCurrent(query),
+            retryPolicy: BackendRetryPolicy.SingleWrite
         );
     }
     /// <summary>이미 저장된 이력 레코드를 수령 완료로 갱신합니다.</summary>
@@ -361,20 +404,30 @@ public class MailManager : MonoBehaviour
     {
         if (!IsReceiveCurrent(mail.SourceQuery)) return;
         if (!string.IsNullOrEmpty(mail.HistoryInDate)) return; // 이미 저장됨
+        if (!TryBeginHistoryInsert(mail, mail.SourceQuery)) return;
+        bool alreadyReceived = mail.IsReceived;
         Param param = mail.ToHistoryParam();
-        BackendManager.Instance.ProcessBackendAPI(
+        WriteOwner.ProcessBackendAPI(
             "우편 이력 사전 저장",
-            callback => Backend.GameData.Insert(HISTORY_TABLE, param, bro => callback(bro)),
+            callback => SendHistoryInsert(param, callback),
             bro =>
             {
                 string histInDate = bro.GetInDate();
                 mail.LinkHistoryRecord(histInDate); // IsFromHistory는 변경하지 않음
+                var currentMail = _mailList.FirstOrDefault(item =>
+                    item.PostType == mail.PostType && item.InDate == mail.InDate && IsReceiveCurrent(item.SourceQuery));
+                if (currentMail != null)
+                {
+                    currentMail.LinkHistoryRecord(histInDate);
+                    if (!alreadyReceived && currentMail.IsReceived) UpdateMailHistory(currentMail, currentMail.SourceQuery);
+                }
                 Debug.Log($"[MailManager] 우편 이력 사전 저장 완료: {mail.Title}");
             },
-            state => Debug.LogWarning($"[MailManager] 우편 이력 사전 저장 실패: {state}"),
+            state => Debug.LogWarning($"[MailManager] 우편 이력 사전 저장 결과: {state}"),
             maxRetries: 1,
             usePopup: false,
-            isCurrent: () => IsReceiveCurrent(mail.SourceQuery)
+            isCurrent: () => IsReceiveCurrent(mail.SourceQuery),
+            retryPolicy: BackendRetryPolicy.SingleWrite
         );
     }
 
@@ -636,7 +689,9 @@ public class MailManager : MonoBehaviour
     /// MailRewardConfig 湲곕컲?쇰줈 ?먯떊?먭쾶 蹂댁긽 ?고렪??諛쒖넚?⑸땲??
     /// ?? ?쒗넗由ъ뼹 ?대━?? ?낆쟻 ?ъ꽦, ?대깽??蹂댁긽 ??
     /// </summary>
-    public void SendRewardMailToSelfAsync(MailRewardConfig config, Action onSuccess = null, Action onFail = null)
+    /// <param name="onIndeterminate">서버 발송 여부를 확인하지 못한 경우의 콜백</param>
+    public void SendRewardMailToSelfAsync(MailRewardConfig config, Action onSuccess = null, Action onFail = null,
+        Action onIndeterminate = null)
     {
         if (config == null)
         {
@@ -661,11 +716,18 @@ public class MailManager : MonoBehaviour
             RowInDate  = config.RowInDate
         };
 
-        string receiverInDate = Backend.UserInDate;
+        var query = ReadReceiveQuery();
+        if (!IsReceiveCurrent(query))
+        {
+            Debug.LogWarning("[MailManager] 보상 우편 발송 전 계정 세션을 확인할 수 없습니다.");
+            onFail?.Invoke();
+            return;
+        }
+        string receiverInDate = query.AccountInDate;
 
-        BackendManager.Instance.ProcessBackendAPI(
+        WriteOwner.ProcessBackendAPI(
             $"蹂댁긽 ?고렪 諛쒖넚: {config.Description}",
-            callback => Backend.UPost.SendUserPost(receiverInDate, postItem, bro => callback(bro)),
+            callback => SendRewardPost(receiverInDate, postItem, callback),
             bro =>
             {
                 onSuccess?.Invoke();
@@ -673,11 +735,21 @@ public class MailManager : MonoBehaviour
             },
             state =>
             {
-                Debug.LogError($"[MailManager] 蹂댁긽 ?고렪 諛쒖넚 ?ㅽ뙣: {config.Description} / {state}");
-                onFail?.Invoke();
+                if (state == BackendState.Indeterminate)
+                {
+                    Debug.LogWarning($"[MailManager] 보상 우편 발송 결과 미확정: {config.Description}");
+                    onIndeterminate?.Invoke();
+                }
+                else
+                {
+                    Debug.LogError($"[MailManager] 보상 우편 발송 실패: {config.Description} / {state}");
+                    onFail?.Invoke();
+                }
             },
             maxRetries: 2,
-            usePopup: false
+            usePopup: false,
+            isCurrent: () => IsReceiveCurrent(query),
+            retryPolicy: BackendRetryPolicy.SingleWrite
         );
     }
 
@@ -685,7 +757,9 @@ public class MailManager : MonoBehaviour
     /// ?щ윭 蹂댁긽???쒖감?곸쑝濡??먯떊?먭쾶 諛쒖넚?⑸땲??
     /// 紐⑤몢 ?깃났?댁빞 onSuccess媛 ?몄텧?⑸땲??
     /// </summary>
-    public void SendRewardMailsToSelfAsync(MailRewardConfig[] configs, Action onSuccess = null, Action onFail = null)
+    /// <param name="onIndeterminate">한 건 이상 서버 발송 여부가 미확정인 경우의 콜백</param>
+    public void SendRewardMailsToSelfAsync(MailRewardConfig[] configs, Action onSuccess = null, Action onFail = null,
+        Action onIndeterminate = null)
     {
         if (configs == null || configs.Length == 0)
         {
@@ -695,6 +769,7 @@ public class MailManager : MonoBehaviour
 
         int remaining = configs.Length;
         bool anyFailed = false;
+        bool anyIndeterminate = false;
 
         foreach (var config in configs)
         {
@@ -705,7 +780,8 @@ public class MailManager : MonoBehaviour
                     remaining--;
                     if (remaining <= 0)
                     {
-                        if (anyFailed) onFail?.Invoke();
+                        if (anyIndeterminate) onIndeterminate?.Invoke();
+                        else if (anyFailed) onFail?.Invoke();
                         else onSuccess?.Invoke();
                     }
                 },
@@ -713,7 +789,17 @@ public class MailManager : MonoBehaviour
                 {
                     anyFailed = true;
                     remaining--;
-                    if (remaining <= 0) onFail?.Invoke();
+                    if (remaining <= 0)
+                    {
+                        if (anyIndeterminate) onIndeterminate?.Invoke();
+                        else onFail?.Invoke();
+                    }
+                },
+                onIndeterminate: () =>
+                {
+                    anyIndeterminate = true;
+                    remaining--;
+                    if (remaining <= 0) onIndeterminate?.Invoke();
                 }
             );
         }
