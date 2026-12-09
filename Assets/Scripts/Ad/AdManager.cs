@@ -227,6 +227,7 @@ public class AdManager : MonoBehaviour
         System.Action onClosed,
         System.Action onFailed)
     {
+        if (Muks.BackEnd.BackendManager.IsSessionExpired) { onFailed?.Invoke(); return; }
         if (!_sdkReady)
         {
             // SDK가 아직 초기화되지 않았으면 재시도를 요청합니다.
@@ -373,6 +374,13 @@ public class AdManager : MonoBehaviour
 
     private void ShowAdInternal(string adUnitId)
     {
+        if (Muks.BackEnd.BackendManager.IsSessionExpired)
+        {
+            var pending = _activeSession;
+            _activeSession = null;
+            pending?.OnFailedCallback?.Invoke();
+            return;
+        }
         Debug.Log($"[AdManager] ShowAdInternal: {adUnitId}");
         try
         {

@@ -64,6 +64,12 @@ public class TouchManager : MonoBehaviour
 
     private void Update()
     {
+        if (Muks.BackEnd.BackendManager.IsSessionExpired)
+        {
+            if (_isTouching && _touchImage != null) _touchImage.SetTouch(false);
+            _isTouching = false;
+            return;
+        }
         HandleTouchInput();
     }
 

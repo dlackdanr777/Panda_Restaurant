@@ -80,6 +80,7 @@ public class FirstLoadingScene : MonoBehaviour
 
     private void StartLoginFlow()
     {
+        if (BackendManager.IsSessionExpired) return;
 #if UNITY_EDITOR
         if (EditorAccountCloseReview.Active)
         {
@@ -111,6 +112,7 @@ public class FirstLoadingScene : MonoBehaviour
 
     private void DoGuestLogin()
     {
+        if (BackendManager.IsSessionExpired) return;
         BackendManager.Instance.GuestLoginAsync(
             onSuccess: (bro) => OnLoginCompleted(),
             onFail: (state) =>
@@ -125,6 +127,7 @@ public class FirstLoadingScene : MonoBehaviour
 
     private void OnLoginCompleted()
     {
+        if (BackendManager.IsSessionExpired) return;
 #if UNITY_EDITOR
         if (EditorAccountCloseReview.Active && !EditorAccountCloseReview.ConsumeRestorationPermission()) return;
 #endif

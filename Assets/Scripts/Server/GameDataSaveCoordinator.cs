@@ -589,6 +589,15 @@ namespace Muks.BackEnd
             // 미확정은 미반영 실패가 아니다. FIFO도 소유권도 해제하지 않는다.
         }
 
+        internal bool TryContinueMailAfterKnownResponse(GameDataMailSaveLease lease)
+        {
+            if (!IsMailLeaseCurrent(lease) || !lease.HasRequestStarted) return false;
+            lease.IsIndeterminate = false;
+            lease.Error = null;
+            LastError = null;
+            return true;
+        }
+
         internal bool TryReleaseMail(GameDataMailSaveLease lease, bool knownOutcome)
         {
             if (IsEditorMemoryCoordinator || EditorEntryBlocked) return false;
@@ -1133,6 +1142,7 @@ namespace Muks.BackEnd
 
         public bool TryMarkRequestStarted() => _owner.TryMarkMailRequestStarted(this);
         public void MarkIndeterminate(string reason) => _owner.MarkMailIndeterminate(this, reason);
+        public bool TryContinueAfterKnownResponse() => _owner.TryContinueMailAfterKnownResponse(this);
         public bool TryCompleteKnownOutcome() => _owner.TryReleaseMail(this, true);
         public bool TryCancelBeforeRequest() => _owner.TryReleaseMail(this, false);
     }

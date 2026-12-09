@@ -17,7 +17,10 @@ namespace Muks.BackEnd
         Maintainance,
         Retry,
         Success,
+        Indeterminate,
     }
+
+    internal enum BackendRetryPolicy { Default, SingleWrite }
 
     /// <summary>GameData SDK boundary. Tests inject a memory fake without constructing/initializing a Unity singleton.</summary>
     public interface IGameDataBackendTransport
@@ -159,7 +162,7 @@ namespace Muks.BackEnd
 #endif
             }
         }
-        private bool SavingEnabledForOwner => IsOfflineOwner || _isSaveEnabled;
+        private bool SavingEnabledForOwner => !IsSessionExpiryBlocked && (IsOfflineOwner || _isSaveEnabled);
         private void RequireLiveBackendOwner()
         {
             if (IsOfflineOwner) throw new InvalidOperationException("This Editor owner permits injected memory transport only.");
@@ -167,7 +170,7 @@ namespace Muks.BackEnd
 
         // 저장 가능 상태를 추적하는 플래그
         private static bool _isSaveEnabled = true;
-        public static bool IsSaveEnabled => _isSaveEnabled;
+        public static bool IsSaveEnabled => _isSaveEnabled && !IsSessionExpired;
 
         /// <summary>이 값이 참일 때만 서버에 정보를 보냅니다.(로그인 실패인데 정보를 보내면 서버 정보가 초기화)</summary> 
         private bool _isLogin = false;
@@ -599,6 +602,7 @@ namespace Muks.BackEnd
 
         public GameDataAuthenticationAttempt BeginGameDataAuthentication(GameDataAuthenticationKind kind)
         {
+            if (IsSessionExpiryBlocked) return null;
             // SDK updates its shared account before callbacks. Do not overlap real authentication calls.
             if (_authenticationInFlight != null) return null;
             InvalidateStageCollection();
@@ -607,9 +611,23 @@ namespace Muks.BackEnd
         }
         public bool IsCurrentGameDataAuthentication(GameDataAuthenticationAttempt attempt) =>
             GameDataRestore.IsCurrentAuthentication(attempt);
+        internal long AuthenticationGeneration => GameDataRestore.AuthenticationGeneration;
+        internal string CurrentDisplayAccount
+        {
+            get
+            {
+                if (IsSessionExpiryBlocked || !_isLogin || !GameDataTransport.LoggedIn) return null;
+                string account = GameDataTransport.AccountInDate;
+                return GameDataRestore.IsCurrentNonGuestAuthentication(account) ? account : null;
+            }
+        }
+        internal bool IsCompletedDisplayAuthenticationCurrent(GameDataAuthenticationAttempt attempt, string account)
+            => !_destroyCleanupDone && !IsSessionExpiryBlocked && _isLogin
+                && GameDataRestore.IsCompletedAuthenticationCurrent(attempt, account);
         public bool ObserveGameDataAuthenticationResponse(GameDataAuthenticationAttempt attempt)
         {
             if (ReferenceEquals(_authenticationInFlight, attempt)) _authenticationInFlight = null;
+            if (IsSessionExpiryBlocked) return false;
             return GameDataRestore.IsCurrentAuthentication(attempt);
         }
 
@@ -716,12 +734,19 @@ namespace Muks.BackEnd
         {
             if (_destroyCleanupDone) return;
             _destroyCleanupDone = true;
+            UnregisterSessionExpiryHandler();
+            if (_expiryDisabledEventSystem != null)
+            {
+                _expiryDisabledEventSystem.enabled = true;
+                _expiryDisabledEventSystem = null;
+            }
             // 이벤트 구독 해제
             Application.logMessageReceived -= HandleLog;
             // This owner is DontDestroyOnLoad. Ordinary screen/scene closure never reaches this cleanup.
             // Keep sent financial evidence/target locks, but a destroyed owner cannot apply a late response.
             _gameDataSaveCoordinator?.InvalidateSession();
             _gameDataRestoreContext?.InvalidateAccountSession();
+            _singleWriteWatches?.Clear();
             DisposeEconomy();
             if (_staffPurchaseExecutions != null)
                 foreach (var purchase in _staffPurchaseExecutions) purchase.ReleaseOwnedDisplayData();
@@ -731,6 +756,7 @@ namespace Muks.BackEnd
 
         private void HandleLog(string logString, string stackTrace, LogType type)
         {
+            if (IsSessionExpiryBlocked) return;
             if (type == LogType.Exception || type == LogType.Error)
             {
                 bool isFatal = IsFatalError(logString);
@@ -832,6 +858,7 @@ namespace Muks.BackEnd
         
         public static void EnableSaving()
         {
+            if (IsSessionExpired) return;
             _isSaveEnabled = true;
             Debug.Log("[BackendManager] 데이터 저장이 다시 활성화되었습니다.");
         }
@@ -839,6 +866,7 @@ namespace Muks.BackEnd
         private void Init()
         {
             if (IsOfflineOwner) return;
+            if (IsSessionExpiryBlocked) { PresentSessionExpiry(); return; }
             // 동기식 초기화 호출
             bool isSuccess = InitializeBackend();
             if (!isSuccess)
@@ -867,6 +895,7 @@ namespace Muks.BackEnd
                     }, out _gameDataInitializationPolicy);
                 if (response != null && response.IsSuccess)
                 {
+                    RegisterSessionExpiryHandler(Backend.ErrorHandler);
                     Debug.Log("[BackendManager] 뒤끝 초기화 성공");
                     return true;
                 }
@@ -893,6 +922,63 @@ namespace Muks.BackEnd
 
         #region 비동기/동기 작업 처리를 위한 공통 메서드
 
+        private const double SingleWriteResponseTimeoutSeconds = 30;
+        private sealed class SingleWriteWatch
+        {
+            public double MonotonicStart, WallStart;
+            public Func<bool> IsCurrent;
+            public Action Timeout;
+            public bool Invalidated;
+        }
+        private List<SingleWriteWatch> _singleWriteWatches;
+        private Func<double> _singleWriteMonotonicSeconds;
+        private Func<double> _singleWriteWallSeconds;
+        private double SingleWriteMonotonicSeconds() => _singleWriteMonotonicSeconds != null
+            ? _singleWriteMonotonicSeconds() : (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
+        private double SingleWriteWallSeconds() => _singleWriteWallSeconds != null
+            ? _singleWriteWallSeconds() : DateTime.UtcNow.Ticks / (double)TimeSpan.TicksPerSecond;
+
+        private void PollSingleWriteResponseTimeouts()
+        {
+            if (_singleWriteWatches == null || _singleWriteWatches.Count == 0) return;
+            foreach (var watch in _singleWriteWatches.ToArray()) PollSingleWriteResponseTimeout(watch);
+        }
+
+        private void PollSingleWriteResponseTimeout(SingleWriteWatch watch)
+        {
+            if (watch == null || _singleWriteWatches == null || !_singleWriteWatches.Contains(watch)) return;
+            try
+            {
+                if (!IsSingleWriteWatchCurrent(watch)) return;
+                if (SingleWriteMonotonicSeconds() - watch.MonotonicStart < SingleWriteResponseTimeoutSeconds
+                    && SingleWriteWallSeconds() - watch.WallStart < SingleWriteResponseTimeoutSeconds) return;
+                _singleWriteWatches.Remove(watch);
+                watch.Timeout();
+            }
+            catch (Exception ex) { InvalidateSingleWriteWatch(watch, ex); }
+        }
+
+        private bool IsSingleWriteWatchCurrent(SingleWriteWatch watch)
+        {
+            if (watch == null || watch.Invalidated) return false;
+            try
+            {
+                if (!_destroyCleanupDone && (watch.IsCurrent == null || watch.IsCurrent())) return true;
+                watch.Invalidated = true;
+                _singleWriteWatches?.Remove(watch);
+            }
+            catch (Exception ex) { InvalidateSingleWriteWatch(watch, ex); }
+            return false;
+        }
+
+        private void InvalidateSingleWriteWatch(SingleWriteWatch watch, Exception ex)
+        {
+            if (watch.Invalidated) return;
+            watch.Invalidated = true;
+            _singleWriteWatches?.Remove(watch);
+            Debug.LogWarning($"[BackendManager] 단발 쓰기 감시 예외: {ex.GetType().Name}");
+        }
+
         /// <summary>
         /// 백엔드 API 호출을 처리하는 중앙 함수 (비동기)
         /// </summary>
@@ -903,9 +989,11 @@ namespace Muks.BackEnd
             Action<BackendState> onFail = null, 
             int maxRetries = 3,
             bool usePopup = true,
-            Func<bool> isCurrent = null)
+            Func<bool> isCurrent = null,
+            BackendRetryPolicy retryPolicy = BackendRetryPolicy.Default)
         {
             RequireLiveBackendOwner();
+            if (IsSessionExpiryBlocked) return;
             if (isCurrent != null && !isCurrent()) return;
             if (!_isSaveEnabled && operationName.Contains("저장"))
             {
@@ -923,24 +1011,113 @@ namespace Muks.BackEnd
             }
 
             int retryCount = 0;
+            bool responseClaimed = false;
+            bool timedOut = false;
+            SingleWriteWatch watch = null;
+
+            void ReportFailure(BackendState state, string errorMessage, string errorCode)
+            {
+                if (state == BackendState.Indeterminate)
+                    Debug.LogWarning($"[BackendManager] {operationName} 결과 미확정: {errorMessage}");
+                else
+                    Debug.LogError($"[BackendManager] {operationName} 실패: {errorMessage}");
+
+                bool timeoutNotification = retryPolicy == BackendRetryPolicy.SingleWrite
+                    && timedOut && state == BackendState.Indeterminate;
+                if (timeoutNotification)
+                {
+                    try { onFail?.Invoke(state); }
+                    catch (Exception ex) { Debug.LogWarning($"[BackendManager] {operationName} 미확정 알림 예외: {ex.GetType().Name}"); }
+                }
+
+                void ShowFailurePopup()
+                {
+                    ShowPopup("네트워크 에러",
+                        state == BackendState.Indeterminate
+                            ? $"{operationName}의 서버 처리 여부를 확인할 수 없습니다.\n오류 코드: {errorCode}"
+                            : retryPolicy == BackendRetryPolicy.Default
+                                ? $"{operationName}에 실패했습니다.\n다시 시도해 주세요.\n오류 코드: {errorCode}"
+                                : $"{operationName}에 실패했습니다.\n오류 코드: {errorCode}");
+                    if (retryPolicy == BackendRetryPolicy.Default)
+                        SetPopupButton1("재시도", () => Send(HandleCallback));
+                    else
+                        SetPopupButton1("확인", () => { });
+                    ShowPopupExitButton();
+                }
+
+                if (usePopup)
+                {
+                    if (timeoutNotification)
+                    {
+                        if (!IsSingleWriteWatchCurrent(watch)) return;
+                        try { ShowFailurePopup(); }
+                        catch (Exception ex) { Debug.LogWarning($"[BackendManager] {operationName} 미확정 팝업 예외: {ex.GetType().Name}"); }
+                    }
+                    else ShowFailurePopup();
+                }
+                if (!timeoutNotification) onFail?.Invoke(state);
+            }
 
             void Send(Action<BackendReturnObject> callback)
             {
-                if (isCurrent == null || isCurrent()) backendFunction(callback);
+                if (IsSessionExpiryBlocked) return;
+                if (isCurrent != null && !isCurrent()) return;
+                if (retryPolicy == BackendRetryPolicy.Default) { backendFunction(callback); return; }
+                watch = new SingleWriteWatch
+                {
+                    MonotonicStart = SingleWriteMonotonicSeconds(),
+                    WallStart = SingleWriteWallSeconds(),
+                    IsCurrent = isCurrent,
+                    Timeout = () =>
+                    {
+                        timedOut = true;
+                        ReportFailure(BackendState.Indeterminate, "응답 시간 초과", "RESPONSE_TIMEOUT");
+                    }
+                };
+                if (_singleWriteWatches == null) _singleWriteWatches = new List<SingleWriteWatch>();
+                _singleWriteWatches.Add(watch);
+                try { backendFunction(callback); }
+                catch (Exception ex)
+                {
+                    if (responseClaimed) throw;
+                    Debug.LogWarning($"[BackendManager] {operationName} 전송 예외: {ex.GetType().Name}");
+                    callback(null);
+                }
             }
 
             // 콜백 처리 함수
             void HandleCallback(BackendReturnObject bro)
             {
-                if (isCurrent != null && !isCurrent()) return;
+                if (IsSessionExpiryBlocked) return;
+                if (retryPolicy == BackendRetryPolicy.SingleWrite)
+                {
+                    PollSingleWriteResponseTimeout(watch);
+                    if (!IsSingleWriteWatchCurrent(watch)) return;
+                    _singleWriteWatches?.Remove(watch);
+                }
+                else if (isCurrent != null && !isCurrent()) return;
+                if (retryPolicy == BackendRetryPolicy.SingleWrite)
+                {
+                    if (responseClaimed) return;
+                    responseClaimed = true;
+                    if (timedOut && (bro == null || !bro.IsSuccess()))
+                    {
+                        Debug.LogWarning($"[BackendManager] {operationName}의 지연된 비성공 응답을 확인했습니다.");
+                        return;
+                    }
+                }
                 BackendState state = HandleError(bro);
+                if (IsSessionExpiryBlocked) return;
+                if (retryPolicy == BackendRetryPolicy.SingleWrite && !IsSingleWriteWatchCurrent(watch)) return;
+                if (retryPolicy == BackendRetryPolicy.SingleWrite && state != BackendState.Success)
+                    state = ClassifySingleWriteFailure(bro, state);
                 
                 if (state == BackendState.Success)
                 {
                     Debug.Log($"[BackendManager] {operationName} 성공");
                     onSuccess?.Invoke(bro);
                 }
-                else if (state == BackendState.Retry && retryCount < maxRetries)
+                else if (retryPolicy == BackendRetryPolicy.Default && state == BackendState.Retry && retryCount < maxRetries)
                 {
                     retryCount++;
                     Debug.Log($"[BackendManager] {operationName} 재시도({retryCount}/{maxRetries})");
@@ -948,24 +1125,73 @@ namespace Muks.BackEnd
                 }
                 else
                 {
+                    if (timedOut) return;
                     string errorMessage = bro != null ? bro.GetMessage() : "BackendReturnObject is null";
                     string errorCode = bro != null ? bro.GetErrorCode() : "NULL_RESPONSE";
-                    Debug.LogError($"[BackendManager] {operationName} 실패: {errorMessage}");
-                    
-                    if (usePopup)
-                    {
-                        ShowPopup("네트워크 에러", 
-                            $"{operationName}에 실패했습니다.\n다시 시도해 주세요.\n오류 코드: {errorCode}");
-                        SetPopupButton1("재시도", () => Send(HandleCallback));
-                        ShowPopupExitButton();
-                    }
-                    
-                    onFail?.Invoke(state);
+                    ReportFailure(state, errorMessage, errorCode);
                 }
             }
             
             // API 호출
             Send(HandleCallback);
+        }
+
+        private static BackendState ClassifySingleWriteFailure(BackendReturnObject bro, BackendState state)
+        {
+            if (bro == null || bro.IsClientRequestFailError() || bro.IsServerError())
+                return BackendState.Indeterminate;
+            string status = bro.GetStatusCode();
+            if (status == "408" || status == "429" || status == "500" || status == "502" || status == "503")
+                return BackendState.Indeterminate;
+            return state == BackendState.Retry ? BackendState.Failure : state;
+        }
+
+        internal Func<bool> CaptureWriteSession()
+        {
+            var query = GameDataRestore.LegacyQuery;
+            if (_destroyCleanupDone || query == null || !IsLogin || !GameDataRestore.IsCurrent(query)) return null;
+            return () => !_destroyCleanupDone && IsLogin && GameDataRestore.IsCurrent(query);
+        }
+
+        private static bool IsStageDataTable(string tableId) =>
+            tableId == "Stage1Data" || tableId == "Stage2Data" || tableId == "Stage3Data";
+
+        private HashSet<Tuple<string, string>> _ordinaryUpsertInsertAttempts;
+        private bool TryBeginOrdinaryUpsertInsert(string account, string tableId)
+        {
+            if (_ordinaryUpsertInsertAttempts == null) _ordinaryUpsertInsertAttempts = new HashSet<Tuple<string, string>>();
+            return _ordinaryUpsertInsertAttempts.Add(Tuple.Create(account, tableId));
+        }
+
+        private static void NotifyOrdinaryInsert(BackendReturnObject response, Func<bool> isCurrent)
+        {
+            var handlers = OnInsertGameDataHandler;
+            if (handlers == null) return;
+            foreach (Action<BackendReturnObject> handler in handlers.GetInvocationList())
+            {
+                if (!isCurrent()) return;
+                handler(response);
+            }
+        }
+
+#if UNITY_EDITOR
+        private Action<string, Param, Action<BackendReturnObject>> _editorOrdinaryInsert;
+        private Action<string, Where, Action<BackendReturnObject>> _editorOrdinaryGet;
+#endif
+        private void SendOrdinaryGet(string tableId, Where where, Action<BackendReturnObject> callback)
+        {
+#if UNITY_EDITOR
+            if (_editorOrdinaryGet != null) { _editorOrdinaryGet(tableId, where, callback); return; }
+#endif
+            Backend.GameData.Get(tableId, where, bro => callback(bro));
+        }
+
+        private void SendOrdinaryInsert(string tableId, Param param, Action<BackendReturnObject> callback)
+        {
+#if UNITY_EDITOR
+            if (_editorOrdinaryInsert != null) { _editorOrdinaryInsert(tableId, param, callback); return; }
+#endif
+            Backend.GameData.Insert(tableId, param, bro => callback(bro));
         }
 
         /// <summary>
@@ -981,9 +1207,11 @@ namespace Muks.BackEnd
             Func<BackendReturnObject> backendFunction,
             int maxRetries = 3,
             bool usePopup = true,
-            Func<bool> isCurrent = null)
+            Func<bool> isCurrent = null,
+            BackendRetryPolicy retryPolicy = BackendRetryPolicy.Default)
         {
             RequireLiveBackendOwner();
+            if (IsSessionExpiryBlocked) return null;
             if (isCurrent != null && !isCurrent()) return null;
             if (!_isSaveEnabled && operationName.Contains("저장"))
             {
@@ -1006,18 +1234,24 @@ namespace Muks.BackEnd
                 
                 do
                 {
+                    if (IsSessionExpiryBlocked) return null;
                     if (isCurrent != null && !isCurrent()) return null;
                     // API 호출
                     bro = backendFunction();
+                    if (IsSessionExpiryBlocked) return null;
                     if (isCurrent != null && !isCurrent()) return null;
                     state = HandleError(bro);
+                    if (IsSessionExpiryBlocked) return null;
+                    if (retryPolicy == BackendRetryPolicy.SingleWrite && isCurrent != null && !isCurrent()) return null;
+                    if (retryPolicy == BackendRetryPolicy.SingleWrite && state != BackendState.Success)
+                        state = ClassifySingleWriteFailure(bro, state);
 
                     if (state == BackendState.Success)
                     {
                         Debug.Log($"[BackendManager] {operationName} 성공");
                         return bro;
                     }
-                    else if (state == BackendState.Retry && retryCount < maxRetries)
+                    else if (retryPolicy == BackendRetryPolicy.Default && state == BackendState.Retry && retryCount < maxRetries)
                     {
                         retryCount++;
                         Debug.Log($"[BackendManager] {operationName} 재시도({retryCount}/{maxRetries})");
@@ -1027,12 +1261,21 @@ namespace Muks.BackEnd
                     {
                         string errorMessage = bro != null ? bro.GetMessage() : "BackendReturnObject is null";
                         string errorCode = bro != null ? bro.GetErrorCode() : "NULL_RESPONSE";
-                        Debug.LogError($"[BackendManager] {operationName} 실패: {errorMessage}");
+                        if (state == BackendState.Indeterminate)
+                            Debug.LogWarning($"[BackendManager] {operationName} 결과 미확정: {errorMessage}");
+                        else
+                            Debug.LogError($"[BackendManager] {operationName} 실패: {errorMessage}");
                         
                         if (usePopup)
                         {
-                            ShowPopup("네트워크 에러", 
-                                $"{operationName}에 실패했습니다.\n다시 시도해 주세요.\n오류 코드: {errorCode}");
+                            ShowPopup("네트워크 에러",
+                                state == BackendState.Indeterminate
+                                    ? $"{operationName}의 서버 처리 여부를 확인할 수 없습니다.\n오류 코드: {errorCode}"
+                                    : retryPolicy == BackendRetryPolicy.Default
+                                        ? $"{operationName}에 실패했습니다.\n다시 시도해 주세요.\n오류 코드: {errorCode}"
+                                        : $"{operationName}에 실패했습니다.\n오류 코드: {errorCode}");
+                            if (retryPolicy == BackendRetryPolicy.SingleWrite)
+                                SetPopupButton1("확인", () => { });
                         }
                         
                         return bro;
@@ -1043,13 +1286,18 @@ namespace Muks.BackEnd
             }
             catch (Exception ex)
             {
+                if (IsSessionExpiryBlocked) return null;
                 if (isCurrent != null && !isCurrent()) return null;
                 Debug.LogException(ex);
                 Debug.LogError($"[BackendManager] {operationName} 처리 중 예외 발생: {ex.Message}");
                 
                 if (usePopup)
                 {
-                    ShowPopup("오류 발생", $"{operationName} 실행 중 오류가 발생했습니다: {ex.Message}");
+                    ShowPopup("오류 발생", retryPolicy == BackendRetryPolicy.SingleWrite
+                        ? $"{operationName}의 서버 처리 여부를 확인할 수 없습니다."
+                        : $"{operationName} 실행 중 오류가 발생했습니다: {ex.Message}");
+                    if (retryPolicy == BackendRetryPolicy.SingleWrite)
+                        SetPopupButton1("확인", () => { });
                 }
                 
                 return null;
@@ -2160,7 +2408,7 @@ namespace Muks.BackEnd
         /// 게임 데이터를 안전하게 저장합니다
         /// </summary>
         public void SaveGameDataAsync(string tableId, Param param, Action<BackendReturnObject> onSuccess = null,
-            Action<BackendState> onFail = null, Func<bool> isCurrent = null)
+            Action<BackendState> onFail = null, Func<bool> isCurrent = null, bool usePopup = true)
         {
             isCurrent = BindFirstTutorialStageSaveGuard(tableId, param, isCurrent);
             if (isCurrent != null && !isCurrent()) return;
@@ -2178,17 +2426,38 @@ namespace Muks.BackEnd
                 onFail?.Invoke(BackendState.NotLogin);
                 return;
             }
+
+            bool singleInsert = !IsStageDataTable(tableId);
+            string writeAccount = null;
+            if (singleInsert)
+            {
+                var session = CaptureWriteSession();
+                if (session == null) { onFail?.Invoke(BackendState.NotLogin); return; }
+                writeAccount = GameDataRestore.LegacyQuery.AccountInDate;
+                var callerGuard = isCurrent;
+                isCurrent = () => session() && (callerGuard == null || callerGuard());
+            }
             
             // 유저 정보 조회를 위한 조건
             Where where = new Where();
-            where.Equal("owner_inDate", Backend.UserInDate);
+            where.Equal("owner_inDate", singleInsert ? writeAccount : Backend.UserInDate);
             
             // 데이터 존재 확인 후 업데이트 또는 삽입
+            bool queryCompleted = false;
             ProcessBackendAPI(
                 $"{tableId} 데이터 확인",
-                (callback) => Backend.GameData.Get(tableId, where, (bro) => callback?.Invoke(bro)),
+                (callback) => {
+                    bool replied = false;
+                    SendOrdinaryGet(tableId, where, bro => {
+                        if (singleInsert && replied) return;
+                        replied = true;
+                        callback?.Invoke(bro);
+                    });
+                },
                 (getBro) => {
                     if (isCurrent != null && !isCurrent()) return;
+                    if (singleInsert && queryCompleted) return;
+                    queryCompleted = true;
                     var rows = getBro.FlattenRows();
                     
                     // 결과에 따라 삽입 또는 업데이트
@@ -2210,17 +2479,35 @@ namespace Muks.BackEnd
                     else
                     {
                         // 삽입 수행
+                        bool insertIndeterminate = false;
                         ProcessBackendAPI(
                             $"{tableId} 데이터 삽입",
-                            (callback) => ObserveOrdinaryStageWrite(tableId, reply => Backend.GameData.Insert(tableId, param, bro => reply(bro)), callback),
-                            (insertBro) => {
-                                OnInsertGameDataHandler?.Invoke(insertBro);
-                                onSuccess?.Invoke(insertBro);
+                            (callback) => {
+                                if (singleInsert && !TryBeginOrdinaryUpsertInsert(writeAccount, tableId))
+                                {
+                                    Debug.LogWarning($"[BackendManager] {tableId} 이전 삽입 결과 확인 필요; 재전송하지 않습니다.");
+                                    callback(null);
+                                    return;
+                                }
+                                ObserveOrdinaryStageWrite(tableId, reply => SendOrdinaryInsert(tableId, param, reply), callback);
                             },
-                            onFail,
+                            (insertBro) => {
+                                if (singleInsert)
+                                {
+                                    NotifyOrdinaryInsert(insertBro, isCurrent);
+                                    if (!isCurrent()) return;
+                                }
+                                else OnInsertGameDataHandler?.Invoke(insertBro);
+                                if (!insertIndeterminate) onSuccess?.Invoke(insertBro);
+                            },
+                            state => {
+                                if (state == BackendState.Indeterminate) insertIndeterminate = true;
+                                onFail?.Invoke(state);
+                            },
                             3,
-                            true,
-                            isCurrent
+                            singleInsert ? usePopup : true,
+                            isCurrent,
+                            singleInsert ? BackendRetryPolicy.SingleWrite : BackendRetryPolicy.Default
                         );
                     }
                 },
@@ -2234,7 +2521,8 @@ namespace Muks.BackEnd
         /// <summary>
         /// 게임 데이터를 삽입합니다
         /// </summary>
-        public void InsertGameDataAsync(string tableId, Param param, Action<BackendReturnObject> onSuccess = null, Action<BackendState> onFail = null)
+        public void InsertGameDataAsync(string tableId, Param param, Action<BackendReturnObject> onSuccess = null,
+            Action<BackendState> onFail = null, bool usePopup = true)
         {
             if (tableId == "GameData") { onFail?.Invoke(BackendState.NotSave); return; }
             if (!_isSaveEnabled)
@@ -2250,17 +2538,32 @@ namespace Muks.BackEnd
                 onFail?.Invoke(BackendState.NotLogin);
                 return;
             }
+
+            bool singleInsert = !IsStageDataTable(tableId);
+            var session = singleInsert ? CaptureWriteSession() : null;
+            if (singleInsert && session == null) { onFail?.Invoke(BackendState.NotLogin); return; }
+            bool insertIndeterminate = false;
             
             ProcessBackendAPI(
                 $"{tableId} 데이터 삽입",
-                (callback) => Backend.GameData.Insert(tableId, param, (bro) => callback?.Invoke(bro)),
+                (callback) => SendOrdinaryInsert(tableId, param, callback),
                 (insertBro) => {
-                    OnInsertGameDataHandler?.Invoke(insertBro);
-                    onSuccess?.Invoke(insertBro);
+                    if (singleInsert)
+                    {
+                        NotifyOrdinaryInsert(insertBro, session);
+                        if (!session()) return;
+                    }
+                    else OnInsertGameDataHandler?.Invoke(insertBro);
+                    if (!insertIndeterminate) onSuccess?.Invoke(insertBro);
                 },
-                onFail,
+                state => {
+                    if (singleInsert && state == BackendState.Indeterminate) insertIndeterminate = true;
+                    onFail?.Invoke(state);
+                },
                 3,
-                true
+                usePopup,
+                session,
+                singleInsert ? BackendRetryPolicy.SingleWrite : BackendRetryPolicy.Default
             );
         }
         
@@ -2352,7 +2655,7 @@ namespace Muks.BackEnd
         /// 게임 데이터를 안전하게 저장합니다 (동기식)
         /// GameData만 공통 비동기 큐를 사용한다. true는 반환 전에 성공 확정된 경우뿐이며,
         /// false는 대기/미확정일 수도 있다. 완료 확인이 필요하면 RequestGameDataSave를 사용한다.
-        /// 다른 테이블의 기존 동기 계약은 유지한다.
+        /// 다른 테이블의 삽입도 false가 서버 미반영 확정이라는 뜻은 아니다.
         /// </summary>
         public bool SaveGameData(string tableId, Param param, Func<bool> isCurrent = null)
         {
@@ -2372,9 +2675,20 @@ namespace Muks.BackEnd
                 return false;
             }
 
+            bool singleInsert = !IsStageDataTable(tableId);
+            string writeAccount = null;
+            if (singleInsert)
+            {
+                var session = CaptureWriteSession();
+                if (session == null) return false;
+                writeAccount = GameDataRestore.LegacyQuery.AccountInDate;
+                var callerGuard = isCurrent;
+                isCurrent = () => session() && (callerGuard == null || callerGuard());
+            }
+
             // 유저 정보 조회를 위한 조건
             Where where = new Where();
-            where.Equal("owner_inDate", Backend.UserInDate);
+            where.Equal("owner_inDate", singleInsert ? writeAccount : Backend.UserInDate);
             
             // 데이터 존재 확인
             BackendReturnObject getBro = ProcessBackendAPISync(
@@ -2416,15 +2730,28 @@ namespace Muks.BackEnd
                 // 삽입 수행
                 BackendReturnObject insertBro = ProcessBackendAPISync(
                     $"{tableId} 데이터 삽입",
-                    () => ObserveOrdinaryStageWrite(tableId, () => Backend.GameData.Insert(tableId, param)),
+                    () => {
+                        if (singleInsert && !TryBeginOrdinaryUpsertInsert(writeAccount, tableId))
+                        {
+                            Debug.LogWarning($"[BackendManager] {tableId} 이전 삽입 결과 확인 필요; 재전송하지 않습니다.");
+                            return null;
+                        }
+                        return ObserveOrdinaryStageWrite(tableId, () => Backend.GameData.Insert(tableId, param));
+                    },
                     3,
                     true,
-                    isCurrent
+                    isCurrent,
+                    singleInsert ? BackendRetryPolicy.SingleWrite : BackendRetryPolicy.Default
                 );
                 
                 if (insertBro != null && insertBro.IsSuccess())
                 {
-                    OnInsertGameDataHandler?.Invoke(insertBro);
+                    if (singleInsert)
+                    {
+                        NotifyOrdinaryInsert(insertBro, isCurrent);
+                        if (!isCurrent()) return false;
+                    }
+                    else OnInsertGameDataHandler?.Invoke(insertBro);
                     return true;
                 }
                 
@@ -2433,7 +2760,7 @@ namespace Muks.BackEnd
         }
 
         /// <summary>
-        /// 게임 데이터를 삽입합니다 (동기식)
+        /// 게임 데이터를 삽입합니다 (동기식). false는 서버 처리 여부 미확정일 수도 있습니다.
         /// </summary>
         public bool InsertGameData(string tableId, Param param)
         {
@@ -2449,17 +2776,28 @@ namespace Muks.BackEnd
                 Debug.LogError("[BackendManager] 로그인 또는 데이터 로드가 필요합니다");
                 return false;
             }
+
+            bool singleInsert = !IsStageDataTable(tableId);
+            var session = singleInsert ? CaptureWriteSession() : null;
+            if (singleInsert && session == null) return false;
             
             BackendReturnObject insertBro = ProcessBackendAPISync(
                 $"{tableId} 데이터 삽입",
                 () => Backend.GameData.Insert(tableId, param),
                 3,
-                true
+                true,
+                session,
+                singleInsert ? BackendRetryPolicy.SingleWrite : BackendRetryPolicy.Default
             );
             
             if (insertBro != null && insertBro.IsSuccess())
             {
-                OnInsertGameDataHandler?.Invoke(insertBro);
+                if (singleInsert)
+                {
+                    NotifyOrdinaryInsert(insertBro, session);
+                    if (!session()) return false;
+                }
+                else OnInsertGameDataHandler?.Invoke(insertBro);
                 return true;
             }
             
@@ -2500,34 +2838,17 @@ namespace Muks.BackEnd
 
         #region 로그 및 오류 처리
 
-        // 오류 로그 업로드 재귀 방지 플래그
-        private bool _isUploadingErrorLog;
-
         /// <summary>
         /// 백엔드 오류를 분류하고 적절한 처리 방향을 결정합니다
         /// </summary>
         public BackendState HandleError(BackendReturnObject bro)
         {
+            if (IsSessionExpiryBlocked) return BackendState.NotLogin;
             if (bro == null)
                 return BackendState.Failure;
                 
             if (bro.IsSuccess())
                 return BackendState.Success;
-            
-            if (!_isUploadingErrorLog)
-            {
-                try
-                {
-                    _isUploadingErrorLog = true;
-                    // 오류 로그 업로드 (실패해도 계속 진행)
-                    ErrorLogUpload(bro);
-                }
-                catch {}
-                finally
-                {
-                    _isUploadingErrorLog = false;
-                }
-            }
             
             // 오류 유형 분석
             string errorCode = bro.GetErrorCode();
@@ -2618,13 +2939,26 @@ namespace Muks.BackEnd
         public bool RefreshTheBackendToken(int maxRetries)
         {
             RequireLiveBackendOwner();
+            if (IsSessionExpiryBlocked) return false;
             if (maxRetries <= 0)
             {
                 Debug.Log("[BackendManager] 토큰 갱신 실패");
                 return false;
             }
             
-            BackendReturnObject callback = Backend.BMember.RefreshTheBackendToken();
+            BackendReturnObject callback;
+#if UNITY_EDITOR
+            if (_editorRefreshToken != null) callback = _editorRefreshToken();
+            else
+#endif
+                callback = Backend.BMember.RefreshTheBackendToken();
+
+            if (IsSessionExpiryBlocked) return false;
+            if (_isLogin && IsExpiredRefreshResponse(callback))
+            {
+                OnOtherDeviceLoginDetected();
+                return false;
+            }
 
             if (callback == null)
             {
@@ -2776,6 +3110,7 @@ namespace Muks.BackEnd
         private void OnApplicationPause(bool isPaused)
         {
             if (IsOfflineOwner) return;
+            if (IsSessionExpiryBlocked) return;
             if (isPaused)
             {
                 // 앱이 백그라운드로 전환될 때
@@ -2800,6 +3135,7 @@ namespace Muks.BackEnd
         private void OnApplicationQuit()
         {
             if (IsOfflineOwner) return;
+            if (IsSessionExpiryBlocked) return;
             // 앱 종료 시
             if (_isLogin && _isSaveEnabled)
             {
@@ -2811,6 +3147,7 @@ namespace Muks.BackEnd
         private void CheckTokenValidity()
         {
             if (IsOfflineOwner) return;
+            if (IsSessionExpiryBlocked) return;
             // 광고 재생 중에는 토큰 검사 생략 (ad 오버레이로 인한 일시적 네트워크 실패 → 오탐 방지)
             if (AdManager.HasInstance && AdManager.IsAdPlaying)
             {
@@ -2821,24 +3158,13 @@ namespace Muks.BackEnd
             if (_isLogin)
             {
                 // 토큰 유효성 검사를 위한 API 호출
-                BackendReturnObject bro = ProcessBackendAPISync(
+                ProcessBackendAPISync(
                     "토큰 유효성 검사",
                     () => Backend.BMember.GetUserInfo(),
                     1,  // 한 번만 시도
                     false // 팝업 표시 안 함
                 );
 
-                if (bro == null || !bro.IsSuccess())
-                {
-                    if (bro != null && bro.IsBadAccessTokenError() && !RefreshTheBackendToken(1))
-                    {
-                        // 토큰 갱신 실패 시 로그아웃 처리
-                        Debug.LogWarning("[BackendManager] 세션이 만료되어 로그아웃합니다.");
-                        LogOut();
-                        ShowPopup("세션 만료", "세션이 만료되었습니다. 다시 접속해 주세요.");
-                        ShowPopupExitButton();
-                    }
-                }
             }
         }
 

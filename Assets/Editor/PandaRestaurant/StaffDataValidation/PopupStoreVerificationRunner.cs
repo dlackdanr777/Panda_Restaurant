@@ -31,6 +31,72 @@ public static partial class PopupStoreVerificationRunner
     private const string SaveWatchAccount = "run-save-watch-account";
     private const string SaveWatchPopup = "run-save-watch-popup";
     private const string SaveWatchPreflight = "inspect-save-watch-preflight";
+    private const string MailWatch = "run-mail-response-watch";
+    private const string ErrorHandling = "run-error-handling";
+    private const string SingleWrites = "run-single-writes";
+    private const string MailHistoryRace = "run-mail-history-race";
+    private const string SessionExpiry = "run-session-expiry";
+    private const string GoogleDisplay = "run-google-display-cache";
+    private static readonly string[] GoogleDisplayMethods =
+    {
+        "StaffStageMigrationCollectionTests.GoogleDisplayCache_LoginUiAndAccountIsolation",
+        "StaffStageMigrationCollectionTests.GoogleDisplayCache_StaleFailureAndMissingEmailNeverWrite",
+        "StaffStageMigrationCollectionTests.GoogleDisplayCache_LinkConfirmationRejectsCancelAndStaleSession",
+        "StageWaitingSaveGuardTests.OfflineFullUi_ClockIsExplicitAndGoogleLookupCannotInitializeSdk"
+    };
+    private static readonly string[] SessionExpiryMethods =
+    {
+        "StaffStageMigrationCollectionTests.SessionExpiry_RepeatedSdkSignalProtectsSentSaveAndDefersUi",
+        "StaffStageMigrationCollectionTests.SessionExpiry_RefreshOnlyTerminatesOnDocumentedRefreshExpiry",
+        "StaffStageMigrationCollectionTests.SessionExpiry_RefreshClassifierRequiresDocumentedStatusAndMessage",
+        "StaffStageMigrationCollectionTests.SessionExpiry_FreshLaunchRefreshFailureDoesNotLockLogin",
+        "StaffStageMigrationCollectionTests.SessionExpiry_DestroyedOwnerCannotUnsubscribeOrSignalReplacement",
+        "StaffStageMigrationCollectionTests.SessionExpiry_RealPopupBlocksImmediatelyAndCannotBeOverwritten",
+        "StaffStageMigrationCollectionTests.SessionExpiry_OfflinePreviewInitializesWithoutSdkOrSession"
+    };
+    private static readonly string[] MailHistoryRaceMethods =
+    {
+        "StaffStageMigrationCollectionTests.MailHistoryRace_ReceiveBeforeInsertAckUpdatesOnce",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_RefreshAfterReceiveBeforeInsertAckKeepsReceivedState",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_InsertAckBeforePendingReceiveSurvivesAnotherRefresh",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_IndeterminateInsertDoesNotResendOrPretendSuccess",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_DuplicateAndStaleListCallbacksCannotRepeatWork",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_OldSessionCallbacksCannotMutateNewAccount"
+    };
+    private static readonly string[] SingleWriteMethods =
+    {
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_ReplyBeforeUpdateSurvivesThrowingTimeoutObserver",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_UpdateContinuesAfterThrowingTimeoutObserver",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_ThrowingCurrentGuardQuarantinesOnlyItsRequest",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_ThrowingCurrentGuardOnLateReplyRemainsQuarantined",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_ClockExceptionDoesNotBlockOtherWatchesOrRepeatLog",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_RewardTimeoutObserverExceptionDoesNotRepeatOutcome",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_TimeoutObserverCanStartNewRequestAndDeliverOldReply",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_TimeoutObserverSessionChangeCannotCompleteOldRequest",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_OwnerUpdateTimesEachSendAndLateReplyCannotClearNewWatch",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_UpsertStartsAtInsertAndExpiresBeforeLateCallback",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_RewardBatchLateSuccessDoesNotRepeatCompletion",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_StaleSessionAndDestroyedOwnerDropWatchesAndCallbacks",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_HistoryLateSuccessUpdatesReceivedStateOnceWithoutResending",
+        "StaffStageMigrationCollectionTests.SingleWrites_RetryableResponsesNeverResendAndRemainIndeterminate",
+        "StaffStageMigrationCollectionTests.SingleWrites_SuccessAndConfirmedFailureAreDeliveredOnce",
+        "StaffStageMigrationCollectionTests.SingleWrites_StaleSessionOrDestroyedOwnerCannotComplete",
+        "StaffStageMigrationCollectionTests.SingleWrites_LateOldCallbackCannotCompleteNewRequestOrRepeatUpsert",
+        "StaffStageMigrationCollectionTests.SingleWrites_OrdinaryReadStillRetriesAndSyncWriteSendsOnce",
+        "StaffStageMigrationCollectionTests.LegacyApiBoundary_RechecksCurrentSessionBeforeSendAndBeforeResponseFollowUp"
+    };
+    private static readonly string[] ErrorHandlingMethods =
+    {
+        "StaffStageMigrationCollectionTests.HandleError_NoAutomaticLogUploadAndOriginalFailureCompletes",
+        "StaffStageMigrationCollectionTests.PopupClock_SdkRetryIgnoresDuplicatesFromEachAttemptAndFailsOnlyOnce"
+    };
+    private static readonly string[] MailWatchMethods =
+    {
+        "StaffStageMigrationCollectionTests.MailReceive_ResponseWatch_ManagerSurvivesMailboxCloseAndSeparatesSaveTimeout",
+        "StaffStageMigrationCollectionTests.MailReceive_ResponseWatch_SequentialSendUsesOwnClockAndNeverRepeatsPrefix",
+        "StaffStageMigrationCollectionTests.MailReceive_ResponseWatch_LateFirstSuccessContinuesBatchWithoutReleasingProtection",
+        "StaffStageMigrationCollectionTests.MailReceive_ResponseWatch_StaleSessionOrDestroyedOwnerNeverNotifiesOrUnlocks"
+    };
     private const string ReentryTest = "GameDataSaveCoordinatorTests.ConfirmationReentrancyAndException_NeverSendPendingAutosaveBeforeLocalApplyCompletes";
     private static readonly string[] SaveWatchMethods =
     {
@@ -1310,7 +1376,8 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-fairy-physics" && request != "run-fairy-physics-regression"
                 && request != "run-reentry" && request != "run-floor3-p0"
                 && request != SaveWatchSingle && request != SaveWatchResponse
-                && request != SaveWatchAccount && request != SaveWatchPopup)
+                && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch
+                && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != GoogleDisplay)
                 throw new InvalidOperationException("Only explicit popup/server regression requests are supported.");
             _report.preflight = CapturePreflight();
             if (_report.preflight.failures.Length != 0)
@@ -1367,20 +1434,29 @@ public static partial class PopupStoreVerificationRunner
         => request == SaveWatchSingle ? "result-save-watch-single.json"
             : request == SaveWatchResponse ? "result-save-watch-response.json"
             : request == SaveWatchAccount ? "result-save-watch-account.json"
-            : request == SaveWatchPopup ? "result-save-watch-popup.json" : "result.json";
+            : request == SaveWatchPopup ? "result-save-watch-popup.json"
+            : request == MailWatch ? "result-mail-response-watch.json"
+            : request == ErrorHandling ? "result-error-handling.json"
+            : request == SingleWrites ? "result-single-writes.json"
+            : request == SessionExpiry ? "result-session-expiry.json"
+            : request == GoogleDisplay ? "result-google-display-cache.json"
+            : request == MailHistoryRace ? "result-mail-history-race.json" : "result.json";
 
     private static void ExecuteFixtures(string request)
     {
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
         bool targeted = request == SaveWatchSingle || request == SaveWatchResponse
-            || request == SaveWatchAccount || request == SaveWatchPopup;
+            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == GoogleDisplay;
         string[] expectedMethods = request == SaveWatchSingle ? new[] { ReentryTest }
             : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
             : request == SaveWatchAccount ? new[] { SaveWatchMethods[3] }
-            : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] } : null;
+            : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] }
+            : request == MailWatch ? MailWatchMethods : request == ErrorHandling ? ErrorHandlingMethods
+            : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : request == GoogleDisplay ? GoogleDisplayMethods : null;
         var selected = request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
-            : request == SaveWatchAccount || request == SaveWatchPopup ? new[] { "StaffStageMigrationCollectionTests" }
+            : request == GoogleDisplay ? new[] { "StaffStageMigrationCollectionTests", "StageWaitingSaveGuardTests" }
+            : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry ? new[] { "StaffStageMigrationCollectionTests" }
             : request == "run-floor3-p0" ? new[] {
                 "PopupStorePhasePreviewNavigationTests", "PopupStorePhasePreviewTypographyTests",
                 "PopupStoreNavigationTests", "PopupStoreAccountPhaseConnectionTests", "PopupStorePhaseResultLayoutTests"

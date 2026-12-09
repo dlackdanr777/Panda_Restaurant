@@ -258,6 +258,7 @@ public class MainScene : MonoBehaviour
 
     void Update()
     {
+        if (Muks.BackEnd.BackendManager.IsSessionExpired) return;
 #if UNITY_EDITOR
         if (!EditorAccountSafety.DebugActionsBlocked)
         {

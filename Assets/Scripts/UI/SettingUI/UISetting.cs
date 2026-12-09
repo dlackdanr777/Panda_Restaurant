@@ -100,7 +100,7 @@ public class UIsetting : MobileUIView
 
     private void UpdateGoogleLinkUI()
     {
-        bool isLinked = GoogleLoginManager.GetLoginPreference() == GoogleLoginManager.LoginPreference.Google;
+        bool isLinked = GoogleLoginManager.IsGoogleLinkedForDisplay();
         if (_googleLinkButton != null)
             _googleLinkButton.gameObject.SetActive(!isLinked);
         if (_googleLinkText != null)
@@ -109,23 +109,8 @@ public class UIsetting : MobileUIView
             if (isLinked)
             {
                 string cached = GoogleLoginManager.GetLinkedGoogleDisplayName();
-                if (!string.IsNullOrEmpty(cached) && cached.Contains("@"))
-                {
-                    _googleLinkText.SetText2(cached);
-                }
-                else
-                {
-#if UNITY_ANDROID
-                    // 잘못된 데이터(숫자 ID 등) → 구글에서 이메일 조회만 (저장은 연동 시점에만)
-                    _googleLoginManager.FetchLinkedEmail(id =>
-                    {
-                        if (_googleLinkText != null)
-                            _googleLinkText.SetText2(!string.IsNullOrEmpty(id) ? id : "구글 계정 연동됨");
-                    });
-#else
-                    _googleLinkText.SetText2("구글 계정 연동됨");
-#endif
-                }
+                _googleLinkText.SetText2(!string.IsNullOrEmpty(cached) && cached.Contains("@")
+                    ? cached : "구글 계정 연동됨");
             }
         }
 

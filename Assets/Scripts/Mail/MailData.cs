@@ -114,7 +114,9 @@ public class MailData
     public void LinkHistoryRecord(string histInDate) => HistoryInDate = histInDate;
 
     /// <summary>GameData에 저장할 Param 직렬화</summary>
-    public Param ToHistoryParam()
+    public Param ToHistoryParam() => ToHistoryParam(UserInfo.GetKoreanTime);
+
+    internal Param ToHistoryParam(Func<DateTime> receivedTime)
     {
         Param p = new Param();
         p.Add("originalInDate", InDate);
@@ -135,7 +137,7 @@ public class MailData
         sb.Append("]");
         p.Add("items", sb.ToString());
         p.Add("isReceived", IsReceived ? 1 : 0);
-        p.Add("receivedAt", IsReceived ? UserInfo.GetKoreanTime().ToString("O") : string.Empty);
+        p.Add("receivedAt", IsReceived ? receivedTime().ToString("O") : string.Empty);
         p.Add("isHidden", IsHidden ? 1 : 0);
 
         return p;

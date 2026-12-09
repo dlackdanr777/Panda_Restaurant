@@ -91,6 +91,17 @@ namespace Muks.BackEnd
         public bool IsCurrentAuthentication(GameDataAuthenticationAttempt attempt) => attempt != null
             && ReferenceEquals(_authentication, attempt) && !attempt.Consumed;
 
+        internal long AuthenticationGeneration => _authenticationGeneration;
+        internal bool IsCurrentNonGuestAuthentication(string account)
+            => _authentication != null && _authentication.Kind != GameDataAuthenticationKind.Guest
+                && IsCompletedAuthenticationCurrent(_authentication, account);
+
+        internal bool IsCompletedAuthenticationCurrent(GameDataAuthenticationAttempt attempt, string account)
+            => attempt != null && attempt.Consumed && ReferenceEquals(_authentication, attempt)
+                && !string.IsNullOrWhiteSpace(account)
+                && string.Equals(attempt.AccountInDate, account, StringComparison.Ordinal)
+                && string.Equals(account, ReadCurrentAccount(), StringComparison.Ordinal);
+
         public bool CompleteAuthentication(GameDataAuthenticationAttempt attempt, GameDataRawResponse raw,
             string responseAccount)
         {
@@ -102,6 +113,7 @@ namespace Muks.BackEnd
                 || string.IsNullOrWhiteSpace(responseAccount)
                 || !string.Equals(responseAccount, currentAccount, StringComparison.Ordinal))
                 return false;
+            attempt.AccountInDate = responseAccount;
 
             // 201만으로는 로그인 중 Google 계정 연동과 신규 가입을 구분할 수 없다.
             // 호출 종류와 인증 시작 당시 비로그인 상태도 함께 확인한다.
@@ -471,6 +483,7 @@ namespace Muks.BackEnd
         public GameDataAuthenticationKind Kind { get; }
         public bool WasLoggedIn { get; }
         internal bool Consumed { get; set; }
+        internal string AccountInDate { get; set; }
         internal GameDataAuthenticationAttempt(GameDataAuthenticationKind kind, bool wasLoggedIn)
         { Kind = kind; WasLoggedIn = wasLoggedIn; }
     }

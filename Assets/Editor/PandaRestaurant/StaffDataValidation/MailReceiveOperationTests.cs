@@ -13,6 +13,281 @@ using NUnit.Framework;
 public partial class StaffStageMigrationCollectionTests
 {
     [Test]
+    public void SingleWriteWatch_HistoryLateSuccessUpdatesReceivedStateOnceWithoutResending()
+    {
+        var h = CreateHistoryRace();
+        double time = 0;
+        try
+        {
+            var owner = h.Mail.Fixture.Manager;
+            Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(owner, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(owner, new Func<double>(() => time));
+            CompleteHistoryRaceLoad(h);
+            h.Manager.ReceiveMailAsync(h.Manager.MailList.Single());
+            h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+            time = 30; TickSingleWriteOwner(owner); TickSingleWriteOwner(owner);
+            Assert.That(SingleWriteWatchCount(owner), Is.Zero);
+            CompleteHistoryRaceLoad(h);
+            Assert.That(h.Inserts.Count, Is.EqualTo(1));
+            h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"TEST_ONLY-history\"}"));
+            h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"duplicate\"}"));
+            Assert.That(h.Updates.Count, Is.EqualTo(1));
+            Assert.That((int)h.Updates[0].Values["isReceived"], Is.EqualTo(1));
+            Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+            Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+            Assert.That(h.Inserts.Count, Is.EqualTo(1));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryRace_ReceiveBeforeInsertAckUpdatesOnce()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            CompleteHistoryRaceLoad(h);
+            Assert.That(h.Inserts.Count, Is.EqualTo(1));
+            Assert.That((int)h.Inserts[0].Values["isReceived"], Is.Zero);
+            var mail = h.Manager.MailList.Single();
+            int completed = 0;
+            h.Manager.ReceiveMailAsync(mail, _ => completed++, () => Assert.Fail("Unexpected receive failure"));
+            Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+            var receipt = h.Mail.Transport.Calls[0];
+            receipt.Reply(MailSuccess("Gold", 1));
+            receipt.Reply(MailSuccess("Gold", 1));
+            Assert.That(mail.IsReceived, Is.True);
+            Assert.That(h.Inserts.Count, Is.EqualTo(1)); Assert.That(h.Updates, Is.Empty);
+            h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"TEST_ONLY-history\"}"));
+            h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"duplicate\"}"));
+            Assert.That(h.Updates.Count, Is.EqualTo(1));
+            Assert.That((int)h.Updates[0].Values["isReceived"], Is.EqualTo(1));
+            Assert.That(h.Updates[0].Row, Is.EqualTo("TEST_ONLY-history"));
+            h.Updates[0].Reply(Bro("200", ""));
+            h.Updates[0].Reply(Bro("200", ""));
+            Assert.That(completed, Is.EqualTo(1));
+            Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+            Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryRace_RefreshAfterReceiveBeforeInsertAckKeepsReceivedState()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            CompleteHistoryRaceLoad(h);
+            var first = h.Manager.MailList.Single();
+            h.Manager.ReceiveMailAsync(first);
+            h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+            CompleteHistoryRaceLoad(h);
+            var refreshed = h.Manager.MailList.Single();
+            Assert.That(refreshed, Is.Not.SameAs(first));
+            h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"TEST_ONLY-history\"}"));
+            Assert.That(refreshed.IsReceived, Is.True);
+            Assert.That(h.Updates.Count, Is.EqualTo(1), "Late insertion must persist the known received state.");
+            Assert.That((int)h.Updates[0].Values["isReceived"], Is.EqualTo(1));
+            Assert.That(h.Inserts.Count, Is.EqualTo(1));
+            Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+            Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+            CompleteHistoryRaceLoad(h);
+            var reloaded = h.Manager.MailList.Single();
+            Assert.That(reloaded.IsReceived, Is.True);
+            int refused = 0;
+            h.Manager.ReceiveMailAsync(reloaded, _ => Assert.Fail("Unexpected duplicate receive"), () => refused++);
+            Assert.That(refused, Is.EqualTo(1));
+            Assert.That(h.Inserts.Count, Is.EqualTo(1));
+            Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+            int postCount = h.Posts.Count, historyCount = h.HistoryGets.Count;
+            h.Manager.LoadMailListAsync();
+            h.Posts[postCount].Reply(HistoryRacePostList(false));
+            h.Posts[postCount + 1].Reply(HistoryRacePostList(false));
+            h.HistoryGets[historyCount](Bro("200", Rows(new JObject {
+                ["inDate"] = S("TEST_ONLY-history"), ["originalInDate"] = S("TEST_ONLY-mail"),
+                ["postType"] = S("Admin"), ["isReceived"] = N("0")
+            })));
+            Assert.That(h.Manager.MailList.Single().IsReceived, Is.True);
+            Assert.That(h.Inserts.Count, Is.EqualTo(1));
+            Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryRace_InsertAckBeforePendingReceiveSurvivesAnotherRefresh()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            CompleteHistoryRaceLoad(h);
+            CompleteHistoryRaceLoad(h);
+            var receiving = h.Manager.MailList.Single();
+            h.Manager.ReceiveMailAsync(receiving);
+            CompleteHistoryRaceLoad(h);
+            var newest = h.Manager.MailList.Single();
+            h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"TEST_ONLY-history\"}"));
+            Assert.That(receiving.HistoryInDate, Is.EqualTo("TEST_ONLY-history"));
+            h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+            Assert.That(h.Updates.Count, Is.EqualTo(1));
+            Assert.That((int)h.Updates[0].Values["isReceived"], Is.EqualTo(1));
+            Assert.That(newest.IsReceived, Is.True);
+            Assert.That(h.Inserts.Count, Is.EqualTo(1));
+            Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+            Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryRace_IndeterminateInsertDoesNotResendOrPretendSuccess()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            CompleteHistoryRaceLoad(h);
+            h.Inserts[0].Reply(Bro("503", ""));
+            h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"late\"}"));
+            CompleteHistoryRaceLoad(h);
+            var mail = h.Manager.MailList.Single();
+            Assert.That(h.Inserts.Count, Is.EqualTo(1));
+            Assert.That(mail.HistoryInDate, Is.Null.Or.Empty);
+            h.Manager.ReceiveMailAsync(mail);
+            h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+            h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+            Assert.That(mail.IsReceived, Is.True);
+            Assert.That(h.Updates, Is.Empty);
+            Assert.That(h.Inserts.Count, Is.EqualTo(1));
+            Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+            Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+            CompleteHistoryRaceLoad(h);
+            var refreshed = h.Manager.MailList.Single();
+            Assert.That(refreshed.IsReceived, Is.True);
+            Assert.That(refreshed.HistoryInDate, Is.Null.Or.Empty);
+            Assert.That(h.Inserts.Count, Is.EqualTo(1)); Assert.That(h.Updates, Is.Empty);
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryRace_DuplicateAndStaleListCallbacksCannotRepeatWork()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            int firstComplete = 0, secondComplete = 0;
+            h.Manager.LoadMailListAsync(() => firstComplete++);
+            var stale = h.Posts.Last();
+            h.Manager.LoadMailListAsync(() => secondComplete++);
+            var current = h.Posts.Last();
+            stale.Reply(HistoryRacePostList(true));
+            Assert.That(h.Posts.Count, Is.EqualTo(2));
+            current.Reply(HistoryRacePostList(true));
+            current.Reply(HistoryRacePostList(true));
+            Assert.That(h.Posts.Count, Is.EqualTo(3), "Duplicate Admin response must not start another Coupon lookup.");
+            var coupon = h.Posts.Last();
+            coupon.Reply(HistoryRacePostList(false));
+            coupon.Reply(HistoryRacePostList(false));
+            Assert.That(h.HistoryGets.Count, Is.EqualTo(1));
+            h.HistoryGets[0](Bro("200", Rows()));
+            h.HistoryGets[0](Bro("200", Rows()));
+            Assert.That(firstComplete, Is.Zero); Assert.That(secondComplete, Is.EqualTo(1));
+            Assert.That(h.Manager.MailList.Count, Is.EqualTo(1));
+            Assert.That(h.Inserts.Count, Is.EqualTo(1));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryRace_OldSessionCallbacksCannotMutateNewAccount()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            CompleteHistoryRaceLoad(h);
+            h.Manager.ReceiveMailAsync(h.Manager.MailList.Single());
+            var oldReceipt = h.Mail.Transport.Calls.Single();
+            var oldInsert = h.Inserts.Single();
+            Authenticate(h.Mail.Fixture, Unique("new-history-account"));
+            RestoreGameData(h.Mail.Fixture, true);
+            CompleteHistoryRaceLoad(h);
+            var current = h.Manager.MailList.Single();
+            int sends = h.Inserts.Count;
+            oldInsert.Reply(Bro("200", "{\"inDate\":\"old-row\"}"));
+            oldReceipt.Reply(MailSuccess("Gold", 1));
+            Assert.That(current.IsReceived, Is.False);
+            Assert.That(current.HistoryInDate, Is.Null.Or.Empty);
+            Assert.That(h.Updates, Is.Empty);
+            Assert.That(h.Inserts.Count, Is.EqualTo(sends));
+            Assert.That(h.Mail.Environment.ApplyCalls, Is.Zero);
+            Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    private HistoryRace CreateHistoryRace()
+    {
+        var h = new HistoryRace { Mail = CreateMailCase() };
+        h.Manager = (MailManager)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(MailManager));
+        Field(typeof(MailManager), "_mailList").SetValue(h.Manager, new List<MailData>());
+        Field(typeof(MailManager), "_historyOrigInDates").SetValue(h.Manager, new HashSet<string>());
+        Field(typeof(MailManager), "_hiddenOrigInDates").SetValue(h.Manager, new HashSet<string>());
+        Field(typeof(MailManager), "_editorWriteOwner").SetValue(h.Manager, h.Mail.Fixture.Manager);
+        Field(typeof(MailManager), "_editorHistoryTime").SetValue(h.Manager, new Func<DateTime>(() => new DateTime(2026, 1, 1)));
+        Field(typeof(MailManager), "_editorPostList").SetValue(h.Manager,
+            new Action<PostType, Action<BackendReturnObject>>((type, reply) => h.Posts.Add(new HistoryPost { Type = type, Reply = reply })));
+        Field(typeof(MailManager), "_editorHistoryGet").SetValue(h.Manager,
+            new Action<Where, Action<BackendReturnObject>>((_, reply) => h.HistoryGets.Add(reply)));
+        Field(typeof(MailManager), "_editorHistoryInsert").SetValue(h.Manager,
+            new Action<Param, Action<BackendReturnObject>>((values, reply) =>
+                h.Inserts.Add(new HistoryWrite { Values = JObject.Parse(values.GetJson()), Reply = reply })));
+        Field(typeof(MailManager), "_editorHistoryUpdate").SetValue(h.Manager,
+            new Action<string, string, Param, Action<BackendReturnObject>>((row, account, values, reply) =>
+                h.Updates.Add(new HistoryWrite { Row = row, Account = account, Values = JObject.Parse(values.GetJson()), Reply = reply })));
+        var record = typeof(MailManager).GetMethod("RecordReceivedMailHistory",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        h.Manager.ConfigureReceiveBoundary(h.Mail.Environment, h.Mail.Transport,
+            () => h.Mail.Fixture.Manager.CurrentMailReceiveQuery, h.Mail.Fixture.Manager.IsCurrentGameDataQuery,
+            _ => false, mail => record.Invoke(h.Manager, new object[] { mail, mail.SourceQuery }));
+        return h;
+    }
+
+    private void CompleteHistoryRaceLoad(HistoryRace h)
+    {
+        int posts = h.Posts.Count, history = h.HistoryGets.Count;
+        h.Manager.LoadMailListAsync();
+        Assert.That(h.Posts.Count, Is.EqualTo(posts + 1));
+        Assert.That(h.Posts[posts].Type, Is.EqualTo(PostType.Admin));
+        h.Posts[posts].Reply(HistoryRacePostList(true));
+        Assert.That(h.Posts.Count, Is.EqualTo(posts + 2));
+        Assert.That(h.Posts[posts + 1].Type, Is.EqualTo(PostType.Coupon));
+        h.Posts[posts + 1].Reply(HistoryRacePostList(false));
+        Assert.That(h.HistoryGets.Count, Is.EqualTo(history + 1));
+        h.HistoryGets[history](Bro("200", Rows()));
+    }
+
+    private BackendReturnObject HistoryRacePostList(bool includeMail)
+    {
+        var posts = new JArray();
+        if (includeMail) posts.Add(new JObject { ["inDate"] = "TEST_ONLY-mail", ["title"] = "memory",
+            ["isRead"] = "0", ["items"] = new JArray(MailRewardJson("Gold", 1)) });
+        return Bro("200", new JObject { ["postList"] = posts }.ToString(Formatting.None));
+    }
+
+    private sealed class HistoryRace
+    {
+        public MailCase Mail;
+        public MailManager Manager;
+        public readonly List<HistoryPost> Posts = new List<HistoryPost>();
+        public readonly List<Action<BackendReturnObject>> HistoryGets = new List<Action<BackendReturnObject>>();
+        public readonly List<HistoryWrite> Inserts = new List<HistoryWrite>();
+        public readonly List<HistoryWrite> Updates = new List<HistoryWrite>();
+    }
+    private sealed class HistoryPost { public PostType Type; public Action<BackendReturnObject> Reply; }
+    private sealed class HistoryWrite { public string Row, Account; public JObject Values; public Action<BackendReturnObject> Reply; }
+
+    [Test]
     public void MailReceive_ManifestValidationIsWholeAndIndependentOfMutableDisplayItems()
     {
         using (var scope = new RuntimeStaffScope(Catalog()))
@@ -603,6 +878,184 @@ public partial class StaffStageMigrationCollectionTests
         }
     }
 
+    [Test]
+    public void MailReceive_ResponseWatch_ManagerSurvivesMailboxCloseAndSeparatesSaveTimeout()
+    {
+        var mail = CreateMailCase();
+        var manager = (MailManager)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(MailManager));
+        var data = MailDataFor(mail, "watch-single", PostType.Admin, "Gold");
+        Field(typeof(MailManager), "_mailList").SetValue(manager, new List<MailData> { data });
+        double monotonic = 0, wall = 1000;
+        int failures = 0, successes = 0, refreshes = 0, validations = 0;
+        GameDataSaveRequest save = null;
+        mail.Fixture.Manager.SetEditorGameDataSaveClocks(() => monotonic, () => wall);
+        manager.ConfigureReceiveBoundary(mail.Environment, mail.Transport,
+            () => mail.Fixture.Manager.CurrentMailReceiveQuery, mail.Fixture.Manager.IsCurrentGameDataQuery, _ => false,
+            _ => save = mail.Fixture.Manager.RequestGameDataAutosave(), () => monotonic, () => wall);
+        var poll = typeof(MailManager).GetMethod("PollReceiveResponseTimeout",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var update = typeof(MailManager).GetMethod("Update",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Action mailboxRefresh = () => refreshes++;
+        manager.OnMailListRefreshed += mailboxRefresh;
+        mail.Environment.OnValidate = _ =>
+        {
+            if (++validations == 1) { monotonic = 100; wall = 1100; }
+            Assert.That((bool)poll.Invoke(manager, null), Is.False, "Pre-send validation is not response wait");
+        };
+        manager.ReceiveMailAsync(data, _ => successes++, () => failures++);
+        manager.OnMailListRefreshed -= mailboxRefresh; // Closing the mailbox removes its observer, not the manager.
+        int closedRefreshes = refreshes;
+        monotonic = 129.999; wall = 1129.999;
+        update.Invoke(manager, null);
+        Assert.That(manager.CurrentReceiveOperation.Status, Is.EqualTo(MailReceiveStatus.Receiving));
+        monotonic = 130; wall = 900; // A wall-clock rollback cannot postpone the monotonic deadline.
+        update.Invoke(manager, null);
+        Assert.That(manager.CurrentReceiveOperation.Status, Is.EqualTo(MailReceiveStatus.Indeterminate));
+        Assert.That(manager.GetReceiveStatusText(data), Does.Contain("확인 필요"));
+        Assert.That(failures, Is.EqualTo(1));
+        for (int i = 0; i < 3; i++) update.Invoke(manager, null);
+        Assert.That(refreshes, Is.EqualTo(closedRefreshes));
+        Assert.That(mail.Transport.Calls.Count, Is.EqualTo(1));
+        Assert.That(mail.Environment.ApplyCalls, Is.Zero);
+        var pendingSave = mail.Fixture.Manager.RequestGameDataAutosave();
+        Assert.That(pendingSave.Status, Is.EqualTo(GameDataSaveRequestStatus.Accepted));
+        Assert.That(mail.Fixture.Game.Writes, Is.Zero, "A timeout must not release the mail save lease");
+        mail.Transport.Calls[0].Reply(MailSuccess("Gold", 1));
+        mail.Transport.Calls[0].Reply(MailSuccess("Gold", 1));
+        Assert.That(mail.Environment.ApplyCalls, Is.EqualTo(1));
+        Assert.That(mail.Wallet.GoldValue, Is.EqualTo(1000001));
+        Assert.That(manager.CurrentReceiveOperation.Status, Is.EqualTo(MailReceiveStatus.MemoryApplied));
+        Assert.That(successes, Is.Zero, "The original timeout callback is not repeated as success");
+        Assert.That(failures, Is.EqualTo(1));
+        Assert.That(save.Status, Is.EqualTo(GameDataSaveRequestStatus.Sending));
+        Assert.That(mail.Fixture.Game.Writes, Is.EqualTo(1));
+        monotonic = 160; wall = 930;
+        update.Invoke(manager, null);
+        Assert.That(manager.CurrentReceiveOperation.Status, Is.EqualTo(MailReceiveStatus.MemoryApplied));
+        Assert.That(mail.Fixture.Manager.PollEditorGameDataSaveResponseTimeout(), Is.True);
+        Assert.That(save.Status, Is.EqualTo(GameDataSaveRequestStatus.Indeterminate));
+        Assert.That(mail.Fixture.Game.Writes, Is.EqualTo(1));
+        mail.Fixture.Game.WriteReplies.Single()(Bro("204", ""));
+        Assert.That(save.Status, Is.EqualTo(GameDataSaveRequestStatus.SuccessConfirmed));
+    }
+
+    [Test]
+    public void MailReceive_ResponseWatch_SequentialSendUsesOwnClockAndNeverRepeatsPrefix()
+    {
+        var mail = CreateMailCase();
+        double monotonic = 10, wall = 100;
+        int missing = 0;
+        mail.Operation = new MailReceiveOperation(mail.Environment, mail.Transport, entry =>
+        {
+            mail.MemoryNotifications++;
+            mail.Fixture.Manager.RequestGameDataAutosave();
+        }, op => { if (op.Status == MailReceiveStatus.Indeterminate) missing++; }, () => monotonic, () => wall);
+        Assert.That(mail.Operation.TryStart(new[] { MailTarget(mail, "watch-first", "Gold"),
+            MailTarget(mail, "watch-second", "Gold") }, out var error), Is.True, error);
+        monotonic = 39; wall = 129;
+        Assert.That(mail.Operation.PollResponseTimeout(30), Is.False);
+        mail.Transport.Calls[0].Reply(MailSuccess("Gold", 1));
+        Assert.That(mail.Transport.Calls.Count, Is.EqualTo(2));
+        Assert.That(mail.Wallet.GoldValue, Is.EqualTo(1000001));
+        mail.Transport.Calls[0].Reply(MailSuccess("Gold", 1));
+        Assert.That(mail.Transport.Calls.Count, Is.EqualTo(2));
+        monotonic = 68.999; wall = 158.999;
+        Assert.That(mail.Operation.PollResponseTimeout(30), Is.False);
+        Assert.That(mail.Operation.Status, Is.EqualTo(MailReceiveStatus.Receiving));
+        // Simulate suspension: the monotonic clock does not advance, but UTC reaches the threshold.
+        wall = 159;
+        Assert.That(mail.Operation.PollResponseTimeout(30), Is.True);
+        Assert.That(mail.Operation.Status, Is.EqualTo(MailReceiveStatus.Indeterminate));
+        Assert.That(missing, Is.EqualTo(1));
+        Assert.That(mail.Operation.PollResponseTimeout(30), Is.False);
+        Assert.That(mail.Operation.Entries[0].Status, Is.EqualTo(MailReceiveEntryStatus.AppliedInMemory));
+        Assert.That(mail.Operation.Entries[1].Status, Is.EqualTo(MailReceiveEntryStatus.Indeterminate));
+        Assert.That(mail.Environment.ApplyCalls, Is.EqualTo(1));
+        Assert.That(mail.Fixture.Game.Writes, Is.Zero);
+        mail.Transport.Calls[1].Reply(MailSuccess("Gold", 1));
+        mail.Transport.Calls[0].Reply(MailSuccess("Gold", 1));
+        mail.Transport.Calls[1].Reply(MailSuccess("Gold", 1));
+        Assert.That(mail.Operation.Status, Is.EqualTo(MailReceiveStatus.MemoryApplied));
+        Assert.That(mail.Environment.ApplyCalls, Is.EqualTo(2));
+        Assert.That(mail.MemoryNotifications, Is.EqualTo(2));
+        Assert.That(mail.Wallet.GoldValue, Is.EqualTo(1000002));
+        Assert.That(mail.Transport.Calls.Count, Is.EqualTo(2));
+        Assert.That(mail.Fixture.Game.Writes, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void MailReceive_ResponseWatch_LateFirstSuccessContinuesBatchWithoutReleasingProtection()
+    {
+        var mail = CreateMailCase();
+        double time = 0;
+        mail.Operation = new MailReceiveOperation(mail.Environment, mail.Transport,
+            entry => mail.Fixture.Manager.RequestGameDataAutosave(), null, () => time, () => time);
+        Assert.That(mail.Operation.TryStart(new[] { MailTarget(mail, "late-first", "Gold"),
+            MailTarget(mail, "late-second", "Gold") }, out var error), Is.True, error);
+        time = 30;
+        Assert.That(mail.Operation.PollResponseTimeout(30), Is.True);
+        mail.Transport.Calls[0].Reply(MailSuccess("Gold", 1));
+        mail.Transport.Calls[0].Reply(MailSuccess("Gold", 1));
+        Assert.That(mail.Operation.Status, Is.EqualTo(MailReceiveStatus.Receiving));
+        Assert.That(mail.Transport.Calls.Count, Is.EqualTo(2));
+        Assert.That(mail.Environment.ApplyCalls, Is.EqualTo(1));
+        Assert.That(mail.Fixture.Game.Writes, Is.Zero);
+        time = 59.999;
+        Assert.That(mail.Operation.PollResponseTimeout(30), Is.False);
+        time = 60;
+        Assert.That(mail.Operation.PollResponseTimeout(30), Is.True);
+        Assert.That(mail.Fixture.Game.Writes, Is.Zero);
+        mail.Transport.Calls[1].Reply(MailSuccess("Gold", 1));
+        Assert.That(mail.Operation.Status, Is.EqualTo(MailReceiveStatus.MemoryApplied));
+        Assert.That(mail.Environment.ApplyCalls, Is.EqualTo(2));
+        Assert.That(mail.Wallet.GoldValue, Is.EqualTo(1000002));
+        Assert.That(mail.Transport.Calls.Count, Is.EqualTo(2));
+        Assert.That(mail.Fixture.Game.Writes, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void MailReceive_ResponseWatch_StaleSessionOrDestroyedOwnerNeverNotifiesOrUnlocks()
+    {
+        foreach (bool destroy in new[] { false, true })
+        {
+            var mail = CreateMailCase();
+            var manager = (MailManager)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(MailManager));
+            var data = MailDataFor(mail, "watch-detach", PostType.Admin, "Gold");
+            Field(typeof(MailManager), "_mailList").SetValue(manager, new List<MailData> { data });
+            double time = 0;
+            int failed = 0, applied = 0, notifications = 0;
+            manager.ConfigureReceiveBoundary(mail.Environment, mail.Transport,
+                () => mail.Fixture.Manager.CurrentMailReceiveQuery, mail.Fixture.Manager.IsCurrentGameDataQuery,
+                _ => false, _ => applied++, () => time, () => time);
+            manager.OnMailListRefreshed += () => notifications++;
+            manager.ReceiveMailAsync(data, _ => notifications++, () => failed++);
+            int before = notifications;
+            var queued = mail.Fixture.Manager.RequestGameDataAutosave();
+            var oldOwner = mail.Fixture.Manager.CurrentGameDataSaveCoordinator;
+            if (destroy)
+                typeof(MailManager).GetMethod("OnDestroy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(manager, null);
+            else
+            {
+                mail.Fixture.Manager.InvalidateGameDataRestore();
+                Authenticate(mail.Fixture, Unique("new-account"));
+                RestoreGameData(mail.Fixture, true);
+            }
+            time = 30;
+            typeof(MailManager).GetMethod("Update", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(manager, null);
+            mail.Transport.Calls[0].Reply(MailSuccess("Gold", 1));
+            Assert.That(notifications, Is.EqualTo(before));
+            Assert.That(failed, Is.Zero);
+            Assert.That(applied, Is.Zero);
+            Assert.That(mail.Environment.ApplyCalls, Is.Zero);
+            Assert.That(mail.Wallet.GoldValue, Is.EqualTo(1000000));
+            Assert.That(mail.Fixture.Game.Writes, Is.Zero);
+            Assert.That(oldOwner.TryReserveForMail(mail.Query, () => true, out _, out _), Is.False,
+                "The old sent mail retains its protected ownership");
+            if (destroy) Assert.That(queued.Status, Is.EqualTo(GameDataSaveRequestStatus.Accepted));
+        }
+    }
+
     private MailCase CreateMailCase(bool common = true)
     {
         var fixture = CreateAccountRuntimeFixture(out var wallet, common);
@@ -619,8 +1072,8 @@ public partial class StaffStageMigrationCollectionTests
     { ["item"] = new JObject { ["itemID"] = id }, ["itemCount"] = count };
     private static MailReceiveResponse MailSuccess(string id, int count) => new MailReceiveResponse(true,
         new JObject { ["postItems"] = new JArray(MailRewardJson(id, count)) }.ToString(Formatting.None));
-    private static MailData MailDataFor(MailCase mail, string id, PostType type) => new MailData(type,
-        JsonMapper.ToObject(new JObject { ["inDate"] = id, ["title"] = "Detached manager mail", ["items"] = new JArray(MailRewardJson("STAFF02", 1)) }.ToString(Formatting.None)), mail.Query);
+    private static MailData MailDataFor(MailCase mail, string id, PostType type, string reward = "STAFF02") => new MailData(type,
+        JsonMapper.ToObject(new JObject { ["inDate"] = id, ["title"] = "Detached manager mail", ["items"] = new JArray(MailRewardJson(reward, 1)) }.ToString(Formatting.None)), mail.Query);
     private sealed class MailCase
     {
         public Fixture Fixture;

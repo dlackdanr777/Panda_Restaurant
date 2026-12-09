@@ -73,8 +73,9 @@ public class InquiryManager : MonoBehaviour
     /// <param name="message">문의 본문</param>
     /// <param name="onSuccess">성공 콜백</param>
     /// <param name="onFail">실패 콜백</param>
+    /// <param name="onIndeterminate">서버 접수 여부를 확인하지 못한 경우의 콜백</param>
     public void SubmitInquiryAsync(string category, string message,
-        Action onSuccess = null, Action onFail = null)
+        Action onSuccess = null, Action onFail = null, Action onIndeterminate = null)
     {
         SubmitInternalAsync(
             category:        category,
@@ -82,7 +83,8 @@ public class InquiryManager : MonoBehaviour
             targetUUID:      null,
             targetNickname:  null,
             onSuccess:       onSuccess,
-            onFail:          onFail
+            onFail:          onFail,
+            onIndeterminate: onIndeterminate
         );
     }
 
@@ -92,7 +94,7 @@ public class InquiryManager : MonoBehaviour
     /// </summary>
     public void SubmitUserReportAsync(string message,
         string targetUUID, string targetNickname,
-        Action onSuccess = null, Action onFail = null)
+        Action onSuccess = null, Action onFail = null, Action onIndeterminate = null)
     {
         SubmitInternalAsync(
             category:       CATEGORY_USER_REPORT,
@@ -100,7 +102,8 @@ public class InquiryManager : MonoBehaviour
             targetUUID:     targetUUID,
             targetNickname: targetNickname,
             onSuccess:      onSuccess,
-            onFail:         onFail
+            onFail:         onFail,
+            onIndeterminate: onIndeterminate
         );
     }
 
@@ -108,7 +111,7 @@ public class InquiryManager : MonoBehaviour
 
     private void SubmitInternalAsync(string category, string message,
         string targetUUID, string targetNickname,
-        Action onSuccess, Action onFail)
+        Action onSuccess, Action onFail, Action onIndeterminate)
     {
         if (!BackendManager.Instance.IsLogin)
         {
@@ -167,6 +170,13 @@ public class InquiryManager : MonoBehaviour
             },
             state =>
             {
+                if (state == BackendState.Indeterminate)
+                {
+                    Debug.LogWarning("[InquiryManager] 문의 접수 여부 미확정");
+                    if (onIndeterminate != null) onIndeterminate();
+                    else PopupManager.Instance?.ShowDisplayText("문의 접수 여부를 확인할 수 없습니다. 같은 문의를 다시 보내지 말고 확인해 주세요.");
+                    return;
+                }
                 Debug.LogError($"[InquiryManager] 문의 접수 실패: {state}");
                 onFail?.Invoke();
             }

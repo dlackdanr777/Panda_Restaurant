@@ -100,6 +100,7 @@ public interface IMailReceiveProtection
     bool IsCurrent { get; }
     bool TryMarkRequestStarted();
     void MarkIndeterminate(string reason);
+    bool TryContinueAfterKnownResponse();
     bool TryCompleteKnownOutcome();
     bool TryCancelBeforeRequest();
 }
@@ -165,14 +166,19 @@ public sealed class MailReceiveOperation
     private readonly IMailReceiveTransport _transport;
     private readonly Action<MailReceiveEntry> _onMemoryApplied;
     private readonly Action<MailReceiveOperation> _onChanged;
+    private readonly Func<double> _monotonicSeconds;
+    private readonly Func<double> _wallSeconds;
     private readonly Dictionary<string, MailReceiveEntry> _sent = new Dictionary<string, MailReceiveEntry>(StringComparer.Ordinal);
     private MailReceiveEntry[] _entries = Array.Empty<MailReceiveEntry>();
     private IMailReceiveProtection _protection;
+    private MailReceiveEntry _watchedEntry;
+    private double _watchMonotonicStart, _watchWallStart;
     private int _index;
     private bool _pumping;
     private bool _notifying;
     private bool _needsSend;
     private bool _started;
+    private bool _detached;
     public MailReceiveStatus Status { get; private set; }
     public string Error { get; private set; }
     public int PublicCallCount { get; private set; }
@@ -183,11 +189,14 @@ public sealed class MailReceiveOperation
     public bool CanStart => !IsBusy && !_pumping && !_notifying;
 
     public MailReceiveOperation(IMailReceiveEnvironment environment, IMailReceiveTransport transport,
-        Action<MailReceiveEntry> onMemoryApplied = null, Action<MailReceiveOperation> onChanged = null)
+        Action<MailReceiveEntry> onMemoryApplied = null, Action<MailReceiveOperation> onChanged = null,
+        Func<double> monotonicSeconds = null, Func<double> wallSeconds = null)
     {
         _environment = environment ?? throw new ArgumentNullException(nameof(environment));
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _onMemoryApplied = onMemoryApplied; _onChanged = onChanged;
+        _monotonicSeconds = monotonicSeconds ?? GameDataSaveCoordinator.DefaultMonotonicSeconds;
+        _wallSeconds = wallSeconds ?? GameDataSaveCoordinator.DefaultWallSeconds;
     }
 
     public MailReceiveEntry GetKnownEntry(PostType postType, string inDate, string accountInDate)
@@ -196,7 +205,7 @@ public sealed class MailReceiveOperation
     public bool TryStart(IReadOnlyList<MailReceiveTarget> targets, out string error)
     {
         error = null;
-        if (!CanStart) { error = "진행 중이거나 결과를 확인해야 하는 우편 수령이 있습니다."; return false; }
+        if (_detached || !CanStart) { error = "진행 중이거나 결과를 확인해야 하는 우편 수령이 있습니다."; return false; }
         Status = MailReceiveStatus.Preflighting;
         Error = null; PublicCallCount = 0; _index = 0; _started = false; _needsSend = false; _protection = null;
         _entries = Array.Empty<MailReceiveEntry>();
@@ -272,6 +281,9 @@ public sealed class MailReceiveOperation
                 entry.Status = MailReceiveEntryStatus.Receiving;
                 _sent.Add(Key(entry.Target.PostType, entry.Target.InDate, entry.Target.SourceQuery.AccountInDate), entry);
                 PublicCallCount++;
+                _watchMonotonicStart = _monotonicSeconds();
+                _watchWallStart = _wallSeconds();
+                _watchedEntry = entry;
                 try { _transport.ReceiveOnce(entry.Target, response => Receive(entry, response)); }
                 catch (Exception ex)
                 {
@@ -290,8 +302,9 @@ public sealed class MailReceiveOperation
 
     private void Receive(MailReceiveEntry entry, MailReceiveResponse response)
     {
-        if (_index >= _entries.Length || !ReferenceEquals(entry, _entries[_index]) || entry.ResponseClaimed
+        if (_detached || _index >= _entries.Length || !ReferenceEquals(entry, _entries[_index]) || entry.ResponseClaimed
             || (Status != MailReceiveStatus.Receiving && Status != MailReceiveStatus.Indeterminate)) return;
+        if (ReferenceEquals(_watchedEntry, entry)) _watchedEntry = null;
         if (response?.RawJson != null) entry.RawResponse = response.RawJson;
         if (response == null || !response.IsSuccess)
         { StopUnknown(response?.Error ?? "서버 수령 여부를 확정할 수 없습니다."); return; }
@@ -333,6 +346,8 @@ public sealed class MailReceiveOperation
                 Notify();
                 return;
             }
+            if (!_protection.TryContinueAfterKnownResponse())
+            { StopConsumed("다음 우편 전송 전 보호 상태를 확인할 수 없습니다."); return; }
             Status = MailReceiveStatus.Receiving;
             _needsSend = true;
             Pump();
@@ -343,8 +358,34 @@ public sealed class MailReceiveOperation
     public bool MarkResponseMissing(string reason = "우편 응답 미도착: 서버 수령 여부 확인 필요")
     {
         if (Status != MailReceiveStatus.Receiving || _index >= _entries.Length || _entries[_index].Status != MailReceiveEntryStatus.Receiving) return false;
+        _watchedEntry = null;
         StopUnknown(reason);
         return true;
+    }
+
+    /// <summary>
+    /// Per-send watch; UTC includes suspended time and the monotonic clock handles wall-clock rollback.
+    /// The first clock to reach the limit wins, including after a forward wall-clock adjustment.
+    /// </summary>
+    public bool PollResponseTimeout(double limitSeconds)
+    {
+        var entry = _watchedEntry;
+        if (_detached || entry == null) return false;
+        if (Status != MailReceiveStatus.Receiving || _index >= _entries.Length
+            || !ReferenceEquals(entry, _entries[_index]) || !IsCurrent())
+        { _watchedEntry = null; return false; }
+        if (!(limitSeconds > 0)) throw new ArgumentOutOfRangeException(nameof(limitSeconds));
+        if (_monotonicSeconds() - _watchMonotonicStart < limitSeconds
+            && _wallSeconds() - _watchWallStart < limitSeconds) return false;
+        _watchedEntry = null;
+        return MarkResponseMissing();
+    }
+
+    // The owner is gone: suppress later callbacks without releasing a sent mail's save lease.
+    public void Detach()
+    {
+        _detached = true;
+        _watchedEntry = null;
     }
 
     private void StopUnknown(string reason)
@@ -364,7 +405,7 @@ public sealed class MailReceiveOperation
     }
     private bool IsCurrent()
     {
-        try { return _protection != null && _protection.IsCurrent; }
+        try { return !_detached && _protection != null && _protection.IsCurrent; }
         catch { return false; }
     }
     private void Notify()

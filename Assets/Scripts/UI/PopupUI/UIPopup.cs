@@ -6,6 +6,9 @@ using UnityEngine.UI;
 
 public class UIPopup : MonoBehaviour
 {
+    public const string SessionExpiredTitle = "로그인 정보 만료";
+    public const string SessionExpiredDescription = "로그인 정보가 만료되어 접속이 종료되었습니다.\n게임을 종료한 후 다시 실행해 주세요.";
+    public const string SessionExpiredExit = "종료";
     [Header("Components")]
     [SerializeField] private CanvasGroup _canvasGroup;
     [SerializeField] private Image _backgroundImage;
@@ -54,12 +57,18 @@ public class UIPopup : MonoBehaviour
         ShowInternal(title, description, null, false);
     }
 
+    public void ShowSessionExpired(string title, string description)
+    {
+        if (_animeUI.TryGetComponent(out Muks.Tween.TweenTransformScale tween)) tween.Clear();
+        ShowInternal(title, description, null, false, true);
+    }
+
     public void ShowCustomerEncounter(string customerName, string message, Sprite portrait)
     {
         ShowInternal(customerName, message, portrait, true);
     }
 
-    private void ShowInternal(string title, string description, Sprite portrait, bool isEncounter)
+    private void ShowInternal(string title, string description, Sprite portrait, bool isEncounter, bool immediate = false)
     {
         gameObject.SetActive(true);
         _button1.gameObject.SetActive(false);
@@ -90,10 +99,12 @@ public class UIPopup : MonoBehaviour
             _descriptionText.rectTransform.sizeDelta = _defaultDescriptionSize;
         }
 
-        _canvasGroup.blocksRaycasts = false;
-        _animeUI.transform.localScale = _shownScale * 0.3f;
+        _canvasGroup.blocksRaycasts = immediate;
+        _animeUI.SetActive(true);
+        _animeUI.transform.localScale = immediate ? _shownScale : _shownScale * 0.3f;
         transform.SetAsLastSibling();
 
+        if (immediate) return;
         TweenData tween = _animeUI.TweenScale(_shownScale, _showDuration, _showTweenMode);
         tween.OnComplete(() =>
         {
