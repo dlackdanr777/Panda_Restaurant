@@ -18,7 +18,10 @@ namespace PandaRestaurant.Editor.QAMachine
             if (QAUiCenterController.IsRunning)
             {
                 EditorGUILayout.LabelField("현재 화면 실행 ID: " + QAUiCenterController.RunningRunId + " · " + Label(QAUiCenterController.Phase), wrap);
-                if (GUILayout.Button("화면 관찰 중단·소유 정리 (Esc)")) QAUiCenterController.Stop("User requested Stop", "StopButton");
+                const string stopLabel = "화면 관찰 중단·소유 정리 (Esc)";
+                Rect stopRect = GUILayoutUtility.GetRect(new GUIContent(stopLabel), GUI.skin.button, GUILayout.ExpandWidth(true));
+                QAUiCenterController.ObserveStopButtonInput(Event.current, stopRect);
+                if (GUI.Button(stopRect, stopLabel)) QAUiCenterController.Stop("User requested Stop", "StopButton");
                 if (QAUiCenterController.IsManualStopCheckpointWaiting)
                 {
                     EditorGUILayout.HelpBox("QA 수동 중단 검수 지점입니다. 실제 구매·저장이 확정됐으며 다음 사례는 아직 시작하지 않았습니다. 위 중단 버튼을 눌러 정리하십시오. 기존 120초 제한은 계속 적용됩니다.", MessageType.Info);
@@ -66,6 +69,12 @@ namespace PandaRestaurant.Editor.QAMachine
             if (result != null)
             {
                 EditorGUILayout.LabelField("상태 검사 " + result["Checks"] + " · 소유 정리 " + result["Cleanup"] + " · Workspace " + result["Workspace"], wrap);
+                if (result["WorkspaceProtection"] is JObject)
+                {
+                    EditorGUILayout.LabelField("원시 Workspace " + result["RawWorkspace"] + " · 관찰 보호 " + result["Workspace"]
+                        + " · Undo 그룹 " + result["UndoGroupDiagnostic"], wrap);
+                    EditorGUILayout.LabelField((string)result["WorkspaceObservedScope"], wrap);
+                }
                 EditorGUILayout.LabelField("마지막 화면 실행 ID: " + ((string)result["RunId"] ?? "이전 형식: 보고서에서 확인"), wrap);
                 var recordedCases = result["SelectedCases"] as JArray;
                 string kind = (bool?)result["ManualStopReview"] == true ? "QA 수동 중단 검수 지점 사용"

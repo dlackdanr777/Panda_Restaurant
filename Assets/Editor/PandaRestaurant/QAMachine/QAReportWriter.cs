@@ -174,6 +174,13 @@ namespace PandaRestaurant.Editor.QAMachine
                 ModelHtmlRow(html, key, value);
                 csv.AppendLine(string.Join(",", new[] { "summary", key, value }.Select(Csv)));
             }
+            if (ui["WorkspaceProtection"] is JObject)
+                foreach (string key in new[] { "WorkspaceContract", "RawWorkspace", "RawWorkspaceReason", "WorkspaceReason", "UndoGroupDiagnostic", "WorkspaceObservedScope" })
+                {
+                    string value = QAConnectionReportAdapter.Value(ui[key]);
+                    ModelHtmlRow(html, key, value);
+                    csv.AppendLine(string.Join(",", new[] { "workspace", key, value }.Select(Csv)));
+                }
             html.Append("</table><h3>실제 단계·완료 근거</h3><table><tr><th>단계</th><th>결과</th><th>관찰 시각</th><th>근거</th></tr>");
             foreach (var stage in (ui["Stages"] as JArray ?? new JArray()).OfType<JObject>())
             {

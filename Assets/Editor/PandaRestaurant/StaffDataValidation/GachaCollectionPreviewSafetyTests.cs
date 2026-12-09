@@ -77,6 +77,13 @@ public sealed class GachaCollectionPreviewSceneWitness
         };
     }
 
+    // Export only the already captured values for the opt-in shop protection contract.
+    // This does not recapture Unity state or change Fingerprint/Differences/CompareCaptured.
+    // Unknown fields are retained; arbitrary user text stays hashed.
+    public Dictionary<string, string> CapturedProtectionFields()
+        => _state.ToDictionary(pair => pair.Key,
+            pair => pair.Key == "undo.group" ? pair.Value : Digest(pair.Value), StringComparer.Ordinal);
+
     // Small input-time markers deliberately avoid ReadState/ToJson/GetRecords.
     // Full scene captures remain the existing before/after pair only.
     public static object ReadInteractionDiagnostics()

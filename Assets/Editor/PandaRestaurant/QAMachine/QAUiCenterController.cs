@@ -38,6 +38,8 @@ namespace PandaRestaurant.Editor.QAMachine
         static double admittedAt, endingAt;
         static bool running, ticking, finishing, endStarted;
         static List<object> workspaceTimeline;
+        static QAUndoInputEvidence undoInput;
+        static QAUndoObservation lastWaitingUndo;
         static bool uiEntryRecorded, manualStopReview, manualCheckpointRecorded, pendingContinue;
         public static event Action Changed;
         public static bool IsRunning => running;
@@ -84,6 +86,7 @@ namespace PandaRestaurant.Editor.QAMachine
             firstError = pendingStop = null; sourceIdentity = null; session = null; boundary = null; shopBoundary = null; before = after = null;
             running = true; ticking = finishing = endStarted = false; admittedAt = EditorApplication.timeSinceStartup;
             workspaceTimeline = new List<object>(); uiEntryRecorded = false;
+            undoInput = new QAUndoInputEvidence { RunId = runId }; lastWaitingUndo = null;
             manualStopReview = useManualStopCheckpoint; manualCheckpointRecorded = pendingContinue = false;
             LastExecution = null; LastReportDirectory = null; ExplicitRequests++;
             iteration = new QAIterationContext { Iteration = 1, Mode = QAMode.Normal };
@@ -92,6 +95,8 @@ namespace PandaRestaurant.Editor.QAMachine
             {
                 Write("explicit-request.json", new { runId, requestSource, startedUtc, project = ProjectRoot,
                     scenario = ScenarioId, version = "1", normalEditor = true,
+                    loadedEditorMvid = typeof(QAUiCenterController).Assembly.ManifestModule.ModuleVersionId.ToString(),
+                    workspaceContract = manualStopReview ? "shop-manual-stop-observed-v1" : "original-strict-v1",
                     uiSeconds = UiDeadline, cleanupSeconds = 30, profileMaximum = IsCorrection ? 1 : IsShop ? 3 : 1, playSessions = 0,
                     plannedNormalPurchases = IsCorrection ? 0 : IsShop ? 1 : 0, plannedFaultInjections = IsCorrection ? 1 : IsShop ? 2 : 0, selectedCases = SelectedCases,
                     manualStopCheckpoint = manualStopReview,
@@ -111,6 +116,7 @@ namespace PandaRestaurant.Editor.QAMachine
             if (!running) return;
             if (pendingStop == null)
             {
+                if (manualStopReview) undoInput.Handler = ReadUndoObservation("Handler", inputSource, false);
                 WorkspaceMarker("stop-request-before-cleanup", inputSource);
                 pendingStop = reason;
             }
@@ -133,7 +139,14 @@ namespace PandaRestaurant.Editor.QAMachine
             try
             {
                 if (endStarted) { CompleteIfReady(false); return; }
-                if (pendingStop != null) { session?.Cancel(pendingStop); BeginEnd(); return; }
+                if (pendingStop != null)
+                {
+                    session?.Cancel(pendingStop);
+                    // Cancel returns only after the foundation's synchronous owned cleanup.
+                    if (manualStopReview) undoInput.AfterCancel = ReadUndoObservation("AfterCancel",
+                        session == null ? "CancelNotCalledNoSession" : "CancelReturnedWithCleanup", false);
+                    BeginEnd(); return;
+                }
                 if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
                     throw new InvalidOperationException("Editor state changed during the owned UI request.");
                 if (session == null)
@@ -171,6 +184,7 @@ namespace PandaRestaurant.Editor.QAMachine
                     manualCheckpointRecorded = true;
                     WorkspaceMarker("manual-checkpoint-after-purchase-before-next-case", "EditorUpdate");
                 }
+                SampleWaitingUndo();
                 Write("ui-progress.json", Evidence());
                 if (session.IsEnded) BeginEnd();
             }
@@ -196,10 +210,14 @@ namespace PandaRestaurant.Editor.QAMachine
             if (session != null && !session.IsEnded) session.Cancel(pendingStop ?? firstError ?? "Owned controller ending");
             try
             {
-                Write("ui-final.json", Evidence());
                 after = QAExecutionSafety.CaptureWorkspace(true);
-                WorkspaceMarker("after-owned-cleanup", "BeginEnd");
+                WorkspaceMarker(session == null ? "ending-without-session" : "after-owned-cleanup", "BeginEnd");
+                if (manualStopReview) undoInput.AfterCleanup = ReadUndoObservation("AfterCleanup",
+                    session == null ? "CleanupNotRequiredNoSession" : "BeginEnd", false);
             }
+            catch (Exception error) { Fail(error); }
+            // Preserve committed purchase/save and cleanup evidence even if the Workspace capture fails.
+            try { Write("ui-final.json", Evidence()); }
             catch (Exception error) { Fail(error); }
         }
 
@@ -210,22 +228,59 @@ namespace PandaRestaurant.Editor.QAMachine
             finishing = true;
             try
             {
-                bool workspace = QAExecutionSafety.CompareWorkspace(before, after, out string workspaceReason);
-                if (after != null && after.IsComplete) Write("workspace-after.json", Workspace(after));
-                try { Write("workspace-difference.json", new {
-                    schema = "workspace-components-v1", runId,
-                    comparison = before?.SceneWitness?.CompareCaptured(after?.SceneWitness),
-                    beforeEditorConfigurationHash = before == null ? null : HashText(before.EditorConfiguration),
-                    afterEditorConfigurationHash = after == null ? null : HashText(after.EditorConfiguration),
-                    timeline = workspaceTimeline, originalWorkspacePass = workspace, originalWorkspaceReason = workspaceReason,
-                    limit = "저장된 두 Scene 스냅샷의 순수 비교입니다. 입력 시점 표식은 Scene 재직렬화를 수행하지 않습니다. 원래 Workspace 판정은 유지합니다."
-                }); }
-                catch (Exception error) { Fail(error); }
+                // A Stop during source hashing can precede the normal pre-session write.
+                // Preserve captured evidence without recapturing or replacing an existing baseline.
+                WriteWorkspaceEvidence("workspace-before.json", before, true);
+                WriteWorkspaceEvidence("workspace-after.json", after, false);
+                bool rawWorkspace = QAExecutionSafety.CompareWorkspace(before, after, out string rawWorkspaceReason);
                 var snapshot = session?.Snapshot();
                 var evidence = BoundaryEvidence();
                 bool started = snapshot?.Started == true;
                 bool cleanup = snapshot?.CleanupAttempted == true && !snapshot.CleanupFailed && snapshot.Ownership.All(x => x.Released)
                     && (bool?)evidence["CleanupConfirmed"] == true;
+                QAWorkspaceProtectionResult protection = null;
+                if (activeScenario == QAUiCenterScenario.BasicShop && manualStopReview)
+                {
+                    bool beforeComplete = before?.IsComplete == true && string.IsNullOrEmpty(before.Error)
+                        && before.IncludesSceneObjects && before.SceneWitness != null;
+                    bool afterComplete = after?.IsComplete == true && string.IsNullOrEmpty(after.Error)
+                        && after.IncludesSceneObjects && after.SceneWitness != null;
+                    var gate = evidence["ManualStopCheckpoint"];
+                    protection = QAWorkspaceProtection.Evaluate(new QAWorkspaceProtectionInput {
+                        RunId = runId, Before = before?.SceneWitness?.CapturedProtectionFields(),
+                        After = after?.SceneWitness?.CapturedProtectionFields(),
+                        BeforeComplete = beforeComplete, AfterComplete = afterComplete,
+                        BeforeUndoHistoryAvailable = before?.SceneWitness?.HasUndoHistoryEvidence == true,
+                        AfterUndoHistoryAvailable = after?.SceneWitness?.HasUndoHistoryEvidence == true,
+                        FilesObserved = beforeComplete && afterComplete,
+                        FilesEqual = beforeComplete && afterComplete && before.Fingerprint == after.Fingerprint,
+                        EditorConfigurationEqual = beforeComplete && afterComplete && before.EditorConfiguration != null
+                            && before.EditorConfiguration == after.EditorConfiguration,
+                        CleanupConfirmed = cleanup && firstError == null,
+                        IsolatedStopConfirmed = cleanup && snapshot?.Cancelled == true && snapshot.ProductionAuthorized
+                            && !snapshot.TimedOut && !snapshot.ExecutionException && firstError == null
+                            && (bool?)gate?["Reached"] == true && (bool?)gate?["CleanupWhileWaiting"] == true
+                            && (bool?)gate?["NextFaultCaseStarted"] == false
+                            && (int?)Count(evidence, "FaultInjections") == 0,
+                        // Narrow 06H review of this source-identified shop path: getters only.
+                        // This is not a claim that every project/native callback was audited.
+                        UndoCallPathReviewed = sourceIdentity != null && firstError == null,
+                        Input = undoInput
+                    });
+                }
+                bool workspace = protection == null ? rawWorkspace : protection.ProtectedStatus == "PASS";
+                string workspaceReason = protection == null ? rawWorkspaceReason : protection.Reason + " " + protection.ObservedScope;
+                try { Write("workspace-difference.json", new {
+                    schema = "workspace-components-v1", runId,
+                    comparison = before?.SceneWitness?.CompareCaptured(after?.SceneWitness),
+                    beforeEditorConfigurationHash = before == null ? null : HashText(before.EditorConfiguration),
+                    afterEditorConfigurationHash = after == null ? null : HashText(after.EditorConfiguration),
+                    timeline = workspaceTimeline, originalWorkspacePass = rawWorkspace, originalWorkspaceReason = rawWorkspaceReason,
+                    protection, undoInput,
+                    contract = protection == null ? "original-strict-v1" : "shop-manual-stop-observed-v1",
+                    limit = "원시 전체 비교는 유지합니다. 상점 수동 검수의 보호 판정만 별도이며 Undo 이력 관찰은 이름 목록·커서까지입니다. 입력 전 값은 직전 EditorUpdate 관찰이며 Unity 내부 증가 직전 시점이 아닙니다."
+                }); }
+                catch (Exception error) { Fail(error); }
                 bool statePass = snapshot?.LifecycleCompleted == true && snapshot.AcceptedSignals == (IsShop ? 2 : 4);
                 string execution = statePass ? "PASS" : started ? "INCONCLUSIVE" : "BLOCKED";
                 string checks = iteration?.Status == QAStatus.FAIL ? "FAIL" : IsShop ?
@@ -237,13 +292,19 @@ namespace PandaRestaurant.Editor.QAMachine
                     ["Domain"] = "PRODUCTION_UI", ["RunId"] = runId, ["RequestSource"] = requestSource, ["ScenarioId"] = ScenarioId,
                     ["ScenarioVersion"] = "1", ["Purpose"] = Purpose, ["SelectedCases"] = new JArray(SelectedCases),
                     ["InputReference"] = "explicit-request.json; ui-final.json BoundaryEvidence",
-                    ["InputFingerprint"] = HashText(JsonConvert.SerializeObject(IsShop ? QAUiShopBoundary.CreatePlan() : QAUiTokenExchangeBoundary.CreatePlan()) + "|" + string.Join(",", SelectedCases) + "|" + (string)evidence["FixedInputFingerprint"] + "|" + (string)evidence["MemoryBeforeDisplayHash"] + "|" + sourceIdentity?.Value + "|manualStopReview=" + manualStopReview),
+                    ["InputFingerprint"] = HashText(JsonConvert.SerializeObject(IsShop ? QAUiShopBoundary.CreatePlan() : QAUiTokenExchangeBoundary.CreatePlan()) + "|" + string.Join(",", SelectedCases) + "|" + (string)evidence["FixedInputFingerprint"] + "|" + (string)evidence["MemoryBeforeDisplayHash"] + "|" + sourceIdentity?.Value + "|manualStopReview=" + manualStopReview + "|workspaceContract=" + (manualStopReview ? "shop-manual-stop-observed-v1" : "original-strict-v1")),
                     ["InitialState"] = IsShop ? (string)evidence["InitialState"] ?? "명시 준비 상태; 전체 Skip 재실행 없음" : "One UI-only owned QA memory profile; not a completed new-player session",
                     ["TimeUnit"] = "Editor monotonic seconds; actual production animation completion signals",
                     ["InputMethod"] = IsShop ? (string)evidence["InputMethod"] ?? InputMethod : InputMethod,
                     ["Readiness"] = started ? "READY_AT_ENTRY" : "BLOCKED", ["Phase"] = "ENDED", ["Execution"] = execution,
                     ["Checks"] = checks, ["SaveContent"] = IsShop ? (string)evidence["SaveContent"] ?? "NOT_VERIFIED" : "NOT_APPLICABLE", ["Cleanup"] = cleanup ? "PASS" : started ? "INCONCLUSIVE" : "NOT_REQUIRED",
                     ["Workspace"] = workspace ? "PASS" : "INCONCLUSIVE", ["WorkspaceReason"] = workspaceReason,
+                    ["RawWorkspace"] = rawWorkspace ? "PASS" : "INCONCLUSIVE", ["RawWorkspaceReason"] = rawWorkspaceReason,
+                    ["WorkspaceContract"] = protection == null ? "original-strict-v1" : "shop-manual-stop-observed-v1",
+                    ["WorkspaceProtection"] = protection == null ? JValue.CreateNull() : JObject.FromObject(protection),
+                    ["UndoGroupDiagnostic"] = protection?.UndoDiagnostic ?? "STRICT_CONTRACT",
+                    ["WorkspaceObservedScope"] = protection?.ObservedScope ?? "기존 엄격 Workspace 비교",
+                    ["UndoInputEvidence"] = undoInput == null ? JValue.CreateNull() : JObject.FromObject(undoInput),
                     ["ScreenVerification"] = IsShop ? (string)evidence["ScreenVerification"] ?? "NOT_VERIFIED" : "NOT_VERIFIED", ["EconomicAssessment"] = "NOT_EVALUATED",
                     ["Stages"] = stages, ["Cases"] = evidence["Cases"]?.DeepClone() ?? new JArray(), ["BoundaryEvidence"] = evidence, ["SessionSnapshot"] = snapshot == null ? JValue.CreateNull() : JObject.FromObject(snapshot),
                     ["Counts"] = new JObject { ["ProfileAttempts"] = IsShop ? Count(evidence,"ProfilesCreated") : evidence["ProfileAttempts"]?.DeepClone() ?? new JValue(0),
@@ -284,12 +345,28 @@ namespace PandaRestaurant.Editor.QAMachine
             finally { running = false; Unsubscribe(); before?.Cancel(); after?.Cancel(); Notify(); }
         }
 
-        static object Evidence() => new { SessionSnapshot = session?.Snapshot(), BoundaryEvidence = BoundaryEvidence(), requestSource, firstError, pendingStop, manualStopReview, WorkspaceTimeline = workspaceTimeline };
+        static object Evidence() => new { SessionSnapshot = session?.Snapshot(), BoundaryEvidence = BoundaryEvidence(), requestSource, firstError, pendingStop, manualStopReview, WorkspaceTimeline = workspaceTimeline, UndoInputEvidence = undoInput };
         static void EmergencyFinish() { try { CompleteIfReady(true); } catch { running = false; Unsubscribe(); } }
-        static object Workspace(QAWorkspaceSnapshot value) => new { value.IsComplete, value.Error, value.FileCount, value.Fingerprint, value.Files,
-            sceneFingerprint = value.SceneWitness?.Fingerprint, value.IncludesSceneObjects,
-            sceneComponents = value.SceneWitness?.CapturedDiagnostics(),
-            editorConfigurationHash = HashText(value.EditorConfiguration) };
+        static void WriteWorkspaceEvidence(string name, QAWorkspaceSnapshot value, bool preserveExisting)
+        {
+            try
+            {
+                if (preserveExisting && File.Exists(Path.Combine(output, name))) return;
+                Write(name, value == null ? (object)new { IsComplete = false, Error = "Workspace capture unavailable" } : Workspace(value));
+            }
+            catch (Exception error) { Fail(error); }
+        }
+        static object Workspace(QAWorkspaceSnapshot value)
+        {
+            bool complete = value.IsComplete;
+            return new { IsComplete = complete, Error = complete ? value.Error : "Source hash scan incomplete; file map unavailable",
+                value.FileCount, Fingerprint = complete ? value.Fingerprint : null,
+                // Never enumerate the background worker's dictionary before completion.
+                Files = complete ? value.Files : null,
+                sceneFingerprint = value.SceneWitness?.Fingerprint, value.IncludesSceneObjects,
+                sceneComponents = value.SceneWitness?.CapturedDiagnostics(),
+                editorConfigurationHash = HashText(value.EditorConfiguration) };
+        }
         static void WorkspaceMarker(string phase, string source)
         {
             try
@@ -305,6 +382,52 @@ namespace PandaRestaurant.Editor.QAMachine
                 workspaceTimeline?.Add(new { phase, source, diagnosticError = error.GetType().Name });
             }
         }
+        static QAUndoObservation ReadUndoObservation(string phase, string eventType, bool inside)
+        {
+            try { return new QAUndoObservation { RunId = runId, Phase = phase, EventType = eventType,
+                Utc = DateTime.UtcNow.ToString("o"), Seconds = EditorApplication.timeSinceStartup,
+                Group = Undo.GetCurrentGroup(), InsideStopButton = inside }; }
+            catch (Exception error)
+            {
+                if (undoInput != null) undoInput.Error = error.GetType().Name;
+                return null; // Never prevent Stop/cleanup because a diagnostic getter failed.
+            }
+        }
+
+        static void SampleWaitingUndo()
+        {
+            if (!IsManualStopCheckpointWaiting || undoInput == null || undoInput.MouseDown != null) return;
+            var observed = ReadUndoObservation("Previous", "EditorUpdate", false);
+            if (lastWaitingUndo != null && observed != null && lastWaitingUndo.Group != observed.Group)
+                undoInput.ConflictingInput = true; // Change preceding a related input remains unexplained.
+            lastWaitingUndo = observed;
+        }
+
+        // Called only from this QA window, before evaluating its actual Stop button.
+        // Unity may increment the group before OnGUI. Previous is a real prior update,
+        // not a fabricated observation immediately before the native increment.
+        public static void ObserveStopButtonInput(Event input, Rect buttonRect)
+        {
+            if (!IsManualStopCheckpointWaiting || undoInput == null || input == null) return;
+            bool inside = buttonRect.Contains(input.mousePosition);
+            if (input.rawType == EventType.MouseDown)
+            {
+                if (input.button != 0 || !inside || undoInput.MouseDown != null)
+                { undoInput.ConflictingInput = true; return; }
+                undoInput.Previous = lastWaitingUndo;
+                undoInput.MouseDown = ReadUndoObservation("MouseDown", "MouseDown", inside);
+            }
+            else if (input.rawType == EventType.MouseUp)
+            {
+                if (input.button != 0 || !inside || undoInput.MouseDown == null || undoInput.MouseUp != null)
+                    undoInput.ConflictingInput = true;
+                undoInput.MouseUp = ReadUndoObservation("MouseUp", "MouseUp", inside);
+            }
+            else if (input.rawType == EventType.KeyDown || input.rawType == EventType.ScrollWheel
+                || (input.rawType == EventType.MouseDrag && !inside))
+                undoInput.ConflictingInput = true;
+        }
+
         static void Write(string name, object value) => File.WriteAllText(Path.Combine(output, name), JsonConvert.SerializeObject(value, Formatting.Indented));
         static QASourceIdentity CaptureSourceIdentity()
         {
@@ -315,6 +438,7 @@ namespace PandaRestaurant.Editor.QAMachine
                 "Assets/Editor/PandaRestaurant/QAMachine/QAUiCenterPanel.cs", "Assets/Editor/PandaRestaurant/QAMachine/QAUiShopBoundary.cs",
                 "Assets/Editor/PandaRestaurant/StaffDataValidation/GachaCollectionPreviewSafetyTests.cs",
                 "Assets/Editor/PandaRestaurant/QAMachine/QAExecutionSafety.cs",
+                "Assets/Editor/PandaRestaurant/QAMachine/QAWorkspaceProtection.cs",
                 "Assets/Scripts/UI/FurnitureUI/UIFurniture.cs", "Assets/Scripts/UI/FurnitureUI/UIFurniturePreview.cs",
                 "Assets/Scripts/UI/MainUI/UIMoney.cs", "Assets/Scripts/UserData/UserInfo.cs",
                 "Assets/Editor/PandaRestaurant/QAMachine/QACore06PurchaseFixture.cs",
