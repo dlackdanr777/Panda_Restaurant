@@ -120,6 +120,56 @@ public sealed class TokenExchangeView : MonoBehaviour
     public string SelectedProductId => _selectedId;
     public RectTransform Board => _board;
 
+#if UNITY_EDITOR
+    // Nonserialized, one-shot ownership. Only an inactive instance in an owned preview scene is admitted.
+    private string _editorOwnedSession;
+    private GameObject _editorOwnedRoot;
+    public bool IsEditorOwnedPresentation => !string.IsNullOrEmpty(_editorOwnedSession);
+    public int EditorOwnedListenerCount => IsEditorOwnedPresentation ? _listeners.Count : -1;
+    public bool EditorOwnedCloseInputReady => IsEditorOwnedPresentation && _closeButton != null &&
+        _closeButton.IsActive() && _closeButton.IsInteractable();
+    public bool EditorOwnedAuthoredPoseSettled => IsEditorOwnedPresentation && _posesCaptured && !_entering &&
+        (_board.anchoredPosition - _boardPosition).sqrMagnitude < .0001f &&
+        Quaternion.Angle(_board.localRotation, _boardRotation) < .001f &&
+        (_board.localScale - _boardScale).sqrMagnitude < .0001f;
+
+    public void ConfigureEditorOwnedPresentation(string sessionId, GameObject ownedRoot)
+    {
+        if (string.IsNullOrEmpty(sessionId) || ownedRoot == null || ownedRoot.activeInHierarchy ||
+            !UnityEditor.SceneManagement.EditorSceneManager.IsPreviewScene(ownedRoot.scene) ||
+            !transform.IsChildOf(ownedRoot.transform) || gameObject.activeInHierarchy ||
+            IsEditorOwnedPresentation || IsConfigured || _posesCaptured ||
+            (ownedRoot.hideFlags & HideFlags.HideAndDontSave) != HideFlags.HideAndDontSave ||
+            (gameObject.hideFlags & HideFlags.HideAndDontSave) != HideFlags.HideAndDontSave)
+            throw new InvalidOperationException("A new inactive QA-owned preview exchange is required before Bind.");
+        _editorOwnedSession = sessionId; _editorOwnedRoot = ownedRoot;
+        foreach (var feedback in GetComponentsInChildren<GachaButtonInputSound>(true)) feedback.enabled = false;
+    }
+
+    public void InvokeEditorOwnedCloseInput(string sessionId)
+    {
+        RequireEditorOwnedSession(sessionId);
+        if (!EditorOwnedCloseInputReady) throw new InvalidOperationException("The owned close input is not ready.");
+        _closeButton.onClick.Invoke(); // Production input handler; not pointer/raycast evidence.
+    }
+
+    public void ReleaseEditorOwnedPresentation(string sessionId)
+    {
+        RequireEditorOwnedSession(sessionId);
+        ResetSession(); UnbindCallbacks();
+        _read = null; _purchase = null; _refreshCatalog = null; _closed = null; IsConfigured = false;
+        // Keep the silent ownership marker until destruction, including native OnDisable.
+    }
+
+    private void RequireEditorOwnedSession(string sessionId)
+    {
+        if (!IsEditorOwnedPresentation || _editorOwnedSession != sessionId || _editorOwnedRoot == null ||
+            !transform.IsChildOf(_editorOwnedRoot.transform))
+            throw new InvalidOperationException("Only the owning QA session may access this exchange hook.");
+    }
+#endif
+
+
     public static TokenExchangeView Attach(Transform parent, GachaCollectionUiTheme theme,
         Func<TokenExchangeSnapshot> snapshot, Action<string, Action<bool, string>> requestPurchase, Action closed = null)
         => Attach(parent, theme, snapshot, requestPurchase == null ? null :
@@ -219,7 +269,11 @@ public sealed class TokenExchangeView : MonoBehaviour
         _viewportFitter = GetComponent<TokenExchangeViewportFitter>();
         IsConfigured = true; ConfigurationError = null;
         BindCallbacks();
+#if UNITY_EDITOR
+        var sound = IsEditorOwnedPresentation ? null : SoundManager.TryGetExistingInstance();
+#else
         var sound = SoundManager.TryGetExistingInstance();
+#endif
         if (sound != null)
         { sound.PreloadAudioClip(_theme.ExchangeChainSound); sound.PreloadAudioClip(_theme.SoldOutStampSound); }
         return true;
@@ -269,12 +323,22 @@ public sealed class TokenExchangeView : MonoBehaviour
     {
         void Listen(Button button, UnityAction action)
         { button.onClick.AddListener(action); _listeners.Add((button, action)); }
-        GachaButtonInputSound.Bind(_closeButton, SoundEffectType.ButtonExitSound);
-        GachaButtonInputSound.Bind(_buy); GachaButtonInputSound.Bind(_refresh);
+#if UNITY_EDITOR
+        if (!IsEditorOwnedPresentation)
+        {
+#endif
+            GachaButtonInputSound.Bind(_closeButton, SoundEffectType.ButtonExitSound);
+            GachaButtonInputSound.Bind(_buy); GachaButtonInputSound.Bind(_refresh);
+#if UNITY_EDITOR
+        }
+#endif
         Listen(_closeButton, () => SetVisible(false)); Listen(_buy, RequestPurchase); Listen(_refresh, RequestRefresh);
         for (int i = 0; i < _cards.Count; i++)
         {
             int index = i;
+#if UNITY_EDITOR
+            if (!IsEditorOwnedPresentation)
+#endif
             GachaButtonInputSound.Bind(_cards[index].Button, canPlay: () => index < _cards.Count && !_cards[index].SoldOut);
             Listen(_cards[index].Button, () => SelectCard(index));
         }
@@ -306,6 +370,9 @@ public sealed class TokenExchangeView : MonoBehaviour
         // This Refresh already shows the latest state, so the first TickPresentation does not refresh again.
         _refreshAt = _openedAt + .5f;
         TickPresentation(_openedAt);
+#if UNITY_EDITOR
+        if (!IsEditorOwnedPresentation)
+#endif
         SoundManager.TryGetExistingInstance()?.PlayPresentationEffect(EffectType.None,
             _theme.ExchangeChainSound, _theme.ExchangeChainVolume, owner: _chainAudioOwner, maxConcurrent: 1);
         return true;
@@ -480,7 +547,11 @@ public sealed class TokenExchangeView : MonoBehaviour
         if (card.StampSoundPending && t >= .65f)
         {
             card.StampSoundPending = false;
-            if (isActiveAndEnabled)
+            if (isActiveAndEnabled
+#if UNITY_EDITOR
+                && !IsEditorOwnedPresentation
+#endif
+                )
                 SoundManager.TryGetExistingInstance()?.PlayPresentationEffect(EffectType.None,
                     _theme.SoldOutStampSound, _theme.SoldOutStampVolume, owner: _stampAudioOwner);
         }
@@ -541,7 +612,11 @@ public sealed class TokenExchangeView : MonoBehaviour
         RestoreAuthoredPoses();
         _confirmedStampSounds.Clear();
         if (_cards != null) foreach (var card in _cards) if (card != null) card.StampSoundPending = false;
+#if UNITY_EDITOR
+        var sound = IsEditorOwnedPresentation ? null : SoundManager.TryGetExistingInstance();
+#else
         var sound = SoundManager.TryGetExistingInstance();
+#endif
         if (sound != null)
         { sound.StopPresentationEffects(_chainAudioOwner); sound.StopPresentationEffects(_stampAudioOwner); }
     }

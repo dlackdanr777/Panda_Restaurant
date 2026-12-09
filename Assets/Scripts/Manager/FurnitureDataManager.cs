@@ -35,6 +35,64 @@ public class FurnitureDataManager : MonoBehaviour
 
     private static Dictionary<string, List<Sprite>> _animationSpriteDic = new Dictionary<string, List<Sprite>>();
 
+#if UNITY_EDITOR
+    // This catalog is detached from every production static collection. It uses the same parser
+    // and owns only the sprite clones and two data rows required by the selected purchase slice.
+    public sealed class EditorOwnedTableCatalog : System.IDisposable
+    {
+        internal readonly object Owner;
+        internal readonly System.Func<bool> Current;
+        internal readonly Dictionary<string, Sprite> Sprites = new Dictionary<string, Sprite>();
+        internal readonly Dictionary<string, Sprite> Thumbnails = new Dictionary<string, Sprite>();
+        internal readonly Dictionary<string, Sprite> Left = new Dictionary<string, Sprite>();
+        internal readonly Dictionary<string, Sprite> Right = new Dictionary<string, Sprite>();
+        internal readonly Dictionary<string, Sprite> LeftArms = new Dictionary<string, Sprite>();
+        internal readonly Dictionary<string, Sprite> RightArms = new Dictionary<string, Sprite>();
+        internal readonly Dictionary<string, List<Sprite>> Animations = new Dictionary<string, List<Sprite>>();
+        private readonly List<Sprite> clones = new List<Sprite>();
+        private readonly Dictionary<string, FurnitureData> byId = new Dictionary<string, FurnitureData>();
+        public readonly List<FurnitureData> Items = new List<FurnitureData>();
+        public bool IsDisposed { get; private set; }
+        public int OwnedSpriteCount => clones.Count;
+        internal EditorOwnedTableCatalog(object owner, System.Func<bool> current) { Owner = owner; Current = current; }
+        internal void RequireCurrent()
+        { if (IsDisposed || !Current()) throw new System.InvalidOperationException("Ended owned table catalog."); }
+        internal bool Selects(string id) => id == "TABLE01_01" || id == "TABLE01_02";
+        internal Sprite OwnSprite(Sprite source)
+        {
+            RequireCurrent();
+            var clone = Instantiate(source); clone.name = source.name; clone.hideFlags = HideFlags.HideAndDontSave;
+            clones.Add(clone); return clone;
+        }
+        internal void Add(FurnitureData data) { RequireCurrent(); byId.Add(data.Id, data); Items.Add(data); }
+        public FurnitureData Get(string id) { RequireCurrent(); return byId[id]; }
+        public void Dispose()
+        {
+            if (IsDisposed) return; IsDisposed = true;
+            Items.Clear(); byId.Clear(); Sprites.Clear(); Thumbnails.Clear(); Left.Clear(); Right.Clear();
+            LeftArms.Clear(); RightArms.Clear(); Animations.Clear();
+            foreach (var clone in clones) if (clone != null) DestroyImmediate(clone);
+            clones.Clear();
+        }
+    }
+    public static EditorOwnedTableCatalog CreateEditorOwnedTableCatalog(object owner, System.Func<bool> current)
+    {
+        if (owner == null || current == null || !current() || Application.isPlaying)
+            throw new System.InvalidOperationException("A current non-Play table owner is required.");
+        var catalog = new EditorOwnedTableCatalog(owner, current);
+        try
+        {
+            LoadFurnitureSprites("FurnitureData/Sprites", catalog);
+            LoadAnimationSprites(catalog);
+            TableDataParse("FurnitureData/CSVData/TableData", EquipEffectType.AddTipPerMinute, catalog);
+            if (catalog.Items.Count != 2 || catalog.Get("TABLE01_01") == null || catalog.Get("TABLE01_02") == null)
+                throw new System.InvalidOperationException("The selected source table rows did not parse completely.");
+            return catalog;
+        }
+        catch { catalog.Dispose(); throw; }
+    }
+#endif
+
     public FurnitureData GetFurnitureData(string id)
     {
         if (!_furnitureDataDic.TryGetValue(id, out FurnitureData data))
@@ -108,8 +166,25 @@ public class FurnitureDataManager : MonoBehaviour
     }
 
 
-    private static void LoadFurnitureSprites(string basePath)
+    private static void LoadFurnitureSprites(string basePath
+#if UNITY_EDITOR
+        , EditorOwnedTableCatalog owned = null
+#endif
+        )
     {
+        var spritesById = _spriteDic;
+        var thumbnailsById = _thumbnailSpriteDic;
+        var leftById = _leftChairSpriteDic;
+        var rightById = _rightChairSpriteDic;
+        var leftArmsById = _leftChairArmrestSpriteDic;
+        var rightArmsById = _rightChairArmrestSpriteDic;
+#if UNITY_EDITOR
+        if (owned != null)
+        {
+            owned.RequireCurrent(); spritesById = owned.Sprites; thumbnailsById = owned.Thumbnails;
+            leftById = owned.Left; rightById = owned.Right; leftArmsById = owned.LeftArms; rightArmsById = owned.RightArms;
+        }
+#endif
         var setFolderList = new List<string>();
         for (int i = 1; i <= 68; i++) setFolderList.Add(i.ToString("D2"));
 
@@ -117,12 +192,23 @@ public class FurnitureDataManager : MonoBehaviour
 
         foreach (string setFolder in setFolders)
         {
+#if UNITY_EDITOR
+            if (owned != null && setFolder != "01") continue;
+#endif
             string fullPath = $"{basePath}/{setFolder}";
             Sprite[] sprites = Resources.LoadAll<Sprite>(fullPath);
 
-            foreach (var sprite in sprites)
+            foreach (var sourceSprite in sprites)
             {
+                var sprite = sourceSprite;
                 string spriteName = sprite.name;
+#if UNITY_EDITOR
+                if (owned != null)
+                {
+                    if (Utility.CutStringUpToChar(spriteName, '_') != "TABLE01") continue;
+                    sprite = owned.OwnSprite(sourceSprite);
+                }
+#endif
                 string key = Utility.CutStringUpToChar(spriteName, '_'); // 기본 키 생성
                 string afterUnderStr = Utility.GetStringAfterChar(spriteName, '_'); // 언더바 이후 문자열
                 bool isThumbnail = spriteName.Contains("썸네일"); // 썸네일 여부 확인
@@ -130,12 +216,12 @@ public class FurnitureDataManager : MonoBehaviour
                 //DebugLog.Log(spriteName);
                 if (isThumbnail)
                 {
-                    if (_thumbnailSpriteDic.ContainsKey(key))
+                    if (thumbnailsById.ContainsKey(key))
                     {
                         Debug.LogWarning($"중복된 썸네일 스프라이트 키가 있습니다: {key}");
                         continue;
                     }
-                    _thumbnailSpriteDic.Add(key, sprite);
+                    thumbnailsById.Add(key, sprite);
                 }
 
                 else if (isChair)
@@ -144,13 +230,13 @@ public class FurnitureDataManager : MonoBehaviour
                     {
                         if (afterUnderStr.Contains("팔걸이"))
                         {
-                            if (!_leftChairArmrestSpriteDic.ContainsKey(key))
-                                _leftChairArmrestSpriteDic.Add(key, sprite);
+                            if (!leftArmsById.ContainsKey(key))
+                                leftArmsById.Add(key, sprite);
                         }
                         else
                         {
-                            if (!_leftChairSpriteDic.ContainsKey(key))
-                                _leftChairSpriteDic.Add(key, sprite);
+                            if (!leftById.ContainsKey(key))
+                                leftById.Add(key, sprite);
                         }
                     }
 
@@ -158,31 +244,31 @@ public class FurnitureDataManager : MonoBehaviour
                     {
                         if (afterUnderStr.Contains("팔걸이"))
                         {
-                            if (!_rightChairArmrestSpriteDic.ContainsKey(key))
-                                _rightChairArmrestSpriteDic.Add(key, sprite);
+                            if (!rightArmsById.ContainsKey(key))
+                                rightArmsById.Add(key, sprite);
                         }
                         else
                         {
-                            if (!_rightChairSpriteDic.ContainsKey(key))
-                                _rightChairSpriteDic.Add(key, sprite);
+                            if (!rightById.ContainsKey(key))
+                                rightById.Add(key, sprite);
                         }
                     }
                     else
                     {
-                        if (!_leftChairSpriteDic.ContainsKey(key))
-                            _leftChairSpriteDic.Add(key, sprite);
+                        if (!leftById.ContainsKey(key))
+                            leftById.Add(key, sprite);
                     }
 
                 }
 
                 else
                 {
-                    if (_spriteDic.ContainsKey(key))
+                    if (spritesById.ContainsKey(key))
                     {
                         Debug.LogWarning($"중복된 스프라이트 키가 있습니다: {key}");
                         continue;
                     }
-                    _spriteDic.Add(key, sprite);
+                    spritesById.Add(key, sprite);
                 }
             }
         }
@@ -287,8 +373,27 @@ public class FurnitureDataManager : MonoBehaviour
         }
     }
 
-    private static void TableDataParse(string loadPath, EquipEffectType effectType)
+    private static void TableDataParse(string loadPath, EquipEffectType effectType
+#if UNITY_EDITOR
+        , EditorOwnedTableCatalog owned = null
+#endif
+        )
     {
+        var spritesById = _spriteDic;
+        var thumbnailsById = _thumbnailSpriteDic;
+        var leftById = _leftChairSpriteDic;
+        var rightById = _rightChairSpriteDic;
+        var leftArmsById = _leftChairArmrestSpriteDic;
+        var rightArmsById = _rightChairArmrestSpriteDic;
+        var animationsById = _animationSpriteDic;
+#if UNITY_EDITOR
+        if (owned != null)
+        {
+            owned.RequireCurrent(); spritesById = owned.Sprites; thumbnailsById = owned.Thumbnails;
+            leftById = owned.Left; rightById = owned.Right; leftArmsById = owned.LeftArms; rightArmsById = owned.RightArms;
+            animationsById = owned.Animations;
+        }
+#endif
         // 🔹 Resources 폴더에서 CSV 데이터 불러오기
         TextAsset csvData = Resources.Load<TextAsset>(loadPath);
         if (csvData == null)
@@ -303,6 +408,9 @@ public class FurnitureDataManager : MonoBehaviour
         {
             string[] row = data[i].Split(',');
             string id = row[0].Trim();
+#if UNITY_EDITOR
+            if (owned != null && !owned.Selects(id)) continue;
+#endif
             if (string.IsNullOrWhiteSpace(id))
             {
                 Debug.LogError("Id값이 이상합니다: " + id);
@@ -340,35 +448,35 @@ public class FurnitureDataManager : MonoBehaviour
 
             string keyId = CutStringUpToChar(id, '_');
             // 🔹 스프라이트 가져오기 (딕셔너리에서 가져오므로 성능 향상)
-            if (!_spriteDic.TryGetValue(keyId, out Sprite sprite))
+            if (!spritesById.TryGetValue(keyId, out Sprite sprite))
             {
                 DebugLog.LogError($"스프라이트가 없습니다: {keyId}");
                 continue;
             }
 
-            if (!_thumbnailSpriteDic.TryGetValue(keyId, out Sprite thumbnailSprite))
+            if (!thumbnailsById.TryGetValue(keyId, out Sprite thumbnailSprite))
             {
                 thumbnailSprite = sprite;
             }
 
-            if (!_leftChairSpriteDic.TryGetValue(keyId, out Sprite leftChairSprite))
+            if (!leftById.TryGetValue(keyId, out Sprite leftChairSprite))
             {
                 DebugLog.LogError($"좌측 의자 스프라이트가 없습니다: {keyId}");
                 continue;
             }
 
-            if (!_rightChairSpriteDic.TryGetValue(keyId, out Sprite rightChairSprite))
+            if (!rightById.TryGetValue(keyId, out Sprite rightChairSprite))
             {
                 DebugLog.LogError($"우측 의자 스프라이트가 없습니다: {keyId}");
                 rightChairSprite = null;
             }
 
             bool isChairForward = false;
-            _leftChairArmrestSpriteDic.TryGetValue(keyId, out Sprite leftChairArmrestSprite);
-            _rightChairArmrestSpriteDic.TryGetValue(keyId, out Sprite rightChairArmrestSprite);
+            leftArmsById.TryGetValue(keyId, out Sprite leftChairArmrestSprite);
+            rightArmsById.TryGetValue(keyId, out Sprite rightChairArmrestSprite);
 
             List<Sprite> animationSpriteList = null;
-            if (_animationSpriteDic.TryGetValue(keyId, out List<Sprite> animationSprites))
+            if (animationsById.TryGetValue(keyId, out List<Sprite> animationSprites))
             {
                 animationSpriteList = animationSprites;
             }
@@ -399,6 +507,9 @@ public class FurnitureDataManager : MonoBehaviour
                 floorType
             );
 
+#if UNITY_EDITOR
+            if (owned != null) { owned.Add(tableData); continue; }
+#endif
             _furnitureDataDic.Add(id, tableData);
             _furnitureDataList.Add(tableData);
             _furnitureDataListType[(int)tableData.Type].Add(tableData);
@@ -406,17 +517,33 @@ public class FurnitureDataManager : MonoBehaviour
         }
     }
     
-    private static void LoadAnimationSprites()
+    private static void LoadAnimationSprites(
+#if UNITY_EDITOR
+        EditorOwnedTableCatalog owned = null
+#endif
+        )
     {
+        var animationsById = _animationSpriteDic;
+#if UNITY_EDITOR
+        if (owned != null) { owned.RequireCurrent(); animationsById = owned.Animations; }
+#endif
         // 스프라이트 리소스 로드
         Sprite[] sprites = Resources.LoadAll<Sprite>("FurnitureData/Sprites/Animation");
 
         // ID별로 스프라이트들을 그룹화하기 위한 임시 딕셔너리
         Dictionary<string, List<(Sprite sprite, int index)>> tempSpriteDic = new Dictionary<string, List<(Sprite, int)>>();
 
-        foreach (var sprite in sprites)
+        foreach (var sourceSprite in sprites)
         {
+            var sprite = sourceSprite;
             string spriteName = sprite.name.Trim();
+#if UNITY_EDITOR
+            if (owned != null)
+            {
+                if (!spriteName.StartsWith("TABLE01-", System.StringComparison.Ordinal)) continue;
+                sprite = owned.OwnSprite(sourceSprite);
+            }
+#endif
             DebugLog.Log($"로딩된 스프라이트 이름: {spriteName}");
             // SKIN_STAFF01-01 형태에서 ID와 인덱스 분리
             string[] parts = spriteName.Split('-');
@@ -458,13 +585,13 @@ public class FurnitureDataManager : MonoBehaviour
             }
             
             // 최종 딕셔너리에 저장
-            if (_animationSpriteDic.ContainsKey(id))
+            if (animationsById.ContainsKey(id))
             {
                 Debug.LogWarning($"중복된 스프라이트 ID가 있습니다: {id}");
                 continue;
             }
 
-            _animationSpriteDic.Add(id, sortedSprites.ToList());
+            animationsById.Add(id, sortedSprites.ToList());
             DebugLog.Log($"Idle 스프라이트 로드 완료: {id} ({sortedSprites.Length}개)");
             sortedSprites = null;
             spriteList = null;

@@ -44,9 +44,108 @@ public class FirstTutorial : MonoBehaviour
     private bool _viewsOpened;
     private string _lastNotice;
     private System.Action _tableTouchedHandler;
+#if UNITY_EDITOR
+    public sealed class EditorSkipContext
+    {
+        public BackendManager Backend;
+        public IFirstTutorialState State;
+        public IFirstTutorialStageTransport StageTransport;
+        public IGameDataBackendTransport GameTransport;
+        public IStageDataLoadTransport StageLoadTransport;
+        public System.Collections.Generic.Dictionary<string, int> Recipes;
+        public System.Func<string, FoodData> FindFood;
+        public System.Func<bool> InventoryReserved, IsCurrent;
+        public System.Action RecipeChanged, Release;
+        public System.Action<string, FirstTutorialExecution> Observe;
+    }
+    private EditorSkipContext _editorSkip;
+    private object _editorOwner;
+    private bool _editorRequested, _awakeSeen, _editorEntryStarted, _editorEnded;
+    private readonly System.Collections.Generic.List<string> _editorCleanupErrors = new System.Collections.Generic.List<string>();
+    public bool EditorTutorialStarted { get; private set; }
+    public System.Collections.Generic.IReadOnlyList<string> EditorCleanupErrors => _editorCleanupErrors.AsReadOnly();
+    public void BindEditorSkip(object owner, EditorSkipContext c)
+    {
+        if (_awakeSeen || gameObject.activeInHierarchy || _editorRequested)
+            throw new System.InvalidOperationException("Bind once to an inactive owned object before Awake.");
+        _editorRequested = true; _editorOwner = owner; // Rejected QA binding never falls back to normal play.
+        if (owner == null || c == null || c.Backend == null || c.Recipes == null || c.FindFood == null || c.InventoryReserved == null
+            || c.IsCurrent == null || c.RecipeChanged == null || c.Release == null || c.Observe == null
+            || !c.Backend.OwnsEditorFirstTutorialMemory(owner, c.State, c.StageTransport, c.GameTransport, c.StageLoadTransport))
+            throw new System.InvalidOperationException("One owner's explicit state, transports and observations are required.");
+        _editorSkip = new EditorSkipContext { Backend = c.Backend, State = c.State, StageTransport = c.StageTransport,
+            GameTransport = c.GameTransport, StageLoadTransport = c.StageLoadTransport,
+            Recipes = c.Recipes, FindFood = c.FindFood, InventoryReserved = c.InventoryReserved,
+            IsCurrent = c.IsCurrent, RecipeChanged = c.RecipeChanged, Release = c.Release, Observe = c.Observe };
+        _backend = c.Backend;
+    }
+    private bool EditorSkipCurrent() => !_editorEnded && _editorSkip != null && _editorSkip.IsCurrent()
+        && _backend.OwnsEditorFirstTutorialMemory(_editorOwner, _editorSkip.State, _editorSkip.StageTransport,
+            _editorSkip.GameTransport, _editorSkip.StageLoadTransport);
+    private void ObserveEditorSkip(string point)
+    {
+        if (!_editorRequested) return;
+        if (!EditorSkipCurrent()) throw new System.InvalidOperationException("The observation owner is no longer current.");
+        _editorSkip.Observe(point, _completion ?? _preparation);
+    }
+    // This entry has no yield: claiming, observing and granting occur during the call itself.
+    public IEnumerator RunEditorSkip(object owner)
+    {
+        if (!_editorRequested || !ReferenceEquals(_editorOwner, owner) || _editorEntryStarted
+            || _awakeSeen || gameObject.activeInHierarchy || !EditorSkipCurrent())
+            throw new System.InvalidOperationException("A fresh inactive owned Skip context before Awake is required.");
+        _editorEntryStarted = true;
+        try
+        {
+            _preparation = _backend.CurrentFirstTutorial;
+            if (_preparation == null || !_preparation.IsPrepared || !_preparation.IsCurrent || _preparation.HasStartedPresentation
+                || !_preparation.TryClaimPresentation(this))
+                throw new System.InvalidOperationException("Confirmed preparation and a fresh presentation are required.");
+            _presentationClaimed = true; // A later mark/observer/grant failure must release this partial claim.
+            if (!_preparation.TryMarkPresentationStarted(this))
+                throw new System.InvalidOperationException("The claimed presentation could not be marked.");
+            EditorTutorialStarted = true;
+            if (!BeginSkip()) throw new System.InvalidOperationException("Skip was not accepted.");
+            return CompleteTutorialRoutine(true);
+        }
+        catch (System.Exception primary)
+        {
+            try { _preparation?.ReleasePresentation(this); }
+            catch (System.Exception cleanup)
+            {
+                string detail = "Presentation: " + cleanup.GetType().Name + ": " + cleanup.Message;
+                primary.Data["EditorSkipClaimCleanup"] = detail; _editorCleanupErrors.Add(detail);
+            }
+            _presentationClaimed = false; EditorTutorialStarted = false;
+            throw; // The runner still owns iterator/context/resource cleanup and preserves this first exception.
+        }
+    }
+    public System.Collections.Generic.IReadOnlyList<string> EndEditorSkip(object owner)
+    {
+        if (!_editorRequested) return System.Array.Empty<string>();
+        if (!ReferenceEquals(_editorOwner, owner)) return new[] { "EditorSkip cleanup owner mismatch; nothing released." };
+        if (_editorEnded) return _editorCleanupErrors.AsReadOnly();
+        _editorEnded = true;
+        var c = _editorSkip; _editorSkip = null; // Detach before callbacks; invalidated owners may still clean their own resources.
+        try { _preparation?.ReleasePresentation(this); }
+        catch (System.Exception e) { _editorCleanupErrors.Add("Presentation: " + e.GetType().Name + ": " + e.Message); }
+        _presentationClaimed = false; EditorTutorialStarted = false;
+        try { c?.Release(); }
+        catch (System.Exception e) { _editorCleanupErrors.Add("Context: " + e.GetType().Name + ": " + e.Message); }
+        return _editorCleanupErrors.AsReadOnly();
+    }
+#endif
 
     private void Awake()
     {
+#if UNITY_EDITOR
+        _awakeSeen = true;
+        if (_editorRequested)
+        {
+            _editorCleanupErrors.Add("Unexpected Awake in an inactive direct-call observation.");
+            EndEditorSkip(_editorOwner); enabled = false; return;
+        }
+#endif
         _backend = BackendManager.Instance;
         StartCoroutine(WaitForPreparationRoutine());
     }
@@ -83,7 +182,11 @@ public class FirstTutorial : MonoBehaviour
     }
 
     private bool HasCurrentPresentation() => this != null && _presentationClaimed
-        && _preparation != null && _preparation.IsCurrent;
+        && _preparation != null && _preparation.IsCurrent
+#if UNITY_EDITOR
+        && (!_editorRequested || EditorSkipCurrent())
+#endif
+        ;
 
     private void Update()
     {
@@ -98,6 +201,9 @@ public class FirstTutorial : MonoBehaviour
 
     private void ReportPreparationProblem(string error)
     {
+#if UNITY_EDITOR
+        if (_editorRequested) throw new System.InvalidOperationException(error ?? "Incomplete owned tutorial operation.");
+#endif
         string reason = string.IsNullOrEmpty(error) ? "Tutorial preparation is not available." : error;
         if (_lastNotice == reason) return;
         _lastNotice = reason;
@@ -329,12 +435,31 @@ yield return YieldCache.WaitForSeconds(1);
 
     private void OnSkipButtonClicked()
     {
-        if (!HasCurrentPresentation() || _completionRequested) return;
+        if (BeginSkip()) StartCoroutine(CompleteTutorialRoutine(true));
+    }
+
+    private bool BeginSkip()
+    {
+#if UNITY_EDITOR
+        if (_editorRequested && !EditorSkipCurrent()) throw new System.InvalidOperationException("Missing owned Skip context.");
+#endif
+        if (!HasCurrentPresentation() || _completionRequested) return false;
+#if UNITY_EDITOR
+        if (_editorRequested)
+        {
+            ObserveEditorSkip("BeforeSkip");
+            if (!EditorSkipCurrent()) throw new System.InvalidOperationException("Observation ended before recipe grant.");
+            FirstTutorialRecipeGrant.Apply("FOOD01", _editorSkip.Recipes, _editorSkip.InventoryReserved,
+                _editorSkip.FindFood, _editorSkip.RecipeChanged);
+            ObserveEditorSkip("AfterRecipeGrant");
+            return true; // Direct-call scope has no UI, touch or running presentation coroutine.
+        }
+#endif
         UserInfo.GiveRecipe("FOOD01");
         StopAllCoroutines();
         StopTouchObservation();
         _uiDescriptionNPC.HideGuidanceCard();
-        StartCoroutine(CompleteTutorialRoutine(true));
+        return true;
     }
 
     private IEnumerator CompleteTutorialRoutine(bool skipped)
@@ -349,7 +474,7 @@ yield return YieldCache.WaitForSeconds(1);
             // Null operation + null error means no request was accepted: wait for an ordinary save to finish.
             // Once an operation or error exists, never resend from presentation code.
             if (_completion != null || error != null) break;
-            yield return YieldCache.WaitForSeconds(0.25f);
+            yield return CompletionPollDelay();
         }
         if (!HasCurrentPresentation()) yield break;
         if (_completion == null) ReportPreparationProblem(error);
@@ -357,18 +482,36 @@ yield return YieldCache.WaitForSeconds(1);
         {
             if (_completion != null && _completion.IsCompleted)
             {
+#if UNITY_EDITOR
+                ObserveEditorSkip("Completed");
+#endif
                 ClosePresentation(skipped);
+#if UNITY_EDITOR
+                ObserveEditorSkip("PresentationClosed");
+                if (_editorRequested) yield break;
+#endif
                 gameObject.SetActive(false);
                 yield break;
             }
             if (_completion != null && _completion.IsFailed)
                 ReportPreparationProblem(_completion.Error);
-            yield return YieldCache.WaitForSeconds(0.25f);
+            yield return CompletionPollDelay();
         }
+    }
+
+    private object CompletionPollDelay()
+    {
+#if UNITY_EDITOR
+        if (_editorRequested) return null; // The owned driver advances once per tick; no shared YieldCache mutation.
+#endif
+        return YieldCache.WaitForSeconds(0.25f);
     }
 
     private void StopTouchObservation()
     {
+#if UNITY_EDITOR
+        if (_editorRequested) return;
+#endif
         if (_table1 != null && _tableTouchedHandler != null)
             _table1.OnTouchEventHandler -= _tableTouchedHandler;
         _tableTouchedHandler = null;
@@ -378,6 +521,13 @@ yield return YieldCache.WaitForSeconds(1);
     private void ClosePresentation(bool skipped)
     {
         if (!_presentationClaimed) return;
+#if UNITY_EDITOR
+        if (_editorRequested)
+        {
+            _presentationClaimed = false; EditorTutorialStarted = false;
+            _preparation?.ReleasePresentation(this); return;
+        }
+#endif
         _presentationClaimed = false;
         try
         {
@@ -415,12 +565,18 @@ yield return YieldCache.WaitForSeconds(1);
 
     private void OnDisable()
     {
+#if UNITY_EDITOR
+        if (_editorRequested) { EndEditorSkip(_editorOwner); return; }
+#endif
         StopAllCoroutines();
         ClosePresentation(false);
     }
 
     private void OnDestroy()
     {
+#if UNITY_EDITOR
+        if (_editorRequested) { EndEditorSkip(_editorOwner); return; }
+#endif
         ClosePresentation(false);
     }
 

@@ -1154,17 +1154,50 @@ public static partial class UserInfo
 
     public static void AddMoney(long value)
     {
-        _money += value;
-        if (value < 0) value = 0;
-        _totalAddMoney += value;
-        _dailyAddMoney += value;
-        _weeklyAddMoney += value;
+        ApplyMoneyDelta(ref _money, ref _totalAddMoney, ref _dailyAddMoney, ref _weeklyAddMoney, value);
         if (_staffCostCommitDepth == 0)
         {
             DataBindMoney();
             OnChangeMoneyHandler?.Invoke();
         }
     }
+
+    // The default profile and Editor-owned dependency use the same money mutation.
+    private static void ApplyMoneyDelta(ref long money, ref long total, ref long daily, ref long weekly, long value)
+    {
+        money += value;
+        if (value < 0) value = 0;
+        total += value;
+        daily += value;
+        weekly += value;
+    }
+
+#if UNITY_EDITOR
+    public sealed class EditorOwnedGoldState
+    {
+        private long money, total, daily, weekly;
+        public long Money => money;
+        public long TotalAddMoney => total;
+        public long DailyAddMoney => daily;
+        public long WeeklyAddMoney => weekly;
+        public bool IsCurrent { get; private set; } = true;
+        public int ChangeCount { get; private set; }
+        public event Action Changed;
+        public EditorOwnedGoldState(long initialMoney, long positiveTotal)
+        {
+            if (initialMoney < 0 || positiveTotal < 0) throw new ArgumentOutOfRangeException();
+            money = initialMoney; total = daily = weekly = positiveTotal;
+        }
+        public void AddMoney(long value)
+        {
+            if (!IsCurrent) throw new InvalidOperationException("Owned Gold state is closed; no live-profile fallback.");
+            ApplyMoneyDelta(ref money, ref total, ref daily, ref weekly, value);
+            ChangeCount++;
+            Changed?.Invoke();
+        }
+        public void Close() { IsCurrent = false; Changed = null; }
+    }
+#endif
 
     public static void AddScore(int score)
     {
@@ -1392,7 +1425,12 @@ public static partial class UserInfo
 
     public static bool IsScoreValid(ShopData data)
     {
-        if (Score < data.BuyScore)
+        return IsScoreValid(data, Score);
+    }
+
+    public static bool IsScoreValid(ShopData data, int currentScore)
+    {
+        if (currentScore < data.BuyScore)
             return false;
 
         return true;
@@ -1408,7 +1446,12 @@ public static partial class UserInfo
 
     public static bool IsMoneyValid(ShopData data)
     {
-        if (Money < data.BuyPrice)
+        return IsMoneyValid(data, Money);
+    }
+
+    public static bool IsMoneyValid(ShopData data, long currentMoney)
+    {
+        if (currentMoney < data.BuyPrice)
             return false;
 
         return true;
@@ -2000,24 +2043,9 @@ public static partial class UserInfo
 
     public static void GiveRecipe(string id)
     {
-        if (EconomyInventoryReservation != null) return;
-        if (_giveRecipeLevelDic.ContainsKey(id))
-        {
-            DebugLog.Log("이미 가지고 있습니다.");
-            return;
-        }
-
-        FoodData data = FoodDataManager.Instance.GetFoodData(id);
-        if (data == null)
-        {
-            DebugLog.Log("존재하지 않는 ID입니다" + id);
-            return;
-        }
-
-        _giveRecipeLevelDic.Add(id, 1);
-        OnGiveRecipeHandler?.Invoke();
+        FirstTutorialRecipeGrant.Apply(id, _giveRecipeLevelDic, () => EconomyInventoryReservation != null,
+            key => FoodDataManager.Instance.GetFoodData(key), () => OnGiveRecipeHandler?.Invoke());
     }
-
 
     public static List<string> GetGiveRecipeList()
     {
@@ -3301,5 +3329,34 @@ public static partial class UserInfo
     }
 
     #endregion
+
+}
+
+// Normal and detached Skip use the same grant body. This class has no static state.
+public static class FirstTutorialRecipeGrant
+{
+    public static void Apply(string id, Dictionary<string, int> recipes, Func<bool> inventoryReserved,
+        Func<string, FoodData> findFood, Action changed)
+    {
+        if (inventoryReserved == null) throw new ArgumentNullException(nameof(inventoryReserved));
+        if (inventoryReserved()) return;
+        if (recipes == null || findFood == null || changed == null)
+            throw new ArgumentNullException("Recipe dependencies must be explicit.");
+        if (recipes.ContainsKey(id))
+        {
+            DebugLog.Log("이미 가지고 있습니다.");
+            return;
+        }
+
+        FoodData data = findFood(id);
+        if (data == null)
+        {
+            DebugLog.Log("존재하지 않는 ID입니다" + id);
+            return;
+        }
+
+        recipes.Add(id, 1);
+        changed();
+    }
 
 }

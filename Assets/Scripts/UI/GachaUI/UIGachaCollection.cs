@@ -45,8 +45,72 @@ public partial class UIGacha
         public float Alpha;
     }
 
+#if UNITY_EDITOR
+    private string _editorOwnedExchangeSession;
+    private GameObject _editorOwnedExchangeRoot;
+    private bool _editorOwnedExchangePresentation => !string.IsNullOrEmpty(_editorOwnedExchangeSession);
+    public int EditorOwnedRejectedPurchases { get; private set; }
+
+    public void ConfigureEditorOwnedExchangeHost(string sessionId, GameObject ownedRoot)
+    {
+        if (string.IsNullOrEmpty(sessionId) || ownedRoot == null || ownedRoot.activeInHierarchy ||
+            !UnityEditor.SceneManagement.EditorSceneManager.IsPreviewScene(ownedRoot.scene) ||
+            !transform.IsChildOf(ownedRoot.transform) || gameObject.activeInHierarchy ||
+            _editorOwnedExchangePresentation || _isInitialized || Economy != null ||
+            _mainScene != null || _uiNav != null || _collectionHud != null || _collectionExchange != null ||
+            _collectionExchangeButton != null || (_gachaMachines != null && _gachaMachines.Length != 0) ||
+            (ownedRoot.hideFlags & HideFlags.HideAndDontSave) != HideFlags.HideAndDontSave ||
+            (gameObject.hideFlags & HideFlags.HideAndDontSave) != HideFlags.HideAndDontSave)
+            throw new InvalidOperationException("A new inactive QA-owned preview projection host is required.");
+        // Set before disabling or any dependency work: partial cleanup must never visit global FadeManager.
+        _editorOwnedExchangeSession = sessionId; _editorOwnedExchangeRoot = ownedRoot;
+        _editorOfflineConfigured = true; enabled = false;
+    }
+
+    public bool BindEditorOwnedExchangePresentation(string sessionId, TokenExchangeView exchange,
+        GachaEconomyMemoryStore memory, IReadOnlyList<GachaData> catalog,
+        GachaEconomySettings settings, IGachaExchangeClock clock, System.Random displayRandom, Action closed)
+    {
+        RequireEditorOwnedExchangeSession(sessionId);
+        if (gameObject.activeInHierarchy || enabled || Economy != null || _collectionExchange != null ||
+            exchange == null || exchange.transform == transform || !exchange.transform.IsChildOf(transform) ||
+            exchange.gameObject.activeInHierarchy || exchange.IsOpen || exchange.IsConfigured || !exchange.IsEditorOwnedPresentation)
+            throw new InvalidOperationException("Prepare the inactive owned silent exchange before binding its projection.");
+        if (memory == null || catalog == null || settings == null || clock == null || displayRandom == null)
+            throw new ArgumentNullException("Every owned memory dependency must be supplied explicitly.");
+        _collectionExchange = exchange;
+        Economy = new GachaEconomyService(memory, catalog, settings,
+            draw: (machine, choices, guaranteed) => { throw new InvalidOperationException("QA UI presentation cannot draw."); },
+            clock: clock, displayRandom: displayRandom);
+        return exchange.Bind(null, ReadExchangeSnapshot, (id, version, reply) =>
+        {
+            EditorOwnedRejectedPurchases++;
+            reply?.Invoke(false, "QA presentation-only session: purchase is not connected.");
+        }, null, closed);
+    }
+
+    public void ReleaseEditorOwnedExchangePresentation(string sessionId)
+    {
+        RequireEditorOwnedExchangeSession(sessionId);
+        if (_collectionExchange != null) _collectionExchange.ReleaseEditorOwnedPresentation(sessionId);
+        _collectionExchange = null; _exchangeSnapshotCache = null; _exchangeCacheEconomy = null;
+        _exchangeCacheAccount = null; Economy = null;
+    }
+
+    private void RequireEditorOwnedExchangeSession(string sessionId)
+    {
+        if (!_editorOwnedExchangePresentation || sessionId != _editorOwnedExchangeSession ||
+            _editorOwnedExchangeRoot == null || !transform.IsChildOf(_editorOwnedExchangeRoot.transform))
+            throw new InvalidOperationException("Only the owning QA session may access this projection host.");
+    }
+#endif
+
     public void BindCollectionEconomy(GachaEconomyService economy)
     {
+#if UNITY_EDITOR
+        if (_editorOwnedExchangePresentation)
+            throw new InvalidOperationException("The QA-owned projection host cannot be rebound to a runtime economy.");
+#endif
         if (ReferenceEquals(Economy, economy) && _collectionHud != null &&
             _collectionExchange != null && _collectionExchange.IsConfigured && _collectionLayoutError == null &&
             ValidateCollectionReferences(out _)) return;

@@ -14,6 +14,11 @@ public class UIButtonAndText : MonoBehaviour
         _button.onClick.AddListener(action);
     }
 
+    public void RemoveListener(UnityAction action)
+    {
+        _button.onClick.RemoveListener(action);
+    }
+
     public void RemoveAllListeners()
     {
         _button.onClick.RemoveAllListeners();

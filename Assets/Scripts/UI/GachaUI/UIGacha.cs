@@ -73,6 +73,9 @@ public partial class UIGacha : MobileUIView
 
     private void Update()
     {
+#if UNITY_EDITOR
+        if (_editorOwnedExchangePresentation) return;
+#endif
         if (_isPrewarming) return;
         UpdateCollectionUI();
 #if UNITY_EDITOR
@@ -172,6 +175,10 @@ public partial class UIGacha : MobileUIView
 
     private void OnDisable()
     {
+#if UNITY_EDITOR
+        if (_editorOwnedExchangePresentation)
+        { if (_collectionExchange != null) _collectionExchange.SetVisible(false); return; }
+#endif
         HideCollectionUI();
         if (!_questStaffEntry && !_questPresentationCaptured) return;
         _requestedInitialMachine = null;
@@ -443,6 +450,14 @@ public partial class UIGacha : MobileUIView
 
     private void OnDestroy()
     {
+#if UNITY_EDITOR
+        if (_editorOwnedExchangePresentation)
+        {
+            if (_collectionExchange != null) _collectionExchange.ResetSession();
+            Economy = null;
+            return; // Owned host never acquires a FadeManager hold or scene coroutine.
+        }
+#endif
         // Scene teardown: the host coroutine dies with MainScene; never touch possibly destroyed UI here.
         if (_prewarmRoutine != null && _mainScene != null) _mainScene.StopCoroutine(_prewarmRoutine);
         _prewarmRoutine = null;

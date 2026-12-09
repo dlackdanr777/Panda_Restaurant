@@ -711,8 +711,41 @@ public class StageInfo
 
     #region FurnitureData
 
+#if UNITY_EDITOR
+    private object _editorFurnitureOwner;
+    private Func<bool> _editorFurnitureCurrent;
+    private Func<string, FurnitureData> _editorFurnitureResolver;
+    public void BindEditorOwnedFurniture(object owner, Func<bool> current, Func<string, FurnitureData> resolver)
+    {
+        if (owner == null || current == null || !current() || resolver == null || _editorFurnitureOwner != null
+            || _giveFurnitureList.Count != 0 || _giveFurnitureDataList.Count != 0)
+            throw new System.InvalidOperationException("Fresh owned Stage furniture dependency required.");
+        _editorFurnitureOwner = owner; _editorFurnitureCurrent = current; _editorFurnitureResolver = resolver;
+    }
+    public void CloseEditorOwnedFurniture(object owner)
+    {
+        if (!ReferenceEquals(owner, _editorFurnitureOwner)) throw new System.InvalidOperationException("Different Stage owner.");
+        _editorFurnitureCurrent = () => false; _editorFurnitureResolver = null; OnGiveFurnitureHandler = null;
+    }
+    private void RequireEditorFurniture()
+    {
+        if (_editorFurnitureOwner != null && (_editorFurnitureCurrent == null || !_editorFurnitureCurrent()))
+            throw new System.InvalidOperationException("Stage furniture owner ended; no global fallback.");
+    }
+#endif
+    private FurnitureData ResolveOwnedFurniture(string id)
+    {
+#if UNITY_EDITOR
+        if (_editorFurnitureOwner != null) { RequireEditorFurniture(); return _editorFurnitureResolver(id); }
+#endif
+        return FurnitureDataManager.Instance.GetFurnitureData(id);
+    }
+
     public void GiveFurniture(FurnitureData data)
     {
+#if UNITY_EDITOR
+        RequireEditorFurniture();
+#endif
         if (_giveFurnitureList.Contains(data.Id))
         {
             DebugLog.Log("이미 가지고 있습니다.");
@@ -734,7 +767,7 @@ public class StageInfo
             return;
         }
 
-        FurnitureData data = FurnitureDataManager.Instance.GetFurnitureData(id);
+        FurnitureData data = ResolveOwnedFurniture(id);
         if (data == null)
         {
             DebugLog.Log("존재하지 않는 ID입니다" + id);
@@ -1212,7 +1245,7 @@ public class StageInfo
        Dictionary<string, int> _setDataCountDic = new Dictionary<string, int>();
         for(int i = 0, cnt = _giveFurnitureList.Count; i < cnt; ++i)
         {
-            FurnitureData data = FurnitureDataManager.Instance.GetFurnitureData(_giveFurnitureList[i]);
+            FurnitureData data = ResolveOwnedFurniture(_giveFurnitureList[i]);
             if (data == null)
                 throw new Exception("해당 id를 가진 가구 데이터가 존재하지 않습니다: " + _giveFurnitureList[i]);
 

@@ -4,6 +4,51 @@ using UnityEngine;
 
 public class DropCoinArea : MonoBehaviour
 {
+#if UNITY_EDITOR
+    // Bound only to a detached, inactive Editor instance before Init. No ambient/global override.
+    public interface IEditorSettlementOwner
+    {
+        object Token { get; }
+        bool IsCurrent { get; }
+        IDictionary<PointerDownSpriteRenderer, object> Collections { get; }
+        PointerDownSpriteRenderer SpawnCoin(Vector3 position, Quaternion rotation);
+        void DespawnCoin(PointerDownSpriteRenderer coin);
+        void StopAnimation(PointerDownSpriteRenderer coin);
+        void MoveX(PointerDownSpriteRenderer coin, float target, float seconds);
+        void MoveY(PointerDownSpriteRenderer coin, float target, float seconds, System.Action completed);
+        void Idle(PointerDownSpriteRenderer coin, Vector3 target);
+        void Collect(PointerDownSpriteRenderer coin, Vector3 target, float seconds, System.Action completed);
+        void Sound(ERestaurantFloorType floor, bool collecting);
+        object CaptureAccount();
+        bool IsAccountCurrent(object account);
+        void AddMoney(long amount);
+    }
+    private IEditorSettlementOwner _editorSettlementOwner;
+    private bool _editorSettlementOwnerWasBound;
+    public void BindEditorSettlementOwner(IEditorSettlementOwner owner)
+    {
+        if (owner == null || owner.Token == null || !owner.IsCurrent || gameObject.activeInHierarchy
+            || _data != null || _coinList.Count != 0 || _editorSettlementOwnerWasBound)
+            throw new System.InvalidOperationException("A fresh inactive coin area and current explicit owner are required.");
+        _editorSettlementOwner = owner;
+        _editorSettlementOwnerWasBound = true;
+    }
+    public void ReleaseEditorSettlementOwner(object token)
+    {
+        if (_editorSettlementOwner == null || !ReferenceEquals(_editorSettlementOwner.Token, token)
+            || _editorSettlementOwner.IsCurrent)
+            throw new System.InvalidOperationException("Only the ended exact settlement owner may release this area.");
+        foreach (var coin in _coinList) _editorSettlementOwner.DespawnCoin(coin);
+        _coinList.Clear(); _data = null; _editorSettlementOwner = null;
+    }
+    public bool IsEditorSettlementOwnedBy(object token) => _editorSettlementOwner != null
+        && _editorSettlementOwner.IsCurrent && ReferenceEquals(_editorSettlementOwner.Token, token);
+    private void RequireEditorSettlementOwner()
+    {
+        if (_editorSettlementOwnerWasBound && (_editorSettlementOwner == null || !_editorSettlementOwner.IsCurrent))
+            throw new System.InvalidOperationException("Settlement owner ended; production fallback is forbidden.");
+    }
+#endif
 
     [Header("Area Options")]
     [SerializeField] private Transform _dropArea;
@@ -35,29 +80,40 @@ public class DropCoinArea : MonoBehaviour
 
     public void Init(CoinAreaData data, ERestaurantFloorType floor)
     {
+#if UNITY_EDITOR
+        RequireEditorSettlementOwner();
+#endif
         _data = data;
         _currentMoney = 0;
         _floor = floor;
         for (int i = 0; i < _coinList.Count; i++)
         {
-            ObjectPoolManager.Instance.DespawnCoin(_coinList[i]);
+            ReturnCoin(_coinList[i]);
         }
         _coinList.Clear();
 
-        LoadingSceneManager.OnLoadSceneHandler -= OnChangeSceneEvent;
-        LoadingSceneManager.OnLoadSceneHandler += OnChangeSceneEvent;
+#if UNITY_EDITOR
+        if (_editorSettlementOwner == null)
+#endif
+        {
+            LoadingSceneManager.OnLoadSceneHandler -= OnChangeSceneEvent;
+            LoadingSceneManager.OnLoadSceneHandler += OnChangeSceneEvent;
+        }
         LoadData(data);
     }
 
 
     public void LoadData(CoinAreaData data)
     {
+#if UNITY_EDITOR
+        RequireEditorSettlementOwner();
+#endif
         int count = Mathf.Clamp(data.CoinCount, 0, _maxCoinCount);
         _currentMoney = data.Money;
 
         for(int i = 0, cnt = _coinList.Count; i < cnt; ++i)
         {
-            ObjectPoolManager.Instance.DespawnCoin(_coinList[i]);
+            ReturnCoin(_coinList[i]);
         }
         _coinList.Clear();
 
@@ -67,9 +123,9 @@ public class DropCoinArea : MonoBehaviour
             Vector3 targetPos = _dropArea.position;
             targetPos += new Vector3(-(_areaRangeX * 0.5f) + ((_areaRangeX / _maxCoinCount) * index), 0, 0);
 
-            PointerDownSpriteRenderer coin = ObjectPoolManager.Instance.SpawnCoin(targetPos, Quaternion.identity);
-            _collections.Remove(coin);
-            coin.TweenMove(targetPos + new Vector3(0, 0.2f, 0), 2f, Ease.Smootherstep).Loop(LoopType.Yoyo);
+            PointerDownSpriteRenderer coin = CreateCoin(targetPos, Quaternion.identity);
+            CollectionOwners.Remove(coin);
+            IdleCoin(coin, targetPos);
             coin.AddEvent(GiveCoin);
             _coinList.Add(coin);
         }
@@ -78,6 +134,9 @@ public class DropCoinArea : MonoBehaviour
 
     public void DropCoin(Vector3 startPos, int moneyValue, bool isolateSoundFailure = false)
     {
+#if UNITY_EDITOR
+        RequireEditorSettlementOwner();
+#endif
         _currentMoney += moneyValue;
         _data.SetMoney(_currentMoney);
         if (isolateSoundFailure)
@@ -89,8 +148,8 @@ public class DropCoinArea : MonoBehaviour
         // Existing displayed coins also represent subsequent drops at the display cap.
         // Do not create an untracked pooled image which collection cannot return.
         if (Count >= _maxCoinCount) return;
-        PointerDownSpriteRenderer coin = ObjectPoolManager.Instance.SpawnCoin(startPos, Quaternion.identity);
-        _collections.Remove(coin);
+        PointerDownSpriteRenderer coin = CreateCoin(startPos, Quaternion.identity);
+        CollectionOwners.Remove(coin);
         coin.AddEvent(GiveCoin);
         Vector3 targetPos = _dropArea.position;
         targetPos += new Vector3(-(_areaRangeX * 0.5f) + (( _areaRangeX / _maxCoinCount) * Count), 0, 0);
@@ -101,14 +160,14 @@ public class DropCoinArea : MonoBehaviour
             _data.SetCoinCount(Mathf.Clamp(Count, 0, _maxCoinCount));
         }
 
-        coin.TweenStop();
-        coin.TweenMoveX(targetPos.x, 0.45f);
-        coin.TweenMoveY(targetPos.y, 0.45f, Ease.InBack).OnComplete(() =>
+        StopCoin(coin);
+        MoveCoinX(coin, targetPos.x, 0.45f);
+        MoveCoinY(coin, targetPos.y, 0.45f, () =>
         {
             if (!_coinList.Contains(coin)) return;
 
             coin.transform.position = targetPos;
-            coin.TweenMove(targetPos + new Vector3(0, 0.2f, 0), 2f, Ease.Smootherstep).Loop(LoopType.Yoyo);
+            IdleCoin(coin, targetPos);
         });
 
     }
@@ -116,6 +175,9 @@ public class DropCoinArea : MonoBehaviour
     public string LastDropDiagnostic { get; private set; }
     private void PlayDropSound()
     {
+#if UNITY_EDITOR
+        if (_editorSettlementOwner != null) { _editorSettlementOwner.Sound(_floor, false); return; }
+#endif
         if (UserInfo.IsFirstTutorialClear)
         {
             EffectType effectType = SoundManager.Instance.GetHallEffectType(_floor, RestaurantType.Hall);
@@ -130,6 +192,9 @@ public class DropCoinArea : MonoBehaviour
 
     public void OnCoinStealEvent(Vector3 targetPos)
     {
+#if UNITY_EDITOR
+        if (_editorSettlementOwnerWasBound) throw new System.InvalidOperationException("Coin stealing is outside this owned settlement scope.");
+#endif
         if (_coinList.Count <= 0)
             return;
 
@@ -161,18 +226,32 @@ public class DropCoinArea : MonoBehaviour
 
     public void GiveCoin()
     {
+#if UNITY_EDITOR
+        RequireEditorSettlementOwner();
+#endif
         if (_coinList.Count <= 0)
             return;
 
         float endTime = _coinEndTime;
         long currentMoney = _currentMoney;
         int currentCoinCount = Count;
+#if UNITY_EDITOR
+        var editorOwner = _editorSettlementOwner;
+        object editorAccount = editorOwner == null ? null : editorOwner.CaptureAccount();
+        var backend = editorOwner == null ? Muks.BackEnd.BackendManager.ExistingInstance : null;
+#else
         var backend = Muks.BackEnd.BackendManager.ExistingInstance;
+#endif
         var account = backend == null ? null : backend.CurrentMailReceiveQuery;
+        var collectionOwners = CollectionOwners;
         _currentMoney = 0;
         _data.SetMoney(_currentMoney);
         _data.SetCoinCount(0);
 
+#if UNITY_EDITOR
+        if (editorOwner != null) editorOwner.Sound(_floor, true);
+        else
+#endif
         if(UserInfo.IsFirstTutorialClear)
         {
             EffectType effectType = SoundManager.Instance.GetHallEffectType(_floor, RestaurantType.Hall);
@@ -189,28 +268,39 @@ public class DropCoinArea : MonoBehaviour
             PointerDownSpriteRenderer coin = _coinList[coinIndex];
             bool collected = false;
             var imageLease = new object();
-            _collections[coin] = imageLease;
-            coin.TweenStop();
-            coin.TweenMove(_coinEndTr.position, endTime, Ease.Smoothstep).
-                OnComplete(() =>
+            collectionOwners[coin] = imageLease;
+            StopCoin(coin);
+            CollectCoin(coin, _coinEndTr.position, endTime, () =>
                 {
                     if (collected) return;
                     collected = true;
-                    if (_collections.TryGetValue(coin, out var owner) && ReferenceEquals(owner, imageLease))
+                    if (collectionOwners.TryGetValue(coin, out var owner) && ReferenceEquals(owner, imageLease))
                     {
-                        _collections.Remove(coin);
+                        collectionOwners.Remove(coin);
                         if (coin != null && coin.gameObject.activeSelf)
                         {
-                            coin.TweenStop();
-                            ObjectPoolManager.Instance.DespawnCoin(coin);
+#if UNITY_EDITOR
+                            if (editorOwner != null) { editorOwner.StopAnimation(coin); editorOwner.DespawnCoin(coin); }
+                            else
+#endif
+                            { coin.TweenStop(); ObjectPoolManager.Instance.DespawnCoin(coin); }
                         }
                     }
                     // Money belongs to the account that clicked. A normal stage
                     // transition or area destruction must not discard that amount.
+                    long collectedAmount = currentMoney / currentCoinCount
+                        + (coinIndex == currentCoinCount - 1 ? currentMoney % currentCoinCount : 0);
+#if UNITY_EDITOR
+                    if (editorOwner != null)
+                    {
+                        if (!editorOwner.IsAccountCurrent(editorAccount)) return;
+                        editorOwner.AddMoney(collectedAmount);
+                        return;
+                    }
+#endif
                     if (!ReferenceEquals(backend, Muks.BackEnd.BackendManager.ExistingInstance)
                         || (!ReferenceEquals(backend, null) && (backend == null || account == null || !backend.IsCurrentGameDataQuery(account)))) return;
-                    UserInfo.AddMoney(currentMoney / currentCoinCount
-                        + (coinIndex == currentCoinCount - 1 ? currentMoney % currentCoinCount : 0));
+                    UserInfo.AddMoney(collectedAmount);
                 });
 
             endTime -= _coinAnimeInterval;
@@ -230,9 +320,69 @@ public class DropCoinArea : MonoBehaviour
     {
         for(int i = 0, cnt = _coinList.Count; i < cnt; ++i)
         {
-            ObjectPoolManager.Instance.DespawnCoin(_coinList[i]);         
+            ReturnCoin(_coinList[i]);
         }
 
         _coinList?.Clear();
+    }
+
+    private IDictionary<PointerDownSpriteRenderer, object> CollectionOwners
+    {
+        get
+        {
+#if UNITY_EDITOR
+            if (_editorSettlementOwner != null) return _editorSettlementOwner.Collections;
+#endif
+            return _collections;
+        }
+    }
+    private PointerDownSpriteRenderer CreateCoin(Vector3 position, Quaternion rotation)
+    {
+#if UNITY_EDITOR
+        if (_editorSettlementOwner != null) return _editorSettlementOwner.SpawnCoin(position, rotation);
+#endif
+        return ObjectPoolManager.Instance.SpawnCoin(position, rotation);
+    }
+    private void ReturnCoin(PointerDownSpriteRenderer coin)
+    {
+#if UNITY_EDITOR
+        if (_editorSettlementOwner != null) { _editorSettlementOwner.DespawnCoin(coin); return; }
+#endif
+        ObjectPoolManager.Instance.DespawnCoin(coin);
+    }
+    private void StopCoin(PointerDownSpriteRenderer coin)
+    {
+#if UNITY_EDITOR
+        if (_editorSettlementOwner != null) { _editorSettlementOwner.StopAnimation(coin); return; }
+#endif
+        coin.TweenStop();
+    }
+    private void MoveCoinX(PointerDownSpriteRenderer coin, float target, float seconds)
+    {
+#if UNITY_EDITOR
+        if (_editorSettlementOwner != null) { _editorSettlementOwner.MoveX(coin, target, seconds); return; }
+#endif
+        coin.TweenMoveX(target, seconds);
+    }
+    private void MoveCoinY(PointerDownSpriteRenderer coin, float target, float seconds, System.Action completed)
+    {
+#if UNITY_EDITOR
+        if (_editorSettlementOwner != null) { _editorSettlementOwner.MoveY(coin, target, seconds, completed); return; }
+#endif
+        coin.TweenMoveY(target, seconds, Ease.InBack).OnComplete(completed);
+    }
+    private void IdleCoin(PointerDownSpriteRenderer coin, Vector3 target)
+    {
+#if UNITY_EDITOR
+        if (_editorSettlementOwner != null) { _editorSettlementOwner.Idle(coin, target); return; }
+#endif
+        coin.TweenMove(target + new Vector3(0, 0.2f, 0), 2f, Ease.Smootherstep).Loop(LoopType.Yoyo);
+    }
+    private void CollectCoin(PointerDownSpriteRenderer coin, Vector3 target, float seconds, System.Action completed)
+    {
+#if UNITY_EDITOR
+        if (_editorSettlementOwner != null) { _editorSettlementOwner.Collect(coin, target, seconds, completed); return; }
+#endif
+        coin.TweenMove(target, seconds, Ease.Smoothstep).OnComplete(completed);
     }
 }

@@ -25,6 +25,165 @@ namespace Muks.BackEnd
             if (_tutorialStageInitialErrors == null) _tutorialStageInitialErrors = new Dictionary<string, string>();
             _tutorialStageInitialErrors[account] = error;
         }
+#if UNITY_EDITOR
+        private GameDataSaveCoordinator.EditorMemoryScope _editorTutorialMemoryScope;
+        private GameDataSaveCoordinator _editorTutorialMemoryCoordinator;
+        private GameDataRestoreQuery _editorTutorialMemoryQuery;
+        private IGameDataBackendTransport _editorTutorialBoundGame;
+        private IStageDataLoadTransport _editorTutorialBoundStage;
+        private IFirstTutorialStageTransport _editorTutorialBoundTutorialStage;
+        private IFirstTutorialState _editorTutorialBoundState;
+        private object _editorTutorialOwner;
+        private Func<bool> _editorTutorialCurrent;
+        private bool _editorTutorialStagesStarted;
+        public void BindEditorFirstTutorialMemory(object owner, IFirstTutorialState state,
+            IFirstTutorialStageTransport tutorialStage, IGameDataBackendTransport game, IStageDataLoadTransport stage,
+            Func<bool> current, GameDataSaveCoordinator.EditorMemoryScope scope = null)
+        {
+            if (scope == null || !scope.Owns(owner) || !scope.IsOpen || scope.CurrentCoordinator != null
+                || !IsEditorOfflineOwner || owner == null || current == null || !current()
+                || state == null || state is UserFirstTutorialState || !(state is IQuestStaffTutorialState) || state.Stage1 == null || tutorialStage == null
+                || game == null || stage == null || !ReferenceEquals(_gameDataTransport, game) || !ReferenceEquals(_stageDataTransport, stage)
+                || _editorTutorialOwner != null || _firstTutorialState != null || _firstTutorialStageTransport != null || _questStaffTutorialState != null
+                || _firstTutorialStart != null || _firstTutorialCompletion != null)
+                throw new InvalidOperationException("A fresh offline owner and its exact detached tutorial dependencies are required.");
+            if (scope.Target.AccountInDate != game.AccountInDate)
+                throw new InvalidOperationException("The initial memory account differs from its bound transport.");
+            _editorTutorialMemoryScope = scope;
+            _editorTutorialBoundGame = game; _editorTutorialBoundStage = stage;
+            _editorTutorialBoundTutorialStage = tutorialStage; _editorTutorialBoundState = state;
+            _editorTutorialOwner = owner; _editorTutorialCurrent = current;
+            _firstTutorialState = state; _firstTutorialStageTransport = tutorialStage;
+            _questStaffTutorialState = (IQuestStaffTutorialState)state; // Autosave must not read UserInfo.QuestStaffGrantMask.
+        }
+        public bool OwnsEditorFirstTutorialMemory(object owner, IFirstTutorialState state,
+            IFirstTutorialStageTransport tutorialStage, IGameDataBackendTransport game, IStageDataLoadTransport stage) =>
+            IsEditorOfflineOwner && owner != null && ReferenceEquals(_editorTutorialOwner, owner) && _editorTutorialCurrent?.Invoke() == true
+            && state != null && !(state is UserFirstTutorialState) && state.Stage1 != null
+            && ReferenceEquals(_firstTutorialState, state) && ReferenceEquals(_firstTutorialStageTransport, tutorialStage)
+            && ReferenceEquals(_questStaffTutorialState, state)
+            && game != null && stage != null && ReferenceEquals(_gameDataTransport, game) && ReferenceEquals(_stageDataTransport, stage);
+
+        // Only fresh, bound memory can construct this coordinator. No existing coordinator is adopted.
+        public void PrepareEditorFirstTutorialMemoryCoordinator(object ownerToken)
+        {
+            var scope = _editorTutorialMemoryScope;
+            if (scope == null || !scope.IsOpen || !scope.Owns(ownerToken)
+                || !OwnsEditorFirstTutorialMemory(ownerToken, _editorTutorialBoundState, _editorTutorialBoundTutorialStage,
+                    _editorTutorialBoundGame, _editorTutorialBoundStage)
+                || _gameDataSaveCoordinator != null || _gameDataSaveQuery != null
+                || _editorTutorialMemoryCoordinator != null || scope.CurrentCoordinator != null)
+                throw new InvalidOperationException("A fresh exact Editor memory binding is required before the first save.");
+            var query = GameDataRestore.LegacyQuery;
+            var target = GameDataRestore.LegacyTarget;
+            if (query == null || target == null || !scope.Target.Matches(target) || !IsCurrentGameDataSaveSession(query, target))
+                throw new InvalidOperationException("The owned GameData restore must precede coordinator creation.");
+            GameDataSaveCoordinator owner = null;
+            owner = scope.CreateCoordinator(ownerToken, () =>
+            {
+                bool current = IsCurrentGameDataSaveSession(query, target);
+                string transportBlock = owner?.State == GameDataSaveCoordinatorState.ReservedForMail
+                    ? "우편 수령 보호 중에는 GameData를 전송하지 않습니다."
+                    : GameDataSaveCoordinator.IsTargetOwnedByOther(target, owner)
+                        ? "이 GameData 행은 다른 진행 중/미해결 저장이 소유하고 있습니다." : null;
+                return new GameDataSaveReadiness(SavingEnabledForOwner, GameDataTransport.LoggedIn, current,
+                    true, GameDataTransport.AccountInDate, target, transportBlock, _gameDataInitializationPolicy);
+            }, () =>
+            {
+                if (!IsCurrentGameDataSaveSession(query, target)) throw new InvalidOperationException("Ended memory restore session.");
+                Param values = GameDataTransport.LatestValues();
+                AddCurrentPopupStoreSaveField(values);
+                if (!IsCurrentGameDataSaveSession(query, target)) throw new InvalidOperationException("Memory session ended during latest values.");
+                if (!StaffRuntime.TryAddSaveField(values, out string error)) throw new InvalidOperationException(error);
+                if (!TryAddQuestStaffGrantSaveField(values, out error)) throw new InvalidOperationException(error);
+                return values;
+            }, () => IsCurrentGameDataSaveSession(query, target), (identity, payload) =>
+            {
+                string popupError = ValidatePopupStoreAccountSave(identity, payload, out bool popupOwned);
+                if (popupError != null || popupOwned) return popupError;
+                if (IsGachaEconomyProtected) return _gachaEconomyStore.ValidateTransmission(identity, payload);
+                if (_attendanceClaim != null && !_attendanceClaim.Committed && _attendanceClaim.Identity.Matches(identity))
+                    return _attendanceClaim.ValidateTransmission(identity, payload);
+                var migration = owner?.ActiveStaffMigration;
+                if (migration != null) return migration.ValidateTransmission(identity, payload);
+                var purchase = owner?.ActiveStaffPurchase;
+                if (purchase != null) return purchase.ValidateTransmission(identity, payload);
+                var tutorial = owner?.ActiveFirstTutorial;
+                if (tutorial != null) return tutorial.ValidateTransmission(identity, payload);
+                var questGrant = owner?.ActiveQuestStaffGrant;
+                if (questGrant != null) return questGrant.ValidateTransmission(identity, payload);
+                if (!StaffRuntime.ValidateSaveField(payload, out string error))
+                    return error ?? "현재 공용 직원 상태와 저장 자료가 일치하지 않습니다.";
+                if (!ValidateFirstTutorialSave(payload, out error)) return error;
+                if (!ValidateQuestStaffGrantSave(payload, out error)) return error;
+                error = ValidateAttendanceSave(payload);
+                if (error != null) return error;
+                error = ValidatePopupStoreOrdinaryBalance(payload);
+                if (error != null) return error;
+                // A previously queued explicit partial balance must not overwrite purchase/reward deltas.
+                if (ReferenceEquals(CurrentStaffPurchaseExecution?.Query, query))
+                {
+                    var dia = Newtonsoft.Json.Linq.JObject.Parse(payload.Json)["Dia"];
+                    if (dia != null && (dia.Type != Newtonsoft.Json.Linq.JTokenType.Integer
+                        || (long)dia != StaffPurchaseWallet.Diamonds))
+                        return "명시된 다이아가 현재 확정된 잔액과 다릅니다.";
+                }
+                return IsCurrentGameDataSaveSession(query, target) ? null : "저장 필드 확인 중 세션이 무효화되었습니다.";
+            });
+            owner.UseResponseClocks(() => (_gameDataSaveMonotonicSeconds ?? GameDataSaveCoordinator.DefaultMonotonicSeconds)(),
+                () => (_gameDataSaveWallSeconds ?? GameDataSaveCoordinator.DefaultWallSeconds)());
+            _editorTutorialMemoryCoordinator = owner; _editorTutorialMemoryQuery = query;
+            _gameDataSaveCoordinator = owner; _gameDataSaveQuery = query;
+        }
+        // Cleanup authority survives the execution token ending, but not a replaced binding/coordinator.
+        public bool EndEditorFirstTutorialMemory(object owner, out GameDataSaveCoordinator.EditorMemorySnapshot snapshot)
+        {
+            var scope = _editorTutorialMemoryScope;
+            snapshot = scope?.Snapshot();
+            if (scope == null || !IsEditorOfflineOwner || !ReferenceEquals(owner, _editorTutorialOwner) || !scope.Owns(owner)
+                || !ReferenceEquals(_editorTutorialBoundState, _firstTutorialState)
+                || !ReferenceEquals(_editorTutorialBoundState, _questStaffTutorialState)
+                || !ReferenceEquals(_editorTutorialBoundGame, _gameDataTransport)
+                || !ReferenceEquals(_editorTutorialBoundStage, _stageDataTransport)
+                || !ReferenceEquals(_editorTutorialBoundTutorialStage, _firstTutorialStageTransport)
+                || !ReferenceEquals(scope.CurrentCoordinator, _editorTutorialMemoryCoordinator)
+                || !ReferenceEquals(_gameDataSaveCoordinator, _editorTutorialMemoryCoordinator)
+                || !ReferenceEquals(_gameDataSaveQuery, _editorTutorialMemoryQuery))
+            { if (snapshot != null) snapshot.Error = "The original Backend/memory binding changed; disposal was refused."; return false; }
+            return scope.TryDispose(owner, _editorTutorialMemoryCoordinator, out snapshot);
+        }
+
+        // The normal loader captures UserInfo's global destination. This narrow owned loader never does so.
+        public void LoadEditorFirstTutorialStages(object owner)
+        {
+            if (!OwnsEditorFirstTutorialMemory(owner, _firstTutorialState, _firstTutorialStageTransport, _gameDataTransport, _stageDataTransport)
+                || _editorTutorialStagesStarted || _firstTutorialStart != null || _firstTutorialCompletion != null)
+                throw new InvalidOperationException("One current owned Stage collection before preparation is required.");
+            _editorTutorialStagesStarted = true;
+            var collection = BeginStageCollection();
+            if (collection == null) throw new InvalidOperationException("The owned GameData restore target is not ready.");
+            foreach (var stage in collection.RequiredStages)
+            {
+                bool handled = false;
+                Func<bool> current = () => OwnsEditorFirstTutorialMemory(owner, _firstTutorialState, _firstTutorialStageTransport,
+                    _gameDataTransport, _stageDataTransport) && ReferenceEquals(_stageMigrationCollection, collection) && collection.RefreshValidity();
+                void Receive(BackendReturnObject response)
+                {
+                    if (handled || !current()) return;
+                    handled = true;
+                    var raw = collection.Capture(stage, response != null && response.IsSuccess(), response?.GetReturnValue());
+                    if (!current() || raw == null || !raw.CanApplyLegacy || !collection.BeginApplication(stage)) return;
+                    bool applied = false; string error = null;
+                    try { if (current()) { applied = _stageDataTransport.Apply(stage, response, current, true); _isLoaded = applied; } }
+                    catch (Exception e) { error = "Owned Stage application: " + e.GetType().Name; }
+                    finally { collection.CompleteApplication(stage, applied, error); }
+                }
+                if (!current()) throw new InvalidOperationException("The owned Stage collection was invalidated.");
+                try { _stageDataTransport.Get(stage, collection.Query.AccountInDate, current, Receive); }
+                catch { if (!handled && current()) Receive(null); else throw; }
+            }
+        }
+#endif
         public FirstTutorialExecution CurrentFirstTutorial => _firstTutorialStart;
         public FirstTutorialExecution FirstTutorialCompletion => _firstTutorialCompletion;
         public bool IsFirstTutorialProtected => GameDataSaveCoordinator.IsFirstTutorialTargetProtected(GameDataRestore.LegacyTarget);
