@@ -15,6 +15,18 @@ namespace Muks.DataBind
         private UnityAction _action;
         private bool _inputOnlySound;
 
+#if UNITY_EDITOR
+        private object _editorSuppressionOwner;
+        public bool EditorOwnedSuppressed => _editorSuppressionOwner != null;
+        public void BindEditorOwnedSuppression(object owner)
+        {
+            if (owner == null || Application.isPlaying || gameObject.activeInHierarchy
+                || _editorSuppressionOwner != null || _data != null || _button != null || _action != null)
+                throw new System.InvalidOperationException("Fresh inactive button binding required before global DataBind access.");
+            _editorSuppressionOwner = owner;
+        }
+#endif
+
         // Opt-in for runtime gacha UI only; other data-bound buttons keep their existing behavior.
         public void SuppressAutomaticSoundBinding()
         {
@@ -27,6 +39,9 @@ namespace Muks.DataBind
 
         private void Awake()
         {
+#if UNITY_EDITOR
+            if (_editorSuppressionOwner != null) return;
+#endif
             if (string.IsNullOrEmpty(_bindId))
             {
                 Debug.LogWarningFormat("Invalid text data ID. {0}", gameObject.name);
@@ -41,6 +56,9 @@ namespace Muks.DataBind
 
         private void OnEnable()
         {
+#if UNITY_EDITOR
+            if (_editorSuppressionOwner != null) return;
+#endif
             if (_inputOnlySound) return;
             if (_data.Item == null)
                 return;
@@ -55,6 +73,9 @@ namespace Muks.DataBind
 
         private void UpdateAction(UnityAction action)
         {
+#if UNITY_EDITOR
+            if (_editorSuppressionOwner != null) return;
+#endif
             if (_inputOnlySound) return;
             if (!enabled)
                 return;
@@ -72,6 +93,9 @@ namespace Muks.DataBind
 
         private void OnDestroy()
         {
+#if UNITY_EDITOR
+            if (_editorSuppressionOwner != null) return;
+#endif
             _data.CallBack -= UpdateAction;
             _data = null;
             _action = null;

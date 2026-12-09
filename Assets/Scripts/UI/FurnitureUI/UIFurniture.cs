@@ -115,7 +115,7 @@ public class UIFurniture : MobileUIView
         {
             for (int floor = 0; floor < (int)ERestaurantFloorType.Length; floor++)
             {
-                int count = FurnitureDataManager.Instance.GetFurnitureDataList((FurnitureType)type, (ERestaurantFloorType)floor).Count;
+                int count = ViewCatalog((FurnitureType)type, (ERestaurantFloorType)floor, false).Count;
                 maxSlotCount = Mathf.Max(maxSlotCount, count);
             }
         }
@@ -127,6 +127,17 @@ public class UIFurniture : MobileUIView
         {
             int slotIndex = i;
             UIRestaurantAdminFoodTypeSlot slot = Instantiate(_slotPrefab, _slotParnet);
+#if UNITY_EDITOR
+            if (_editorPurchaseOwner != null)
+            {
+                RequireEditorPurchase();
+                foreach (var binding in slot.GetComponentsInChildren<ButtonGetter>(true))
+                {
+                    binding.BindEditorOwnedSuppression(_editorPurchaseOwner);
+                    binding.enabled = false;
+                }
+            }
+#endif
             slot.Init(() => OnSlotClicked(slotIndex));
             _slots.Add(slot);
             slot.gameObject.SetActive(false);
@@ -135,6 +146,16 @@ public class UIFurniture : MobileUIView
 
     private void SubscribeEvents()
     {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null)
+        {
+            RequireEditorPurchase();
+            _editorPurchaseStage.OnGiveFurnitureHandler += OnGiveEvent;
+            _editorPurchaseGold.Changed += OnChangeMoneyEvent;
+            _editorUiSubscribed = true;
+            return;
+        }
+#endif
         UserInfo.OnChangeFurnitureHandler += OnChangeFurnitureEvent;
         UserInfo.OnGiveFurnitureHandler += OnGiveEvent;
         UserInfo.OnGiveKitchenUtensilHandler += OnUnlockEvent;
@@ -150,6 +171,13 @@ public class UIFurniture : MobileUIView
 
     public override void Show()
     {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null)
+        {
+            RequireEditorPurchase();
+            if (!EditorOwnedUiPrepared) throw new InvalidOperationException("Owned shop must be prepared before Show.");
+        }
+#endif
         VisibleState = VisibleState.Appearing;
         if (!_entryPrepared)
             SetFurnitureDataOptimized(FurnitureType.Table1);
@@ -158,30 +186,52 @@ public class UIFurniture : MobileUIView
         _animeUI.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
         transform.SetAsLastSibling();
 
-        TweenData tween = _animeUI.TweenScale(_tmpScale, _showDuration, _showTweenMode);
-        tween.OnComplete(() =>
-        {
-            VisibleState = VisibleState.Appeared;
-            _canvasGroup.blocksRaycasts = true;
-            OnShowEvent?.Invoke();
-        });
+        ScheduleViewScale(_tmpScale, _showDuration, _showTweenMode, CompleteShow);
+    }
+
+    private void CompleteShow()
+    {
+        VisibleState = VisibleState.Appeared;
+        _canvasGroup.blocksRaycasts = true;
+        OnShowEvent?.Invoke();
     }
 
     public override void Hide()
     {
         VisibleState = VisibleState.Disappearing;
         _animeUI.SetActive(true);
-        _uiRestaurantAdmin.MainUISetActive(true);
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) RequireEditorPurchase();
+        else
+#endif
+            _uiRestaurantAdmin.MainUISetActive(true);
         transform.SetAsLastSibling();
         _canvasGroup.blocksRaycasts = false;
         _animeUI.transform.localScale = _tmpScale;
 
-        TweenData tween = _animeUI.TweenScale(new Vector3(0.3f, 0.3f, 0.3f), _hideDuration, _hideTweenMode);
-        tween.OnComplete(() =>
+        ScheduleViewScale(new Vector3(0.3f, 0.3f, 0.3f), _hideDuration, _hideTweenMode, CompleteHide);
+    }
+
+    private void CompleteHide()
+    {
+        VisibleState = VisibleState.Disappeared;
+        gameObject.SetActive(false);
+    }
+
+    private void ScheduleViewScale(Vector3 target, float duration, Ease ease, Action completed)
+    {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null)
         {
-            VisibleState = VisibleState.Disappeared;
-            gameObject.SetActive(false);
-        });
+            RequireEditorPurchase();
+            // Only the non-Play clock is replaced: the same authored pose and completion body apply.
+            _animeUI.transform.localScale = target;
+            completed();
+            return;
+        }
+#endif
+        TweenData tween = _animeUI.TweenScale(target, duration, ease);
+        tween.OnComplete(() => completed());
     }
 
     public void ShowUIFurniture(ERestaurantFloorType floorType, FurnitureType type)
@@ -226,7 +276,7 @@ public class UIFurniture : MobileUIView
     {
 
         _currentType = type;
-        _currentTypeDataList = FurnitureDataManager.Instance.GetSortFurnitureDataList(type, _currentFloorType);
+        _currentTypeDataList = ViewCatalog(type, _currentFloorType, true);
         string typeLabel = Utility.FurnitureTypeStringConverter(type);
         if (_typeText.text != typeLabel)
             _typeText.text = typeLabel;
@@ -238,7 +288,7 @@ public class UIFurniture : MobileUIView
 
     private void SetPreviewOptimized()
     {
-        FurnitureData equipData = UserInfo.GetEquipFurniture(UserInfo.CurrentStage, _currentFloorType, _currentType);
+        FurnitureData equipData = ViewEquipped(_currentFloorType, _currentType);
         FurnitureData previewData = equipData ?? (_currentTypeDataList.Count > 0 ? _currentTypeDataList[0] : null);
         _uiFurniturePreview.SetData(_currentFloorType, previewData);
     }
@@ -290,10 +340,9 @@ public class UIFurniture : MobileUIView
 
     private SlotState ComputeSlotState(FurnitureData data)
     {
-        EStage stage = UserInfo.CurrentStage;
-        if (UserInfo.IsGiveFurniture(stage, data))
+        if (ViewOwned(data))
         {
-            ERestaurantFloorType floorType = UserInfo.GetEquipFurnitureFloorType(stage, data);
+            ERestaurantFloorType floorType = ViewEquippedFloor(data);
             return floorType <= ERestaurantFloorType.Floor3
                 ? new SlotState(data, StateUse, (int)floorType, 0)
                 : new SlotState(data, StateOperate, 0, 0);
@@ -302,12 +351,12 @@ public class UIFurniture : MobileUIView
         if (!UnlockConditionManager.GetConditionEnabled(data.UnlockData))
             return new SlotState(data, StateLock, 0, 0);
 
-        if (!UserInfo.IsScoreValid(data))
+        if (!PurchaseScoreValid(data))
             return new SlotState(data, StateLowScore, data.BuyScore, 0);
 
         int price = data.BuyPrice;
         int moneyType = (int)data.MoneyType;
-        if (data.MoneyType == MoneyType.Gold && !UserInfo.IsMoneyValid(data))
+        if (data.MoneyType == MoneyType.Gold && !PurchaseGoldValid(data))
             return new SlotState(data, StateNoGold, price, moneyType);
         if (data.MoneyType == MoneyType.Dia && !UserInfo.IsDiaValid(data))
             return new SlotState(data, StateNoDia, price, moneyType);
@@ -427,6 +476,9 @@ public class UIFurniture : MobileUIView
 
     private void OnEquipButtonClicked(ERestaurantFloorType type, FurnitureData data)
     {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) throw new InvalidOperationException("Equipment is outside the owned shop UI slice.");
+#endif
         if (data == null)
         {
             SoundManager.Instance.PlayEffectAudio(EffectType.UI, _dequipSound);
@@ -443,10 +495,169 @@ public class UIFurniture : MobileUIView
         FlushDirty();
     }
 
+
+#if UNITY_EDITOR
+    // Bound only to a fresh inactive view; an ended owner never falls back to UserInfo.
+    private object _editorPurchaseOwner;
+    private Func<bool> _editorPurchaseCurrent;
+    private List<FurnitureData> _editorPurchaseCatalog;
+    private StageInfo _editorPurchaseStage;
+    private UserInfo.EditorOwnedGoldState _editorPurchaseGold;
+    private Func<int> _editorPurchaseScore;
+    private Action<string> _editorPurchaseRejected;
+    private FurnitureData _editorShopSelected;
+    private Action _editorUiButtonRequest;
+    private bool _editorUiSubscribed;
+    private bool _editorPreviewBound;
+    public bool EditorOwnedUiPrepared { get; private set; }
+    public void PrepareEditorOwnedShopUi(object owner, FurnitureData selected, Action onUiButtonRequest)
+    {
+        RequireEditorPurchase();
+        if (!ReferenceEquals(owner, _editorPurchaseOwner) || gameObject.activeInHierarchy || _isInitialized
+            || EditorOwnedUiPrepared || selected == null || !_editorPurchaseCatalog.Contains(selected)
+            || selected.Id != "TABLE01_01" || selected.MoneyType != MoneyType.Gold
+            || selected.UnlockData == null || selected.UnlockData.UnlockType != UnlockConditionType.None
+            || onUiButtonRequest == null || _uiFurniturePreview == null || _slotPrefab == null || _slotParnet == null)
+            throw new InvalidOperationException("Prepare one fresh inactive owned TABLE01_01 shop.");
+        _editorShopSelected = selected; _editorUiButtonRequest = onUiButtonRequest;
+        _uiFurniturePreview.BindEditorOwnedShopUi(owner, _editorPurchaseCurrent, _editorPurchaseStage,
+            _editorPurchaseGold, _editorPurchaseScore);
+        _editorPreviewBound = true;
+        Init();
+        _currentFloorType = selected.FloorType;
+        UpdateFloorUI();
+        SetFurnitureDataOptimized(selected.Type);
+        _entryPrepared = true;
+        EditorOwnedUiPrepared = true;
+    }
+    private void CloseEditorOwnedShopUi()
+    {
+        if (_editorUiSubscribed)
+        {
+            _editorPurchaseStage.OnGiveFurnitureHandler -= OnGiveEvent;
+            _editorPurchaseGold.Changed -= OnChangeMoneyEvent;
+        }
+        _editorUiSubscribed = false;
+        if (_editorPreviewBound && _uiFurniturePreview != null)
+            _uiFurniturePreview.CloseEditorOwnedShopUi(_editorPurchaseOwner);
+        _editorPreviewBound = false;
+        if (_leftArrowButton != null) _leftArrowButton.RemoveAllListeners();
+        if (_rightArrowButton != null) _rightArrowButton.RemoveAllListeners();
+        if (_slots != null)
+            foreach (var slot in _slots)
+                if (slot != null) DestroyImmediate(slot.gameObject);
+        _slots = null; _slotStates = null; _currentTypeDataList = null; _editorShopSelected = null;
+        _editorUiButtonRequest = null; _dirtyFlags = DirtyFlags.None; _entryPrepared = false;
+        EditorOwnedUiPrepared = false;
+    }
+    public void BindEditorOwnedPurchase(object owner, Func<bool> current, List<FurnitureData> catalog,
+        StageInfo stage, UserInfo.EditorOwnedGoldState gold, Func<int> score, Action<string> rejected)
+    {
+        if (owner == null || current == null || !current() || catalog == null || stage == null || gold == null
+            || score == null || rejected == null || _editorPurchaseOwner != null || gameObject.activeInHierarchy
+            || _isInitialized || _buyInProgress || OnBuyEvent != null)
+            throw new InvalidOperationException("Fresh inactive owned furniture view required before first dependency access.");
+        _editorPurchaseOwner = owner; _editorPurchaseCurrent = current; _editorPurchaseCatalog = catalog;
+        _editorPurchaseStage = stage; _editorPurchaseGold = gold; _editorPurchaseScore = score; _editorPurchaseRejected = rejected;
+    }
+    private void RequireEditorPurchase()
+    {
+        if (_editorPurchaseOwner == null || _editorPurchaseCurrent == null || !_editorPurchaseCurrent())
+            throw new InvalidOperationException("Furniture purchase owner ended; no global fallback.");
+    }
+    public void InvokeEditorOwnedPurchase(object owner, FurnitureData data)
+    {
+        RequireEditorPurchase();
+        if (!ReferenceEquals(owner, _editorPurchaseOwner) || gameObject.activeInHierarchy)
+            throw new InvalidOperationException("Different owner or active production view.");
+        OnBuyButtonClicked(data);
+    }
+    public void CloseEditorOwnedPurchase(object owner)
+    {
+        if (!ReferenceEquals(owner, _editorPurchaseOwner)) throw new InvalidOperationException("Different furniture owner.");
+        CloseEditorOwnedShopUi();
+        _editorPurchaseCurrent = () => false; _editorPurchaseCatalog = null; _editorPurchaseStage = null;
+        _editorPurchaseGold = null; _editorPurchaseScore = null; _editorPurchaseRejected = null;
+        OnBuyEvent = null; OnShowEvent = null;
+    }
+#endif
+    private List<FurnitureData> ViewCatalog(FurnitureType type, ERestaurantFloorType floor, bool sorted)
+    {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null)
+        {
+            RequireEditorPurchase();
+            if (_editorShopSelected == null) throw new InvalidOperationException("Owned visual catalog was not prepared.");
+            return _editorShopSelected.Type == type && _editorShopSelected.FloorType == floor
+                ? new List<FurnitureData> { _editorShopSelected } : new List<FurnitureData>();
+        }
+#endif
+        return sorted ? FurnitureDataManager.Instance.GetSortFurnitureDataList(type, floor)
+            : FurnitureDataManager.Instance.GetFurnitureDataList(type, floor);
+    }
+    private FurnitureData ViewEquipped(ERestaurantFloorType floor, FurnitureType type)
+    {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) { RequireEditorPurchase(); return _editorPurchaseStage.GetEquipFurniture(floor, type); }
+#endif
+        return UserInfo.GetEquipFurniture(UserInfo.CurrentStage, floor, type);
+    }
+    private bool ViewOwned(FurnitureData data)
+    {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) { RequireEditorPurchase(); return _editorPurchaseStage.IsGiveFurniture(data.Id); }
+#endif
+        return UserInfo.IsGiveFurniture(UserInfo.CurrentStage, data);
+    }
+    private ERestaurantFloorType ViewEquippedFloor(FurnitureData data)
+    {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) { RequireEditorPurchase(); return _editorPurchaseStage.GetEquipFurnitureFloorType(data); }
+#endif
+        return UserInfo.GetEquipFurnitureFloorType(UserInfo.CurrentStage, data);
+    }
+
+    private bool PurchaseRegistered(FurnitureData data)
+    {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) { RequireEditorPurchase(); return _editorPurchaseCatalog.Contains(data); }
+#endif
+        return FurnitureDataManager.Instance.GetFurnitureDataList().Contains(data);
+    }
+    private bool PurchaseOwned(EStage stage, FurnitureData data)
+    {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) { RequireEditorPurchase(); return _editorPurchaseStage.IsGiveFurniture(data.Id); }
+#endif
+        return UserInfo.IsGiveFurniture(stage, data.Id);
+    }
+    private bool PurchaseScoreValid(FurnitureData data)
+    {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) { RequireEditorPurchase(); return UserInfo.IsScoreValid(data, _editorPurchaseScore()); }
+#endif
+        return UserInfo.IsScoreValid(data);
+    }
+    private bool PurchaseGoldValid(FurnitureData data)
+    {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) { RequireEditorPurchase(); return UserInfo.IsMoneyValid(data, _editorPurchaseGold.Money); }
+#endif
+        return UserInfo.IsMoneyValid(data);
+    }
+
     private bool _buyInProgress;
 
     private void OnBuyButtonClicked(FurnitureData data)
     {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null && EditorOwnedUiPrepared)
+        {
+            RequireEditorPurchase();
+            if (!ReferenceEquals(data, _editorShopSelected)) throw new InvalidOperationException("Different owned shop selection.");
+            _editorUiButtonRequest();
+        }
+#endif
         if (_buyInProgress) return;
         _buyInProgress = true;
         try { BuyFurniture(data); }
@@ -457,26 +668,35 @@ public class UIFurniture : MobileUIView
     {
         if (data == null || string.IsNullOrWhiteSpace(data.Id) || data.BuyPrice < 0
             || (data.MoneyType != MoneyType.Gold && data.MoneyType != MoneyType.Dia)
-            || !FurnitureDataManager.Instance.GetFurnitureDataList().Contains(data)) return;
-        EStage stage = UserInfo.CurrentStage;
-        if (UserInfo.IsGiveFurniture(stage, data.Id))
+            || !PurchaseRegistered(data)) return;
+        EStage stage;
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) { RequireEditorPurchase(); stage = EStage.Stage1; }
+        else
+#endif
+            stage = UserInfo.CurrentStage;
+        if (PurchaseOwned(stage, data))
         {
             ShowPurchaseRejected("다시 시도해 주세요.");
             return;
         }
 
-        if (!UserInfo.IsScoreValid(data))
+        if (!PurchaseScoreValid(data))
         {
             ShowPurchaseRejected("평점이 부족합니다...");
             return;
         }
 
-        if (data.MoneyType == MoneyType.Gold && !UserInfo.IsMoneyValid(data))
+        if (data.MoneyType == MoneyType.Gold && !PurchaseGoldValid(data))
         {
             ShowPurchaseRejected("골드가 부족합니다...");
             return;
         }
 
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null && data.MoneyType != MoneyType.Gold)
+            throw new InvalidOperationException("Owned representative purchase supports Gold only.");
+#endif
         if (data.MoneyType == MoneyType.Dia && !UserInfo.IsDiaValid(data))
         {
             ShowPurchaseRejected("다이아가 부족합니다...");
@@ -484,7 +704,13 @@ public class UIFurniture : MobileUIView
         }
 
         if (data.MoneyType == MoneyType.Gold)
-            UserInfo.AddMoney(-data.BuyPrice);
+        {
+#if UNITY_EDITOR
+            if (_editorPurchaseOwner != null) { RequireEditorPurchase(); _editorPurchaseGold.AddMoney(-data.BuyPrice); }
+            else
+#endif
+                UserInfo.AddMoney(-data.BuyPrice);
+        }
         else if (data.MoneyType == MoneyType.Dia)
         {
             if (!UserInfo.TrySpendDia(data.BuyPrice, out string error))
@@ -494,15 +720,28 @@ public class UIFurniture : MobileUIView
             }
         }
 
-        UserInfo.GiveFurniture(stage, data);
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) { RequireEditorPurchase(); _editorPurchaseStage.GiveFurniture(data); }
+        else
+#endif
+            UserInfo.GiveFurniture(stage, data);
         FlushDirty();
         CompletePurchasePresentation();
     }
 
-    protected virtual void ShowPurchaseRejected(string error) => PopupManager.Instance.ShowDisplayText(error);
+    protected virtual void ShowPurchaseRejected(string error)
+    {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) { RequireEditorPurchase(); _editorPurchaseRejected(error); return; }
+#endif
+        PopupManager.Instance.ShowDisplayText(error);
+    }
 
     protected virtual void CompletePurchasePresentation()
     {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) { RequireEditorPurchase(); OnBuyEvent?.Invoke(); return; }
+#endif
         PopupManager.Instance.ShowDisplayText("새로운 가구를 구매했어요!");
         OnBuyEvent?.Invoke();
     }
@@ -573,7 +812,7 @@ public class UIFurniture : MobileUIView
             return false;
         if ((flags & (DirtyFlags.Ownership | DirtyFlags.Unlock | DirtyFlags.Placement)) != 0)
             return true;
-        if (UserInfo.IsGiveFurniture(UserInfo.CurrentStage, selected))
+        if (ViewOwned(selected))
             return false;
         if ((flags & DirtyFlags.Score) != 0)
             return true;
@@ -585,6 +824,9 @@ public class UIFurniture : MobileUIView
     }
     private void OnDestroy()
     {
+#if UNITY_EDITOR
+        if (_editorPurchaseOwner != null) { CloseEditorOwnedPurchase(_editorPurchaseOwner); return; }
+#endif
         UserInfo.OnChangeFurnitureHandler -= OnChangeFurnitureEvent;
         UserInfo.OnGiveFurnitureHandler -= OnGiveEvent;
         UserInfo.OnGiveKitchenUtensilHandler -= OnUnlockEvent;

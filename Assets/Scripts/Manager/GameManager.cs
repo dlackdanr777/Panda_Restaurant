@@ -482,6 +482,9 @@ public class GameManager : MonoBehaviour
 
     private void Awake()
     {
+#if UNITY_EDITOR
+        if (_editorFurnitureOwner != null) { RequireEditorFurnitureRating(); return; }
+#endif
         if (_instance != null && _instance != this)
         {
             Destroy(gameObject);
@@ -549,6 +552,9 @@ public class GameManager : MonoBehaviour
 
     private void OnDestroy()
     {
+#if UNITY_EDITOR
+        if (_editorFurnitureOwner != null) { CloseEditorOwnedFurnitureRating(_editorFurnitureOwner); return; }
+#endif
         _staffSkillEffectRegistry.ClearAll();
         _feverRuntimeContext.Reset();
         UserInfo.OnChangeFurnitureHandler -= OnChangeFurnitureEffectEvent;
@@ -565,11 +571,45 @@ public class GameManager : MonoBehaviour
         BackendManager.OnPauseHandler -= AsyncSaveGameData;
     }
 
+#if UNITY_EDITOR
+    private object _editorFurnitureOwner;
+    private Func<bool> _editorFurnitureCurrent;
+    private Func<List<FurnitureData>> _editorFurnitureList;
+    public void BindEditorOwnedFurnitureRating(object owner, Func<bool> current, Func<List<FurnitureData>> ownedList)
+    {
+        if (owner == null || current == null || !current() || ownedList == null || _editorFurnitureOwner != null
+            || gameObject.activeInHierarchy || ReferenceEquals(_instance, this))
+            throw new InvalidOperationException("Fresh inactive owned rating host required.");
+        _editorFurnitureOwner = owner; _editorFurnitureCurrent = current; _editorFurnitureList = ownedList;
+    }
+    private void RequireEditorFurnitureRating()
+    {
+        if (_editorFurnitureOwner == null || _editorFurnitureCurrent == null || !_editorFurnitureCurrent())
+            throw new InvalidOperationException("Owned rating host ended; no global fallback.");
+    }
+    public void InvokeEditorOwnedFurnitureRating(object owner)
+    {
+        RequireEditorFurnitureRating();
+        if (!ReferenceEquals(owner, _editorFurnitureOwner)) throw new InvalidOperationException("Different rating owner.");
+        OnGiveFurnitureEffectCheck();
+    }
+    public void CloseEditorOwnedFurnitureRating(object owner)
+    {
+        if (!ReferenceEquals(owner, _editorFurnitureOwner)) throw new InvalidOperationException("Different rating owner.");
+        _editorFurnitureCurrent = () => false; _editorFurnitureList = null; OnChangeScoreHandler = null;
+    }
+#endif
+
     private void OnGiveFurnitureEffectCheck()
     {
         _addFurnitureScore = 0;
         int addScore = 0;
-        List<FurnitureData> furnitureDataList = UserInfo.GetGiveFurnitureDataList(UserInfo.CurrentStage);
+        List<FurnitureData> furnitureDataList;
+#if UNITY_EDITOR
+        if (_editorFurnitureOwner != null) { RequireEditorFurnitureRating(); furnitureDataList = _editorFurnitureList(); }
+        else
+#endif
+            furnitureDataList = UserInfo.GetGiveFurnitureDataList(UserInfo.CurrentStage);
         for (int i = 0, cnt = furnitureDataList.Count; i < cnt; ++i)
         {
             FurnitureData data = furnitureDataList[i];

@@ -35,17 +35,26 @@ public class UIMoney : MonoBehaviour
 
     private void OnEnable()
     {
-        _currentMoney = UserInfo.Money;
-        _moneyText.text = Utility.ConvertToMoney(UserInfo.Money);
+        _currentMoney = ReadMoney();
+        _moneyText.text = Utility.ConvertToMoney(ReadMoney());
     }
 
 
     private void Init()
     {
 
-        _currentMoney = UserInfo.Money;
+        _currentMoney = ReadMoney();
         _tmpScale = _uiMoney.localScale;
 
+#if UNITY_EDITOR
+        if (_editorMoneyOwner != null)
+        {
+            RequireEditorMoney();
+            if (!_editorMoneyInitialized) _editorGold.Changed += OnChangeMoneyEvent;
+            _editorMoneyInitialized = true;
+            return;
+        }
+#endif
         UserInfo.OnChangeMoneyHandler += OnChangeMoneyEvent;
     }
 
@@ -67,16 +76,25 @@ public class UIMoney : MonoBehaviour
         if (!gameObject.activeInHierarchy)
             return;
 
-        long addMoney = UserInfo.Money - _currentMoney;
+        long addMoney = ReadMoney() - _currentMoney;
 
         if (addMoney == 0)
             return;
 
-        _currentMoney = UserInfo.Money;
+        _currentMoney = ReadMoney();
        
         if(_moneyAnimeRoutine != null)
             StopCoroutine( _moneyAnimeRoutine );
 
+#if UNITY_EDITOR
+        if (_editorMoneyOwner != null)
+        {
+            RequireEditorMoney();
+            _editorMoneyNotifications++;
+            _editorMoneyRoutine = AddMoneyAnime(addMoney);
+            return; // Selected numeric animation is pumped by the owner; unrelated pool/particle/tween effects are outside this UI check.
+        }
+#endif
         _moneyAnimeRoutine = StartCoroutine(AddMoneyAnime(addMoney));
 
         StartAnime();
@@ -104,8 +122,8 @@ public class UIMoney : MonoBehaviour
 
     private IEnumerator AddMoneyAnime(long addMoney)
     {
-        long startMoney = UserInfo.Money - addMoney;
-        long targetMoney = UserInfo.Money;
+        long startMoney = ReadMoney() - addMoney;
+        long targetMoney = ReadMoney();
         float time = 0; 
 
         while(time < 1)
@@ -114,15 +132,82 @@ public class UIMoney : MonoBehaviour
             time += 0.02f * 2.5f;
             yield return YieldCache.WaitForSeconds(0.02f);
         }
-        _moneyText.SetText(Utility.ConvertToMoney(UserInfo.Money));
+        _moneyText.SetText(Utility.ConvertToMoney(ReadMoney()));
     }
 
     private void OnDestroy()
     {
+#if UNITY_EDITOR
+        if (_editorMoneyOwner != null) { CloseEditorOwnedMoney(_editorMoneyOwner); return; }
+#endif
         UserInfo.OnChangeMoneyHandler -= OnChangeMoneyEvent;
         if (_moneyAnimeRoutine != null)
             StopCoroutine(_moneyAnimeRoutine);
         
         _moneyAnimeRoutine = null;        
     }
+
+    private long ReadMoney()
+    {
+#if UNITY_EDITOR
+        if (_editorMoneyOwner != null) { RequireEditorMoney(); return _editorGold.Money; }
+#endif
+        return UserInfo.Money;
+    }
+
+#if UNITY_EDITOR
+    private object _editorMoneyOwner;
+    private System.Func<bool> _editorMoneyCurrent;
+    private UserInfo.EditorOwnedGoldState _editorGold;
+    private bool _editorMoneyInitialized, _editorMoneyClosed;
+    private IEnumerator _editorMoneyRoutine;
+    private int _editorMoneyNotifications;
+    public TextMeshProUGUI EditorOwnedMoneyText => _editorMoneyOwner != null ? _moneyText : null;
+    public bool EditorOwnedMoneyPending => _editorMoneyRoutine != null;
+    public int EditorOwnedMoneyNotifications => _editorMoneyNotifications;
+    public void BindEditorOwnedMoney(object owner, System.Func<bool> current, UserInfo.EditorOwnedGoldState gold)
+    {
+        if (owner == null || current == null || !current() || gold == null || !gold.IsCurrent
+            || _editorMoneyOwner != null || gameObject.activeInHierarchy || _moneyAnimeRoutine != null)
+            throw new System.InvalidOperationException("Fresh inactive owned Gold UI required before initialization.");
+        _editorMoneyOwner = owner; _editorMoneyCurrent = current; _editorGold = gold;
+    }
+    private void RequireEditorMoney()
+    {
+        if (_editorMoneyOwner == null || _editorMoneyClosed || _editorMoneyCurrent == null || !_editorMoneyCurrent()
+            || _editorGold == null || !_editorGold.IsCurrent)
+            throw new System.InvalidOperationException("Gold UI owner ended; no live account fallback.");
+    }
+    public void InitializeEditorOwnedMoney(object owner)
+    {
+        RequireEditorMoney();
+        if (!ReferenceEquals(owner, _editorMoneyOwner) || gameObject.activeInHierarchy)
+            throw new System.InvalidOperationException("Only the inactive owner can initialize Gold UI.");
+        Init();
+    }
+    public void ObserveEditorOwnedEnable(object owner)
+    {
+        RequireEditorMoney();
+        if (!ReferenceEquals(owner, _editorMoneyOwner) || !_editorMoneyInitialized || !gameObject.activeInHierarchy)
+            throw new System.InvalidOperationException("Active initialized owned Gold UI required.");
+        OnEnable(); // Actual production binding, explicit because non-ExecuteAlways EditMode does not dispatch this lifecycle.
+    }
+    public bool TickEditorOwnedMoney(object owner)
+    {
+        RequireEditorMoney();
+        if (!ReferenceEquals(owner, _editorMoneyOwner)) throw new System.InvalidOperationException("Different Gold UI owner.");
+        if (_editorMoneyRoutine != null && !_editorMoneyRoutine.MoveNext()) _editorMoneyRoutine = null;
+        return _editorMoneyRoutine == null;
+    }
+    public void CloseEditorOwnedMoney(object owner)
+    {
+        if (!ReferenceEquals(owner, _editorMoneyOwner)) throw new System.InvalidOperationException("Different Gold UI owner.");
+        if (_editorMoneyClosed) return;
+        _editorMoneyClosed = true;
+        if (_editorGold != null && _editorMoneyInitialized) _editorGold.Changed -= OnChangeMoneyEvent;
+        (_editorMoneyRoutine as System.IDisposable)?.Dispose();
+        _editorMoneyRoutine = null; _editorMoneyInitialized = false;
+        _editorGold = null; _editorMoneyCurrent = () => false;
+    }
+#endif
 }

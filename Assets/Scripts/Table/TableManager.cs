@@ -27,8 +27,68 @@ public partial class TableManager : MonoBehaviour
 
     private object _executionIdentity;
 
+#if UNITY_EDITOR
+    private object _editorSettlementToken;
+    private Func<bool> _editorSettlementCurrent;
+    private float _editorSettlementFever;
+    private bool _editorSettlementWasBound;
+    public sealed class EditorSettlementAmounts
+    {
+        public int MenuPrice, OrderPrice, BaseTip, TipPayout;
+        public float FeverMultiplier;
+    }
+    public void BindEditorSettlementOwner(object token, Func<bool> current, float feverMultiplier)
+    {
+        if (token == null || current == null || !current() || gameObject.activeInHierarchy
+            || _executionIdentity != null || _editorSettlementWasBound
+            || float.IsNaN(feverMultiplier) || float.IsInfinity(feverMultiplier) || feverMultiplier < 0)
+            throw new InvalidOperationException("Fresh inactive settlement manager and explicit current owner required.");
+        _editorSettlementToken = token; _editorSettlementCurrent = current;
+        _editorSettlementFever = feverMultiplier; _editorSettlementWasBound = true;
+    }
+    public EditorSettlementAmounts EditorDropOwnedOrder(object token, TableData data, FoodData food, int recipeLevel,
+        float customerMultiplier, float restaurantMultiplier, float baseTipMultiplier, float satisfactionMultiplier,
+        float tipPayoutBonusPercent)
+    {
+        RequireEditorSettlement(token);
+        if (data == null || food == null || data.gameObject.activeInHierarchy
+            || !data.transform.IsChildOf(transform)
+            || data.TotalPrice != 0 || data.TotalTip != 0 || data.DropCoinAreas == null
+            || data.DropCoinAreas.Length != 1 || data.DropCoinAreas[0] == null
+            || !data.DropCoinAreas[0].IsEditorSettlementOwnedBy(token)
+            || data.ChairTrs == null || data.ChairTrs.Length != 1 || data.ChairTrs[0] == null || data.SitIndex != 0)
+            throw new InvalidOperationException("One fresh owned table/coin area is required.");
+        // Same scalar calculations as OnCustomerSeating; no customer/manager/static lookup.
+        int menu = food.GetSellPrice(recipeLevel);
+        int price = CalculateSingleOrderPrice(menu, customerMultiplier, restaurantMultiplier);
+        int tip = CalculateSingleOrderTip(menu, baseTipMultiplier, satisfactionMultiplier);
+        var amounts = new EditorSettlementAmounts { MenuPrice = menu, OrderPrice = price, BaseTip = tip,
+            TipPayout = StaffPaymentTipCalculator.CalculateFoodPaymentTipPayout(tip, tipPayoutBonusPercent),
+            FeverMultiplier = _editorSettlementFever };
+        data.TotalPrice += price; data.TotalTip += tip;
+        StartCoinAnime(data); // Production amount truncation and DropCoin path; tip remains separate/uncollected.
+        return amounts;
+    }
+    public void ReleaseEditorSettlementOwner(object token)
+    {
+        if (!_editorSettlementWasBound || !ReferenceEquals(token, _editorSettlementToken)
+            || _editorSettlementCurrent == null || _editorSettlementCurrent())
+            throw new InvalidOperationException("Only the ended exact settlement owner may release the manager.");
+        _editorSettlementToken = null; _editorSettlementCurrent = null;
+    }
+    private void RequireEditorSettlement(object token)
+    {
+        if (!_editorSettlementWasBound || token == null || !ReferenceEquals(token, _editorSettlementToken)
+            || _editorSettlementCurrent == null || !_editorSettlementCurrent())
+            throw new InvalidOperationException("Settlement owner ended or differs; no global fallback.");
+    }
+#endif
+
     private void OnEnable()
     {
+#if UNITY_EDITOR
+        if (_editorSettlementWasBound) return;
+#endif
         _executionIdentity = new object();
         LoadingSceneManager.OnLoadSceneHandler += InvalidateExecution;
     }
@@ -42,6 +102,9 @@ public partial class TableManager : MonoBehaviour
 
     private void OnDisable()
     {
+#if UNITY_EDITOR
+        if (_editorSettlementWasBound) return;
+#endif
         InvalidateExecution();
         LoadingSceneManager.OnLoadSceneHandler -= InvalidateExecution;
     }
@@ -524,11 +587,11 @@ public partial class TableManager : MonoBehaviour
         });
         order = cookingData.Identity;
 
-        int tip = Mathf.FloorToInt(foodData.GetSellPrice(foodLevel) * GameManager.Instance.TipMul * _satisfactionSystem.AddCustomerTipMul(data.CurrentCustomer.NormalCustomerData.TendencyType));
+        int tip = CalculateSingleOrderTip(foodData.GetSellPrice(foodLevel), GameManager.Instance.TipMul, _satisfactionSystem.AddCustomerTipMul(data.CurrentCustomer.NormalCustomerData.TendencyType));
         data.TotalTip += tip;
         data.CurrentFood = cookingData;
 
-        int totalPrice = (int)(cookingData.Price * data.CurrentCustomer.CurrentFoodPriceMul * GameManager.Instance.GetFoodPriceMul(data.FloorType, foodData.FoodType));
+        int totalPrice = CalculateSingleOrderPrice(cookingData.Price, data.CurrentCustomer.CurrentFoodPriceMul, GameManager.Instance.GetFoodPriceMul(data.FloorType, foodData.FoodType));
         data.TotalPrice += totalPrice;
         data.OrderButton.SetData(foodData);
 
@@ -882,6 +945,14 @@ public partial class TableManager : MonoBehaviour
 
         float feverFoodPriceMultiplier = 1f;
         GameManager existingGameManager;
+#if UNITY_EDITOR
+        if (_editorSettlementWasBound)
+        {
+            RequireEditorSettlement(_editorSettlementToken);
+            feverFoodPriceMultiplier = _editorSettlementFever;
+        }
+        else
+#endif
         if (GameManager.TryGetExistingInstance(out existingGameManager))
         {
             feverFoodPriceMultiplier =
@@ -893,6 +964,12 @@ public partial class TableManager : MonoBehaviour
         data.TotalPrice = 0;
         data.TotalTip = 0;
     }
+
+    // Preserve Single evaluation order and conversion from the original seating path.
+    private static int CalculateSingleOrderPrice(float cookingPrice, float customerMultiplier, float restaurantMultiplier)
+        => (int)(cookingPrice * customerMultiplier * restaurantMultiplier);
+    private static int CalculateSingleOrderTip(int menuPrice, float baseTipMultiplier, float satisfactionMultiplier)
+        => Mathf.FloorToInt(menuPrice * baseTipMultiplier * satisfactionMultiplier);
 
 
     private void StartGarbageAnime(TableData data)
@@ -1203,6 +1280,9 @@ public KitchenBurnerData GetMinDistanceBurner(Vector3 startPos, List<KitchenBurn
 
     private void OnDestroy()
     {
+#if UNITY_EDITOR
+        if (_editorSettlementWasBound) return;
+#endif
         InvalidateExecution();
         LoadingSceneManager.OnLoadSceneHandler -= InvalidateExecution;
         _customerController.OnChangeCustomerHandler -= UpdateTable;

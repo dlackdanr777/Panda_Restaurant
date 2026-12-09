@@ -27,11 +27,15 @@ public sealed class GachaCollectionPreviewSceneWitness
     public int DirtySceneCount { get; }
     public int UserSceneCount { get; }
     public bool HasUndoHistoryEvidence { get; }
+    public string CaptureStartedUtc { get; }
+    public string CaptureFinishedUtc { get; }
 
     private GachaCollectionPreviewSceneWitness(Scene[] additionalScenes)
     {
+        CaptureStartedUtc = DateTime.UtcNow.ToString("o");
         _additionalScenes = additionalScenes ?? new Scene[0];
         _state = ReadState(_additionalScenes, out int dirty, out int sceneCount, out bool undoHistory);
+        CaptureFinishedUtc = DateTime.UtcNow.ToString("o");
         DirtySceneCount = dirty;
         UserSceneCount = sceneCount;
         HasUndoHistoryEvidence = undoHistory;
@@ -42,6 +46,87 @@ public sealed class GachaCollectionPreviewSceneWitness
 
     public static GachaCollectionPreviewSceneWitness Capture(params Scene[] additionalScenes)
         => new GachaCollectionPreviewSceneWitness(additionalScenes);
+
+    // Diagnostics use only the two already captured maps. They never serialize a live
+    // Scene again, invoke user serialization callbacks, or expose user JSON/Undo labels.
+    public object CapturedDiagnostics() => new
+    {
+        schema = "workspace-components-v1", CaptureStartedUtc, CaptureFinishedUtc,
+        Fingerprint, UserSceneCount, DirtySceneCount, HasUndoHistoryEvidence,
+        components = ComponentNames.Select(name => ComponentDigest(_state, name)).ToArray(),
+        fields = _state.Keys.Select(key => new { key, component = ComponentName(key), value = FieldDigest(_state, key) }).ToArray()
+    };
+
+    public object CompareCaptured(GachaCollectionPreviewSceneWitness after)
+    {
+        if (after == null) return new { available = false, reason = "정리 후 저장된 Scene 증거가 없습니다." };
+        var keys = _state.Keys.Union(after._state.Keys).OrderBy(key => key, StringComparer.Ordinal);
+        return new
+        {
+            available = true, beforeFingerprint = Fingerprint, afterFingerprint = after.Fingerprint,
+            equal = Fingerprint == after.Fingerprint,
+            components = ComponentNames.Select(name => new
+            {
+                name, before = ComponentDigest(_state, name), after = ComponentDigest(after._state, name),
+                equal = ComponentText(_state, name) == ComponentText(after._state, name)
+            }).ToArray(),
+            changedFields = keys.Where(key => !_state.TryGetValue(key, out string previous)
+                || !after._state.TryGetValue(key, out string current) || previous != current)
+                .Select(key => new { key, component = ComponentName(key),
+                    before = FieldDigest(_state, key), after = FieldDigest(after._state, key) }).ToArray()
+        };
+    }
+
+    // Small input-time markers deliberately avoid ReadState/ToJson/GetRecords.
+    // Full scene captures remain the existing before/after pair only.
+    public static object ReadInteractionDiagnostics()
+    {
+        string selection = string.Join(",", Selection.instanceIDs);
+        return new { utc = DateTime.UtcNow.ToString("o"), undoGroup = Undo.GetCurrentGroup(),
+            undoNameHash = Digest(Undo.GetCurrentGroupName() ?? ""), selectionHash = Digest(selection),
+            selectionActive = Selection.activeInstanceID, selectionContext = Id(Selection.activeContext) };
+    }
+
+    private static readonly string[] ComponentNames =
+        { "A.SceneContent", "B.SceneState", "C.Selection", "D.Undo", "E.EditorContext" };
+
+    private static string ComponentName(string key)
+    {
+        if (key.StartsWith("selection.", StringComparison.Ordinal)) return "C.Selection";
+        if (key.StartsWith("undo.", StringComparison.Ordinal)) return "D.Undo";
+        if (key.Contains(".object[") || key.EndsWith(".roots", StringComparison.Ordinal)) return "A.SceneContent";
+        if (key.StartsWith("scene[", StringComparison.Ordinal) || key == "workspace.sceneOrder"
+            || key == "workspace.activeScene" || key == "workspace.setup") return "B.SceneState";
+        return "E.EditorContext";
+    }
+
+    private static string ComponentText(SortedDictionary<string, string> values, string name)
+        => string.Join("\n", values.Where(pair => ComponentName(pair.Key) == name).Select(pair => pair.Key + "=" + pair.Value));
+
+    private static object ComponentDigest(SortedDictionary<string, string> values, string name)
+    {
+        string text = ComponentText(values, name);
+        int count = values.Count(pair => ComponentName(pair.Key) == name);
+        return new { name, present = count != 0, keyCount = count, characterLength = text.Length,
+            utf8Length = Encoding.UTF8.GetByteCount(text), sha256 = Digest(text) };
+    }
+
+    private static object FieldDigest(SortedDictionary<string, string> values, string key)
+    {
+        bool present = values.TryGetValue(key, out string value);
+        // Only the numeric Undo group index is emitted as a value; all arbitrary text is hashed.
+        int group;
+        return new { present, characterLength = present ? value.Length : (int?)null,
+            utf8Length = present ? Encoding.UTF8.GetByteCount(value) : (int?)null,
+            sha256 = present ? Digest(value) : null,
+            undoGroup = present && key == "undo.group" && int.TryParse(value, out group) ? group : (int?)null };
+    }
+
+    private static string Digest(string value)
+    {
+        using (var sha = SHA256.Create())
+            return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(value))).Replace("-", "");
+    }
 
     public string[] Differences()
     {

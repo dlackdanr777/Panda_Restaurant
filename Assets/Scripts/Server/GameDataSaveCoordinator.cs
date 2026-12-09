@@ -10,6 +10,330 @@ namespace Muks.BackEnd
     /// </summary>
     public sealed class GameDataSaveCoordinator
     {
+#if UNITY_EDITOR
+        // Lifetime authority is created with the destination, never attached to an ordinary coordinator.
+        private readonly EditorMemoryScope _editorMemoryScope;
+        private bool _editorDisposed, _editorCloseInvalidating;
+        private readonly string _editorCoordinatorId = Guid.NewGuid().ToString("N");
+        private GameDataSaveCoordinator(EditorMemoryScope scope, GameDataSingleUpdate updater,
+            Func<Param> createLatestAutosave, Func<bool> isCurrent)
+            : this(scope.Target, updater, createLatestAutosave, isSessionCurrent: isCurrent)
+        { _editorMemoryScope = scope; }
+#endif
+        private bool EditorDisposed
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return _editorDisposed;
+#else
+                return false;
+#endif
+            }
+        }
+        private bool IsEditorMemoryCoordinator
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return _editorMemoryScope != null;
+#else
+                return false;
+#endif
+            }
+        }
+        private bool EditorEntryBlocked
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return _editorDisposed || _editorMemoryScope != null && !_editorMemoryScope.IsOpen;
+#else
+                return false;
+#endif
+            }
+        }
+        private IDisposable EnterEditorCall()
+        {
+#if UNITY_EDITOR
+            return _editorMemoryScope?.EnterCoordinatorCall(this);
+#else
+            return null;
+#endif
+        }
+#if UNITY_EDITOR
+        public sealed class EditorMemoryWrite
+        {
+            public string RequestId, Kind, Table, Account, Row, Status = "Pending", Error, LateRejectionReason;
+            public long Sequence;
+            public Newtonsoft.Json.Linq.JObject Payload;
+            public bool CallbackRunning, CallbackCompleted;
+            public int LateRejected;
+            internal EditorMemoryWrite Copy() => new EditorMemoryWrite {
+                RequestId = RequestId, Kind = Kind, Table = Table, Account = Account, Row = Row,
+                Status = Status, Error = Error, LateRejectionReason = LateRejectionReason, Sequence = Sequence,
+                Payload = Payload == null ? null : (Newtonsoft.Json.Linq.JObject)Payload.DeepClone(),
+                CallbackRunning = CallbackRunning, CallbackCompleted = CallbackCompleted, LateRejected = LateRejected };
+        }
+        public sealed class EditorMemoryRequestSnapshot
+        {
+            public string RequestId, Status, Error, ReceiptDisposition, ReceiptReason;
+            public bool ReceiptSendStarted;
+            internal EditorMemoryRequestSnapshot Copy() => (EditorMemoryRequestSnapshot)MemberwiseClone();
+        }
+        public sealed class EditorMemorySnapshot
+        {
+            public string ScopeId, Account, GameRow, CoordinatorId, TransactionState, StateBeforeClose, CloseReason, Error;
+            public string LastError, CurrentRequestId, CurrentPayloadJson, LastReceiptRequestId, LastReceiptDisposition,
+                LastReceiptReason, ResponseStatusCode, ResponseErrorCode, ActiveOperation;
+            public bool LastReceiptSendStarted, HasMailLease;
+            public List<EditorMemoryRequestSnapshot> Requests = new List<EditorMemoryRequestSnapshot>();
+            public bool Closing, Disposed, RowsDiscarded, RegisteredInstance, AnyTargetBlocked, SendInvoked;
+            public int EntryDepth, CallbackDepth, PendingCallbacks, WriteCount, CompletedCallbacks, CancelledWrites,
+                OtherMatchingRegistrations, ActiveRequestCount, PendingBatchCount;
+            public long DroppedResponses;
+            public Dictionary<string, string> Rows = new Dictionary<string, string>(StringComparer.Ordinal);
+            internal EditorMemorySnapshot Copy()
+            {
+                var copy = (EditorMemorySnapshot)MemberwiseClone(); copy.Rows = new Dictionary<string, string>(Rows, StringComparer.Ordinal);
+                copy.Requests = new List<EditorMemoryRequestSnapshot>(); foreach (var request in Requests) copy.Requests.Add(request.Copy()); return copy;
+            }
+        }
+        public sealed class EditorMemoryScope
+        {
+            private sealed class MemoryRow { internal string Row; internal Newtonsoft.Json.Linq.JObject Values; }
+            private sealed class PendingWrite { internal EditorMemoryWrite Record; internal Action<bool> Callback; }
+            private sealed class EntryLease : IDisposable
+            {
+                private EditorMemoryScope owner;
+                internal EntryLease(EditorMemoryScope source) { owner = source; source.entryDepth++; }
+                public void Dispose()
+                {
+                    var scope = owner; if (scope == null) return;
+                    scope.CheckThread(); owner = null; scope.entryDepth--;
+                }
+            }
+            // The only updater used by the private QA coordinator constructor. No caller Update delegate exists.
+            private sealed class MemoryUpdateTransport : IGameDataUpdateTransport
+            {
+                private readonly EditorMemoryScope scope;
+                internal MemoryUpdateTransport(EditorMemoryScope value) { scope = value; }
+                public void UpdateOnce(GameDataSaveIdentity identity, Param values,
+                    Action<GameDataSaveIdentity, GameDataRawResponse> response)
+                {
+                    scope.RequireOpen(scope.owner);
+                    if (identity == null || !scope.Target.Matches(identity.Target))
+                        throw new InvalidOperationException("Different owned memory target.");
+                    scope.Queue(scope.owner, "GameData", "GameData", identity.Target.AccountInDate,
+                        identity.Target.RowInDate, Newtonsoft.Json.Linq.JObject.Parse(values.GetJson()),
+                        success => response(identity, new GameDataRawResponse(success, success ? "204" : "500", null, "Owned memory response")));
+                }
+            }
+            private readonly object owner;
+            private readonly int threadId = System.Threading.Thread.CurrentThread.ManagedThreadId;
+            private readonly Dictionary<string, MemoryRow> rows = new Dictionary<string, MemoryRow>(StringComparer.Ordinal);
+            private readonly List<PendingWrite> writes = new List<PendingWrite>();
+            private readonly string scopeId = Guid.NewGuid().ToString("N");
+            private readonly GameDataSaveTarget target;
+            private GameDataSaveCoordinator coordinator;
+            private bool closing, disposed, rowsDiscarded, creationAttempted;
+            private int entryDepth, callbackDepth;
+            private long droppedResponses;
+            private string closeReason, error, closeError;
+            private EditorMemorySnapshot beforeClose;
+            private List<EditorMemoryRequestSnapshot> terminalRequests;
+            private string terminalOperation;
+            public event Action<EditorMemoryWrite> RequestQueued;
+            public event Action<EditorMemoryWrite> ResponseDelivered;
+            public bool IsOpen => !closing && !disposed;
+            public bool IsClosing => closing;
+            public bool IsDisposed => disposed;
+            public GameDataSaveCoordinator CurrentCoordinator => coordinator;
+            public GameDataSaveTarget Target => target;
+            public EditorMemorySnapshot BeforeClose => beforeClose?.Copy();
+            private EditorMemoryScope(object token, string account, string gameRow)
+            {
+                owner = token ?? throw new ArgumentNullException(nameof(token));
+                target = new GameDataSaveTarget(account, gameRow);
+                if (!target.IsValid) throw new ArgumentException("Explicit owned memory target required.");
+            }
+            public static EditorMemoryScope Create(object owner, string account, string gameRow) => new EditorMemoryScope(owner, account, gameRow);
+            private void CheckThread()
+            { if (System.Threading.Thread.CurrentThread.ManagedThreadId != threadId) throw new InvalidOperationException("Owned memory is confined to its creation thread."); }
+            private void RequireOwner(object token)
+            { CheckThread(); if (!ReferenceEquals(owner, token)) throw new InvalidOperationException("Different memory owner."); }
+            private void RequireOpen(object token)
+            { RequireOwner(token); if (!IsOpen) throw new InvalidOperationException("Owned memory lifetime has ended."); }
+            public bool Owns(object token) { CheckThread(); return ReferenceEquals(owner, token); }
+            public IDisposable EnterLease(object token, string phase)
+            { RequireOpen(token); if (string.IsNullOrWhiteSpace(phase)) throw new ArgumentException("Explicit entry phase required."); return new EntryLease(this); }
+            internal IDisposable EnterCoordinatorCall(GameDataSaveCoordinator expected)
+            {
+                RequireOpen(owner);
+                if (!ReferenceEquals(expected, coordinator)) throw new InvalidOperationException("Different coordinator entry.");
+                return new EntryLease(this);
+            }
+            public void InitializeRow(object token, string table, string row, Newtonsoft.Json.Linq.JObject value)
+            {
+                RequireOpen(token);
+                if (writes.Count != 0 || string.IsNullOrWhiteSpace(table) || string.IsNullOrWhiteSpace(row) || value == null || rows.ContainsKey(table))
+                    throw new InvalidOperationException("Only a fresh owned memory row may be initialized.");
+                if (table == "GameData" && row != target.RowInDate) throw new InvalidOperationException("Different GameData row.");
+                rows.Add(table, new MemoryRow { Row = row, Values = (Newtonsoft.Json.Linq.JObject)value.DeepClone() });
+            }
+            public void ReplaceInitialRow(object token, string table, string row, Newtonsoft.Json.Linq.JObject value)
+            {
+                RequireOpen(token);
+                if (creationAttempted || coordinator != null || writes.Count != 0 || value == null
+                    || !rows.TryGetValue(table, out var existing) || existing.Row != row)
+                    throw new InvalidOperationException("Only the same initial row before coordinator creation may be seeded.");
+                existing.Values = (Newtonsoft.Json.Linq.JObject)value.DeepClone();
+            }
+            private MemoryRow RequireRow(object token, string table, string account, string row)
+            {
+                RequireOpen(token);
+                if (account != target.AccountInDate || !rows.TryGetValue(table, out var found) || found.Row != row)
+                    throw new InvalidOperationException("The memory destination does not belong to this scope.");
+                return found;
+            }
+            public Newtonsoft.Json.Linq.JObject ReadRow(object token, string table, string account, string row) =>
+                (Newtonsoft.Json.Linq.JObject)RequireRow(token, table, account, row).Values.DeepClone();
+            public GameDataSaveCoordinator CreateCoordinator(object token, Func<GameDataSaveReadiness> readiness,
+                Func<Param> latest, Func<bool> current, Func<GameDataSaveIdentity, GameDataSavePayload, string> validateRequest)
+            {
+                RequireOpen(token);
+                if (creationAttempted || coordinator != null || writes.Count != 0 || callbackDepth != 0
+                    || !rows.ContainsKey("GameData") || readiness == null || latest == null || current == null || validateRequest == null)
+                    throw new InvalidOperationException("A coordinator can only be created once from fresh owned memory.");
+                creationAttempted = true;
+                var updater = new GameDataSingleUpdate(() => { RequireOpen(owner); return readiness(); },
+                    new MemoryUpdateTransport(this), () => IsOpen && current(),
+                    validateRequest: (identity, payload) => { RequireOpen(owner); return validateRequest(identity, payload); });
+                coordinator = new GameDataSaveCoordinator(this, updater,
+                    () => { RequireOpen(owner); return latest(); }, () => IsOpen && current());
+                return coordinator;
+            }
+            public string Queue(object token, string kind, string table, string account, string row,
+                Newtonsoft.Json.Linq.JObject payload, Action<bool> callback)
+            {
+                RequireRow(token, table, account, row);
+                if (payload == null || callback == null || string.IsNullOrWhiteSpace(kind)) throw new ArgumentException("Memory write snapshot and callback required.");
+                using (EnterLease(token, "queue"))
+                {
+                    var record = new EditorMemoryWrite { RequestId = "owned-memory:" + Guid.NewGuid().ToString("N"),
+                        Kind = kind, Table = table, Account = account, Row = row, Sequence = writes.Count + 1L,
+                        Payload = (Newtonsoft.Json.Linq.JObject)payload.DeepClone() };
+                    var pending = new PendingWrite { Record = record, Callback = callback }; writes.Add(pending);
+                    try { RequestQueued?.Invoke(record.Copy()); }
+                    catch (Exception ex) { record.Status = "Failure"; record.Error = ex.GetType().Name + ": " + ex.Message; pending.Callback = null; throw; }
+                    return record.RequestId;
+                }
+            }
+            public List<EditorMemoryWrite> Writes()
+            { CheckThread(); var result = new List<EditorMemoryWrite>(); foreach (var p in writes) result.Add(p.Record.Copy()); return result; }
+            public bool Reply(object token, string requestId, bool success)
+            {
+                RequireOwner(token);
+                PendingWrite pending = null; foreach (var item in writes) if (item.Record.RequestId == requestId) { pending = item; break; }
+                if (pending == null) return false;
+                if (!IsOpen)
+                { droppedResponses++; pending.Record.LateRejected++; pending.Record.LateRejectionReason = closeReason ?? "Owned memory ended"; return false; }
+                if (pending.Record.Status != "Pending") return false;
+                using (EnterLease(token, "response"))
+                {
+                    var record = pending.Record; var row = RequireRow(token, record.Table, record.Account, record.Row);
+                    record.Status = success ? "Success" : "Failure";
+                    if (success) foreach (var value in record.Payload.Properties()) row.Values[value.Name] = value.Value.DeepClone();
+                    var callback = pending.Callback; pending.Callback = null; record.CallbackRunning = true; callbackDepth++;
+                    try
+                    {
+                        ResponseDelivered?.Invoke(record.Copy());
+                        if (!IsOpen) { droppedResponses++; record.LateRejected++; record.LateRejectionReason = closeReason; return false; }
+                        callback(success); record.CallbackCompleted = true; return true;
+                    }
+                    catch (Exception ex) { record.Error = ex.GetType().Name + ": " + ex.Message; return false; }
+                    finally { record.CallbackRunning = false; callbackDepth--; }
+                }
+            }
+            public void RequestClose(object token, string reason)
+            {
+                RequireOwner(token); if (closing || disposed) return;
+                closeReason = reason ?? "Owned memory ending"; beforeClose = Snapshot(); closing = true;
+                // Close before invalidating production: reentrant calls cannot enter any callback or destination.
+                if (coordinator != null)
+                {
+                    coordinator._editorCloseInvalidating = true;
+                    try { coordinator.InvalidateSession(); }
+                    catch (Exception ex) { closeError = error = "Coordinator close: " + ex.GetType().Name + ": " + ex.Message; }
+                    finally { coordinator._editorCloseInvalidating = false; }
+                }
+                foreach (var p in writes) { if (p.Record.Status == "Pending") p.Record.Status = "Cancelled"; p.Callback = null; }
+                RequestQueued = null; ResponseDelivered = null;
+            }
+            public bool TryDispose(object token, GameDataSaveCoordinator expectedCoordinator, out EditorMemorySnapshot snapshot)
+            {
+                CheckThread(); error = closeError;
+                if (!ReferenceEquals(owner, token) || !ReferenceEquals(coordinator, expectedCoordinator))
+                { error = "Wrong owner or coordinator; no destination/registration was released."; snapshot = Snapshot(); return false; }
+                if (disposed) { snapshot = Snapshot(); return true; }
+                if (closeError != null) { snapshot = Snapshot(); return false; }
+                if (!closing) { error = "RequestClose is required before disposal."; snapshot = Snapshot(); return false; }
+                if (coordinator != null && coordinator._mailLease != null)
+                { error = "An external mail reservation cannot be released by memory disposal."; snapshot = Snapshot(); return false; }
+                if (entryDepth != 0 || callbackDepth != 0 || coordinator != null && coordinator._pumping)
+                { error = "Owned entry/callback has not returned; disposal is deferred."; snapshot = Snapshot(); return false; }
+                foreach (var p in writes)
+                    if (p.Callback != null || p.Record.CallbackRunning)
+                    { error = "A memory callback is still reachable."; snapshot = Snapshot(); return false; }
+                if (coordinator != null && (!ReferenceEquals(coordinator._editorMemoryScope, this) || !ReferenceEquals(coordinator._target, target)))
+                { error = "The original destination/coordinator binding changed."; snapshot = Snapshot(); return false; }
+                var terminal = Snapshot(); terminalRequests = terminal.Requests; terminalOperation = terminal.ActiveOperation;
+                // Destination disposal is performed here, not accepted as a caller-supplied assertion.
+                rows.Clear(); rowsDiscarded = true;
+                if (coordinator != null)
+                {
+                    coordinator._editorDisposed = true; // Latch before dropping any registration.
+                    coordinator._active = null; coordinator._pending.Clear(); coordinator._autosaveNeeded = false;
+                    coordinator._watchedIdentity = null;
+                    BlockedCoordinators.Remove(coordinator); // Exact instance, never account/row-wide.
+                }
+                disposed = true; snapshot = Snapshot(); return true;
+            }
+            public EditorMemorySnapshot Snapshot()
+            {
+                CheckThread();
+                var value = new EditorMemorySnapshot { ScopeId = scopeId, Account = target.AccountInDate, GameRow = target.RowInDate,
+                    CoordinatorId = coordinator?._editorCoordinatorId, TransactionState = coordinator?.State.ToString(),
+                    StateBeforeClose = beforeClose?.TransactionState, CloseReason = closeReason, Error = error,
+                    Closing = closing, Disposed = disposed, RowsDiscarded = rowsDiscarded, EntryDepth = entryDepth,
+                    CallbackDepth = callbackDepth, WriteCount = writes.Count, DroppedResponses = droppedResponses,
+                    RegisteredInstance = coordinator != null && BlockedCoordinators.Contains(coordinator),
+                    AnyTargetBlocked = IsTargetBlocked(target), SendInvoked = coordinator?._sendInvoked ?? false,
+                    ActiveRequestCount = coordinator?._active?.Requests.Count ?? 0, PendingBatchCount = coordinator?._pending.Count ?? 0,
+                    HasMailLease = coordinator?._mailLease != null,
+                    LastError = coordinator?.LastError, CurrentRequestId = coordinator?.CurrentIdentity?.RequestId,
+                    CurrentPayloadJson = coordinator?.CurrentPayload?.Json, LastReceiptRequestId = coordinator?.LastReceipt?.Identity?.RequestId,
+                    LastReceiptDisposition = coordinator?.LastReceipt?.Disposition.ToString(), LastReceiptReason = coordinator?.LastReceipt?.Reason,
+                    LastReceiptSendStarted = coordinator?.LastReceipt?.SendStarted ?? false,
+                    ResponseStatusCode = coordinator?.LastReceipt?.RawResponse?.StatusCode, ResponseErrorCode = coordinator?.LastReceipt?.RawResponse?.ErrorCode,
+                    ActiveOperation = terminalOperation ?? (coordinator?._active == null ? null : coordinator._active.Tutorial != null ? "FirstTutorial"
+                        : coordinator._active.IsAutosave ? "Autosave" : coordinator._active.Purchase != null ? "StaffPurchase"
+                        : coordinator._active.Migration != null ? "StaffMigration" : coordinator._active.QuestStaffGrant != null ? "QuestStaffGrant" : "Save") };
+                if (terminalRequests != null) foreach (var request in terminalRequests) value.Requests.Add(request.Copy());
+                else if (coordinator?._active != null)
+                    foreach (var request in coordinator._active.Requests)
+                        value.Requests.Add(new EditorMemoryRequestSnapshot { RequestId = request.Identity?.RequestId, Status = request.Status.ToString(),
+                            Error = request.Error, ReceiptDisposition = request.Receipt?.Disposition.ToString(), ReceiptReason = request.Receipt?.Reason,
+                            ReceiptSendStarted = request.Receipt?.SendStarted ?? false });
+                foreach (var other in BlockedCoordinators)
+                    if (!ReferenceEquals(other, coordinator) && other._target.Matches(target)) value.OtherMatchingRegistrations++;
+                foreach (var row in rows) value.Rows.Add(row.Key, row.Value.Values.ToString(Newtonsoft.Json.Formatting.None));
+                foreach (var p in writes) { if (p.Callback != null) value.PendingCallbacks++; if (p.Record.CallbackCompleted) value.CompletedCallbacks++; if (p.Record.Status == "Cancelled") value.CancelledWrites++; }
+                return value;
+            }
+        }
+#endif
+
         // 준비부터 완료 처리까지 대상 소유권을 유지한다. 미해결 전송은 강한 참조로 남긴다.
         // 메인 스레드 전용. 재로그인/새 조정기로 이전 전송의 소유권을 우회할 수 없다.
         private static readonly HashSet<GameDataSaveCoordinator> BlockedCoordinators =
@@ -66,6 +390,9 @@ namespace Muks.BackEnd
             get => _state;
             private set
             {
+#if UNITY_EDITOR
+                if (_editorDisposed || _editorMemoryScope != null && _editorMemoryScope.IsClosing && !_editorCloseInvalidating) return;
+#endif
                 _state = value;
                 if (value == GameDataSaveCoordinatorState.Idle) BlockedCoordinators.Remove(this);
                 else BlockedCoordinators.Add(this);
@@ -80,7 +407,7 @@ namespace Muks.BackEnd
                 return false;
             }
         }
-        public bool CanStartPurchase => !_invalidated && State == GameDataSaveCoordinatorState.Idle
+        public bool CanStartPurchase => !EditorEntryBlocked && !_invalidated && State == GameDataSaveCoordinatorState.Idle
             && _pending.Count == 0 && !HasPendingAutosave && !_pumping && !IsTargetOwnedByOther(_target, this);
         public GameDataSaveIdentity CurrentIdentity { get; private set; }
         public GameDataSavePayload CurrentPayload { get; private set; }
@@ -128,10 +455,14 @@ namespace Muks.BackEnd
 
         internal GameDataSaveRequest StartFirstTutorial(FirstTutorialExecution tutorial)
         {
-            if (!EnsureSession() || !CanStartPurchase) return GameDataSaveRequest.Rejected("저장 작업 완료를 기다려 주세요.");
-            var batch = new SaveBatch(tutorial.Identity, false, tutorial.CreateValuesUnderProtection, tutorial: tutorial);
-            var request = new GameDataSaveRequest(tutorial.Identity, tutorial.ConfirmGameData, null);
-            tutorial.AttachRequest(request); batch.Requests.Add(request); _pending.AddLast(batch); Pump(); return request;
+            if (EditorEntryBlocked) return GameDataSaveRequest.Rejected("Owned memory ended.");
+            using (EnterEditorCall())
+            {
+                if (!EnsureSession() || !CanStartPurchase) return GameDataSaveRequest.Rejected("저장 작업 완료를 기다려 주세요.");
+                var batch = new SaveBatch(tutorial.Identity, false, tutorial.CreateValuesUnderProtection, tutorial: tutorial);
+                var request = new GameDataSaveRequest(tutorial.Identity, tutorial.ConfirmGameData, null);
+                tutorial.AttachRequest(request); batch.Requests.Add(request); _pending.AddLast(batch); Pump(); return request;
+            }
         }
 
         internal static bool IsQuestStaffGrantTargetProtected(GameDataSaveTarget target)
@@ -143,31 +474,43 @@ namespace Muks.BackEnd
         }
         internal GameDataSaveRequest StartQuestStaffGrant(QuestStaffGrantExecution operation)
         {
-            if (!EnsureSession() || !CanStartPurchase) return GameDataSaveRequest.Rejected("다른 작업의 완료를 기다려 주세요.");
-            var batch = new SaveBatch(operation.Identity, false, operation.CreateValuesUnderProtection, questStaffGrant: operation);
-            var request = new GameDataSaveRequest(operation.Identity, operation.Confirm, null);
-            operation.AttachRequest(request); batch.Requests.Add(request); _pending.AddLast(batch); Pump(); return request;
+            if (EditorEntryBlocked) return GameDataSaveRequest.Rejected("Owned memory ended.");
+            using (EnterEditorCall())
+            {
+                if (!EnsureSession() || !CanStartPurchase) return GameDataSaveRequest.Rejected("다른 작업의 완료를 기다려 주세요.");
+                var batch = new SaveBatch(operation.Identity, false, operation.CreateValuesUnderProtection, questStaffGrant: operation);
+                var request = new GameDataSaveRequest(operation.Identity, operation.Confirm, null);
+                operation.AttachRequest(request); batch.Requests.Add(request); _pending.AddLast(batch); Pump(); return request;
+            }
         }
 
         internal void FinishFirstTutorialStage(FirstTutorialExecution tutorial, bool success, string error)
         {
-            if (!ReferenceEquals(ActiveFirstTutorial, tutorial) || State != GameDataSaveCoordinatorState.WaitingForTutorialStage || !EnsureSession()) return;
-            if (!success) { LastError = error; State = GameDataSaveCoordinatorState.Indeterminate; return; }
-            _active = null; _sendInvoked = false; LastError = null; State = GameDataSaveCoordinatorState.Idle; Pump();
+            if (EditorEntryBlocked) return;
+            using (EnterEditorCall())
+            {
+                if (!ReferenceEquals(ActiveFirstTutorial, tutorial) || State != GameDataSaveCoordinatorState.WaitingForTutorialStage || !EnsureSession()) return;
+                if (!success) { LastError = error; State = GameDataSaveCoordinatorState.Indeterminate; return; }
+                _active = null; _sendInvoked = false; LastError = null; State = GameDataSaveCoordinatorState.Idle; Pump();
+            }
         }
 
         // Unlike ordinary saves/migrations, purchases never wait for a FIFO slot. Protection precedes RNG.
         internal GameDataSaveRequest StartStaffPurchase(StaffGachaPurchaseExecution purchase)
         {
-            if (!EnsureSession() || !CanStartPurchase)
-                return GameDataSaveRequest.Rejected("다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.");
-            var batch = new SaveBatch(purchase.Identity, false, purchase.CreateValuesUnderProtection, purchase: purchase);
-            var request = new GameDataSaveRequest(purchase.Identity, purchase.Confirm, purchase.OnSaveStateChanged);
-            purchase.AttachRequest(request);
-            batch.Requests.Add(request);
-            _pending.AddLast(batch);
-            Pump();
-            return request;
+            if (EditorEntryBlocked) return GameDataSaveRequest.Rejected("Owned memory ended.");
+            using (EnterEditorCall())
+            {
+                if (!EnsureSession() || !CanStartPurchase)
+                    return GameDataSaveRequest.Rejected("다른 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.");
+                var batch = new SaveBatch(purchase.Identity, false, purchase.CreateValuesUnderProtection, purchase: purchase);
+                var request = new GameDataSaveRequest(purchase.Identity, purchase.Confirm, purchase.OnSaveStateChanged);
+                purchase.AttachRequest(request);
+                batch.Requests.Add(request);
+                _pending.AddLast(batch);
+                Pump();
+                return request;
+            }
         }
 
         public GameDataSaveCoordinator(GameDataSaveTarget target, GameDataSingleUpdate updater,
@@ -189,37 +532,47 @@ namespace Muks.BackEnd
         internal bool TryReserveForMail(GameDataRestoreQuery query, Func<bool> isQueryCurrent,
             out GameDataMailSaveLease lease, out string error)
         {
-            lease = null;
-            error = null;
-            if (query == null || isQueryCurrent == null || !_target.IsValid
-                || !string.Equals(query.AccountInDate, _target.AccountInDate, StringComparison.Ordinal))
-            { error = "우편 수령에 필요한 현재 계정·복원 행 근거가 없습니다."; return false; }
-            if (!EnsureSession() || !ReadCurrent(isQueryCurrent) || !EnsureSession())
-            { error = "우편 수령 전 인증·복원 세션이 변경되었습니다."; return false; }
-            if (!CanStartPurchase || _mailLease != null)
-            { error = "진행 중이거나 미해결인 저장이 있어 우편을 수령할 수 없습니다."; return false; }
-            _mailLease = new GameDataMailSaveLease(this, query, _target, isQueryCurrent);
-            State = GameDataSaveCoordinatorState.ReservedForMail;
-            LastError = null;
-            lease = _mailLease;
-            return true;
+            if (IsEditorMemoryCoordinator || EditorEntryBlocked)
+            { lease = null; error = "Mail operations are outside an owned Editor memory coordinator."; return false; }
+            using (EnterEditorCall())
+            {
+                lease = null;
+                error = null;
+                if (query == null || isQueryCurrent == null || !_target.IsValid
+                    || !string.Equals(query.AccountInDate, _target.AccountInDate, StringComparison.Ordinal))
+                { error = "우편 수령에 필요한 현재 계정·복원 행 근거가 없습니다."; return false; }
+                if (!EnsureSession() || !ReadCurrent(isQueryCurrent) || !EnsureSession())
+                { error = "우편 수령 전 인증·복원 세션이 변경되었습니다."; return false; }
+                if (!CanStartPurchase || _mailLease != null)
+                { error = "진행 중이거나 미해결인 저장이 있어 우편을 수령할 수 없습니다."; return false; }
+                _mailLease = new GameDataMailSaveLease(this, query, _target, isQueryCurrent);
+                State = GameDataSaveCoordinatorState.ReservedForMail;
+                LastError = null;
+                lease = _mailLease;
+                return true;
+            }
         }
 
         internal bool IsMailLeaseCurrent(GameDataMailSaveLease lease)
         {
-            if (lease == null || !ReferenceEquals(_mailLease, lease)
-                || State != GameDataSaveCoordinatorState.ReservedForMail || !EnsureSession()) return false;
-            if (!ReadCurrent(lease.IsQueryCurrent))
+            if (IsEditorMemoryCoordinator || EditorEntryBlocked) return false;
+            using (EnterEditorCall())
             {
-                InvalidateSession();
-                return false;
+                if (lease == null || !ReferenceEquals(_mailLease, lease)
+                    || State != GameDataSaveCoordinatorState.ReservedForMail || !EnsureSession()) return false;
+                if (!ReadCurrent(lease.IsQueryCurrent))
+                {
+                    InvalidateSession();
+                    return false;
+                }
+                return EnsureSession() && ReferenceEquals(_mailLease, lease)
+                    && State == GameDataSaveCoordinatorState.ReservedForMail;
             }
-            return EnsureSession() && ReferenceEquals(_mailLease, lease)
-                && State == GameDataSaveCoordinatorState.ReservedForMail;
         }
 
         internal bool TryMarkMailRequestStarted(GameDataMailSaveLease lease)
         {
+            if (IsEditorMemoryCoordinator || EditorEntryBlocked) return false;
             if (!IsMailLeaseCurrent(lease) || lease.IsIndeterminate) return false;
             // 동일 고정 ID batch의 다음 우편은 호출자가 순차 응답을 확인한 뒤 시작한다.
             lease.HasRequestStarted = true;
@@ -228,6 +581,7 @@ namespace Muks.BackEnd
 
         internal void MarkMailIndeterminate(GameDataMailSaveLease lease, string reason)
         {
+            if (IsEditorMemoryCoordinator || EditorEntryBlocked) return;
             if (!IsMailLeaseCurrent(lease) || !lease.HasRequestStarted) return;
             lease.IsIndeterminate = true;
             lease.Error = reason ?? "우편 수령 결과를 확인하지 못했습니다. 저장 예약을 유지합니다.";
@@ -237,6 +591,7 @@ namespace Muks.BackEnd
 
         internal bool TryReleaseMail(GameDataMailSaveLease lease, bool knownOutcome)
         {
+            if (IsEditorMemoryCoordinator || EditorEntryBlocked) return false;
             if (!IsMailLeaseCurrent(lease) || knownOutcome != lease.HasRequestStarted) return false;
             _mailLease = null; // 후속 factory/콜백 재진입보다 먼저 이전 lease를 종료한다.
             LastError = null;
@@ -259,8 +614,11 @@ namespace Muks.BackEnd
         }
 
         // Only a validated Backend migration intent can obtain this protected FIFO slot.
-        internal GameDataSaveRequest EnqueueStaffMigration(StaffMigrationExecution migration) =>
-            Enqueue(migration.CreateValuesUnderProtection, false, migration.Confirm, null, null, migration);
+        internal GameDataSaveRequest EnqueueStaffMigration(StaffMigrationExecution migration)
+        {
+            if (EditorEntryBlocked) return GameDataSaveRequest.Rejected("Owned memory ended.");
+            return Enqueue(migration.CreateValuesUnderProtection, false, migration.Confirm, null, null, migration);
+        }
 
         /// <summary>맨 뒤의 미전송 자동 저장만 병합한다. 중간의 부분 갱신을 앞지르지 않는다.</summary>
         public GameDataSaveRequest RequestAutosave(Action<GameDataSaveReceipt> onConfirmed = null,
@@ -273,32 +631,36 @@ namespace Muks.BackEnd
             Action<GameDataSaveReceipt> onConfirmed, Action<GameDataSaveRequest> onStateChanged,
             Func<bool> autosaveGuard, StaffMigrationExecution migration = null)
         {
-            if (!EnsureSession()) return GameDataSaveRequest.Rejected("인증·복원 세션이 무효화되었습니다.");
-            string error = factory == null ? "저장 자료 생성 함수가 필요합니다."
-                : !_target.IsValid ? "저장 대상이 유효하지 않습니다."
-                : IsStopped ? "선행 저장 결과가 미해결 상태입니다."
-                : IsTargetOwnedByOther(_target, this) ? "같은 GameData 행을 다른 저장 작업이 소유하고 있습니다." : null;
-            if (error != null)
+            if (EditorEntryBlocked) return GameDataSaveRequest.Rejected("Owned memory ended.");
+            using (EnterEditorCall())
             {
-                var rejected = GameDataSaveRequest.Rejected(error);
-                rejected.OnStateChanged = onStateChanged;
-                Notify(rejected);
-                rejected.ClearCallbacks();
-                return rejected;
-            }
+                if (!EnsureSession()) return GameDataSaveRequest.Rejected("인증·복원 세션이 무효화되었습니다.");
+                string error = factory == null ? "저장 자료 생성 함수가 필요합니다."
+                    : !_target.IsValid ? "저장 대상이 유효하지 않습니다."
+                    : IsStopped ? "선행 저장 결과가 미해결 상태입니다."
+                    : IsTargetOwnedByOther(_target, this) ? "같은 GameData 행을 다른 저장 작업이 소유하고 있습니다." : null;
+                if (error != null)
+                {
+                    var rejected = GameDataSaveRequest.Rejected(error);
+                    rejected.OnStateChanged = onStateChanged;
+                    Notify(rejected);
+                    rejected.ClearCallbacks();
+                    return rejected;
+                }
 
-            SaveBatch batch = autosave && _pending.Last != null && _pending.Last.Value.IsAutosave
-                && Equals(_pending.Last.Value.AutosaveGuard, autosaveGuard)
-                ? _pending.Last.Value : null;
-            if (batch == null)
-            {
-                batch = new SaveBatch(migration?.Identity ?? NextIdentity(), autosave, factory, autosaveGuard, migration);
-                _pending.AddLast(batch);
+                SaveBatch batch = autosave && _pending.Last != null && _pending.Last.Value.IsAutosave
+                    && Equals(_pending.Last.Value.AutosaveGuard, autosaveGuard)
+                    ? _pending.Last.Value : null;
+                if (batch == null)
+                {
+                    batch = new SaveBatch(migration?.Identity ?? NextIdentity(), autosave, factory, autosaveGuard, migration);
+                    _pending.AddLast(batch);
+                }
+                var request = new GameDataSaveRequest(batch.Identity, onConfirmed, onStateChanged);
+                batch.Requests.Add(request);
+                Pump();
+                return request;
             }
-            var request = new GameDataSaveRequest(batch.Identity, onConfirmed, onStateChanged);
-            batch.Requests.Add(request);
-            Pump();
-            return request;
         }
 
         /// <summary>
@@ -309,20 +671,24 @@ namespace Muks.BackEnd
         public bool TryStartPurchase(GameDataSaveIdentity identity, Func<Param> createValues,
             Action<GameDataSaveReceipt> onConfirmed, out string error, Action<GameDataSaveRequest> onStateChanged = null)
         {
-            error = null;
-            if (!EnsureSession()) { error = "인증·복원 세션이 무효화되었습니다."; return false; }
-            if (!CanStartPurchase) { error = "선행 저장 또는 확정 처리가 끝나지 않았습니다."; return false; }
-            if (createValues == null || onConfirmed == null)
-            { error = "최신 구매 자료 생성과 성공 확정 처리 콜백이 필요합니다."; return false; }
-            if (identity == null || !identity.IsValid || !_target.Matches(identity.Target) || _usedIds.Contains(identity.RequestId))
-            { error = "저장 대상/요청 ID가 잘못되었거나 이 조정기에서 이미 사용되었습니다."; return false; }
-            var batch = new SaveBatch(identity, false, createValues);
-            var request = new GameDataSaveRequest(identity, onConfirmed, onStateChanged);
-            batch.Requests.Add(request);
-            _pending.AddLast(batch);
-            Pump();
-            error = request.Error;
-            return request.Status != GameDataSaveRequestStatus.RejectedBeforeSend;
+            if (EditorEntryBlocked) { error = "Owned memory ended."; return false; }
+            using (EnterEditorCall())
+            {
+                error = null;
+                if (!EnsureSession()) { error = "인증·복원 세션이 무효화되었습니다."; return false; }
+                if (!CanStartPurchase) { error = "선행 저장 또는 확정 처리가 끝나지 않았습니다."; return false; }
+                if (createValues == null || onConfirmed == null)
+                { error = "최신 구매 자료 생성과 성공 확정 처리 콜백이 필요합니다."; return false; }
+                if (identity == null || !identity.IsValid || !_target.Matches(identity.Target) || _usedIds.Contains(identity.RequestId))
+                { error = "저장 대상/요청 ID가 잘못되었거나 이 조정기에서 이미 사용되었습니다."; return false; }
+                var batch = new SaveBatch(identity, false, createValues);
+                var request = new GameDataSaveRequest(identity, onConfirmed, onStateChanged);
+                batch.Requests.Add(request);
+                _pending.AddLast(batch);
+                Pump();
+                error = request.Error;
+                return request.Status != GameDataSaveRequestStatus.RejectedBeforeSend;
+            }
         }
 
         /// <summary>Param을 보관하지 않고 dirty 표시만 합친다. 실패/미확정의 재전송이나 잠금 해제 수단이 아니다.</summary>
@@ -337,6 +703,7 @@ namespace Muks.BackEnd
         /// <summary>전송 전 대기는 폐기하지만 이미 전송된 원본/소유권은 지우지 않는다.</summary>
         public void InvalidateSession()
         {
+            if (EditorDisposed) return;
             if (_invalidated) return;
             _invalidated = true;
             _autosaveNeeded = false;
@@ -385,7 +752,7 @@ namespace Muks.BackEnd
         /// </summary>
         public bool MarkResponseMissing(GameDataSaveIdentity identity, string reason)
         {
-            if (State != GameDataSaveCoordinatorState.Sending || !MatchesCurrent(identity)) return false;
+            if (EditorEntryBlocked || State != GameDataSaveCoordinatorState.Sending || !MatchesCurrent(identity)) return false;
             HandleReceipt(GameDataSaveReceipt.Unknown(CurrentIdentity, CurrentPayload, reason ?? "응답이 확인되지 않았습니다."));
             return true;
         }
@@ -395,6 +762,7 @@ namespace Muks.BackEnd
         /// </summary>
         internal void UseResponseClocks(Func<double> monotonicSeconds, Func<double> wallSeconds)
         {
+            if (EditorEntryBlocked) throw new InvalidOperationException("Owned memory ended.");
             if (monotonicSeconds == null || wallSeconds == null) throw new ArgumentNullException(nameof(monotonicSeconds));
             if (_watchedIdentity != null && State == GameDataSaveCoordinatorState.Sending)
                 throw new InvalidOperationException("응답 감시 중에는 시계를 바꿀 수 없습니다.");
@@ -409,15 +777,21 @@ namespace Muks.BackEnd
         /// </summary>
         public bool PollResponseTimeout(double limitSeconds, string reason)
         {
-            var identity = _watchedIdentity;
-            if (identity == null) return false;
-            if (State != GameDataSaveCoordinatorState.Sending || !ReferenceEquals(identity, CurrentIdentity))
-            { _watchedIdentity = null; return false; }
-            if (!(limitSeconds > 0)) return false;
-            if (_monotonicSeconds() - _watchMonotonicStart < limitSeconds
-                && _wallSeconds() - _watchWallStart < limitSeconds) return false;
-            _watchedIdentity = null; // 알림 콜백 재진입 전에 감시를 종료한다.
-            return MarkResponseMissing(identity, reason);
+            if (EditorEntryBlocked) return false;
+            using (EnterEditorCall())
+            {
+                var identity = _watchedIdentity;
+                if (identity == null) return false;
+                if (State != GameDataSaveCoordinatorState.Sending || !ReferenceEquals(identity, CurrentIdentity))
+                { _watchedIdentity = null; return false; }
+                if (!(limitSeconds > 0)) return false;
+                double monotonicElapsed = _monotonicSeconds() - _watchMonotonicStart;
+                if (EditorEntryBlocked) return false;
+                if (monotonicElapsed < limitSeconds)
+                { double wallElapsed = _wallSeconds() - _watchWallStart; if (EditorEntryBlocked || wallElapsed < limitSeconds) return false; }
+                _watchedIdentity = null; // 알림 콜백 재진입 전에 감시를 종료한다.
+                return MarkResponseMissing(identity, reason);
+            }
         }
 
         private bool IsStopped => State == GameDataSaveCoordinatorState.Indeterminate
@@ -426,14 +800,19 @@ namespace Muks.BackEnd
 
         private bool EnsureSession()
         {
-            if (_invalidated) return false;
-            bool current;
-            // An external coordinator must inherit its production updater's frozen session too.
-            // A caller-provided predicate cannot revive an updater from an older authentication/query.
-            try { current = _updater.IsSessionCurrent() && (_isSessionCurrent == null || _isSessionCurrent()); }
-            catch { current = false; }
-            if (!current) InvalidateSession();
-            return current;
+            if (EditorEntryBlocked) return false;
+            using (EnterEditorCall())
+            {
+                if (EditorEntryBlocked || _invalidated) return false;
+                bool current;
+                // An external coordinator must inherit its production updater's frozen session too.
+                // A caller-provided predicate cannot revive an updater from an older authentication/query.
+                try { current = _updater.IsSessionCurrent(); if (EditorEntryBlocked) return false; current = current && (_isSessionCurrent == null || _isSessionCurrent()); }
+                catch { current = false; }
+                if (EditorEntryBlocked) return false;
+                if (!current) InvalidateSession();
+                return current;
+            }
         }
 
         private GameDataSaveIdentity NextIdentity()
@@ -441,6 +820,7 @@ namespace Muks.BackEnd
 
         private bool PrepareAndSend(SaveBatch batch)
         {
+            if (EditorEntryBlocked) return false;
             if (!EnsureSession()) { AbandonBeforeSend(batch, "이전 세션의 저장입니다."); return false; }
             if (IsTargetOwnedByOther(_target, this))
             { RejectBeforeSend(batch, "다른 저장 작업이 같은 GameData 행을 소유하고 있습니다."); return false; }
@@ -491,7 +871,9 @@ namespace Muks.BackEnd
             if (!EnsureSession()) return false;
             _watchedIdentity = batch.Identity;
             _watchMonotonicStart = _monotonicSeconds();
+            if (EditorEntryBlocked) return false;
             _watchWallStart = _wallSeconds();
+            if (EditorEntryBlocked) return false;
             _sendInvoked = true; // 이후 전송 전 거절 receipt가 오면 미전송임을 다시 확정할 수 있다.
             _updater.Send(batch.Identity, payload, HandleReceipt);
             if (LastReceipt != null && batch.Identity.Matches(LastReceipt.Identity)
@@ -502,118 +884,131 @@ namespace Muks.BackEnd
 
         private void HandleReceipt(GameDataSaveReceipt receipt)
         {
-            // A later Stage failure does not reopen the already committed GameData phase.
-            if (_active?.Tutorial?.CoreCommitted == true) return;
-            if (receipt == null || _active == null || !MatchesCurrent(receipt.Identity) ||
-                (State != GameDataSaveCoordinatorState.Sending && State != GameDataSaveCoordinatorState.Indeterminate
-                    && State != GameDataSaveCoordinatorState.InvalidatedAfterSend)) return;
-            if (!EnsureSession())
+            if (EditorEntryBlocked) return;
+            using (EnterEditorCall())
             {
-                // Send 내부 마지막 gate의 거절이면 실제 미전송이 입증되므로 그때만 소유권 해제.
-                if (!receipt.SendStarted && receipt.Disposition == GameDataSaveDisposition.RejectedBeforeSend)
-                { RejectBeforeSend(_active, receipt.Reason); return; }
-                if (LastReceipt?.Disposition == GameDataSaveDisposition.SuccessConfirmed) return;
-                if (LastReceipt?.RawResponse == null || receipt.RawResponse != null) LastReceipt = receipt;
-                foreach (GameDataSaveRequest request in _active.Requests)
-                    if (request.Status != GameDataSaveRequestStatus.SuccessConfirmed)
-                        request.SetState(GameDataSaveRequestStatus.InvalidatedAfterSend, LastReceipt, LastError);
-                return;
-            }
-            if (receipt.Disposition == GameDataSaveDisposition.Indeterminate)
-            {
-                // 응답 유실 알림 뒤 실제 오류 응답이 도착해도 raw 정보는 보존한다. 잠금은 그대로 유지한다.
-                if (State == GameDataSaveCoordinatorState.Indeterminate &&
-                    LastReceipt?.RawResponse != null && receipt.RawResponse == null) return;
-                LastReceipt = receipt;
-                LastError = receipt.Reason;
-                State = GameDataSaveCoordinatorState.Indeterminate;
-                SetActiveState(GameDataSaveRequestStatus.Indeterminate, receipt, LastError);
-                return;
-            }
-            if (receipt.Disposition == GameDataSaveDisposition.RejectedBeforeSend)
-            {
-                // SDK에 들어가기 전에 거절된 경우만 idle로 되돌린다. 후속 자동 전송은 여기서 하지 않는다.
-                if (State != GameDataSaveCoordinatorState.Sending || receipt.SendStarted) return;
-                RejectBeforeSend(_active, receipt.Reason);
-                return;
-            }
-            if (receipt.Disposition != GameDataSaveDisposition.SuccessConfirmed) return;
-
-            LastReceipt = receipt;
-            State = GameDataSaveCoordinatorState.ApplyingConfirmedState; // 완료 전달/재진입보다 먼저 확정
-            SaveBatch completed = _active;
-            try
-            {
-                if (completed.IsAutosave) _onAutosaveConfirmed?.Invoke(receipt);
-                if (!EnsureSession()) return;
-                // 완료 목록은 이미 활성 배치로 분리되었다. 재진입 요청은 반드시 다음 배치에 들어간다.
-                foreach (GameDataSaveRequest request in completed.Requests)
+                // A later Stage failure does not reopen the already committed GameData phase.
+                if (_active?.Tutorial?.CoreCommitted == true) return;
+                if (receipt == null || _active == null || !MatchesCurrent(receipt.Identity) ||
+                    (State != GameDataSaveCoordinatorState.Sending && State != GameDataSaveCoordinatorState.Indeterminate
+                        && State != GameDataSaveCoordinatorState.InvalidatedAfterSend)) return;
+                if (!EnsureSession())
                 {
-                    if (!EnsureSession()) return;
-                    Action<GameDataSaveReceipt> callback = request.OnConfirmed;
-                    request.OnConfirmed = null;
-                    callback?.Invoke(receipt);
-                    if (!EnsureSession()) return;
-                    request.SetState(GameDataSaveRequestStatus.SuccessConfirmed, receipt, null);
-                    request.ClearCallbacks();
+                    if (EditorEntryBlocked) return;
+                    // Send 내부 마지막 gate의 거절이면 실제 미전송이 입증되므로 그때만 소유권 해제.
+                    if (!receipt.SendStarted && receipt.Disposition == GameDataSaveDisposition.RejectedBeforeSend)
+                    { RejectBeforeSend(_active, receipt.Reason); return; }
+                    if (LastReceipt?.Disposition == GameDataSaveDisposition.SuccessConfirmed) return;
+                    if (LastReceipt?.RawResponse == null || receipt.RawResponse != null) LastReceipt = receipt;
+                    foreach (GameDataSaveRequest request in _active.Requests)
+                        if (request.Status != GameDataSaveRequestStatus.SuccessConfirmed)
+                            request.SetState(GameDataSaveRequestStatus.InvalidatedAfterSend, LastReceipt, LastError);
+                    return;
                 }
+                if (receipt.Disposition == GameDataSaveDisposition.Indeterminate)
+                {
+                    // 응답 유실 알림 뒤 실제 오류 응답이 도착해도 raw 정보는 보존한다. 잠금은 그대로 유지한다.
+                    if (State == GameDataSaveCoordinatorState.Indeterminate &&
+                        LastReceipt?.RawResponse != null && receipt.RawResponse == null) return;
+                    LastReceipt = receipt;
+                    LastError = receipt.Reason;
+                    State = GameDataSaveCoordinatorState.Indeterminate;
+                    SetActiveState(GameDataSaveRequestStatus.Indeterminate, receipt, LastError);
+                    return;
+                }
+                if (receipt.Disposition == GameDataSaveDisposition.RejectedBeforeSend)
+                {
+                    // SDK에 들어가기 전에 거절된 경우만 idle로 되돌린다. 후속 자동 전송은 여기서 하지 않는다.
+                    if (State != GameDataSaveCoordinatorState.Sending || receipt.SendStarted) return;
+                    RejectBeforeSend(_active, receipt.Reason);
+                    return;
+                }
+                if (receipt.Disposition != GameDataSaveDisposition.SuccessConfirmed) return;
+
+                LastReceipt = receipt;
+                State = GameDataSaveCoordinatorState.ApplyingConfirmedState; // 완료 전달/재진입보다 먼저 확정
+                SaveBatch completed = _active;
+                try
+                {
+                    if (completed.IsAutosave) _onAutosaveConfirmed?.Invoke(receipt);
+                    if (!EnsureSession()) return;
+                    // 완료 목록은 이미 활성 배치로 분리되었다. 재진입 요청은 반드시 다음 배치에 들어간다.
+                    foreach (GameDataSaveRequest request in completed.Requests)
+                    {
+                        if (!EnsureSession()) return;
+                        Action<GameDataSaveReceipt> callback = request.OnConfirmed;
+                        request.OnConfirmed = null;
+                        callback?.Invoke(receipt);
+                        if (!EnsureSession()) return;
+                        request.SetState(GameDataSaveRequestStatus.SuccessConfirmed, receipt, null);
+                        request.ClearCallbacks();
+                    }
+                }
+                catch (Exception ex) { FailLocalCompletion(receipt, ex); return; }
+                if (completed.Tutorial != null)
+                {
+                    State = GameDataSaveCoordinatorState.WaitingForTutorialStage;
+                    completed.Tutorial.AfterGameDataConfirmed();
+                    return;
+                }
+                _active = null;
+                _sendInvoked = false;
+                LastError = null;
+                State = GameDataSaveCoordinatorState.Idle;
+                Pump();
             }
-            catch (Exception ex) { FailLocalCompletion(receipt, ex); return; }
-            if (completed.Tutorial != null)
-            {
-                State = GameDataSaveCoordinatorState.WaitingForTutorialStage;
-                completed.Tutorial.AfterGameDataConfirmed();
-                return;
-            }
-            _active = null;
-            _sendInvoked = false;
-            LastError = null;
-            State = GameDataSaveCoordinatorState.Idle;
-            Pump();
         }
 
         private void Pump()
         {
-            if (_pumping || State != GameDataSaveCoordinatorState.Idle || !EnsureSession()) return;
-            _pumping = true;
-            try
+            if (EditorEntryBlocked) return;
+            using (EnterEditorCall())
             {
-                if (_autosaveNeeded)
+                if (_pumping || State != GameDataSaveCoordinatorState.Idle || !EnsureSession()) return;
+                _pumping = true;
+                try
                 {
-                    _autosaveNeeded = false;
-                    SaveBatch batch = _pending.Last != null && _pending.Last.Value.IsAutosave
-                        && _pending.Last.Value.AutosaveGuard == null
-                        ? _pending.Last.Value : new SaveBatch(NextIdentity(), true, _createLatestAutosave);
-                    if (_pending.Last == null || !ReferenceEquals(batch, _pending.Last.Value)) _pending.AddLast(batch);
-                    batch.Requests.Add(new GameDataSaveRequest(batch.Identity, null, null));
+                    if (_autosaveNeeded)
+                    {
+                        _autosaveNeeded = false;
+                        SaveBatch batch = _pending.Last != null && _pending.Last.Value.IsAutosave
+                            && _pending.Last.Value.AutosaveGuard == null
+                            ? _pending.Last.Value : new SaveBatch(NextIdentity(), true, _createLatestAutosave);
+                        if (_pending.Last == null || !ReferenceEquals(batch, _pending.Last.Value)) _pending.AddLast(batch);
+                        batch.Requests.Add(new GameDataSaveRequest(batch.Identity, null, null));
+                    }
+                    // 동기 가짜 응답도 같은 loop로 이어지고 재귀적으로 SDK를 호출하지 않는다.
+                    while (State == GameDataSaveCoordinatorState.Idle && _pending.Count > 0 && EnsureSession())
+                    {
+                        SaveBatch batch = _pending.First.Value;
+                        _pending.RemoveFirst();
+                        // A rejected batch is already removed; it is never regenerated/retried.
+                        // Independently accepted work behind it must not wait for an unrelated new request.
+                        if (!PrepareAndSend(batch) &&
+                            (State != GameDataSaveCoordinatorState.Idle || !EnsureSession())) break;
+                    }
                 }
-                // 동기 가짜 응답도 같은 loop로 이어지고 재귀적으로 SDK를 호출하지 않는다.
-                while (State == GameDataSaveCoordinatorState.Idle && _pending.Count > 0 && EnsureSession())
+                catch (Exception ex)
                 {
-                    SaveBatch batch = _pending.First.Value;
-                    _pending.RemoveFirst();
-                    // A rejected batch is already removed; it is never regenerated/retried.
-                    // Independently accepted work behind it must not wait for an unrelated new request.
-                    if (!PrepareAndSend(batch) &&
-                        (State != GameDataSaveCoordinatorState.Idle || !EnsureSession())) break;
+                    if (EditorEntryBlocked) return;
+                    if (_active != null && _sendInvoked) FailLocalCompletion(LastReceipt, ex);
+                    else
+                    {
+                        LastError = ex.Message;
+                        if (_active != null) RejectBeforeSend(_active, LastError);
+                    }
                 }
+                finally { _pumping = false; }
             }
-            catch (Exception ex)
-            {
-                if (_active != null && _sendInvoked) FailLocalCompletion(LastReceipt, ex);
-                else
-                {
-                    LastError = ex.Message;
-                    if (_active != null) RejectBeforeSend(_active, LastError);
-                }
-            }
-            finally { _pumping = false; }
         }
 
         private void RejectBeforeSend(SaveBatch batch, string error)
         {
+            if (EditorEntryBlocked) return;
             batch.Purchase?.ReleaseUnsent();
+            if (EditorEntryBlocked) return;
             batch.QuestStaffGrant?.ReleaseDisplayData();
+            if (EditorEntryBlocked) return;
             LastError = error;
             LastReceipt = GameDataSaveReceipt.Rejected(batch.Identity,
                 batch.Identity.Matches(CurrentIdentity) ? CurrentPayload : null, error);
@@ -623,6 +1018,7 @@ namespace Muks.BackEnd
                 request.SetState(GameDataSaveRequestStatus.RejectedBeforeSend, LastReceipt, error);
                 Notify(request);
                 request.ClearCallbacks();
+                if (EditorEntryBlocked) return;
             }
             if (ReferenceEquals(_active, batch)) { _active = null; _sendInvoked = false; }
             State = GameDataSaveCoordinatorState.Idle;
@@ -692,6 +1088,7 @@ namespace Muks.BackEnd
             try { request.OnStateChanged?.Invoke(request); }
             catch (Exception ex)
             {
+                if (EditorEntryBlocked) return;
                 // 진단 알림 예외는 SDK 오류나 저장 성공으로 바꾸지 않으며 전송을 재시도하지 않는다.
                 LastError = "저장 상태 알림 실패: " + ex.Message;
                 request.SetState(request.Status, request.Receipt, LastError);
