@@ -203,6 +203,7 @@ namespace Muks.BackEnd
         {
             PollStageSaveTimeouts();
             PollGameDataSaveResponseTimeout();
+            PollSingleWriteResponseTimeouts();
             if (_deferredTutorialStageSave == null) return;
             if (!GameDataRestore.IsCurrent(_deferredTutorialStageSave)) { _deferredTutorialStageSave = null; return; }
             if (!StaffRuntime.CanMutate || IsFirstTutorialProtected || IsOfflineOwner) return;

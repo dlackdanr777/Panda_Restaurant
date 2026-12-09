@@ -17,6 +17,407 @@ using Object = UnityEngine.Object;
 
 public partial class StaffStageMigrationCollectionTests
 {
+    private static void TickSingleWriteOwner(BackendManager owner)
+    {
+        var heads = Field(typeof(BackendManager), "_stageTimeoutHeads");
+        if (heads.GetValue(owner) == null) heads.SetValue(owner, new List<StageSaveRequest>());
+        typeof(BackendManager).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(owner, null);
+    }
+
+    private static int SingleWriteWatchCount(BackendManager owner)
+    {
+        var watches = (System.Collections.ICollection)Field(typeof(BackendManager), "_singleWriteWatches").GetValue(owner);
+        return watches == null ? 0 : watches.Count;
+    }
+
+    [Test]
+    public void SingleWriteWatch_ReplyBeforeUpdateSurvivesThrowingTimeoutObserver()
+    {
+        var fixture = Create();
+        double time = 0;
+        var replies = new List<Action<BackendReturnObject>>();
+        int unknown = 0, success = 0, confirmed = 0;
+        Action<BackendReturnObject> observer = _ => confirmed++;
+        BackendManager.OnInsertGameDataHandler += observer;
+        try
+        {
+            Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, state =>
+            {
+                Assert.That(state, Is.EqualTo(BackendState.Indeterminate));
+                unknown++;
+                throw new InvalidOperationException("TEST_ONLY timeout observer");
+            }, false);
+            time = 30;
+            Assert.DoesNotThrow(() => replies[0](Bro("200", "")));
+            replies[0](Bro("200", ""));
+            Assert.That(unknown, Is.EqualTo(1));
+            Assert.That(confirmed, Is.EqualTo(1));
+            Assert.That(success, Is.Zero);
+            Assert.That(replies.Count, Is.EqualTo(1));
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+        }
+        finally { BackendManager.OnInsertGameDataHandler -= observer; fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void SingleWriteWatch_UpdateContinuesAfterThrowingTimeoutObserver()
+    {
+        var fixture = Create();
+        double time = 0;
+        var replies = new List<Action<BackendReturnObject>>();
+        int unknown = 0, confirmed = 0, success = 0;
+        Action<BackendReturnObject> observer = _ => confirmed++;
+        BackendManager.OnInsertGameDataHandler += observer;
+        try
+        {
+            Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, _ =>
+            { unknown++; throw new InvalidOperationException("TEST_ONLY timeout observer"); }, false);
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, _ => unknown++, false);
+            time = 30;
+            Assert.DoesNotThrow(() => TickSingleWriteOwner(fixture.Manager));
+            Assert.That(unknown, Is.EqualTo(2));
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+            replies[0](Bro("200", "")); replies[0](Bro("200", ""));
+            replies[1](Bro("200", "")); replies[1](Bro("200", ""));
+            Assert.That(confirmed, Is.EqualTo(2));
+            Assert.That(success, Is.Zero);
+            Assert.That(replies.Count, Is.EqualTo(2));
+        }
+        finally { BackendManager.OnInsertGameDataHandler -= observer; fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void SingleWriteWatch_ThrowingCurrentGuardQuarantinesOnlyItsRequest()
+    {
+        var fixture = Create();
+        double time = 0;
+        bool throwGuard = false;
+        var replies = new List<Action<BackendReturnObject>>();
+        int unknown = 0, success = 0;
+        try
+        {
+            Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            Field(typeof(BackendManager), "_editorOrdinaryGet").SetValue(fixture.Manager,
+                new Action<string, Where, Action<BackendReturnObject>>((_, __, reply) => reply(Bro("200", Rows()))));
+            Func<bool> current = () => throwGuard ? throw new InvalidOperationException("TEST_ONLY current guard") : true;
+            fixture.Manager.SaveGameDataAsync("TEST_ONLY_GUARD", new Param(), _ => success++, _ => unknown++, current, false);
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, _ => unknown++, false);
+            throwGuard = true; time = 30;
+            Assert.DoesNotThrow(() => TickSingleWriteOwner(fixture.Manager));
+            Assert.That(unknown, Is.EqualTo(1));
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+            throwGuard = false;
+            replies[0](Bro("200", "")); replies[0](Bro("200", ""));
+            Assert.That(success, Is.Zero);
+            fixture.Manager.SaveGameDataAsync("TEST_ONLY_GUARD", new Param(), _ => success++, _ => unknown++, current, false);
+            Assert.That(replies.Count, Is.EqualTo(2), "A failed guard must not release the sent insert record.");
+            Assert.That(unknown, Is.EqualTo(2));
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void SingleWriteWatch_ThrowingCurrentGuardOnLateReplyRemainsQuarantined()
+    {
+        var fixture = Create();
+        double time = 0;
+        bool throwGuard = false;
+        var replies = new List<Action<BackendReturnObject>>();
+        int unknown = 0, success = 0;
+        try
+        {
+            Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            Field(typeof(BackendManager), "_editorOrdinaryGet").SetValue(fixture.Manager,
+                new Action<string, Where, Action<BackendReturnObject>>((_, __, reply) => reply(Bro("200", Rows()))));
+            Func<bool> current = () => throwGuard ? throw new InvalidOperationException("TEST_ONLY late guard") : true;
+            fixture.Manager.SaveGameDataAsync("TEST_ONLY_LATE_GUARD", new Param(), _ => success++, _ => unknown++, current, false);
+            time = 30; TickSingleWriteOwner(fixture.Manager);
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, _ => unknown++, false);
+            throwGuard = true;
+            Assert.DoesNotThrow(() => replies[0](Bro("200", "")));
+            throwGuard = false;
+            replies[0](Bro("200", ""));
+            Assert.That(success, Is.Zero);
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.EqualTo(1));
+            time = 60; TickSingleWriteOwner(fixture.Manager);
+            Assert.That(unknown, Is.EqualTo(2));
+            Assert.That(replies.Count, Is.EqualTo(2));
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void SingleWriteWatch_ClockExceptionDoesNotBlockOtherWatchesOrRepeatLog()
+    {
+        var fixture = Create();
+        double time = 0;
+        bool throwClock = false;
+        var replies = new List<Action<BackendReturnObject>>();
+        int unknown = 0, success = 0, diagnostics = 0;
+        Application.LogCallback log = (message, _, type) =>
+        {
+            if (type == LogType.Warning && message.Contains("단발 쓰기 감시 예외")) diagnostics++;
+        };
+        Application.logMessageReceived += log;
+        try
+        {
+            Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(fixture.Manager, new Func<double>(() =>
+            {
+                if (throwClock) { throwClock = false; throw new InvalidOperationException("TEST_ONLY clock"); }
+                return time;
+            }));
+            Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, _ => unknown++, false);
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, _ => unknown++, false);
+            throwClock = true; time = 30;
+            Assert.DoesNotThrow(() => TickSingleWriteOwner(fixture.Manager));
+            TickSingleWriteOwner(fixture.Manager);
+            replies[0](Bro("200", "")); replies[0](Bro("200", ""));
+            Assert.That(diagnostics, Is.EqualTo(1));
+            Assert.That(unknown, Is.EqualTo(1));
+            Assert.That(success, Is.Zero);
+            Assert.That(replies.Count, Is.EqualTo(2));
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+        }
+        finally { Application.logMessageReceived -= log; fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void SingleWriteWatch_RewardTimeoutObserverExceptionDoesNotRepeatOutcome()
+    {
+        var fixture = Create();
+        var config = ScriptableObject.CreateInstance<MailRewardConfig>();
+        config.TableName = "TEST_ONLY"; config.Column = "item"; config.RowInDate = "row";
+        double time = 0;
+        var replies = new List<Action<BackendReturnObject>>();
+        var manager = CreateSingleWriteMailFixture(fixture, replies);
+        int success = 0, failure = 0, unknown = 0;
+        try
+        {
+            Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            manager.SendRewardMailToSelfAsync(config, () => success++, () => failure++, () =>
+            { unknown++; throw new InvalidOperationException("TEST_ONLY reward timeout observer"); });
+            time = 30;
+            Assert.DoesNotThrow(() => replies[0](Bro("200", "")));
+            replies[0](Bro("200", ""));
+            Assert.That(unknown, Is.EqualTo(1));
+            Assert.That(success + failure, Is.Zero);
+            Assert.That(replies.Count, Is.EqualTo(1));
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); Object.DestroyImmediate(config); }
+    }
+
+    [Test]
+    public void SingleWriteWatch_TimeoutObserverCanStartNewRequestAndDeliverOldReply()
+    {
+        var fixture = Create();
+        double time = 0;
+        var replies = new List<Action<BackendReturnObject>>();
+        int unknown = 0, confirmed = 0, success = 0;
+        Action<BackendReturnObject> observer = _ => confirmed++;
+        BackendManager.OnInsertGameDataHandler += observer;
+        try
+        {
+            Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, _ =>
+            {
+                unknown++;
+                fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), __ => success++, __ => unknown++, false);
+                replies[0](Bro("200", ""));
+                throw new InvalidOperationException("TEST_ONLY reentrant observer");
+            }, false);
+            time = 30; Assert.DoesNotThrow(() => TickSingleWriteOwner(fixture.Manager));
+            Assert.That(unknown, Is.EqualTo(1)); Assert.That(confirmed, Is.EqualTo(1));
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.EqualTo(1));
+            replies[0](Bro("200", ""));
+            time = 60; TickSingleWriteOwner(fixture.Manager);
+            replies[1](Bro("200", "")); replies[1](Bro("200", ""));
+            Assert.That(unknown, Is.EqualTo(2)); Assert.That(confirmed, Is.EqualTo(2));
+            Assert.That(success, Is.Zero); Assert.That(replies.Count, Is.EqualTo(2));
+        }
+        finally { BackendManager.OnInsertGameDataHandler -= observer; fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void SingleWriteWatch_TimeoutObserverSessionChangeCannotCompleteOldRequest()
+    {
+        var fixture = Create();
+        double time = 0;
+        var replies = new List<Action<BackendReturnObject>>();
+        int unknown = 0, confirmed = 0, success = 0;
+        Action<BackendReturnObject> observer = _ => confirmed++;
+        BackendManager.OnInsertGameDataHandler += observer;
+        try
+        {
+            Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, _ =>
+            {
+                unknown++;
+                Authenticate(fixture, Unique("timeout-new-account"));
+                RestoreGameData(fixture, false);
+                fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), __ => success++, __ => unknown++, false);
+                throw new InvalidOperationException("TEST_ONLY session observer");
+            }, false);
+            time = 30; Assert.DoesNotThrow(() => replies[0](Bro("200", ""))); replies[0](Bro("200", ""));
+            Assert.That(unknown, Is.EqualTo(1)); Assert.That(confirmed, Is.Zero);
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.EqualTo(1));
+            time = 60; TickSingleWriteOwner(fixture.Manager);
+            replies[1](Bro("200", "")); replies[1](Bro("200", ""));
+            Assert.That(unknown, Is.EqualTo(2)); Assert.That(confirmed, Is.EqualTo(1));
+            Assert.That(success, Is.Zero); Assert.That(replies.Count, Is.EqualTo(2));
+        }
+        finally { BackendManager.OnInsertGameDataHandler -= observer; fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void SingleWriteWatch_OwnerUpdateTimesEachSendAndLateReplyCannotClearNewWatch()
+    {
+        var fixture = Create();
+        double monotonic = 0, wall = 100;
+        var replies = new List<Action<BackendReturnObject>>();
+        int success = 0, unknown = 0, confirmed = 0;
+        Action<BackendReturnObject> observer = _ => confirmed++;
+        BackendManager.OnInsertGameDataHandler += observer;
+        try
+        {
+            Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(fixture.Manager, new Func<double>(() => monotonic));
+            Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(fixture.Manager, new Func<double>(() => wall));
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            Action<BackendState> fail = state => { Assert.That(state, Is.EqualTo(BackendState.Indeterminate)); unknown++; };
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, fail, false);
+            monotonic = 20; wall = 120;
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, fail, false);
+            monotonic = 29.999; wall = 129.999; TickSingleWriteOwner(fixture.Manager);
+            Assert.That(unknown, Is.Zero); Assert.That(SingleWriteWatchCount(fixture.Manager), Is.EqualTo(2));
+            monotonic = 30; wall = 130; TickSingleWriteOwner(fixture.Manager); TickSingleWriteOwner(fixture.Manager);
+            Assert.That(unknown, Is.EqualTo(1)); Assert.That(SingleWriteWatchCount(fixture.Manager), Is.EqualTo(1));
+            replies[0](Bro("200", "")); replies[0](Bro("200", ""));
+            Assert.That(confirmed, Is.EqualTo(1)); Assert.That(success, Is.Zero);
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.EqualTo(1));
+            monotonic = 49.999; wall = 149.999; TickSingleWriteOwner(fixture.Manager);
+            Assert.That(unknown, Is.EqualTo(1));
+            monotonic = 50; wall = 150; TickSingleWriteOwner(fixture.Manager);
+            Assert.That(unknown, Is.EqualTo(2)); Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+            replies[1](Bro("200", "")); replies[1](Bro("200", ""));
+            Assert.That(confirmed, Is.EqualTo(2)); Assert.That(success, Is.Zero); Assert.That(replies.Count, Is.EqualTo(2));
+            fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => success++, fail, false);
+            monotonic = 80; wall = 180; TickSingleWriteOwner(fixture.Manager);
+            replies[2](Bro("400", "")); replies[2](Bro("200", ""));
+            Assert.That(unknown, Is.EqualTo(3)); Assert.That(confirmed, Is.EqualTo(2));
+            Assert.That(success, Is.Zero); Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+        }
+        finally { BackendManager.OnInsertGameDataHandler -= observer; fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void SingleWriteWatch_UpsertStartsAtInsertAndExpiresBeforeLateCallback()
+    {
+        var fixture = Create();
+        double time = 0;
+        Action<BackendReturnObject> read = null, reply = null;
+        int sends = 0, success = 0, unknown = 0;
+        try
+        {
+            Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+            Field(typeof(BackendManager), "_editorOrdinaryGet").SetValue(fixture.Manager,
+                new Action<string, Where, Action<BackendReturnObject>>((_, __, callback) => read = callback));
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, callback) => { sends++; reply = callback; }));
+            Action<BackendState> fail = state => { Assert.That(state, Is.EqualTo(BackendState.Indeterminate)); unknown++; };
+            fixture.Manager.SaveGameDataAsync("TEST_ONLY_DELAYED", new Param(), _ => success++, fail, null, false);
+            time = 100; TickSingleWriteOwner(fixture.Manager);
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero); Assert.That(unknown, Is.Zero);
+            read(Bro("200", Rows()));
+            Assert.That(sends, Is.EqualTo(1)); Assert.That(SingleWriteWatchCount(fixture.Manager), Is.EqualTo(1));
+            time = 129.999; TickSingleWriteOwner(fixture.Manager);
+            Assert.That(unknown, Is.Zero);
+            time = 130; reply(Bro("200", "")); reply(Bro("200", ""));
+            Assert.That(unknown, Is.EqualTo(1)); Assert.That(success, Is.Zero);
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+            fixture.Manager.SaveGameDataAsync("TEST_ONLY_DELAYED", new Param(), _ => success++, fail, null, false);
+            read(Bro("200", Rows()));
+            Assert.That(sends, Is.EqualTo(1)); Assert.That(unknown, Is.EqualTo(2));
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void SingleWriteWatch_RewardBatchLateSuccessDoesNotRepeatCompletion()
+    {
+        var fixture = Create();
+        var config = ScriptableObject.CreateInstance<MailRewardConfig>();
+        config.TableName = "TEST_ONLY"; config.Column = "item"; config.RowInDate = "row";
+        double monotonic = 0, wall = 0;
+        var replies = new List<Action<BackendReturnObject>>();
+        var manager = CreateSingleWriteMailFixture(fixture, replies);
+        int success = 0, failure = 0, unknown = 0;
+        try
+        {
+            Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(fixture.Manager, new Func<double>(() => monotonic));
+            Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(fixture.Manager, new Func<double>(() => wall));
+            manager.SendRewardMailsToSelfAsync(new[] { config, config }, () => success++, () => failure++, () => unknown++);
+            replies[1](Bro("200", "")); replies[1](Bro("200", ""));
+            wall = 30; TickSingleWriteOwner(fixture.Manager); TickSingleWriteOwner(fixture.Manager);
+            Assert.That(unknown, Is.EqualTo(1)); Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+            replies[0](Bro("200", "")); replies[0](Bro("200", ""));
+            Assert.That(unknown, Is.EqualTo(1)); Assert.That(success + failure, Is.Zero);
+            Assert.That(replies.Count, Is.EqualTo(2));
+        }
+        finally { fixture.Manager.InvalidateGameDataRestore(); Object.DestroyImmediate(config); }
+    }
+
+    [Test]
+    public void SingleWriteWatch_StaleSessionAndDestroyedOwnerDropWatchesAndCallbacks()
+    {
+        foreach (bool destroy in new[] { false, true })
+        {
+            var fixture = Create();
+            double time = 0;
+            var replies = new List<Action<BackendReturnObject>>();
+            int callbacks = 0;
+            try
+            {
+                Field(typeof(BackendManager), "_singleWriteMonotonicSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+                Field(typeof(BackendManager), "_singleWriteWallSeconds").SetValue(fixture.Manager, new Func<double>(() => time));
+                Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                    new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+                fixture.Manager.InsertGameDataAsync("TEST_ONLY", new Param(), _ => callbacks++, _ => callbacks++, false);
+                if (destroy) typeof(BackendManager).GetMethod("OnDestroy", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(fixture.Manager, null);
+                else Authenticate(fixture, Unique("new-watch-account"));
+                time = 30; TickSingleWriteOwner(fixture.Manager);
+                replies[0](Bro("200", "")); replies[0](Bro("200", ""));
+                Assert.That(callbacks, Is.Zero); Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+            }
+            finally { fixture.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
     [Test]
     public void SingleWrites_RetryableResponsesNeverResendAndRemainIndeterminate()
     {

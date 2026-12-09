@@ -34,8 +34,31 @@ public static partial class PopupStoreVerificationRunner
     private const string MailWatch = "run-mail-response-watch";
     private const string ErrorHandling = "run-error-handling";
     private const string SingleWrites = "run-single-writes";
+    private const string MailHistoryRace = "run-mail-history-race";
+    private static readonly string[] MailHistoryRaceMethods =
+    {
+        "StaffStageMigrationCollectionTests.MailHistoryRace_ReceiveBeforeInsertAckUpdatesOnce",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_RefreshAfterReceiveBeforeInsertAckKeepsReceivedState",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_InsertAckBeforePendingReceiveSurvivesAnotherRefresh",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_IndeterminateInsertDoesNotResendOrPretendSuccess",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_DuplicateAndStaleListCallbacksCannotRepeatWork",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_OldSessionCallbacksCannotMutateNewAccount"
+    };
     private static readonly string[] SingleWriteMethods =
     {
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_ReplyBeforeUpdateSurvivesThrowingTimeoutObserver",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_UpdateContinuesAfterThrowingTimeoutObserver",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_ThrowingCurrentGuardQuarantinesOnlyItsRequest",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_ThrowingCurrentGuardOnLateReplyRemainsQuarantined",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_ClockExceptionDoesNotBlockOtherWatchesOrRepeatLog",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_RewardTimeoutObserverExceptionDoesNotRepeatOutcome",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_TimeoutObserverCanStartNewRequestAndDeliverOldReply",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_TimeoutObserverSessionChangeCannotCompleteOldRequest",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_OwnerUpdateTimesEachSendAndLateReplyCannotClearNewWatch",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_UpsertStartsAtInsertAndExpiresBeforeLateCallback",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_RewardBatchLateSuccessDoesNotRepeatCompletion",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_StaleSessionAndDestroyedOwnerDropWatchesAndCallbacks",
+        "StaffStageMigrationCollectionTests.SingleWriteWatch_HistoryLateSuccessUpdatesReceivedStateOnceWithoutResending",
         "StaffStageMigrationCollectionTests.SingleWrites_RetryableResponsesNeverResendAndRemainIndeterminate",
         "StaffStageMigrationCollectionTests.SingleWrites_SuccessAndConfirmedFailureAreDeliveredOnce",
         "StaffStageMigrationCollectionTests.SingleWrites_StaleSessionOrDestroyedOwnerCannotComplete",
@@ -1335,7 +1358,7 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-reentry" && request != "run-floor3-p0"
                 && request != SaveWatchSingle && request != SaveWatchResponse
                 && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch
-                && request != ErrorHandling && request != SingleWrites)
+                && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace)
                 throw new InvalidOperationException("Only explicit popup/server regression requests are supported.");
             _report.preflight = CapturePreflight();
             if (_report.preflight.failures.Length != 0)
@@ -1395,22 +1418,23 @@ public static partial class PopupStoreVerificationRunner
             : request == SaveWatchPopup ? "result-save-watch-popup.json"
             : request == MailWatch ? "result-mail-response-watch.json"
             : request == ErrorHandling ? "result-error-handling.json"
-            : request == SingleWrites ? "result-single-writes.json" : "result.json";
+            : request == SingleWrites ? "result-single-writes.json"
+            : request == MailHistoryRace ? "result-mail-history-race.json" : "result.json";
 
     private static void ExecuteFixtures(string request)
     {
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
         bool targeted = request == SaveWatchSingle || request == SaveWatchResponse
-            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites;
+            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace;
         string[] expectedMethods = request == SaveWatchSingle ? new[] { ReentryTest }
             : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
             : request == SaveWatchAccount ? new[] { SaveWatchMethods[3] }
             : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] }
             : request == MailWatch ? MailWatchMethods : request == ErrorHandling ? ErrorHandlingMethods
-            : request == SingleWrites ? SingleWriteMethods : null;
+            : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : null;
         var selected = request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
-            : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites ? new[] { "StaffStageMigrationCollectionTests" }
+            : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace ? new[] { "StaffStageMigrationCollectionTests" }
             : request == "run-floor3-p0" ? new[] {
                 "PopupStorePhasePreviewNavigationTests", "PopupStorePhasePreviewTypographyTests",
                 "PopupStoreNavigationTests", "PopupStoreAccountPhaseConnectionTests", "PopupStorePhaseResultLayoutTests"

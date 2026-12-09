@@ -173,7 +173,8 @@ public class InquiryManager : MonoBehaviour
                 if (state == BackendState.Indeterminate)
                 {
                     Debug.LogWarning("[InquiryManager] 문의 접수 여부 미확정");
-                    onIndeterminate?.Invoke();
+                    if (onIndeterminate != null) onIndeterminate();
+                    else PopupManager.Instance?.ShowDisplayText("문의 접수 여부를 확인할 수 없습니다. 같은 문의를 다시 보내지 말고 확인해 주세요.");
                     return;
                 }
                 Debug.LogError($"[InquiryManager] 문의 접수 실패: {state}");

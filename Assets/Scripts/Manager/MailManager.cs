@@ -149,6 +149,10 @@ public class MailManager : MonoBehaviour
     private BackendManager _editorWriteOwner;
     private Action<Param, Action<BackendReturnObject>> _editorHistoryInsert;
     private Action<string, PostItem, Action<BackendReturnObject>> _editorRewardSend;
+    private Action<PostType, Action<BackendReturnObject>> _editorPostList;
+    private Action<Where, Action<BackendReturnObject>> _editorHistoryGet;
+    private Action<string, string, Param, Action<BackendReturnObject>> _editorHistoryUpdate;
+    private Func<DateTime> _editorHistoryTime;
 #endif
     private BackendManager WriteOwner
     {
@@ -167,6 +171,38 @@ public class MailManager : MonoBehaviour
         if (_editorHistoryInsert != null) { _editorHistoryInsert(param, callback); return; }
 #endif
         Backend.GameData.Insert(HISTORY_TABLE, param, bro => callback(bro));
+    }
+
+    private Param CreateHistoryParam(MailData mail)
+    {
+#if UNITY_EDITOR
+        if (_editorHistoryTime != null) return mail.ToHistoryParam(_editorHistoryTime);
+#endif
+        return mail.ToHistoryParam();
+    }
+
+    private void SendHistoryUpdate(string row, string account, Param param, Action<BackendReturnObject> callback)
+    {
+#if UNITY_EDITOR
+        if (_editorHistoryUpdate != null) { _editorHistoryUpdate(row, account, param, callback); return; }
+#endif
+        Backend.GameData.UpdateV2(HISTORY_TABLE, row, account, param, bro => callback(bro));
+    }
+
+    private void SendHistoryGet(Where where, Action<BackendReturnObject> callback)
+    {
+#if UNITY_EDITOR
+        if (_editorHistoryGet != null) { _editorHistoryGet(where, callback); return; }
+#endif
+        Backend.GameData.Get(HISTORY_TABLE, where, bro => callback(bro));
+    }
+
+    private void SendPostList(PostType type, Action<BackendReturnObject> callback)
+    {
+#if UNITY_EDITOR
+        if (_editorPostList != null) { _editorPostList(type, callback); return; }
+#endif
+        Backend.UPost.GetPostList(type, 100, bro => callback(bro));
     }
 
     private void SendRewardPost(string receiver, PostItem item, Action<BackendReturnObject> callback)
@@ -241,7 +277,9 @@ public class MailManager : MonoBehaviour
                 LoadReceivedHistoryAsync(query, current, () =>
                 {                    SaveNewMailsToHistory();                    RemoveHiddenMailsFromList();
                     CompleteMailListLoad(serial);
+                    if (!current()) return;
                     onSuccess?.Invoke();
+                    if (!current()) return;
                     InvokeRefreshed();
                     Debug.Log($"[MailManager] ?꾩껜 硫붿씪 {_mailList.Count}嫄?濡쒕뱶 ?꾨즺 (誘몄닔?? {UnreceivedCount}嫄?");
                 });
@@ -254,14 +292,16 @@ public class MailManager : MonoBehaviour
                     SaveNewMailsToHistory();
                     RemoveHiddenMailsFromList();
                     CompleteMailListLoad(serial);
+                    if (!current()) return;
                     onSuccess?.Invoke();
+                    if (!current()) return;
                     InvokeRefreshed();
                 });
             });
         }, () =>
         {
             CompleteMailListLoad(serial);
-            onFail?.Invoke();
+            if (current()) onFail?.Invoke();
         });
     }
 
@@ -277,9 +317,16 @@ public class MailManager : MonoBehaviour
         Where where = new Where();
         where.Equal("owner_inDate", query.AccountInDate);
 
-        BackendManager.Instance.ProcessBackendAPI(
+        WriteOwner.ProcessBackendAPI(
             $"{HISTORY_TABLE} 議고쉶",
-            callback => Backend.GameData.Get(HISTORY_TABLE, where, bro => callback(bro)),
+            callback => {
+                bool replied = false;
+                SendHistoryGet(where, bro => {
+                    if (replied) return;
+                    replied = true;
+                    callback(bro);
+                });
+            },
             bro =>
             {
                 try
@@ -334,6 +381,7 @@ public class MailManager : MonoBehaviour
                         if (!exists)
                         {
                             MailData histMail = MailData.CreateFromHistory(histInDate, row, query);
+                            RestoreAppliedReceipt(histMail);
                             _mailList.Add(histMail);
                         }
                     }
@@ -361,7 +409,7 @@ public class MailManager : MonoBehaviour
     {
         var query = expectedQuery ?? mail.SourceQuery;
         if (!TryBeginHistoryInsert(mail, query)) return;
-        Param param = mail.ToHistoryParam();
+        Param param = CreateHistoryParam(mail);
         WriteOwner.ProcessBackendAPI(
             "수령 이력 저장",
             callback => SendHistoryInsert(param, callback),
@@ -382,11 +430,11 @@ public class MailManager : MonoBehaviour
     private void UpdateMailHistory(MailData mail, GameDataRestoreQuery expectedQuery = null)
     {
         if (string.IsNullOrEmpty(mail.HistoryInDate)) return;
-        Param param = mail.ToHistoryParam();
-        BackendManager.Instance.ProcessBackendAPI(
+        Param param = CreateHistoryParam(mail);
+        WriteOwner.ProcessBackendAPI(
             "우편 이력 갱신",
-            callback => Backend.GameData.UpdateV2(HISTORY_TABLE, mail.HistoryInDate,
-                expectedQuery == null ? Backend.UserInDate : expectedQuery.AccountInDate, param, bro => callback(bro)),
+            callback => SendHistoryUpdate(mail.HistoryInDate,
+                expectedQuery == null ? Backend.UserInDate : expectedQuery.AccountInDate, param, callback),
             bro =>
             {
                 mail.SetHistoryInDate(mail.HistoryInDate); // IsFromHistory = true 갱신
@@ -406,21 +454,32 @@ public class MailManager : MonoBehaviour
         if (!string.IsNullOrEmpty(mail.HistoryInDate)) return; // 이미 저장됨
         if (!TryBeginHistoryInsert(mail, mail.SourceQuery)) return;
         bool alreadyReceived = mail.IsReceived;
-        Param param = mail.ToHistoryParam();
+        Param param = CreateHistoryParam(mail);
         WriteOwner.ProcessBackendAPI(
             "우편 이력 사전 저장",
             callback => SendHistoryInsert(param, callback),
             bro =>
             {
                 string histInDate = bro.GetInDate();
-                mail.LinkHistoryRecord(histInDate); // IsFromHistory는 변경하지 않음
-                var currentMail = _mailList.FirstOrDefault(item =>
-                    item.PostType == mail.PostType && item.InDate == mail.InDate && IsReceiveCurrent(item.SourceQuery));
-                if (currentMail != null)
+                if (string.IsNullOrEmpty(histInDate))
                 {
-                    currentMail.LinkHistoryRecord(histInDate);
-                    if (!alreadyReceived && currentMail.IsReceived) UpdateMailHistory(currentMail, currentMail.SourceQuery);
+                    Debug.LogWarning("[MailManager] 우편 이력 삽입 응답에 이력 ID가 없습니다. 서버 상태를 확인해야 합니다.");
+                    return;
                 }
+                mail.LinkHistoryRecord(histInDate); // IsFromHistory는 변경하지 않음
+                var matching = MatchingCurrentMails(mail).ToArray();
+                bool received = mail.IsReceived || matching.Any(item => item.IsReceived);
+                var entry = _receiveOperation?.GetKnownEntry(mail.PostType, mail.InDate, mail.SourceQuery.AccountInDate);
+                if (entry != null && IsReceiveCurrent(entry.Target.SourceQuery)
+                    && entry.Status == MailReceiveEntryStatus.AppliedInMemory) received = true;
+                foreach (var item in matching)
+                {
+                    item.LinkHistoryRecord(histInDate);
+                    if (received) item.SetReceived();
+                }
+                if (received) mail.SetReceived();
+                if (!alreadyReceived && received)
+                    UpdateMailHistory(matching.FirstOrDefault() ?? mail, mail.SourceQuery);
                 Debug.Log($"[MailManager] 우편 이력 사전 저장 완료: {mail.Title}");
             },
             state => Debug.LogWarning($"[MailManager] 우편 이력 사전 저장 결과: {state}"),
@@ -448,9 +507,16 @@ public class MailManager : MonoBehaviour
     }
     private void LoadByTypeAsync(PostType postType, GameDataRestoreQuery query, Func<bool> current, Action onSuccess, Action onFail)
     {
-        BackendManager.Instance.ProcessBackendAPI(
+        WriteOwner.ProcessBackendAPI(
             $"{postType} ?고렪 紐⑸줉 議고쉶",
-            callback => Backend.UPost.GetPostList(postType, 100, bro => callback(bro)),
+            callback => {
+                bool replied = false;
+                SendPostList(postType, bro => {
+                    if (replied) return;
+                    replied = true;
+                    callback(bro);
+                });
+            },
             bro =>
             {
                 ParseMailList(postType, bro, query);
@@ -481,7 +547,10 @@ public class MailManager : MonoBehaviour
             {
                 MailData mail = new MailData(postType, json[i], query);
                 if (!string.IsNullOrEmpty(mail.InDate))
+                {
+                    RestoreAppliedReceipt(mail);
                     _mailList.Add(mail);
+                }
             }
         }
         catch (Exception ex)
@@ -564,12 +633,18 @@ public class MailManager : MonoBehaviour
         if (!IsReceiveCurrent(entry.Target.SourceQuery)) throw new InvalidOperationException("Stale mail completion.");
         MailData mail = _receivingMails.First(item => item.PostType == entry.Target.PostType && item.InDate == entry.Target.InDate);
         mail.SetReceived();
+        foreach (var item in MatchingCurrentMails(mail))
+        {
+            if (string.IsNullOrEmpty(mail.HistoryInDate) && !string.IsNullOrEmpty(item.HistoryInDate))
+                mail.LinkHistoryRecord(item.HistoryInDate);
+            if (!string.IsNullOrEmpty(mail.HistoryInDate)) item.LinkHistoryRecord(mail.HistoryInDate);
+            item.SetReceived();
+        }
         if (_recordMemoryApplied != null) _recordMemoryApplied(mail);
         else
         {
             // Only the memory-applied state is recorded here. Neither request proves that rewards were saved.
-            if (!string.IsNullOrEmpty(mail.HistoryInDate)) UpdateMailHistory(mail, entry.Target.SourceQuery);
-            else SaveMailToHistory(mail, entry.Target.SourceQuery);
+            RecordReceivedMailHistory(mail, entry.Target.SourceQuery);
             if (!IsReceiveCurrent(entry.Target.SourceQuery)) throw new InvalidOperationException("Account changed during mail history request.");
             CurrentReceiveSaveRequest = BackendManager.Instance.RequestGameDataAutosave(); // queued behind the mail lease, never a success claim
         }
@@ -577,6 +652,34 @@ public class MailManager : MonoBehaviour
         if (OnMailReceived != null)
             foreach (Action<MailData> handler in OnMailReceived.GetInvocationList())
                 InvokeReceiveCallbacks(entry.Target.SourceQuery, () => handler(mail));
+    }
+
+    private void RecordReceivedMailHistory(MailData mail, GameDataRestoreQuery query)
+    {
+        var currentMail = _mailList.FirstOrDefault(item => IsSameCurrentMail(mail, item));
+        if (!string.IsNullOrEmpty(mail.HistoryInDate)) UpdateMailHistory(currentMail ?? mail, query);
+        else SaveMailToHistory(mail, query);
+    }
+
+    private void RestoreAppliedReceipt(MailData mail)
+    {
+        var entry = _receiveOperation?.GetKnownEntry(mail.PostType, mail.InDate, mail.SourceQuery.AccountInDate);
+        if (entry != null && IsReceiveCurrent(entry.Target.SourceQuery)
+            && entry.Status == MailReceiveEntryStatus.AppliedInMemory)
+            mail.SetReceived();
+    }
+
+    private bool IsSameCurrentMail(MailData source, MailData candidate) => candidate != null
+        && candidate.PostType == source.PostType && candidate.InDate == source.InDate
+        && IsReceiveCurrent(source.SourceQuery) && IsReceiveCurrent(candidate.SourceQuery);
+
+    private IEnumerable<MailData> MatchingCurrentMails(MailData source)
+    {
+        foreach (var item in _mailList)
+            if (IsSameCurrentMail(source, item)) yield return item;
+        if (_receivingMails == null) yield break;
+        foreach (var item in _receivingMails)
+            if (IsSameCurrentMail(source, item)) yield return item;
     }
 
     private void OnReceiveChanged(MailReceiveOperation operation)
@@ -724,17 +827,22 @@ public class MailManager : MonoBehaviour
             return;
         }
         string receiverInDate = query.AccountInDate;
+        bool outcomeNotified = false;
 
         WriteOwner.ProcessBackendAPI(
             $"蹂댁긽 ?고렪 諛쒖넚: {config.Description}",
             callback => SendRewardPost(receiverInDate, postItem, callback),
             bro =>
             {
+                if (outcomeNotified) return;
+                outcomeNotified = true;
                 onSuccess?.Invoke();
                 Debug.Log($"[MailManager] 蹂댁긽 ?고렪 諛쒖넚 ?꾨즺: {config.Description}");
             },
             state =>
             {
+                if (outcomeNotified) return;
+                outcomeNotified = true;
                 if (state == BackendState.Indeterminate)
                 {
                     Debug.LogWarning($"[MailManager] 보상 우편 발송 결과 미확정: {config.Description}");
