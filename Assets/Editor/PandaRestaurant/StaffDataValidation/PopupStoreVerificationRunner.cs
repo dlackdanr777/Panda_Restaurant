@@ -36,6 +36,14 @@ public static partial class PopupStoreVerificationRunner
     private const string SingleWrites = "run-single-writes";
     private const string MailHistoryRace = "run-mail-history-race";
     private const string SessionExpiry = "run-session-expiry";
+    private const string GoogleDisplay = "run-google-display-cache";
+    private static readonly string[] GoogleDisplayMethods =
+    {
+        "StaffStageMigrationCollectionTests.GoogleDisplayCache_LoginUiAndAccountIsolation",
+        "StaffStageMigrationCollectionTests.GoogleDisplayCache_StaleFailureAndMissingEmailNeverWrite",
+        "StaffStageMigrationCollectionTests.GoogleDisplayCache_LinkConfirmationRejectsCancelAndStaleSession",
+        "StageWaitingSaveGuardTests.OfflineFullUi_ClockIsExplicitAndGoogleLookupCannotInitializeSdk"
+    };
     private static readonly string[] SessionExpiryMethods =
     {
         "StaffStageMigrationCollectionTests.SessionExpiry_RepeatedSdkSignalProtectsSentSaveAndDefersUi",
@@ -1369,7 +1377,7 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-reentry" && request != "run-floor3-p0"
                 && request != SaveWatchSingle && request != SaveWatchResponse
                 && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch
-                && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry)
+                && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != GoogleDisplay)
                 throw new InvalidOperationException("Only explicit popup/server regression requests are supported.");
             _report.preflight = CapturePreflight();
             if (_report.preflight.failures.Length != 0)
@@ -1431,6 +1439,7 @@ public static partial class PopupStoreVerificationRunner
             : request == ErrorHandling ? "result-error-handling.json"
             : request == SingleWrites ? "result-single-writes.json"
             : request == SessionExpiry ? "result-session-expiry.json"
+            : request == GoogleDisplay ? "result-google-display-cache.json"
             : request == MailHistoryRace ? "result-mail-history-race.json" : "result.json";
 
     private static void ExecuteFixtures(string request)
@@ -1438,14 +1447,15 @@ public static partial class PopupStoreVerificationRunner
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
         bool targeted = request == SaveWatchSingle || request == SaveWatchResponse
-            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry;
+            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == GoogleDisplay;
         string[] expectedMethods = request == SaveWatchSingle ? new[] { ReentryTest }
             : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
             : request == SaveWatchAccount ? new[] { SaveWatchMethods[3] }
             : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] }
             : request == MailWatch ? MailWatchMethods : request == ErrorHandling ? ErrorHandlingMethods
-            : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : null;
+            : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : request == GoogleDisplay ? GoogleDisplayMethods : null;
         var selected = request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
+            : request == GoogleDisplay ? new[] { "StaffStageMigrationCollectionTests", "StageWaitingSaveGuardTests" }
             : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry ? new[] { "StaffStageMigrationCollectionTests" }
             : request == "run-floor3-p0" ? new[] {
                 "PopupStorePhasePreviewNavigationTests", "PopupStorePhasePreviewTypographyTests",

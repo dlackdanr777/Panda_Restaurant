@@ -611,6 +611,19 @@ namespace Muks.BackEnd
         }
         public bool IsCurrentGameDataAuthentication(GameDataAuthenticationAttempt attempt) =>
             GameDataRestore.IsCurrentAuthentication(attempt);
+        internal long AuthenticationGeneration => GameDataRestore.AuthenticationGeneration;
+        internal string CurrentDisplayAccount
+        {
+            get
+            {
+                if (IsSessionExpiryBlocked || !_isLogin || !GameDataTransport.LoggedIn) return null;
+                string account = GameDataTransport.AccountInDate;
+                return GameDataRestore.IsCurrentNonGuestAuthentication(account) ? account : null;
+            }
+        }
+        internal bool IsCompletedDisplayAuthenticationCurrent(GameDataAuthenticationAttempt attempt, string account)
+            => !_destroyCleanupDone && !IsSessionExpiryBlocked && _isLogin
+                && GameDataRestore.IsCompletedAuthenticationCurrent(attempt, account);
         public bool ObserveGameDataAuthenticationResponse(GameDataAuthenticationAttempt attempt)
         {
             if (ReferenceEquals(_authenticationInFlight, attempt)) _authenticationInFlight = null;
