@@ -162,7 +162,7 @@ namespace Muks.BackEnd
 #endif
             }
         }
-        private bool SavingEnabledForOwner => IsOfflineOwner || _isSaveEnabled;
+        private bool SavingEnabledForOwner => !IsSessionExpiryBlocked && (IsOfflineOwner || _isSaveEnabled);
         private void RequireLiveBackendOwner()
         {
             if (IsOfflineOwner) throw new InvalidOperationException("This Editor owner permits injected memory transport only.");
@@ -170,7 +170,7 @@ namespace Muks.BackEnd
 
         // 저장 가능 상태를 추적하는 플래그
         private static bool _isSaveEnabled = true;
-        public static bool IsSaveEnabled => _isSaveEnabled;
+        public static bool IsSaveEnabled => _isSaveEnabled && !IsSessionExpired;
 
         /// <summary>이 값이 참일 때만 서버에 정보를 보냅니다.(로그인 실패인데 정보를 보내면 서버 정보가 초기화)</summary> 
         private bool _isLogin = false;
@@ -602,6 +602,7 @@ namespace Muks.BackEnd
 
         public GameDataAuthenticationAttempt BeginGameDataAuthentication(GameDataAuthenticationKind kind)
         {
+            if (IsSessionExpiryBlocked) return null;
             // SDK updates its shared account before callbacks. Do not overlap real authentication calls.
             if (_authenticationInFlight != null) return null;
             InvalidateStageCollection();
@@ -613,6 +614,7 @@ namespace Muks.BackEnd
         public bool ObserveGameDataAuthenticationResponse(GameDataAuthenticationAttempt attempt)
         {
             if (ReferenceEquals(_authenticationInFlight, attempt)) _authenticationInFlight = null;
+            if (IsSessionExpiryBlocked) return false;
             return GameDataRestore.IsCurrentAuthentication(attempt);
         }
 
@@ -719,6 +721,12 @@ namespace Muks.BackEnd
         {
             if (_destroyCleanupDone) return;
             _destroyCleanupDone = true;
+            UnregisterSessionExpiryHandler();
+            if (_expiryDisabledEventSystem != null)
+            {
+                _expiryDisabledEventSystem.enabled = true;
+                _expiryDisabledEventSystem = null;
+            }
             // 이벤트 구독 해제
             Application.logMessageReceived -= HandleLog;
             // This owner is DontDestroyOnLoad. Ordinary screen/scene closure never reaches this cleanup.
@@ -735,6 +743,7 @@ namespace Muks.BackEnd
 
         private void HandleLog(string logString, string stackTrace, LogType type)
         {
+            if (IsSessionExpiryBlocked) return;
             if (type == LogType.Exception || type == LogType.Error)
             {
                 bool isFatal = IsFatalError(logString);
@@ -836,6 +845,7 @@ namespace Muks.BackEnd
         
         public static void EnableSaving()
         {
+            if (IsSessionExpired) return;
             _isSaveEnabled = true;
             Debug.Log("[BackendManager] 데이터 저장이 다시 활성화되었습니다.");
         }
@@ -843,6 +853,7 @@ namespace Muks.BackEnd
         private void Init()
         {
             if (IsOfflineOwner) return;
+            if (IsSessionExpiryBlocked) { PresentSessionExpiry(); return; }
             // 동기식 초기화 호출
             bool isSuccess = InitializeBackend();
             if (!isSuccess)
@@ -871,6 +882,7 @@ namespace Muks.BackEnd
                     }, out _gameDataInitializationPolicy);
                 if (response != null && response.IsSuccess)
                 {
+                    RegisterSessionExpiryHandler(Backend.ErrorHandler);
                     Debug.Log("[BackendManager] 뒤끝 초기화 성공");
                     return true;
                 }
@@ -968,6 +980,7 @@ namespace Muks.BackEnd
             BackendRetryPolicy retryPolicy = BackendRetryPolicy.Default)
         {
             RequireLiveBackendOwner();
+            if (IsSessionExpiryBlocked) return;
             if (isCurrent != null && !isCurrent()) return;
             if (!_isSaveEnabled && operationName.Contains("저장"))
             {
@@ -1034,6 +1047,7 @@ namespace Muks.BackEnd
 
             void Send(Action<BackendReturnObject> callback)
             {
+                if (IsSessionExpiryBlocked) return;
                 if (isCurrent != null && !isCurrent()) return;
                 if (retryPolicy == BackendRetryPolicy.Default) { backendFunction(callback); return; }
                 watch = new SingleWriteWatch
@@ -1061,6 +1075,7 @@ namespace Muks.BackEnd
             // 콜백 처리 함수
             void HandleCallback(BackendReturnObject bro)
             {
+                if (IsSessionExpiryBlocked) return;
                 if (retryPolicy == BackendRetryPolicy.SingleWrite)
                 {
                     PollSingleWriteResponseTimeout(watch);
@@ -1079,6 +1094,7 @@ namespace Muks.BackEnd
                     }
                 }
                 BackendState state = HandleError(bro);
+                if (IsSessionExpiryBlocked) return;
                 if (retryPolicy == BackendRetryPolicy.SingleWrite && !IsSingleWriteWatchCurrent(watch)) return;
                 if (retryPolicy == BackendRetryPolicy.SingleWrite && state != BackendState.Success)
                     state = ClassifySingleWriteFailure(bro, state);
@@ -1182,6 +1198,7 @@ namespace Muks.BackEnd
             BackendRetryPolicy retryPolicy = BackendRetryPolicy.Default)
         {
             RequireLiveBackendOwner();
+            if (IsSessionExpiryBlocked) return null;
             if (isCurrent != null && !isCurrent()) return null;
             if (!_isSaveEnabled && operationName.Contains("저장"))
             {
@@ -1204,11 +1221,14 @@ namespace Muks.BackEnd
                 
                 do
                 {
+                    if (IsSessionExpiryBlocked) return null;
                     if (isCurrent != null && !isCurrent()) return null;
                     // API 호출
                     bro = backendFunction();
+                    if (IsSessionExpiryBlocked) return null;
                     if (isCurrent != null && !isCurrent()) return null;
                     state = HandleError(bro);
+                    if (IsSessionExpiryBlocked) return null;
                     if (retryPolicy == BackendRetryPolicy.SingleWrite && isCurrent != null && !isCurrent()) return null;
                     if (retryPolicy == BackendRetryPolicy.SingleWrite && state != BackendState.Success)
                         state = ClassifySingleWriteFailure(bro, state);
@@ -1253,6 +1273,7 @@ namespace Muks.BackEnd
             }
             catch (Exception ex)
             {
+                if (IsSessionExpiryBlocked) return null;
                 if (isCurrent != null && !isCurrent()) return null;
                 Debug.LogException(ex);
                 Debug.LogError($"[BackendManager] {operationName} 처리 중 예외 발생: {ex.Message}");
@@ -2809,6 +2830,7 @@ namespace Muks.BackEnd
         /// </summary>
         public BackendState HandleError(BackendReturnObject bro)
         {
+            if (IsSessionExpiryBlocked) return BackendState.NotLogin;
             if (bro == null)
                 return BackendState.Failure;
                 
@@ -2904,13 +2926,26 @@ namespace Muks.BackEnd
         public bool RefreshTheBackendToken(int maxRetries)
         {
             RequireLiveBackendOwner();
+            if (IsSessionExpiryBlocked) return false;
             if (maxRetries <= 0)
             {
                 Debug.Log("[BackendManager] 토큰 갱신 실패");
                 return false;
             }
             
-            BackendReturnObject callback = Backend.BMember.RefreshTheBackendToken();
+            BackendReturnObject callback;
+#if UNITY_EDITOR
+            if (_editorRefreshToken != null) callback = _editorRefreshToken();
+            else
+#endif
+                callback = Backend.BMember.RefreshTheBackendToken();
+
+            if (IsSessionExpiryBlocked) return false;
+            if (_isLogin && IsExpiredRefreshResponse(callback))
+            {
+                OnOtherDeviceLoginDetected();
+                return false;
+            }
 
             if (callback == null)
             {
@@ -3062,6 +3097,7 @@ namespace Muks.BackEnd
         private void OnApplicationPause(bool isPaused)
         {
             if (IsOfflineOwner) return;
+            if (IsSessionExpiryBlocked) return;
             if (isPaused)
             {
                 // 앱이 백그라운드로 전환될 때
@@ -3086,6 +3122,7 @@ namespace Muks.BackEnd
         private void OnApplicationQuit()
         {
             if (IsOfflineOwner) return;
+            if (IsSessionExpiryBlocked) return;
             // 앱 종료 시
             if (_isLogin && _isSaveEnabled)
             {
@@ -3097,6 +3134,7 @@ namespace Muks.BackEnd
         private void CheckTokenValidity()
         {
             if (IsOfflineOwner) return;
+            if (IsSessionExpiryBlocked) return;
             // 광고 재생 중에는 토큰 검사 생략 (ad 오버레이로 인한 일시적 네트워크 실패 → 오탐 방지)
             if (AdManager.HasInstance && AdManager.IsAdPlaying)
             {
@@ -3107,24 +3145,13 @@ namespace Muks.BackEnd
             if (_isLogin)
             {
                 // 토큰 유효성 검사를 위한 API 호출
-                BackendReturnObject bro = ProcessBackendAPISync(
+                ProcessBackendAPISync(
                     "토큰 유효성 검사",
                     () => Backend.BMember.GetUserInfo(),
                     1,  // 한 번만 시도
                     false // 팝업 표시 안 함
                 );
 
-                if (bro == null || !bro.IsSuccess())
-                {
-                    if (bro != null && bro.IsBadAccessTokenError() && !RefreshTheBackendToken(1))
-                    {
-                        // 토큰 갱신 실패 시 로그아웃 처리
-                        Debug.LogWarning("[BackendManager] 세션이 만료되어 로그아웃합니다.");
-                        LogOut();
-                        ShowPopup("세션 만료", "세션이 만료되었습니다. 다시 접속해 주세요.");
-                        ShowPopupExitButton();
-                    }
-                }
             }
         }
 

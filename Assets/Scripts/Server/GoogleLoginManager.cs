@@ -106,6 +106,7 @@ namespace Muks.BackEnd
         /// </summary>
         public void TryAutoLogin(Action onFail = null)
         {
+            if (BackendManager.IsSessionExpired) return;
             BackendManager.Instance.TokenLoginAsync(
                 onSuccess: (bro) =>
                 {
@@ -114,6 +115,7 @@ namespace Muks.BackEnd
                 },
                 onFail: (state) =>
                 {
+                    if (BackendManager.IsSessionExpired) return;
                     // 사용자가 명시적으로 로그아웃한 경우(LoginPreference.None) 구글 자동 로그인을 시도하지 않습니다.
                     // 이를 통해 로그아웃 후 이전 계정으로 자동 복귀되는 버그를 방지합니다.
                     if (GetLoginPreference() == LoginPreference.None)
@@ -131,12 +133,14 @@ namespace Muks.BackEnd
 
         private void TryGoogleAutoLogin(Action onFail)
         {
+            if (BackendManager.IsSessionExpired) return;
 #if UNITY_ANDROID
             if (_isGoogleLoginInProgress) { onFail?.Invoke(); return; }
             _isGoogleLoginInProgress = true;
             TheBackend.ToolKit.GoogleLogin.Android.GoogleLogin((isSuccess, errorMessage, token) =>
             {
                 _isGoogleLoginInProgress = false;
+                if (BackendManager.IsSessionExpired) return;
                 if (!isSuccess)
                 {
                     Debug.Log("[GoogleLoginManager] 구글 자동 로그인 실패: " + errorMessage);
@@ -154,6 +158,7 @@ namespace Muks.BackEnd
         /// <summary>뒤끝 토큰 로그인만 시도합니다. 게스트 사용자 재로그인에 사용합니다.</summary>
         public void TryTokenLogin(Action onSuccess, Action onFail = null)
         {
+            if (BackendManager.IsSessionExpired) return;
             BackendManager.Instance.TokenLoginAsync(
                 onSuccess: (bro) =>
                 {
@@ -162,6 +167,7 @@ namespace Muks.BackEnd
                 },
                 onFail: (state) =>
                 {
+                    if (BackendManager.IsSessionExpired) return;
                     Debug.Log("[GoogleLoginManager] 뒤끝 토큰 자동 로그인 실패");
                     onFail?.Invoke();
                 }
@@ -175,12 +181,14 @@ namespace Muks.BackEnd
         /// <summary>구글 로그인 버튼 클릭 시 호출합니다.</summary>
         public void OnClickGoogleLogin()
         {
+            if (BackendManager.IsSessionExpired) return;
 #if UNITY_ANDROID
             if (_isGoogleLoginInProgress) return;
             _isGoogleLoginInProgress = true;
             TheBackend.ToolKit.GoogleLogin.Android.GoogleLogin((isSuccess, errorMessage, token) =>
             {
                 _isGoogleLoginInProgress = false;
+                if (BackendManager.IsSessionExpired) return;
                 if (!isSuccess)
                 {
                     Debug.LogError("[GoogleLoginManager] 구글 로그인 실패: " + errorMessage);
@@ -197,6 +205,7 @@ namespace Muks.BackEnd
 
         private void LoginBackendWithGoogleToken(string token, bool isAuto, Action onFail)
         {
+            if (BackendManager.IsSessionExpired) return;
             var backend = BackendManager.Instance;
             var attempt = backend.BeginGameDataAuthentication(GameDataAuthenticationKind.Google);
             if (attempt == null) { onFail?.Invoke(); return; }

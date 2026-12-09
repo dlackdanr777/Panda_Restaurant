@@ -109,6 +109,7 @@ public class IAPManager : MonoBehaviour
     /// <summary>특정 상품 구매를 시작합니다. 검증 성공 시 onSuccess(diaAmount)가 호출됩니다.</summary>
     public void BuyProduct(string productId, Action<int> onSuccess)
     {
+        if (BackendManager.IsSessionExpired) return;
 #if UNITY_EDITOR
         if (EditorAccountSafety.DebugActionsBlocked) return;
         // ── 에디터 테스트 모드 ─────────────────────────────────
@@ -158,6 +159,7 @@ public class IAPManager : MonoBehaviour
 
     private void OnPurchasePending(PendingOrder pendingOrder)
     {
+        if (BackendManager.IsSessionExpired) return;
         var purchasedInfo = pendingOrder.Info.PurchasedProductInfo;
         if (purchasedInfo == null || purchasedInfo.Count == 0)
         {

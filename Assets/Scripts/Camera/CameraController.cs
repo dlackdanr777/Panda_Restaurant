@@ -36,7 +36,7 @@ public class CameraController : MonoBehaviour
     // Read-only evidence for the last real input gesture; no per-frame logging or test initialization.
     public string EditorLastWorldTapDiagnostic { get; private set; } = "No pointer gesture observed";
 #endif
-    public bool IsWorldInputBlocked => _worldInputBlocks.Count > 0;
+    public bool IsWorldInputBlocked => Muks.BackEnd.BackendManager.IsSessionExpired || _worldInputBlocks.Count > 0;
     public bool IsWorldPointerGestureActive => _activeWorldPointerGesture != null;
 
     // A single world gesture consumer extends the existing camera pointer path.
@@ -267,6 +267,11 @@ public class CameraController : MonoBehaviour
 
     private void Update()
     {
+        if (Muks.BackEnd.BackendManager.IsSessionExpired)
+        {
+            CancelWorldPointerGesture();
+            return;
+        }
 #if !UNITY_EDITOR
         UpdateTouchInputState(Input.touchCount);
 #endif

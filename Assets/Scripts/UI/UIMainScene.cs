@@ -13,6 +13,7 @@ public class UIMainScene : MonoBehaviour
 
     private void Update()
     {
+        if (Muks.BackEnd.BackendManager.IsSessionExpired) return;
         if (!Input.anyKey)
             return;
 
