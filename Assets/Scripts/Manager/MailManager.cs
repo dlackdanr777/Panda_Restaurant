@@ -144,6 +144,23 @@ public class MailManager : MonoBehaviour
     /// <summary>이미 MailHistory에 저장된 우편의 originalInDate 모음</summary>
     private HashSet<string> _historyOrigInDates = new HashSet<string>();
     private HashSet<Tuple<string, PostType, string>> _historyInsertAttempts = new HashSet<Tuple<string, PostType, string>>();
+    private Dictionary<Tuple<string, PostType, string, string>, HistoryUpdateState> _historyUpdates;
+
+    private sealed class HistoryUpdateState
+    {
+        public bool Received, Hidden, Blocked;
+        public string Confirmed;
+        public HistoryUpdate Active, Pending;
+    }
+
+    private sealed class HistoryUpdate
+    {
+        public GameDataRestoreQuery Query;
+        public string Account, Row, Fingerprint;
+        public Param Values;
+        public MailData Mail;
+        public bool AmbiguousAttempt, Rejected;
+    }
 
 #if UNITY_EDITOR
     private BackendManager _editorWriteOwner;
@@ -429,21 +446,81 @@ public class MailManager : MonoBehaviour
     /// <summary>이미 저장된 이력 레코드를 수령 완료로 갱신합니다.</summary>
     private void UpdateMailHistory(MailData mail, GameDataRestoreQuery expectedQuery = null)
     {
-        if (string.IsNullOrEmpty(mail.HistoryInDate)) return;
-        Param param = CreateHistoryParam(mail);
+        var query = expectedQuery ?? mail.SourceQuery;
+        if (!IsReceiveCurrent(query) || string.IsNullOrEmpty(mail.HistoryInDate)
+            || string.IsNullOrEmpty(mail.InDate)) return;
+        string row = mail.HistoryInDate;
+        string account = query.AccountInDate;
+        if (_historyUpdates == null)
+            _historyUpdates = new Dictionary<Tuple<string, PostType, string, string>, HistoryUpdateState>();
+        var key = Tuple.Create(account, mail.PostType, mail.InDate, row);
+        if (!_historyUpdates.TryGetValue(key, out HistoryUpdateState state))
+            _historyUpdates.Add(key, state = new HistoryUpdateState());
+
+        state.Received |= mail.IsReceived;
+        state.Hidden |= mail.IsHidden;
+        if (state.Received) mail.SetReceived();
+        if (state.Hidden) mail.SetHidden();
+        Param values = CreateHistoryParam(mail);
+        var comparable = JObject.Parse(values.GetJson());
+        comparable.Remove("receivedAt");
+        string fingerprint = comparable.ToString(Formatting.None);
+        if (state.Active != null && state.Active.Fingerprint == fingerprint) return;
+        if (state.Active == null && state.Confirmed == fingerprint) return;
+        state.Pending = new HistoryUpdate
+        {
+            Query = query, Account = account, Row = row, Values = values,
+            Fingerprint = fingerprint, Mail = mail
+        };
+        SendNextHistoryUpdate(state);
+    }
+
+    private void SendNextHistoryUpdate(HistoryUpdateState state)
+    {
+        if (state.Blocked || state.Active != null || state.Pending == null) return;
+        var update = state.Pending;
+        if (!IsReceiveCurrent(update.Query)) return;
+        state.Pending = null;
+        state.Active = update;
         WriteOwner.ProcessBackendAPI(
             "우편 이력 갱신",
-            callback => SendHistoryUpdate(mail.HistoryInDate,
-                expectedQuery == null ? Backend.UserInDate : expectedQuery.AccountInDate, param, callback),
+            callback =>
+            {
+                bool replied = false;
+                SendHistoryUpdate(update.Row, update.Account, update.Values, bro =>
+                {
+                    if (replied) return;
+                    replied = true;
+                    if (bro == null || !bro.IsSuccess())
+                    {
+                        update.Rejected = bro != null && bro.GetStatusCode() == "400" && !bro.IsClientRequestFailError();
+                        if (!update.Rejected) update.AmbiguousAttempt = true;
+                    }
+                    callback(bro);
+                });
+            },
             bro =>
             {
-                mail.SetHistoryInDate(mail.HistoryInDate); // IsFromHistory = true 갱신
-                Debug.Log($"[MailManager] 우편 이력 갱신 완료: {mail.Title}");
+                state.Active = null;
+                state.Confirmed = update.Fingerprint;
+                update.Mail.SetHistoryInDate(update.Row);
+                Debug.Log($"[MailManager] 우편 이력 갱신 완료: {update.Mail.Title}");
+                state.Blocked = update.AmbiguousAttempt;
+                if (state.Blocked)
+                    Debug.LogWarning("[MailManager] 이전 이력 갱신 시도의 결과가 불명확하여 후속 갱신을 보류합니다.");
+                else SendNextHistoryUpdate(state);
             },
-            state => Debug.LogWarning($"[MailManager] 우편 이력 갱신 실패: {state}"),
+            result =>
+            {
+                state.Active = null;
+                // A transport/server error may still have changed the row.
+                state.Blocked = !update.Rejected || update.AmbiguousAttempt;
+                Debug.LogWarning($"[MailManager] 우편 이력 갱신 결과 확인 필요: {result}");
+                if (!state.Blocked) SendNextHistoryUpdate(state);
+            },
             maxRetries: 1,
             usePopup: false,
-            isCurrent: expectedQuery == null ? (Func<bool>)null : () => IsReceiveCurrent(expectedQuery)
+            isCurrent: () => ReferenceEquals(state.Active, update) && IsReceiveCurrent(update.Query)
         );
     }
 

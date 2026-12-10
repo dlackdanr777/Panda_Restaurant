@@ -96,12 +96,29 @@ public static partial class PopupStoreVerificationRunner
     };
     private static readonly string[] MailHistoryRaceMethods =
     {
+        "StaffStageMigrationCollectionTests.MailHistoryRace_QueriedRowThenReceiveAndLateInsertCoalesce",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_HideWaitsForReceiptUpdateAndIgnoresOldReplies",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_UnansweredOrFailedUpdateIsNotConfirmed",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_RetryIsOneLogicalUpdateAndOldAttemptCannotCompleteIt",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_AccountSwitchSeparatesSameRowAndRejectsOldResponse",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_MailTypeAndHistoryRowSeparateUpdates",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_SynchronousDuplicateUpdateReplyCompletesOnce",
         "StaffStageMigrationCollectionTests.MailHistoryRace_ReceiveBeforeInsertAckUpdatesOnce",
         "StaffStageMigrationCollectionTests.MailHistoryRace_RefreshAfterReceiveBeforeInsertAckKeepsReceivedState",
         "StaffStageMigrationCollectionTests.MailHistoryRace_InsertAckBeforePendingReceiveSurvivesAnotherRefresh",
         "StaffStageMigrationCollectionTests.MailHistoryRace_IndeterminateInsertDoesNotResendOrPretendSuccess",
         "StaffStageMigrationCollectionTests.MailHistoryRace_DuplicateAndStaleListCallbacksCannotRepeatWork",
-        "StaffStageMigrationCollectionTests.MailHistoryRace_OldSessionCallbacksCannotMutateNewAccount"
+        "StaffStageMigrationCollectionTests.MailHistoryRace_OldSessionCallbacksCannotMutateNewAccount",
+        "StaffStageMigrationCollectionTests.MailReceive_ManifestValidationIsWholeAndIndependentOfMutableDisplayItems",
+        "StaffStageMigrationCollectionTests.MailReceive_PreflightRejectsUnreadySourcesAndEveryRewardBeforeAnyPublicCall",
+        "StaffStageMigrationCollectionTests.MailReceive_SingleCompletionIsMemoryOnlyOnceAndQueuedSaveContainsTheGrantedStaff",
+        "StaffStageMigrationCollectionTests.MailReceive_AdminAndCouponBatchIsSequentialFrozenAndDoesNotSaveAnIntermediatePrefix",
+        "StaffStageMigrationCollectionTests.MailReceive_UnknownOrLostResponsesNeverRetryApplyOrUnlockForAnotherOperation",
+        "StaffStageMigrationCollectionTests.MailReceive_ConsumedButUnappliedOrPartialRewardsRemainExplicitAndNeverRepeatTheAppliedPrefix",
+        "StaffStageMigrationCollectionTests.MailReceive_StaleSessionResponseCannotGrantToNewAccountAndLegacyStaffStillUseLocalOwnership",
+        "StaffStageMigrationCollectionTests.MailReceive_MixedRewardsKeepEarlierCurrencyExactlyOnceWhenLaterStaffApplicationFails",
+        "StaffStageMigrationCollectionTests.MailReceive_ImmediateDuplicateRepliesAndCompletionReentryNeverStartAnotherRequest",
+        "StaffStageMigrationCollectionTests.MailReceive_ManagerBoundaryKeepsMemoryReceiptAndUiCompletionSeparateFromSaving"
     };
     private static readonly string[] SingleWriteMethods =
     {
