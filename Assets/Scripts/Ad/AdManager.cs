@@ -81,6 +81,12 @@ public class AdManager : MonoBehaviour
     // ── 활성 광고 세션 (동시 1개) ──
     private RewardSession _activeSession;
 
+#if UNITY_EDITOR
+    private System.Action _editorAdvertisingViewCount;
+    private System.Action<IEnumerator> _editorStartRewardTimeout;
+    private System.Action<IEnumerator> _editorStopRewardTimeout;
+#endif
+
     private class RewardSession
     {
         public string   AdUnitId;
@@ -90,10 +96,19 @@ public class AdManager : MonoBehaviour
         public System.Action OnRewardCallback;
         public System.Action OnClosedCallback;
         public System.Action OnFailedCallback;
-        public Coroutine TimeoutCoroutine;
+        public IEnumerator TimeoutCoroutine;
     }
 
     // ── 생명주기 ──
+
+    private void Update()
+    {
+        if (Muks.BackEnd.BackendManager.IsSessionExpired)
+        {
+            FinalizeSession(_activeSession);
+            if (_pendingShow != null || _sdkInitTimeoutCoroutine != null) CancelPendingShow();
+        }
+    }
 
     private void Awake()
     {
@@ -180,7 +195,8 @@ public class AdManager : MonoBehaviour
         {
             var ps = _pendingShow;
             _pendingShow = null;
-            ps.OnFailed?.Invoke();
+            if (!Muks.BackEnd.BackendManager.IsSessionExpired)
+                ps.OnFailed?.Invoke();
         }
     }
 
@@ -227,7 +243,7 @@ public class AdManager : MonoBehaviour
         System.Action onClosed,
         System.Action onFailed)
     {
-        if (Muks.BackEnd.BackendManager.IsSessionExpired) { onFailed?.Invoke(); return; }
+        if (Muks.BackEnd.BackendManager.IsSessionExpired) return;
         if (!_sdkReady)
         {
             // SDK가 아직 초기화되지 않았으면 재시도를 요청합니다.
@@ -374,11 +390,10 @@ public class AdManager : MonoBehaviour
 
     private void ShowAdInternal(string adUnitId)
     {
+        var session = _activeSession;
         if (Muks.BackEnd.BackendManager.IsSessionExpired)
         {
-            var pending = _activeSession;
-            _activeSession = null;
-            pending?.OnFailedCallback?.Invoke();
+            FinalizeSession(session);
             return;
         }
         Debug.Log($"[AdManager] ShowAdInternal: {adUnitId}");
@@ -392,10 +407,13 @@ public class AdManager : MonoBehaviour
         catch (System.Exception e)
         {
             Debug.LogError($"[AdManager] ShowAd 예외: {e.Message}");
-            var s = _activeSession;
-            _activeSession = null;
-            s?.OnFailedCallback?.Invoke();
-            LoadAd(adUnitId);
+            if (ReferenceEquals(_activeSession, session) && session != null)
+            {
+                FinalizeSession(session);
+                if (!Muks.BackEnd.BackendManager.IsSessionExpired)
+                    session.OnFailedCallback?.Invoke();
+            }
+            if (!Muks.BackEnd.BackendManager.IsSessionExpired) LoadAd(adUnitId);
         }
     }
 
@@ -423,8 +441,9 @@ public class AdManager : MonoBehaviour
         if (_activeSession?.AdUnitId == adUnitId)
         {
             var s = _activeSession;
-            _activeSession = null;
-            s.OnFailedCallback?.Invoke();
+            FinalizeSession(s);
+            if (!Muks.BackEnd.BackendManager.IsSessionExpired)
+                s.OnFailedCallback?.Invoke();
             return;
         }
 
@@ -455,7 +474,11 @@ public class AdManager : MonoBehaviour
     {
         Debug.Log($"[AdManager] 광고 표시됨: {adUnitId}");
         if (_activeSession?.AdUnitId == adUnitId)
-            _activeSession.OnDisplayedCallback?.Invoke();
+        {
+            var s = _activeSession;
+            if (Muks.BackEnd.BackendManager.IsSessionExpired) FinalizeSession(s);
+            else s.OnDisplayedCallback?.Invoke();
+        }
     }
 
     private void OnAdDisplayFailed(string adUnitId, LevelPlayAdInfo info, LevelPlayAdError error)
@@ -464,46 +487,63 @@ public class AdManager : MonoBehaviour
         if (_activeSession?.AdUnitId == adUnitId)
         {
             var s = _activeSession;
-            _activeSession = null;
-            s.OnFailedCallback?.Invoke();
+            FinalizeSession(s);
+            if (!Muks.BackEnd.BackendManager.IsSessionExpired)
+                s.OnFailedCallback?.Invoke();
         }
+        if (Muks.BackEnd.BackendManager.IsSessionExpired) return;
         LoadAd(adUnitId);
     }
 
     private void OnAdClosed(string adUnitId, LevelPlayAdInfo info)
     {
         Debug.Log($"[AdManager] 광고 닫힘: {adUnitId}");
-        if (_activeSession?.AdUnitId != adUnitId) return;
+        var s = _activeSession;
+        if (s?.AdUnitId != adUnitId) return;
+        if (Muks.BackEnd.BackendManager.IsSessionExpired) { FinalizeSession(s); return; }
+        if (s.ClosedReceived) return;
 
-        _activeSession.ClosedReceived = true;
+        s.ClosedReceived = true;
 
         if (_adTypes[adUnitId] == AdType.Interstitial)
         {
             // Interstitial은 OnClosed에서 보상 처리
-            if (!_activeSession.RewardGranted)
+            if (!s.RewardGranted)
             {
-                _activeSession.RewardGranted = true;
-                _activeSession.OnRewardCallback?.Invoke();
-                UserInfo.AddAdvertisingViewCount();
+                s.RewardGranted = true;
+                s.OnRewardCallback?.Invoke();
+                if (Muks.BackEnd.BackendManager.IsSessionExpired) { FinalizeSession(s); return; }
+                AddAdvertisingViewCount();
+                if (Muks.BackEnd.BackendManager.IsSessionExpired) { FinalizeSession(s); return; }
             }
-            _activeSession.OnClosedCallback?.Invoke();
-            FinalizeSession();
+            if (ReferenceEquals(_activeSession, s))
+            {
+                s.OnClosedCallback?.Invoke();
+                FinalizeSession(s);
+            }
         }
         else // Reward
         {
             // UI 잠금 해제 (보상 지급 여부와 무관하게 팝업 닫기)
-            _activeSession.OnClosedCallback?.Invoke();
+            s.OnClosedCallback?.Invoke();
 
-            if (_activeSession.RewardGranted)
+            if (Muks.BackEnd.BackendManager.IsSessionExpired) { FinalizeSession(s); return; }
+            if (!ReferenceEquals(_activeSession, s)) return;
+            if (s.RewardGranted)
             {
                 // OnRewarded가 이미 처리됨 → 세션 정리
-                FinalizeSession();
+                FinalizeSession(s);
             }
             else
             {
                 // OnRewarded가 OnClosed보다 늦게 올 수 있으므로 잠깐 대기
                 // (LevelPlay 공식 문서: OnAdClosed → OnAdRewarded 순서도 정상)
-                _activeSession.TimeoutCoroutine = StartCoroutine(WaitForRewardTimeout(adUnitId));
+                s.TimeoutCoroutine = WaitForRewardTimeout(s);
+#if UNITY_EDITOR
+                if (_editorStartRewardTimeout != null) _editorStartRewardTimeout(s.TimeoutCoroutine);
+                else
+#endif
+                    StartCoroutine(s.TimeoutCoroutine);
             }
         }
 
@@ -511,49 +551,68 @@ public class AdManager : MonoBehaviour
         LoadAd(adUnitId);
     }
 
-    private IEnumerator WaitForRewardTimeout(string adUnitId)
+    private IEnumerator WaitForRewardTimeout(RewardSession session)
     {
         yield return new WaitForSeconds(1f);
 
-        if (_activeSession?.AdUnitId == adUnitId && !_activeSession.RewardGranted)
+        if (ReferenceEquals(_activeSession, session) && !session.RewardGranted)
         {
-            Debug.Log($"[AdManager] 보상 없이 닫힘 확정 (타임아웃): {adUnitId}");
-            FinalizeSession();
+            Debug.Log($"[AdManager] 보상 없이 닫힘 확정 (타임아웃): {session.AdUnitId}");
+            session.TimeoutCoroutine = null;
+            FinalizeSession(session);
         }
     }
 
     private void OnAdRewarded(string adUnitId, LevelPlayAdInfo info, LevelPlayReward reward)
     {
+        var s = _activeSession;
+        if (s?.AdUnitId != adUnitId) return;
+        if (Muks.BackEnd.BackendManager.IsSessionExpired) { FinalizeSession(s); return; }
+        if (s.RewardGranted) return; // 중복 방지
         Debug.Log($"[AdManager] 보상 수신: {adUnitId} — {reward.Name} x{reward.Amount}");
 
-        if (_activeSession?.AdUnitId != adUnitId) return;
-        if (_activeSession.RewardGranted) return; // 중복 방지
-
-        _activeSession.RewardGranted = true;
+        s.RewardGranted = true;
 
         // 타임아웃 코루틴 취소
-        if (_activeSession.TimeoutCoroutine != null)
-        {
-            StopCoroutine(_activeSession.TimeoutCoroutine);
-            _activeSession.TimeoutCoroutine = null;
-        }
+        StopRewardTimeout(s);
 
         // 보상 콜백 → WatchAdButton.OnAdRewarded → UIPaymentAdSlot 등에서 재화 지급
-        _activeSession.OnRewardCallback?.Invoke();
-        UserInfo.AddAdvertisingViewCount();
+        s.OnRewardCallback?.Invoke();
+        if (Muks.BackEnd.BackendManager.IsSessionExpired) { FinalizeSession(s); return; }
+        AddAdvertisingViewCount();
+        if (Muks.BackEnd.BackendManager.IsSessionExpired) { FinalizeSession(s); return; }
 
-        if (_activeSession.ClosedReceived)
+        if (s.ClosedReceived)
         {
             // OnClosed가 먼저 왔던 경우 → 여기서 세션 정리
-            FinalizeSession();
+            FinalizeSession(s);
         }
         // else: 아직 OnClosed 미수신 → OnAdClosed 콜백에서 정리
     }
 
-    private void FinalizeSession()
+    private void AddAdvertisingViewCount()
     {
-        if (_activeSession?.TimeoutCoroutine != null)
-            StopCoroutine(_activeSession.TimeoutCoroutine);
+#if UNITY_EDITOR
+        if (_editorAdvertisingViewCount != null) { _editorAdvertisingViewCount(); return; }
+#endif
+        UserInfo.AddAdvertisingViewCount();
+    }
+
+    private void StopRewardTimeout(RewardSession session)
+    {
+        var timeout = session.TimeoutCoroutine;
+        if (timeout == null) return;
+        session.TimeoutCoroutine = null;
+#if UNITY_EDITOR
+        if (_editorStopRewardTimeout != null) { _editorStopRewardTimeout(timeout); return; }
+#endif
+        StopCoroutine(timeout);
+    }
+
+    private void FinalizeSession(RewardSession session)
+    {
+        if (session == null || !ReferenceEquals(_activeSession, session)) return;
         _activeSession = null;
+        StopRewardTimeout(session);
     }
 }

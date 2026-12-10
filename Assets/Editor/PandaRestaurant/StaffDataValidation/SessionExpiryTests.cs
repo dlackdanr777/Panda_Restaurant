@@ -112,7 +112,7 @@ public partial class StaffStageMigrationCollectionTests
             int rejectedAd = 0;
             ad.ShowAd("TEST_ONLY", null, () => loginCallbacks++, null, () => rejectedAd++);
             Assert.That(loginCallbacks, Is.Zero);
-            Assert.That(rejectedAd, Is.EqualTo(1));
+            Assert.That(rejectedAd, Is.Zero);
             exit();
             ExpiryInvoke(fixture.Manager, "OnApplicationPause", true);
             ExpiryInvoke(fixture.Manager, "OnApplicationPause", false);

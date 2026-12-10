@@ -103,7 +103,12 @@ public class WatchAdButton : MonoBehaviour
         Debug.Log($"[WatchAdButton] 광고 버튼 클릭: {_adUnitId}");
         OnAdButtonClicked?.Invoke();
 
-        AdManager.Instance.ShowAd(
+        ShowAd(AdManager.Instance);
+    }
+
+    private void ShowAd(AdManager manager)
+    {
+        manager.ShowAd(
             _adUnitId,
             onDisplayed: () => OnAdDisplayed?.Invoke(),
             onReward:    () => OnAdRewarded?.Invoke(),

@@ -36,6 +36,22 @@ public static partial class PopupStoreVerificationRunner
     private const string SingleWrites = "run-single-writes";
     private const string MailHistoryRace = "run-mail-history-race";
     private const string SessionExpiry = "run-session-expiry";
+    private const string AdSessionExpiry = "run-ad-session-expiry";
+    private static readonly string[] AdSessionExpiryMethods =
+    {
+        "AdvertisementSessionExpiryTests.RewardedThenClosed_GrantsOnce",
+        "AdvertisementSessionExpiryTests.ClosedThenRewarded_GrantsOnceAndCancelsWait",
+        "AdvertisementSessionExpiryTests.NormalInterstitialClose_GrantsOnceBeforeClose",
+        "AdvertisementSessionExpiryTests.RewardTimeout_EndsOnlyItsUnrewardedSession",
+        "AdvertisementSessionExpiryTests.ExpirySignalBeforeBackendUpdate_BlocksRewardAndClose",
+        "AdvertisementSessionExpiryTests.ExpiredInterstitialClose_DoesNotGrantOrNotify",
+        "AdvertisementSessionExpiryTests.ExpiryWhileWaitingForReward_CancelsWaitWithoutReward",
+        "AdvertisementSessionExpiryTests.RewardBeforeExpiry_IsNotRepeatedOrReversed",
+        "AdvertisementSessionExpiryTests.PausedExpiry_CancelsWaitAndLateCallbacksCannotTouchAnotherSession",
+        "AdvertisementSessionExpiryTests.ReentrantCallbacksAndExpiry_DoNotFinalizeReplacementOrSendFailure",
+        "AdvertisementSessionExpiryTests.FailureCallbacks_AreDeliveredNormallyButNotAfterExpiry",
+        "AdvertisementSessionExpiryTests.ExpiryDuringRewardOrViewCallback_StopsLaterEffects"
+    };
     private const string GoogleDisplay = "run-google-display-cache";
     private static readonly string[] GoogleDisplayMethods =
     {
@@ -1377,7 +1393,7 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-reentry" && request != "run-floor3-p0"
                 && request != SaveWatchSingle && request != SaveWatchResponse
                 && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch
-                && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != GoogleDisplay)
+                && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != AdSessionExpiry && request != GoogleDisplay)
                 throw new InvalidOperationException("Only explicit popup/server regression requests are supported.");
             _report.preflight = CapturePreflight();
             if (_report.preflight.failures.Length != 0)
@@ -1439,6 +1455,7 @@ public static partial class PopupStoreVerificationRunner
             : request == ErrorHandling ? "result-error-handling.json"
             : request == SingleWrites ? "result-single-writes.json"
             : request == SessionExpiry ? "result-session-expiry.json"
+            : request == AdSessionExpiry ? "result-ad-session-expiry.json"
             : request == GoogleDisplay ? "result-google-display-cache.json"
             : request == MailHistoryRace ? "result-mail-history-race.json" : "result.json";
 
@@ -1447,15 +1464,16 @@ public static partial class PopupStoreVerificationRunner
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
         bool targeted = request == SaveWatchSingle || request == SaveWatchResponse
-            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == GoogleDisplay;
+            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == AdSessionExpiry || request == GoogleDisplay;
         string[] expectedMethods = request == SaveWatchSingle ? new[] { ReentryTest }
             : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
             : request == SaveWatchAccount ? new[] { SaveWatchMethods[3] }
             : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] }
             : request == MailWatch ? MailWatchMethods : request == ErrorHandling ? ErrorHandlingMethods
-            : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : request == GoogleDisplay ? GoogleDisplayMethods : null;
+            : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : request == AdSessionExpiry ? AdSessionExpiryMethods : request == GoogleDisplay ? GoogleDisplayMethods : null;
         var selected = request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
             : request == GoogleDisplay ? new[] { "StaffStageMigrationCollectionTests", "StageWaitingSaveGuardTests" }
+            : request == AdSessionExpiry ? new[] { "AdvertisementSessionExpiryTests" }
             : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry ? new[] { "StaffStageMigrationCollectionTests" }
             : request == "run-floor3-p0" ? new[] {
                 "PopupStorePhasePreviewNavigationTests", "PopupStorePhasePreviewTypographyTests",
