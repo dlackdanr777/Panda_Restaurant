@@ -36,6 +36,22 @@ public static partial class PopupStoreVerificationRunner
     private const string SingleWrites = "run-single-writes";
     private const string MailHistoryRace = "run-mail-history-race";
     private const string SessionExpiry = "run-session-expiry";
+    private const string InquirySession = "run-inquiry-session";
+    private static readonly string[] InquirySessionMethods =
+    {
+        "StaffStageMigrationCollectionTests.Inquiry_ContinuousUiAndDirectCalls_SendOnce",
+        "StaffStageMigrationCollectionTests.Inquiry_CloseReopenAndTimeout_KeepUncertainAndNeverResend",
+        "StaffStageMigrationCollectionTests.Inquiry_ConfirmedSuccess_AnnouncesOnceAndKeepsCooldown",
+        "StaffStageMigrationCollectionTests.Inquiry_RejectionsAndConfirmedFailure_AllowRetry",
+        "StaffStageMigrationCollectionTests.Inquiry_RealInsertRejectsBeforeSendAndRetriesConfirmedFailure",
+        "StaffStageMigrationCollectionTests.Inquiry_LateDuplicateResponses_CannotChangeNewRequest",
+        "StaffStageMigrationCollectionTests.Inquiry_DestroyedViewAndAccountChange_DoNotAffectReplacement",
+        "StaffStageMigrationCollectionTests.Inquiry_AccountChangeBeforeSend_DoesNotLeaveFalsePending",
+        "StaffStageMigrationCollectionTests.Inquiry_DestroyedViewThenSuccess_IsVisibleOnReentryWithoutDuplicateNotice",
+        "StaffStageMigrationCollectionTests.Inquiry_IndeterminateCallback_DoesNotReopenEitherApi",
+        "StaffStageMigrationCollectionTests.Inquiry_RepeatedViewEntry_DoesNotAccumulateListeners",
+        "StaffStageMigrationCollectionTests.Inquiry_PrefabHasInspectorAssignedStatusLabel"
+    };
     private const string AdSessionExpiry = "run-ad-session-expiry";
     private static readonly string[] AdSessionExpiryMethods =
     {
@@ -1393,7 +1409,7 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-reentry" && request != "run-floor3-p0"
                 && request != SaveWatchSingle && request != SaveWatchResponse
                 && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch
-                && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != AdSessionExpiry && request != GoogleDisplay)
+                && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != AdSessionExpiry && request != InquirySession && request != GoogleDisplay)
                 throw new InvalidOperationException("Only explicit popup/server regression requests are supported.");
             _report.preflight = CapturePreflight();
             if (_report.preflight.failures.Length != 0)
@@ -1455,6 +1471,7 @@ public static partial class PopupStoreVerificationRunner
             : request == ErrorHandling ? "result-error-handling.json"
             : request == SingleWrites ? "result-single-writes.json"
             : request == SessionExpiry ? "result-session-expiry.json"
+            : request == InquirySession ? "result-inquiry-session.json"
             : request == AdSessionExpiry ? "result-ad-session-expiry.json"
             : request == GoogleDisplay ? "result-google-display-cache.json"
             : request == MailHistoryRace ? "result-mail-history-race.json" : "result.json";
@@ -1464,17 +1481,17 @@ public static partial class PopupStoreVerificationRunner
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
         bool targeted = request == SaveWatchSingle || request == SaveWatchResponse
-            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == AdSessionExpiry || request == GoogleDisplay;
+            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == AdSessionExpiry || request == InquirySession || request == GoogleDisplay;
         string[] expectedMethods = request == SaveWatchSingle ? new[] { ReentryTest }
             : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
             : request == SaveWatchAccount ? new[] { SaveWatchMethods[3] }
             : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] }
             : request == MailWatch ? MailWatchMethods : request == ErrorHandling ? ErrorHandlingMethods
-            : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : request == AdSessionExpiry ? AdSessionExpiryMethods : request == GoogleDisplay ? GoogleDisplayMethods : null;
+            : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : request == AdSessionExpiry ? AdSessionExpiryMethods : request == InquirySession ? InquirySessionMethods : request == GoogleDisplay ? GoogleDisplayMethods : null;
         var selected = request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
             : request == GoogleDisplay ? new[] { "StaffStageMigrationCollectionTests", "StageWaitingSaveGuardTests" }
             : request == AdSessionExpiry ? new[] { "AdvertisementSessionExpiryTests" }
-            : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry ? new[] { "StaffStageMigrationCollectionTests" }
+            : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == InquirySession ? new[] { "StaffStageMigrationCollectionTests" }
             : request == "run-floor3-p0" ? new[] {
                 "PopupStorePhasePreviewNavigationTests", "PopupStorePhasePreviewTypographyTests",
                 "PopupStoreNavigationTests", "PopupStoreAccountPhaseConnectionTests", "PopupStorePhaseResultLayoutTests"

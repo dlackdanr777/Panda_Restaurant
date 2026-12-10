@@ -1,7 +1,17 @@
 using BackEnd;
 using Muks.BackEnd;
 using System;
+using System.Collections.Generic;
 using UnityEngine;
+
+public enum InquiryRequestState
+{
+    Ready,
+    Sending,
+    Succeeded,
+    Failed,
+    Indeterminate
+}
 
 /// <summary>
 /// 유저 신고 / 문의를 뒤끝 UserInquiry 테이블에 저장하는 싱글톤 매니저.
@@ -34,13 +44,89 @@ public class InquiryManager : MonoBehaviour
     private const float  SUBMIT_COOLDOWN = 10f;   // 연속 전송 방지 (초)
 
     // ─── 상태 ───────────────────────────────────────────
-    private float _lastSubmitTime = -9999f;
+    private sealed class Request
+    {
+        public InquiryRequestState State;
+        public string Message;
+        public float LastSuccess = -9999f;
+        public long Id;
+        public long AuthenticationGeneration;
+    }
+
+    private readonly Dictionary<string, Request> _requests = new Dictionary<string, Request>();
+    private long _nextRequestId;
+    public event Action StateChanged;
+
+#if UNITY_EDITOR
+    private Func<string> _editorAccount;
+    private Func<long> _editorAuthenticationGeneration;
+    private Func<float> _editorClock;
+    private Action<string, Param, Action<BackendReturnObject>, Action<BackendState>> _editorInsert;
+#endif
+
+    private float Now
+    {
+        get
+        {
+#if UNITY_EDITOR
+            if (_editorClock != null) return _editorClock();
+#endif
+            return Time.realtimeSinceStartup;
+        }
+    }
+
+    private string CurrentAccount
+    {
+        get
+        {
+#if UNITY_EDITOR
+            if (_editorAccount != null) return _editorAccount();
+#endif
+            var backend = BackendManager.ExistingInstance;
+            return backend != null && backend.IsLogin && !BackendManager.IsSessionExpired
+                ? Backend.UserInDate : null;
+        }
+    }
+
+    private long CurrentAuthenticationGeneration
+    {
+        get
+        {
+#if UNITY_EDITOR
+            if (_editorAuthenticationGeneration != null) return _editorAuthenticationGeneration();
+#endif
+            return BackendManager.ExistingInstance.AuthenticationGeneration;
+        }
+    }
+
+    private Request CurrentRequest
+    {
+        get
+        {
+            string account = CurrentAccount;
+            return !string.IsNullOrWhiteSpace(account) && _requests.TryGetValue(account, out var request)
+                ? request : null;
+        }
+    }
+
+    public InquiryRequestState State => CurrentRequest?.State ?? InquiryRequestState.Ready;
+    public string StatusMessage => CurrentRequest?.Message ?? string.Empty;
+    public bool HasAccount => !string.IsNullOrWhiteSpace(CurrentAccount);
+    public bool CanSubmit => HasAccount
+        && State != InquiryRequestState.Sending && State != InquiryRequestState.Indeterminate && !IsOnCooldown;
 
     /// <summary>쿨타임 중인지 여부</summary>
-    public bool IsOnCooldown => Time.realtimeSinceStartup - _lastSubmitTime < SUBMIT_COOLDOWN;
+    public bool IsOnCooldown => CooldownRemaining > 0f;
 
     /// <summary>쿨타임 남은 시간 (초)</summary>
-    public float CooldownRemaining => Mathf.Max(0f, SUBMIT_COOLDOWN - (Time.realtimeSinceStartup - _lastSubmitTime));
+    public float CooldownRemaining
+    {
+        get
+        {
+            var request = CurrentRequest;
+            return request == null ? 0f : Mathf.Max(0f, SUBMIT_COOLDOWN - (Now - request.LastSuccess));
+        }
+    }
 
     // ─── category 상수 (기획서 9-4) ─────────────────────
     public const string CATEGORY_USER_REPORT    = "user_report";
@@ -113,25 +199,37 @@ public class InquiryManager : MonoBehaviour
         string targetUUID, string targetNickname,
         Action onSuccess, Action onFail, Action onIndeterminate)
     {
-        if (!BackendManager.Instance.IsLogin)
+        string account = CurrentAccount;
+        if (string.IsNullOrWhiteSpace(account))
         {
             Debug.LogWarning("[InquiryManager] 로그인 상태가 아닙니다.");
-            PopupManager.Instance?.ShowDisplayText("로그인 후 이용해주세요.");
+            onFail?.Invoke();
+            return;
+        }
+
+        if (!_requests.TryGetValue(account, out var request))
+        {
+            request = new Request { State = InquiryRequestState.Ready };
+            _requests.Add(account, request);
+        }
+        if (request.State == InquiryRequestState.Sending || request.State == InquiryRequestState.Indeterminate)
+        {
+            Debug.LogWarning("[InquiryManager] 진행 중이거나 접수 여부가 미확정인 문의가 있습니다.");
             onFail?.Invoke();
             return;
         }
 
         if (IsOnCooldown)
         {
-            int sec = Mathf.CeilToInt(CooldownRemaining);
-            PopupManager.Instance?.ShowDisplayText($"{sec}초 후에 다시 전송해주세요.");
             onFail?.Invoke();
             return;
         }
 
         if (string.IsNullOrWhiteSpace(message))
         {
-            PopupManager.Instance?.ShowDisplayText("문의 내용을 입력해주세요.");
+            request.State = InquiryRequestState.Failed;
+            request.Message = "문의 내용을 입력해주세요.";
+            StateChanged?.Invoke();
             onFail?.Invoke();
             return;
         }
@@ -139,8 +237,18 @@ public class InquiryManager : MonoBehaviour
         Param param = new Param();
 
         // 발신자 정보 (자동)
-        param.Add("senderUUID",     string.IsNullOrEmpty(UserInfo.GamerId) ? Backend.UserInDate : UserInfo.GamerId);
-        param.Add("senderNickname", Backend.UserNickName ?? string.Empty);
+#if UNITY_EDITOR
+        if (_editorAccount != null)
+        {
+            param.Add("senderUUID", account);
+            param.Add("senderNickname", string.Empty);
+        }
+        else
+#endif
+        {
+            param.Add("senderUUID", string.IsNullOrEmpty(UserInfo.GamerId) ? Backend.UserInDate : UserInfo.GamerId);
+            param.Add("senderNickname", Backend.UserNickName ?? string.Empty);
+        }
 
         // 신고 대상 (없으면 빈 문자열)
         param.Add("targetUUID",     targetUUID     ?? string.Empty);
@@ -159,28 +267,70 @@ public class InquiryManager : MonoBehaviour
         param.Add("platform",      Application.platform.ToString());
         param.Add("deviceInfo",    SystemInfo.deviceModel);
 
-        BackendManager.Instance.InsertGameDataAsync(
-            TABLE_NAME,
-            param,
-            bro =>
-            {
-                _lastSubmitTime = Time.realtimeSinceStartup;
-                Debug.Log($"[InquiryManager] 문의 접수 완료 (category: {category})");
+        request.Id = ++_nextRequestId;
+        request.AuthenticationGeneration = CurrentAuthenticationGeneration;
+        request.State = InquiryRequestState.Sending;
+        request.Message = "문의 전송 중";
+        long requestId = request.Id;
+        long generation = request.AuthenticationGeneration;
+        StateChanged?.Invoke();
+
+        bool IsCurrent() => string.Equals(CurrentAccount, account, StringComparison.Ordinal)
+            && CurrentAuthenticationGeneration == generation
+            && _requests.TryGetValue(account, out var current) && ReferenceEquals(current, request)
+            && request.Id == requestId && request.State == InquiryRequestState.Sending;
+
+        void Success(BackendReturnObject bro)
+        {
+            if (!IsCurrent()) return;
+            request.LastSuccess = Now;
+            request.State = InquiryRequestState.Succeeded;
+            request.Message = "문의가 접수되었습니다.";
+            Debug.Log($"[InquiryManager] 문의 접수 완료 (category: {category})");
+            StateChanged?.Invoke();
+            if (string.Equals(CurrentAccount, account, StringComparison.Ordinal)
+                && CurrentAuthenticationGeneration == generation && request.Id == requestId)
                 onSuccess?.Invoke();
-            },
-            state =>
+        }
+
+        void Failure(BackendState state)
+        {
+            if (!IsCurrent()) return;
+            if (state == BackendState.Indeterminate)
             {
-                if (state == BackendState.Indeterminate)
-                {
-                    Debug.LogWarning("[InquiryManager] 문의 접수 여부 미확정");
-                    if (onIndeterminate != null) onIndeterminate();
-                    else PopupManager.Instance?.ShowDisplayText("문의 접수 여부를 확인할 수 없습니다. 같은 문의를 다시 보내지 말고 확인해 주세요.");
-                    return;
-                }
-                Debug.LogError($"[InquiryManager] 문의 접수 실패: {state}");
-                onFail?.Invoke();
+                request.State = InquiryRequestState.Indeterminate;
+                request.Message = "접수 여부 확인 필요\n같은 문의를 다시 보내지 마세요.";
+                Debug.LogWarning("[InquiryManager] 문의 접수 여부 미확정");
+                StateChanged?.Invoke();
+                if (string.Equals(CurrentAccount, account, StringComparison.Ordinal)
+                    && CurrentAuthenticationGeneration == generation && request.Id == requestId)
+                    onIndeterminate?.Invoke();
             }
-        );
+            else
+            {
+                request.State = InquiryRequestState.Failed;
+                request.Message = "전송에 실패했습니다.\n다시 시도해주세요.";
+                Debug.LogError($"[InquiryManager] 문의 접수 실패: {state}");
+                StateChanged?.Invoke();
+                if (string.Equals(CurrentAccount, account, StringComparison.Ordinal)
+                    && CurrentAuthenticationGeneration == generation && request.Id == requestId)
+                    onFail?.Invoke();
+            }
+        }
+
+        if (!IsCurrent())
+        {
+            if (request.Id == requestId && request.State == InquiryRequestState.Sending)
+            {
+                request.State = InquiryRequestState.Failed;
+                request.Message = "전송을 시작하지 못했습니다.\n다시 시도해주세요.";
+            }
+            return;
+        }
+#if UNITY_EDITOR
+        if (_editorInsert != null) { _editorInsert(TABLE_NAME, param, Success, Failure); return; }
+#endif
+        BackendManager.Instance.InsertGameDataAsync(TABLE_NAME, param, Success, Failure, false);
     }
 
     #endregion

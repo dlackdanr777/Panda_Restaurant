@@ -1,5 +1,4 @@
 using BackEnd;
-using Muks.BackEnd;
 using Muks.MobileUI;
 using Muks.Tween;
 using TMPro;
@@ -16,6 +15,7 @@ public class UIUserReport : MobileUIView
     [SerializeField] private TMP_InputField _emailField;
     [SerializeField] private TMP_InputField _descriptionField;
     [SerializeField] private Button _sendButton;
+    [SerializeField] private TextMeshProUGUI _statusText;
 
     [Space]
     [Header("Animations")]
@@ -27,11 +27,60 @@ public class UIUserReport : MobileUIView
     [SerializeField] private float _hideDuration;
     [SerializeField] private Ease _hideTweenMode;
 
+    private InquiryManager _inquiry;
+#if UNITY_EDITOR
+    private System.Action<bool, string> _editorRender;
+    private System.Func<System.Tuple<string, string>> _editorReadInput;
+#endif
 
     public override void Init()
     {
+        _sendButton.onClick.RemoveListener(OnSendButtonClicked);
         _sendButton.onClick.AddListener(OnSendButtonClicked);
         gameObject.SetActive(false);
+    }
+
+    private void OnDestroy()
+    {
+        StopObserving();
+        if (_sendButton != null) _sendButton.onClick.RemoveListener(OnSendButtonClicked);
+    }
+
+    private void Update()
+    {
+        if (_inquiry != null) RefreshStatus();
+    }
+
+    private void StartObserving(InquiryManager manager)
+    {
+        StopObserving();
+        _inquiry = manager;
+        _inquiry.StateChanged += RefreshStatus;
+        RefreshStatus();
+    }
+
+    private void StopObserving()
+    {
+        if (!ReferenceEquals(_inquiry, null)) _inquiry.StateChanged -= RefreshStatus;
+        _inquiry = null;
+    }
+
+    private void RefreshStatus()
+    {
+        if (ReferenceEquals(_inquiry, null)) return;
+        string status = _inquiry.StatusMessage;
+        if (!_inquiry.HasAccount) status = "로그인 후 이용해주세요.";
+        else if (_inquiry.IsOnCooldown && _inquiry.State != InquiryRequestState.Indeterminate
+            && _inquiry.State != InquiryRequestState.Sending)
+            status = $"문의가 접수되었습니다.\n{Mathf.CeilToInt(_inquiry.CooldownRemaining)}초 후 재전송 가능";
+#if UNITY_EDITOR
+        if (_editorRender != null) { _editorRender(_inquiry.CanSubmit, status); return; }
+#endif
+        _userIdText.text = _inquiry.HasAccount
+            ? (string.IsNullOrEmpty(UserInfo.GamerId) ? Backend.UserNickName : UserInfo.GamerId)
+            : "로그인안됨";
+        _sendButton.interactable = _inquiry.CanSubmit;
+        _statusText.text = status;
     }
 
 
@@ -42,12 +91,7 @@ public class UIUserReport : MobileUIView
         _canvasGroup.blocksRaycasts = false;
         _animeUI.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
         transform.SetAsLastSibling();
-        _userIdText.text = BackendManager.Instance.IsLogin
-            ? (string.IsNullOrEmpty(UserInfo.GamerId) ? Backend.UserNickName : UserInfo.GamerId)
-            : "로그인안됨";
-        _emailField.text = string.Empty;
-        _descriptionField.text = string.Empty;
-        _sendButton.interactable = true;
+        StartObserving(InquiryManager.Instance);
         TweenData tween = _animeUI.TweenScale(new Vector3(1, 1, 1), _showDuration, _showTweenMode);
         tween.OnComplete(() =>
         {
@@ -60,6 +104,7 @@ public class UIUserReport : MobileUIView
 
     public override void Hide()
     {
+        StopObserving();
         VisibleState = VisibleState.Disappearing;
         _animeUI.SetActive(true);
         transform.SetAsLastSibling();
@@ -77,40 +122,26 @@ public class UIUserReport : MobileUIView
 
     private void OnSendButtonClicked()
     {
-        if (string.IsNullOrWhiteSpace(_descriptionField.text))
+#if UNITY_EDITOR
+        if (_editorReadInput != null)
         {
-            PopupManager.Instance.ShowDisplayText("문의 내용을 입력해주세요.");
+            var input = _editorReadInput();
+            SendInquiry(input.Item1, input.Item2);
             return;
         }
-
-        if (InquiryManager.Instance.IsOnCooldown)
-        {
-            int sec = Mathf.CeilToInt(InquiryManager.Instance.CooldownRemaining);
-            PopupManager.Instance.ShowDisplayText($"{sec}초 후에 다시 전송해주세요.");
-            return;
-        }
-
+#endif
         // _emailField.text 는 카테고리 입력으로 용도 변경 (인스펙터 레이블 "카테고리" 로 수정 필요)
         string category = string.IsNullOrWhiteSpace(_emailField.text)
             ? InquiryManager.CATEGORY_ETC
             : _emailField.text.Trim();
 
-        _sendButton.interactable = false;
+        SendInquiry(category, _descriptionField.text);
+    }
 
-        InquiryManager.Instance.SubmitInquiryAsync(
-            category:  category,
-            message:   _descriptionField.text,
-            onSuccess: () =>
-            {
-                PopupManager.Instance.ShowDisplayText(
-                    "문의가 접수되었습니다.\n확인 후 필요한 경우 편지함으로 답변드리겠습니다.");
-                _uiNav.Pop("UIUserReport");
-            },
-            onFail: () =>
-            {
-                _sendButton.interactable = true;
-                PopupManager.Instance.ShowDisplayText("전송 중 오류가 발생했습니다.\n잠시 후 다시 시도해주세요.");
-            }
-        );
+    private void SendInquiry(string category, string message)
+    {
+        if (ReferenceEquals(_inquiry, null)) return;
+        _inquiry.SubmitInquiryAsync(category, message);
+        RefreshStatus();
     }
 }
