@@ -197,8 +197,237 @@ public partial class StaffStageMigrationCollectionTests
         Assert.That(scope.Manager.State, Is.EqualTo(InquiryRequestState.Succeeded));
         scope.Account = "account-a"; scope.Generation++;
         scope.Refresh();
-        Assert.That(scope.Manager.State, Is.EqualTo(InquiryRequestState.Sending));
+        Assert.That(scope.Manager.State, Is.EqualTo(InquiryRequestState.Indeterminate));
+        Assert.That(scope.Status, Does.Contain("접수 여부 확인 필요").And.Contain("다시 보내지 마세요"));
+        Assert.That(scope.Enabled, Is.False);
+        scope.Send();
+        Assert.That(scope.Sends, Is.EqualTo(2));
         scope.Close();
+    }
+
+    [Test]
+    public void Inquiry_ThrowingSendingObserver_DoesNotBlockTransportOrOtherObservers()
+    {
+        var fixture = Create();
+        var scope = new InquiryScope();
+        var replies = new List<Action<BackendReturnObject>>();
+        int observed = 0;
+        var logs = new List<string>();
+        Application.LogCallback capture = (message, _, type) =>
+        {
+            if (type == LogType.Warning && message.Contains("[InquiryManager] 상태 변경 알림")) logs.Add(message);
+        };
+        scope.Manager.StateChanged += () => throw new InvalidOperationException("private-test-input");
+        scope.Manager.StateChanged += () => observed++;
+        Application.logMessageReceived += capture;
+        try
+        {
+            scope.CaptureSession = () => (Func<bool>)typeof(BackendManager)
+                .GetMethod("CaptureWriteSession", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(fixture.Manager, null);
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            scope.Insert = (table, param, success, failure) =>
+                fixture.Manager.InsertGameDataAsync(table, param, success, failure, false);
+            LogAssert.Expect(LogType.Warning, new Regex("\\[InquiryManager\\].*InvalidOperationException"));
+            scope.Manager.SubmitInquiryAsync("etc", "message");
+            Assert.That(scope.Sends, Is.EqualTo(1));
+            Assert.That(replies.Count, Is.EqualTo(1));
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.EqualTo(1));
+            Assert.That(scope.Manager.State, Is.EqualTo(InquiryRequestState.Sending));
+            Assert.That(observed, Is.EqualTo(1));
+            Assert.That(logs.Count, Is.EqualTo(1));
+            Assert.That(logs[0], Does.Not.Contain("private-test-input"));
+        }
+        finally
+        {
+            Application.logMessageReceived -= capture;
+            fixture.Manager.InvalidateGameDataRestore();
+        }
+    }
+
+    [Test]
+    public void Inquiry_ThrowingOutcomeObservers_KeepTerminalStateAndSingleCallback()
+    {
+        foreach (var state in new[] { InquiryRequestState.Succeeded, InquiryRequestState.Failed, InquiryRequestState.Indeterminate })
+        {
+            var scope = new InquiryScope();
+            int callbacks = 0, observed = 0;
+            scope.Manager.SubmitInquiryAsync("etc", "message", () => callbacks++, () => callbacks++, () => callbacks++);
+            scope.Manager.StateChanged += () => throw new InvalidOperationException("private-test-input");
+            scope.Manager.StateChanged += () => observed++;
+            if (state == InquiryRequestState.Failed)
+                LogAssert.Expect(LogType.Error, new Regex("\\[InquiryManager\\].*Failure"));
+            LogAssert.Expect(LogType.Warning, new Regex("\\[InquiryManager\\].*InvalidOperationException"));
+            if (state == InquiryRequestState.Succeeded) scope.Success[0](null);
+            else scope.Failure[0](state == InquiryRequestState.Failed ? BackendState.Failure : BackendState.Indeterminate);
+            scope.Success[0](null); scope.Failure[0](BackendState.Failure);
+            Assert.That(scope.Sends, Is.EqualTo(1), state.ToString());
+            Assert.That(scope.Manager.State, Is.EqualTo(state));
+            Assert.That(callbacks, Is.EqualTo(1));
+            Assert.That(observed, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void Inquiry_OutcomeObserverChangingAccount_SuppressesStaleCompletion()
+    {
+        var scope = new InquiryScope();
+        int callbacks = 0;
+        scope.Manager.SubmitInquiryAsync("etc", "message", onSuccess: () => callbacks++);
+        scope.Manager.StateChanged += () =>
+        {
+            scope.Account = "account-b";
+            scope.Generation++;
+        };
+        scope.Success[0](null);
+        Assert.That(scope.Sends, Is.EqualTo(1));
+        Assert.That(callbacks, Is.Zero);
+        Assert.That(scope.Manager.State, Is.EqualTo(InquiryRequestState.Ready));
+    }
+
+    [Test]
+    public void Inquiry_OutcomeObserverStartingNewValidation_SuppressesOldCompletion()
+    {
+        var scope = new InquiryScope();
+        int callbacks = 0;
+        scope.Manager.SubmitInquiryAsync("etc", "message", onSuccess: () => callbacks++);
+        scope.Manager.StateChanged += () =>
+        {
+            if (scope.Manager.State != InquiryRequestState.Succeeded) return;
+            scope.Time = 10;
+            scope.Manager.SubmitInquiryAsync("etc", " ");
+        };
+        scope.Success[0](null);
+        Assert.That(scope.Sends, Is.EqualTo(1));
+        Assert.That(callbacks, Is.Zero);
+        Assert.That(scope.Manager.State, Is.EqualTo(InquiryRequestState.Failed));
+    }
+
+    [Test]
+    public void Inquiry_BackendWatchInvalidation_AccountSwitchKeepsOldRequestIndeterminate()
+    {
+        var fixture = Create();
+        var scope = new InquiryScope();
+        var replies = new List<Action<BackendReturnObject>>();
+        try
+        {
+            scope.CaptureSession = () => (Func<bool>)typeof(BackendManager)
+                .GetMethod("CaptureWriteSession", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(fixture.Manager, null);
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            scope.Insert = (table, param, success, failure) =>
+                fixture.Manager.InsertGameDataAsync(table, param, success, failure, false);
+            scope.Open(); scope.Send();
+            Assert.That(replies.Count, Is.EqualTo(1));
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.EqualTo(1));
+            Authenticate(fixture, Unique("other-inquiry-account"));
+            RestoreGameData(fixture, false);
+            scope.Account = "account-b"; scope.Generation++;
+            TickSingleWriteOwner(fixture.Manager);
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+            scope.Refresh(); scope.Send();
+            Assert.That(replies.Count, Is.EqualTo(2));
+            replies[0](Bro("200", ""));
+            Assert.That(scope.Manager.State, Is.EqualTo(InquiryRequestState.Sending));
+            Assert.That(scope.Status, Does.Contain("문의 전송 중"));
+            scope.Account = "account-a"; scope.Generation++;
+            scope.Refresh(); scope.Send();
+            Assert.That(scope.Manager.State, Is.EqualTo(InquiryRequestState.Indeterminate));
+            Assert.That(scope.Status, Does.Contain("접수 여부 확인 필요").And.Contain("다시 보내지 마세요"));
+            Assert.That(scope.Enabled, Is.False);
+            Assert.That(replies.Count, Is.EqualTo(2));
+            Assert.That(scope.Sends, Is.EqualTo(2));
+        }
+        finally { scope.Close(); fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void Inquiry_BackendWatchInvalidation_SameAccountReauthenticationRemainsBlocked()
+    {
+        var fixture = Create();
+        var scope = new InquiryScope();
+        var replies = new List<Action<BackendReturnObject>>();
+        try
+        {
+            scope.CaptureSession = () => (Func<bool>)typeof(BackendManager)
+                .GetMethod("CaptureWriteSession", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(fixture.Manager, null);
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            scope.Insert = (table, param, success, failure) =>
+                fixture.Manager.InsertGameDataAsync(table, param, success, failure, false);
+            scope.Open(); scope.Send();
+            string account = fixture.Account;
+            Authenticate(fixture, account);
+            RestoreGameData(fixture, false);
+            scope.Generation++;
+            TickSingleWriteOwner(fixture.Manager);
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+            scope.Refresh(); scope.Send();
+            replies[0](Bro("200", ""));
+            Assert.That(scope.Manager.State, Is.EqualTo(InquiryRequestState.Indeterminate));
+            Assert.That(scope.Status, Does.Contain("접수 여부 확인 필요"));
+            Assert.That(scope.Enabled, Is.False);
+            Assert.That(replies.Count, Is.EqualTo(1));
+            Assert.That(scope.Sends, Is.EqualTo(1));
+        }
+        finally { scope.Close(); fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void Inquiry_BackendWriteSessionInvalidation_WithoutAccountChangeRemainsBlocked()
+    {
+        var fixture = Create();
+        var scope = new InquiryScope();
+        var replies = new List<Action<BackendReturnObject>>();
+        try
+        {
+            scope.CaptureSession = () => (Func<bool>)typeof(BackendManager)
+                .GetMethod("CaptureWriteSession", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(fixture.Manager, null);
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            scope.Insert = (table, param, success, failure) =>
+                fixture.Manager.InsertGameDataAsync(table, param, success, failure, false);
+            scope.Open(); scope.Send();
+            fixture.Manager.InvalidateGameDataRestore();
+            TickSingleWriteOwner(fixture.Manager);
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+            scope.Refresh(); scope.Send();
+            Assert.That(scope.Manager.State, Is.EqualTo(InquiryRequestState.Indeterminate));
+            Assert.That(scope.Status, Does.Contain("접수 여부 확인 필요"));
+            Assert.That(scope.Enabled, Is.False);
+            Assert.That(replies.Count, Is.EqualTo(1));
+            Assert.That(scope.Sends, Is.EqualTo(1));
+        }
+        finally { scope.Close(); fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void Inquiry_BackendSessionEndsDuringSendingNotice_DoesNotStartTransport()
+    {
+        var fixture = Create();
+        var scope = new InquiryScope();
+        var replies = new List<Action<BackendReturnObject>>();
+        try
+        {
+            scope.CaptureSession = () => (Func<bool>)typeof(BackendManager)
+                .GetMethod("CaptureWriteSession", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(fixture.Manager, null);
+            Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(fixture.Manager,
+                new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+            scope.Insert = (table, param, success, failure) =>
+                fixture.Manager.InsertGameDataAsync(table, param, success, failure, false);
+            scope.Open();
+            scope.Manager.StateChanged += () =>
+            {
+                if (scope.Manager.State == InquiryRequestState.Sending) fixture.Manager.InvalidateGameDataRestore();
+            };
+            scope.Send();
+            Assert.That(scope.Sends, Is.Zero);
+            Assert.That(replies.Count, Is.Zero);
+            Assert.That(SingleWriteWatchCount(fixture.Manager), Is.Zero);
+            Assert.That(scope.Manager.State, Is.EqualTo(InquiryRequestState.Failed));
+            Assert.That(scope.Enabled, Is.True);
+        }
+        finally { scope.Close(); fixture.Manager.InvalidateGameDataRestore(); }
     }
 
     [Test]
@@ -302,6 +531,7 @@ public partial class StaffStageMigrationCollectionTests
         internal readonly List<Action<BackendReturnObject>> Success = new List<Action<BackendReturnObject>>();
         internal readonly List<Action<BackendState>> Failure = new List<Action<BackendState>>();
         internal Action<string, Param, Action<BackendReturnObject>, Action<BackendState>> Insert;
+        internal Func<Func<bool>> CaptureSession;
 
         internal InquiryScope()
         {
@@ -311,6 +541,8 @@ public partial class StaffStageMigrationCollectionTests
             Field(typeof(InquiryManager), "_editorAccount").SetValue(Manager, new Func<string>(() => Account));
             Field(typeof(InquiryManager), "_editorAuthenticationGeneration").SetValue(Manager, new Func<long>(() => Generation));
             Field(typeof(InquiryManager), "_editorClock").SetValue(Manager, new Func<float>(() => Time));
+            Field(typeof(InquiryManager), "_editorCaptureWriteSession").SetValue(Manager,
+                new Func<Func<bool>>(() => CaptureSession?.Invoke()));
             Field(typeof(InquiryManager), "_editorInsert").SetValue(Manager,
                 new Action<string, Param, Action<BackendReturnObject>, Action<BackendState>>((table, param, success, failure) =>
                 {

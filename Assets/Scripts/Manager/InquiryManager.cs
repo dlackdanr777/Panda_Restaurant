@@ -51,6 +51,8 @@ public class InquiryManager : MonoBehaviour
         public float LastSuccess = -9999f;
         public long Id;
         public long AuthenticationGeneration;
+        public bool SendStarted;
+        public Func<bool> IsWriteSessionCurrent;
     }
 
     private readonly Dictionary<string, Request> _requests = new Dictionary<string, Request>();
@@ -62,7 +64,56 @@ public class InquiryManager : MonoBehaviour
     private Func<long> _editorAuthenticationGeneration;
     private Func<float> _editorClock;
     private Action<string, Param, Action<BackendReturnObject>, Action<BackendState>> _editorInsert;
+    private Func<Func<bool>> _editorCaptureWriteSession;
 #endif
+
+    private void Update() => ReconcileSessions();
+
+    private void NotifyStateChanged()
+    {
+        var observers = StateChanged;
+        if (observers == null) return;
+        foreach (Action observer in observers.GetInvocationList())
+        {
+            try { observer(); }
+            catch (Exception error)
+            {
+                Debug.LogWarning($"[InquiryManager] 상태 변경 알림 예외: {error.GetType().Name}");
+            }
+        }
+    }
+
+    private void ReconcileSessions()
+    {
+        string account = CurrentAccount;
+        bool hasAccount = !string.IsNullOrWhiteSpace(account);
+        long generation = hasAccount ? CurrentAuthenticationGeneration : 0;
+        bool notifyCurrent = false;
+        foreach (var pair in _requests)
+        {
+            var request = pair.Value;
+            if (request.State != InquiryRequestState.Sending) continue;
+            bool current = hasAccount && string.Equals(pair.Key, account, StringComparison.Ordinal)
+                && request.AuthenticationGeneration == generation;
+            if (current && request.IsWriteSessionCurrent != null)
+            {
+                try { current = request.IsWriteSessionCurrent(); }
+                catch (Exception error)
+                {
+                    Debug.LogWarning($"[InquiryManager] 쓰기 세션 확인 예외: {error.GetType().Name}");
+                    current = false;
+                }
+            }
+            if (current) continue;
+            request.State = request.SendStarted ? InquiryRequestState.Indeterminate : InquiryRequestState.Failed;
+            request.Message = request.SendStarted
+                ? "접수 여부 확인 필요\n같은 문의를 다시 보내지 마세요."
+                : "전송을 시작하지 못했습니다.\n다시 시도해주세요.";
+            request.IsWriteSessionCurrent = null;
+            if (hasAccount && string.Equals(pair.Key, account, StringComparison.Ordinal)) notifyCurrent = true;
+        }
+        if (notifyCurrent) NotifyStateChanged();
+    }
 
     private float Now
     {
@@ -103,6 +154,7 @@ public class InquiryManager : MonoBehaviour
     {
         get
         {
+            ReconcileSessions();
             string account = CurrentAccount;
             return !string.IsNullOrWhiteSpace(account) && _requests.TryGetValue(account, out var request)
                 ? request : null;
@@ -199,6 +251,7 @@ public class InquiryManager : MonoBehaviour
         string targetUUID, string targetNickname,
         Action onSuccess, Action onFail, Action onIndeterminate)
     {
+        ReconcileSessions();
         string account = CurrentAccount;
         if (string.IsNullOrWhiteSpace(account))
         {
@@ -227,10 +280,16 @@ public class InquiryManager : MonoBehaviour
 
         if (string.IsNullOrWhiteSpace(message))
         {
+            request.Id = ++_nextRequestId;
+            long rejectedId = request.Id;
+            long rejectedGeneration = CurrentAuthenticationGeneration;
             request.State = InquiryRequestState.Failed;
             request.Message = "문의 내용을 입력해주세요.";
-            StateChanged?.Invoke();
-            onFail?.Invoke();
+            NotifyStateChanged();
+            if (string.Equals(CurrentAccount, account, StringComparison.Ordinal)
+                && CurrentAuthenticationGeneration == rejectedGeneration && request.Id == rejectedId
+                && request.State == InquiryRequestState.Failed)
+                onFail?.Invoke();
             return;
         }
 
@@ -267,18 +326,38 @@ public class InquiryManager : MonoBehaviour
         param.Add("platform",      Application.platform.ToString());
         param.Add("deviceInfo",    SystemInfo.deviceModel);
 
+        Func<bool> writeSession;
+#if UNITY_EDITOR
+        if (_editorCaptureWriteSession != null) writeSession = _editorCaptureWriteSession();
+        else if (_editorInsert != null) writeSession = null;
+        else
+#endif
+            writeSession = BackendManager.ExistingInstance.CaptureWriteSession();
+
         request.Id = ++_nextRequestId;
         request.AuthenticationGeneration = CurrentAuthenticationGeneration;
+        request.SendStarted = false;
+        request.IsWriteSessionCurrent = writeSession;
         request.State = InquiryRequestState.Sending;
         request.Message = "문의 전송 중";
         long requestId = request.Id;
         long generation = request.AuthenticationGeneration;
-        StateChanged?.Invoke();
+        NotifyStateChanged();
 
-        bool IsCurrent() => string.Equals(CurrentAccount, account, StringComparison.Ordinal)
-            && CurrentAuthenticationGeneration == generation
-            && _requests.TryGetValue(account, out var current) && ReferenceEquals(current, request)
-            && request.Id == requestId && request.State == InquiryRequestState.Sending;
+        bool IsCurrent()
+        {
+            ReconcileSessions();
+            return string.Equals(CurrentAccount, account, StringComparison.Ordinal)
+                && CurrentAuthenticationGeneration == generation
+                && _requests.TryGetValue(account, out var current) && ReferenceEquals(current, request)
+                && request.Id == requestId && request.State == InquiryRequestState.Sending;
+        }
+
+        bool IsCurrentOutcome(InquiryRequestState state)
+            => string.Equals(CurrentAccount, account, StringComparison.Ordinal)
+                && CurrentAuthenticationGeneration == generation
+                && _requests.TryGetValue(account, out var current) && ReferenceEquals(current, request)
+                && request.Id == requestId && request.State == state;
 
         void Success(BackendReturnObject bro)
         {
@@ -286,10 +365,10 @@ public class InquiryManager : MonoBehaviour
             request.LastSuccess = Now;
             request.State = InquiryRequestState.Succeeded;
             request.Message = "문의가 접수되었습니다.";
+            request.IsWriteSessionCurrent = null;
             Debug.Log($"[InquiryManager] 문의 접수 완료 (category: {category})");
-            StateChanged?.Invoke();
-            if (string.Equals(CurrentAccount, account, StringComparison.Ordinal)
-                && CurrentAuthenticationGeneration == generation && request.Id == requestId)
+            NotifyStateChanged();
+            if (IsCurrentOutcome(InquiryRequestState.Succeeded))
                 onSuccess?.Invoke();
         }
 
@@ -300,33 +379,27 @@ public class InquiryManager : MonoBehaviour
             {
                 request.State = InquiryRequestState.Indeterminate;
                 request.Message = "접수 여부 확인 필요\n같은 문의를 다시 보내지 마세요.";
+                request.IsWriteSessionCurrent = null;
                 Debug.LogWarning("[InquiryManager] 문의 접수 여부 미확정");
-                StateChanged?.Invoke();
-                if (string.Equals(CurrentAccount, account, StringComparison.Ordinal)
-                    && CurrentAuthenticationGeneration == generation && request.Id == requestId)
+                NotifyStateChanged();
+                if (IsCurrentOutcome(InquiryRequestState.Indeterminate))
                     onIndeterminate?.Invoke();
             }
             else
             {
                 request.State = InquiryRequestState.Failed;
                 request.Message = "전송에 실패했습니다.\n다시 시도해주세요.";
+                request.IsWriteSessionCurrent = null;
                 Debug.LogError($"[InquiryManager] 문의 접수 실패: {state}");
-                StateChanged?.Invoke();
-                if (string.Equals(CurrentAccount, account, StringComparison.Ordinal)
-                    && CurrentAuthenticationGeneration == generation && request.Id == requestId)
+                NotifyStateChanged();
+                if (IsCurrentOutcome(InquiryRequestState.Failed))
                     onFail?.Invoke();
             }
         }
 
         if (!IsCurrent())
-        {
-            if (request.Id == requestId && request.State == InquiryRequestState.Sending)
-            {
-                request.State = InquiryRequestState.Failed;
-                request.Message = "전송을 시작하지 못했습니다.\n다시 시도해주세요.";
-            }
             return;
-        }
+        request.SendStarted = true;
 #if UNITY_EDITOR
         if (_editorInsert != null) { _editorInsert(TABLE_NAME, param, Success, Failure); return; }
 #endif
