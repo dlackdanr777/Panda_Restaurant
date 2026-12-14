@@ -27,6 +27,7 @@ public class UIMoney : MonoBehaviour
     private long _currentMoney;
     private Vector3 _tmpScale;
     private Coroutine _moneyAnimeRoutine;
+    private readonly HudNumberDisplay _display = new HudNumberDisplay();
 
     private void Awake()
     {
@@ -35,8 +36,26 @@ public class UIMoney : MonoBehaviour
 
     private void OnEnable()
     {
+        _moneyAnimeRoutine = null;
         _currentMoney = ReadMoney();
-        _moneyText.text = Utility.ConvertToMoney(ReadMoney());
+        _display.Forget();
+        ApplyText(_currentMoney);
+    }
+
+    private void OnDisable()
+    {
+        _moneyAnimeRoutine = null;
+        if (_uiMoney != null && _tmpScale != Vector3.zero)
+        {
+            _uiMoney.TweenStop();
+            _uiMoney.localScale = _tmpScale;
+        }
+    }
+
+    private void ApplyText(long value)
+    {
+        if (_display.Show(value))
+            _moneyText.SetText(Utility.ConvertToMoney(value));
     }
 
 
@@ -122,17 +141,18 @@ public class UIMoney : MonoBehaviour
 
     private IEnumerator AddMoneyAnime(long addMoney)
     {
-        long startMoney = ReadMoney() - addMoney;
+        long startMoney = _display.StartFor(ReadMoney() - addMoney);
         long targetMoney = ReadMoney();
         float time = 0; 
 
         while(time < 1)
         {
-            _moneyText.SetText(Utility.ConvertToMoney(Mathf.FloorToInt(Mathf.Lerp(startMoney, targetMoney, time))));
+            ApplyText(HudNumberDisplay.Lerp(startMoney, targetMoney, time));
             time += 0.02f * 2.5f;
             yield return YieldCache.WaitForSeconds(0.02f);
         }
-        _moneyText.SetText(Utility.ConvertToMoney(ReadMoney()));
+        ApplyText(ReadMoney());
+        _moneyAnimeRoutine = null;
     }
 
     private void OnDestroy()

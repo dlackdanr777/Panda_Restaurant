@@ -5,12 +5,14 @@ using UnityEngine.UI;
 
 public static class Utility
 {
+    private static readonly string[] MoneySuffix = { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J" };
+
     public static string ConvertToMoney(long value)
     {
         if (value < 100_000)
             return value.ToString("N0");
 
-        string[] suffix = { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J" };
+        string[] suffix = MoneySuffix;
         int index = 0;
         double displayValue = value;
 

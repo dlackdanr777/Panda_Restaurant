@@ -15,6 +15,11 @@ namespace Muks.UI
         [SerializeField] private NavigationData[] _navDatas;
 
         private LinkedList<NavigationData> _navList = new LinkedList<NavigationData>();
+        private bool _initialized;
+        private Action[] _focusHandlers;
+        private Action[] _showHandlers;
+        private Action[] _hideHandlers;
+        private UINavigation[] _subscribedNavs;
 
 
         public int GetOpenViewCount()
@@ -37,15 +42,46 @@ namespace Muks.UI
 
         private void Init()
         {
-            for(int i = 0, count = _navDatas.Length; i < count; i++)
+            if (_initialized) return;
+            _initialized = true;
+
+            int length = _navDatas.Length;
+            _focusHandlers = new Action[length];
+            _showHandlers = new Action[length];
+            _hideHandlers = new Action[length];
+            _subscribedNavs = new UINavigation[length];
+
+            for(int i = 0; i < length; i++)
             {
-                //자료 구조를 순회하며 UINav 대리자에 함수를 넣고, LinkedList에 넣어 관리를 할 수 있도록 한다.
                 int index = i;
-                _navDatas[index].UiNav.OnFocusHandler += () => OnFocusEvent(_navDatas[index]);
-                _navList.AddLast(_navDatas[index]);
-                _navDatas[index].UiNav.OnShowUIHandler += () => OnShowUIHandler?.Invoke();
-                _navDatas[index].UiNav.OnHideUIHandler += () => OnHideUIHandler?.Invoke();
+                NavigationData navData = _navDatas[index];
+                _focusHandlers[index] = () => OnFocusEvent(navData);
+                _showHandlers[index] = () => OnShowUIHandler?.Invoke();
+                _hideHandlers[index] = () => OnHideUIHandler?.Invoke();
+                _subscribedNavs[index] = navData.UiNav;
+
+                navData.UiNav.OnFocusHandler += _focusHandlers[index];
+                _navList.AddLast(navData);
+                navData.UiNav.OnShowUIHandler += _showHandlers[index];
+                navData.UiNav.OnHideUIHandler += _hideHandlers[index];
             }
+        }
+
+        // Removes only the handlers this coordinator registered.
+        private void OnDestroy()
+        {
+            if (!_initialized) return;
+            _initialized = false;
+
+            for (int i = 0; i < _subscribedNavs.Length; i++)
+            {
+                UINavigation nav = _subscribedNavs[i];
+                if (nav == null) continue;
+                nav.OnFocusHandler -= _focusHandlers[i];
+                nav.OnShowUIHandler -= _showHandlers[i];
+                nav.OnHideUIHandler -= _hideHandlers[i];
+            }
+            _subscribedNavs = null;
         }
 
 

@@ -22,9 +22,9 @@ public abstract class GachaMachineParent : MonoBehaviour
     internal static void AlignResultButton(RectTransform button, RectTransform viewport, Vector3[] corners)
     {
         if (button == null || viewport == null || corners == null || corners.Length < 4) return;
-        button.anchorMin = button.anchorMax = new Vector2(1f, 0f);
-        button.pivot = new Vector2(0.5f, 0.5f);
-        button.sizeDelta = new Vector2(320f, 100f);
+        if (button.anchorMin != new Vector2(1f, 0f) || button.anchorMax != new Vector2(1f, 0f)) button.anchorMin = button.anchorMax = new Vector2(1f, 0f);
+        if (button.pivot != new Vector2(0.5f, 0.5f)) button.pivot = new Vector2(0.5f, 0.5f);
+        if (button.sizeDelta != new Vector2(320f, 100f)) button.sizeDelta = new Vector2(320f, 100f);
         // Machine parents move/scale during their native clips. Align the rendered
         // button to the shared view, not to the animated parent's local bounds.
         button.GetWorldCorners(corners);

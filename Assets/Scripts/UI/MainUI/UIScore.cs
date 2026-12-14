@@ -16,6 +16,7 @@ public class UIScore : MonoBehaviour
     private long _currentValue;
     private Vector3 _tmpScale;
     private Coroutine _animeRoutine;
+    private readonly HudNumberDisplay _display = new HudNumberDisplay();
 
     private void Awake()
     {
@@ -24,8 +25,26 @@ public class UIScore : MonoBehaviour
 
     private void OnEnable()
     {
+        _animeRoutine = null;
         _currentValue = UserInfo.Score;
-        _text.text = Utility.ConvertToMoney(UserInfo.Score);
+        _display.Forget();
+        ApplyText(UserInfo.Score);
+    }
+
+    private void OnDisable()
+    {
+        _animeRoutine = null;
+        if (_rt != null && _tmpScale != Vector3.zero)
+        {
+            _rt.TweenStop();
+            _rt.localScale = _tmpScale;
+        }
+    }
+
+    private void ApplyText(long value)
+    {
+        if (_display.Show(value))
+            _text.SetText(Utility.ConvertToMoney(value));
     }
 
 
@@ -75,17 +94,18 @@ public class UIScore : MonoBehaviour
 
     private IEnumerator AnimeRoutine(long value)
     {
-        long startValue = UserInfo.Score - value;
+        long startValue = _display.StartFor(UserInfo.Score - value);
         long targetValue = UserInfo.Score;
         float time = 0; 
 
         while(time < 1)
         {
-            _text.SetText(Utility.ConvertToMoney(Mathf.FloorToInt(Mathf.Lerp(startValue, targetValue, time))));
+            ApplyText(HudNumberDisplay.Lerp(startValue, targetValue, time));
             time += 0.02f * 2.5f;
             yield return YieldCache.WaitForSeconds(0.02f);
         }
-        _text.SetText(Utility.ConvertToMoney(UserInfo.Score));
+        ApplyText(UserInfo.Score);
+        _animeRoutine = null;
     }
 
     private void OnDestroy()

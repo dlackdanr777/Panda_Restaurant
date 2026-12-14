@@ -13,6 +13,7 @@ public class UISkinToken : MonoBehaviour
     private long? _currentMoney;
     private Vector3 _tmpScale;
     private Coroutine _moneyAnimeRoutine;
+    private readonly HudNumberDisplay _display = new HudNumberDisplay();
 
     private void Awake()
     {
@@ -21,6 +22,8 @@ public class UISkinToken : MonoBehaviour
 
     private void OnEnable()
     {
+        // The text may be stale after a disabled period, so the shown value is forgotten before syncing.
+        _display.Forget();
         RefreshTokens(UserInfo.PandaTokens, false);
     }
 
@@ -53,16 +56,28 @@ public class UISkinToken : MonoBehaviour
             return;
 
         long? previous = _currentMoney;
+        if (previous.HasValue && _display.HasShown) previous = _display.Shown;
         StopMoneyAnime();
         _currentMoney = balance;
         if (!animate || !previous.HasValue || !balance.HasValue)
         {
-            _tokenText.SetText(balance.HasValue ? Utility.ConvertToMoney(balance.Value) : "-");
+            if (balance.HasValue) ApplyText(balance.Value);
+            else
+            {
+                _display.Forget();
+                _tokenText.SetText("-");
+            }
             return;
         }
 
         _moneyAnimeRoutine = StartCoroutine(AddMoneyAnime(previous.Value, balance.Value));
         StartAnime();
+    }
+
+    private void ApplyText(long value)
+    {
+        if (_display.Show(value))
+            _tokenText.SetText(Utility.ConvertToMoney(value));
     }
 
 
@@ -73,12 +88,11 @@ public class UISkinToken : MonoBehaviour
         while(time < 1)
         {
             // PandaTokens is a 64-bit balance; float/int interpolation can overflow or lose precision.
-            long value = (long)decimal.Floor(startMoney + ((decimal)targetMoney - startMoney) * (decimal)time);
-            _tokenText.SetText(Utility.ConvertToMoney(value));
+            ApplyText(HudNumberDisplay.Lerp(startMoney, targetMoney, time));
             time += 0.02f * 2.5f;
             yield return YieldCache.WaitForSeconds(0.02f);
         }
-        _tokenText.SetText(Utility.ConvertToMoney(targetMoney));
+        ApplyText(targetMoney);
         _moneyAnimeRoutine = null;
     }
 

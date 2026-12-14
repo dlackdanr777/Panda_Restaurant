@@ -323,7 +323,9 @@ public class UIItemGacha : GachaMachineParent
         {
             PresentCollectionTransaction(_collectionEconomy.LastTransaction);
             bool ready = !_collectionEconomy.IsBusy && _uiGacha.VisibleState == VisibleState.Appeared;
-            _singleButton.interactable = _tenButton.interactable = ready && !_uiGacha.IsChoosingPayment;
+            bool interactable = ready && !_uiGacha.IsChoosingPayment;
+            if (_singleButton.interactable != interactable) _singleButton.interactable = interactable;
+            if (_tenButton.interactable != interactable) _tenButton.interactable = interactable;
         }
         if( 0 < _screenTouchWaitTime)
             _screenTouchWaitTime -= Time.deltaTime;
@@ -345,7 +347,8 @@ public class UIItemGacha : GachaMachineParent
         if (_skipButton == null || !_skipButton.gameObject.activeSelf || _uiGacha == null) return;
         AlignResultButton(_skipButton.transform as RectTransform,
             _uiGacha.transform as RectTransform, _skipButtonCorners);
-        _skipButton.transform.SetAsLastSibling();
+        Transform skip = _skipButton.transform;
+        if (skip.GetSiblingIndex() != skip.parent.childCount - 1) skip.SetAsLastSibling();
     }
 
 

@@ -15,7 +15,11 @@ public class UIItemStar : MonoBehaviour
     private GameObject[] _stars;
     private Vector3[] _defaultScales;
     private Color[] _defaultColors;
+    private Image[] _images;
+    private CanvasGroup[] _canvasGroups;
     private Coroutine _showRoutine;
+    // Star count of the last fully static presentation; -1 when animated, cancelled or unknown.
+    private int _appliedCount = -1;
 
     private void EnsureDefaults()
     {
@@ -25,11 +29,15 @@ public class UIItemStar : MonoBehaviour
         _stars = new[] { _star1, _star2, _star3, _star4, _star5 };
         _defaultScales = new Vector3[_stars.Length];
         _defaultColors = new Color[_stars.Length];
+        _images = new Image[_stars.Length];
+        _canvasGroups = new CanvasGroup[_stars.Length];
 
         for (int i = 0; i < _stars.Length; i++)
         {
             _defaultScales[i] = _stars[i].transform.localScale;
             Image image = _stars[i].GetComponent<Image>();
+            _images[i] = image;
+            _canvasGroups[i] = _stars[i].GetComponent<CanvasGroup>();
             _defaultColors[i] = image == null ? Color.white : image.color;
         }
     }
@@ -49,6 +57,17 @@ public class UIItemStar : MonoBehaviour
             ResetVisual(i);
             _stars[i].SetActive(false);
         }
+        _appliedCount = -1;
+    }
+
+    private void OnDisable()
+    {
+        // Disabling stops the coroutine silently; drop the cached state so the next bind restores every star.
+        if (_showRoutine != null)
+        {
+            _showRoutine = null;
+            _appliedCount = -1;
+        }
     }
 
     public void SetStar(Rank rank)
@@ -58,14 +77,39 @@ public class UIItemStar : MonoBehaviour
 
     public void SetStar(Rank rank, bool animate)
     {
-        Clear();
+        EnsureDefaults();
         int count = GetStarCount(rank);
 
         if (animate && gameObject.activeInHierarchy)
+        {
+            Clear();
             _showRoutine = StartCoroutine(ShowStars(count));
-        else
-            for (int i = 0; i < count; i++)
-                ShowImmediately(i);
+            return;
+        }
+
+        if (_showRoutine == null && _appliedCount == count)
+            return;
+
+        if (_showRoutine != null)
+        {
+            StopCoroutine(_showRoutine);
+            _showRoutine = null;
+            _appliedCount = -1;
+        }
+
+        bool unknown = _appliedCount < 0;
+        for (int i = 0; i < _stars.Length; i++)
+        {
+            bool want = i < count;
+            if (!unknown && _stars[i].activeSelf == want)
+                continue;
+
+            ResetVisual(i);
+            _stars[i].SetActive(want);
+            if (want)
+                _stars[i].transform.SetAsLastSibling();
+        }
+        _appliedCount = count;
     }
 
     private IEnumerator ShowStars(int count)
@@ -74,7 +118,7 @@ public class UIItemStar : MonoBehaviour
         {
             int starIndex = i;
             GameObject star = _stars[starIndex];
-            Image image = star.GetComponent<Image>();
+            Image image = _images[starIndex];
 
             star.SetActive(true);
             star.transform.SetAsLastSibling();
@@ -100,13 +144,7 @@ public class UIItemStar : MonoBehaviour
             ResetVisual(i);
 
         _showRoutine = null;
-    }
-
-    private void ShowImmediately(int index)
-    {
-        _stars[index].SetActive(true);
-        _stars[index].transform.SetAsLastSibling();
-        ResetVisual(index);
+        _appliedCount = count;
     }
 
     private void ResetVisual(int index)
@@ -115,7 +153,7 @@ public class UIItemStar : MonoBehaviour
         star.TweenStop();
         star.transform.localScale = _defaultScales[index];
 
-        Image image = star.GetComponent<Image>();
+        Image image = _images[index];
         if (image != null)
         {
             image.TweenStop();
@@ -123,7 +161,7 @@ public class UIItemStar : MonoBehaviour
             image.color = _defaultColors[index];
         }
 
-        CanvasGroup canvasGroup = star.GetComponent<CanvasGroup>();
+        CanvasGroup canvasGroup = _canvasGroups[index];
         if (canvasGroup != null)
             canvasGroup.alpha = 1f;
     }

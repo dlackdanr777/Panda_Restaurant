@@ -23,9 +23,13 @@ public class UIGachaSlotList : RecyclableVerticalScrollView<GachaData>
     {
         dataList = dataList ?? EmptyItems;
         // Positions are computed from the first visible row, so the skip is only safe if the list was already at the top.
-        bool wasAtTop = _tmpfirstVisibleIndex == 0;
         ResetScrollPosition();
-        if (wasAtTop && IsBoundTo(dataList)) _dataList = dataList;
+        if (IsBoundTo(dataList))
+        {
+            // Same items and layout: only the row window may need to move back to the top.
+            _dataList = dataList;
+            SyncWindow();
+        }
         else UpdateData(dataList);
         _scrollRect.verticalNormalizedPosition = 1f;
     }
@@ -51,11 +55,17 @@ public class UIGachaSlotList : RecyclableVerticalScrollView<GachaData>
     {
         _hasBoundItems = false;
         base.Init(dataList);
+        RecordBoundItems(dataList);
     }
 
     public override void UpdateData(List<GachaData> dataList)
     {
         base.UpdateData(dataList);
+        RecordBoundItems(dataList);
+    }
+
+    private void RecordBoundItems(List<GachaData> dataList)
+    {
         _boundItems.Clear();
         if (dataList != null) _boundItems.AddRange(dataList);
         _boundContentWidth = _contentRect.rect.width;
@@ -65,18 +75,17 @@ public class UIGachaSlotList : RecyclableVerticalScrollView<GachaData>
     public override void AddInit()
     {
         HidePreviewCard();
-        foreach (var slot in _slotList)
-        {
-            if (slot is UIGachaItemSlot itemSlot)
-            {
-                itemSlot.SetCard(_card);
-            }
-        }
         _card.Init();
     }
 
-    private void OnEnable()
+    protected override void OnSlotCreated(RecyclableScrollSlot<GachaData> slot)
     {
+        if (slot is UIGachaItemSlot itemSlot) itemSlot.SetCard(_card);
+    }
+
+    protected override void OnEnable()
+    {
+        base.OnEnable();
         HidePreviewCard();
     }
 
