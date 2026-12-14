@@ -668,10 +668,74 @@ public partial class StaffStageMigrationCollectionTests
         finally { fixture.Manager.InvalidateGameDataRestore(); }
     }
 
+    [Test]
+    public void SingleWrites_UpsertRejectionDoesNotClaimAndAmbiguitySurvivesNewOwner()
+    {
+        foreach (string status in new[] { "408", "429", "500", "502", "503", "missing" })
+        {
+            var first = Create();
+            var second = Create();
+            var writes = new List<Action<BackendReturnObject>>();
+            int updates = 0, completions = 0;
+            string table = "TEST_ONLY_RECREATE";
+            bool found = false;
+            void Configure(Fixture f)
+            {
+                Field(typeof(BackendManager), "_editorOrdinaryGet").SetValue(f.Manager,
+                    new Action<string, Where, Action<BackendReturnObject>>((_, __, reply) =>
+                        reply(Bro("200", found ? Rows(new JObject { ["owner_inDate"] = S(f.Account), ["inDate"] = S("row") }) : Rows()))));
+                Field(typeof(BackendManager), "_editorOrdinaryInsert").SetValue(f.Manager,
+                    new Action<string, Param, Action<BackendReturnObject>>((_, __, reply) => writes.Add(reply)));
+                Field(typeof(BackendManager), "_editorOrdinaryUpdate").SetValue(f.Manager,
+                    new Action<string, string, string, Param, Action<BackendReturnObject>>((target, row, account, _, reply) =>
+                    {
+                        Assert.That(account, Is.EqualTo(f.Account));
+                        Assert.That(row, Is.EqualTo("row"));
+                        updates++;
+                        reply(Bro("200", ""));
+                    }));
+            }
+            void Save(Fixture f) => f.Manager.SaveGameDataAsync(table, new Param(), _ => completions++, null, null, false);
+            try
+            {
+                Configure(first); Configure(second);
+                Field(typeof(BackendManager), "_isSaveEnabled", true).SetValue(null, false);
+                Save(first);
+                Assert.That(writes, Is.Empty);
+                Field(typeof(BackendManager), "_isSaveEnabled", true).SetValue(null, true);
+                Save(first);
+                Assert.That(writes.Count, Is.EqualTo(1));
+                if (status != "missing") writes[0](Bro(status, ""));
+                Field(typeof(BackendManager), "_destroyCleanupDone").SetValue(first.Manager, true);
+                string other = second.Account;
+                Authenticate(second, first.Account);
+                RestoreGameData(second, false);
+                Save(second);
+                writes[0](Bro("200", "{\"inDate\":\"late\"}"));
+                Save(second);
+                Assert.That(writes.Count, Is.EqualTo(1), status);
+                Assert.That(completions, Is.Zero);
+                found = true;
+                Save(second);
+                Assert.That(updates, Is.EqualTo(1));
+                Assert.That(completions, Is.EqualTo(1));
+                found = false;
+                Save(second);
+                Assert.That(writes.Count, Is.EqualTo(1), "An empty response cannot undo a confirmed row.");
+                Authenticate(second, other);
+                RestoreGameData(second, false);
+                Save(second);
+                Assert.That(writes.Count, Is.EqualTo(2));
+            }
+            finally { first.Manager.InvalidateGameDataRestore(); second.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
     private MailManager CreateSingleWriteMailFixture(Fixture fixture, List<Action<BackendReturnObject>> replies)
     {
         var manager = (MailManager)FormatterServices.GetUninitializedObject(typeof(MailManager));
         Field(typeof(MailManager), "_editorWriteOwner").SetValue(manager, fixture.Manager);
+        Field(typeof(MailManager), "_editorHistoryTime").SetValue(manager, new Func<DateTime>(() => new DateTime(2026, 1, 1)));
         Field(typeof(MailManager), "_readReceiveQuery").SetValue(manager,
             new Func<GameDataRestoreQuery>(() => fixture.Manager.CurrentMailReceiveQuery));
         Field(typeof(MailManager), "_isReceiveQueryCurrent").SetValue(manager,

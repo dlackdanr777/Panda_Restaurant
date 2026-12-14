@@ -106,8 +106,7 @@ public sealed partial class AdvertisementDiamondRewardTests
             Replace(typeof(UserInfo), "_lastAttendanceTime", "2026-10-02T00:00:00Z");
             Replace(typeof(TimeManager), "_instance", _root.AddComponent<TimeManager>());
             var backend = _root.AddComponent<Muks.BackEnd.BackendManager>();
-            Set(backend, "_cachedServerTime", new DateTime(2026, 10, 2, 0, 0, 0, DateTimeKind.Utc));
-            Set(backend, "_serverTimeCachedAt", float.PositiveInfinity);
+            Set(backend, "_editorOfflineUtcClock", (Func<DateTime>)(() => new DateTime(2026, 10, 2, 0, 0, 0, DateTimeKind.Utc)));
             Replace(typeof(Muks.BackEnd.BackendManager), "_instance", backend);
             _watch = _root.AddComponent<WatchAdButton>();
             Slot = _root.AddComponent<IsolatedDiamondSlot>();

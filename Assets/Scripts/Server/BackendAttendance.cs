@@ -140,12 +140,19 @@ namespace Muks.BackEnd
             var coordinator = GetGameDataSaveCoordinator();
             if (coordinator == null || !coordinator.CanStartPurchase || !GameDataTransport.GameplaySaveAllowed || _attendanceClaim?.Pending == true)
             { error = "진행 중인 저장 또는 출석 수령 결과를 확인하고 있습니다."; return false; }
-            day = AttendanceProgress.Today(AttendanceState.Read(), AttendanceNow(), out bool due);
+            if (!TryAttendanceNow(out var now)) { error = "서버 시간을 확인하고 있습니다."; return false; }
+            day = AttendanceProgress.Today(AttendanceState.Read(), now, out bool due);
             if (!due) { error = "오늘 출석 보상을 이미 받았습니다."; return false; }
             if (ReadAttendanceReward(day) == null) { error = "수령할 출석 보상이 없습니다."; return false; }
             return true;
         }
-        private DateTime AttendanceNow() => _attendanceNowKst != null ? _attendanceNowKst() : UserInfo.GetKoreanTime();
+        internal bool TryAttendanceNow(out DateTime now)
+        {
+            if (_attendanceNowKst != null) { now = _attendanceNowKst(); return true; }
+            if (TryGetServerUtc(out var utc)) { now = ServerUtcClock.KoreaTime(utc); return true; }
+            now = default;
+            return false;
+        }
         private AttendanceData ReadAttendanceReward(int day) => _attendanceReward != null ? _attendanceReward(day) :
             AttendanceDataManager.Instance.GetRewardDic().TryGetValue(day, out var reward) ? reward : null;
         public bool TryClaimAttendance(bool doubled, out AttendanceClaim claim, out string error)
@@ -156,7 +163,7 @@ namespace Muks.BackEnd
             try
             {
                 var before = AttendanceState.Read();
-                var now = AttendanceNow();
+                if (!TryAttendanceNow(out var now)) { error = "서버 시간을 확인하고 있습니다."; return false; }
                 day = AttendanceProgress.Today(before, now, out bool due);
                 var reward = ReadAttendanceReward(day);
                 if (!due || reward == null) { error = "출석 수령 일차가 변경되었습니다."; return false; }

@@ -104,8 +104,8 @@ public sealed class UserGachaCountRestoreTests
     }
 
     // Same detached-GameObject/static-backup pattern as ConsumerScope. The real restore/save
-    // methods run, but Awake/Init never run, timer state is private to this scope, and every
-    // ServerTime read takes the cached branch (no Backend.Utils.GetServerTime invocation).
+    // methods run, but Awake/Init never run, and timer state is private to this scope.
+    // The inactive owner uses an injected UTC clock, never the SDK.
     private sealed class RestoreScope : IDisposable
     {
         internal static readonly DateTime FixedUtc = new DateTime(2026, 9, 14, 12, 0, 0, DateTimeKind.Utc);
@@ -128,8 +128,7 @@ public sealed class UserGachaCountRestoreTests
                 Field(typeof(UserInfo), "_diamondDataGeneration").SetValue(null, 0L);
                 ReplaceStatic(typeof(Muks.DataBind.DataBind), "_textBindDic", new Muks.DataBind.DataBindContainer<string>());
                 BackendManager backend = CreateInactive<BackendManager>();
-                Field(typeof(BackendManager), "_cachedServerTime").SetValue(backend, FixedUtc);
-                Field(typeof(BackendManager), "_serverTimeCachedAt").SetValue(backend, float.PositiveInfinity);
+                Field(typeof(BackendManager), "_editorOfflineUtcClock").SetValue(backend, (Func<DateTime>)(() => FixedUtc));
                 ReplaceStatic(typeof(BackendManager), "_instance", backend);
                 ReplaceStatic(typeof(TimeManager), "_instance", CreateInactive<TimeManager>());
             }

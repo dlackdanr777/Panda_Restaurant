@@ -93,6 +93,20 @@ public static class PaymentInfo
         BackendManager.Instance.SaveGameData("PaymentData", param);
     }
 
+    // Auxiliary history is not proof that the wallet was saved.
+    internal static void RecordIapAsync(BackendManager owner, int dia, Func<bool> current)
+    {
+        if (!current()) return;
+        try
+        {
+            AddPaymentData($"MoenyType: {MoneyType.Dia} | Value: {dia}");
+            owner.SaveGameDataAsync("PaymentData", GetSavePaymentData(),
+                onFail: _ => UnityEngine.Debug.LogWarning("[PaymentInfo] 결제 이력 저장 미확인"),
+                isCurrent: current, usePopup: false);
+        }
+        catch (Exception) { UnityEngine.Debug.LogWarning("[PaymentInfo] 결제 이력 기록 실패"); }
+    }
+
     public static void LoadPaymentDataAsync(
         string expectedOwnerInDate,
         Action<PaymentDataLoadResult> onSuccess,

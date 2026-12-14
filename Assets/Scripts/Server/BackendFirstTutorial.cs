@@ -360,7 +360,10 @@ namespace Muks.BackEnd
         }
         private void Update()
         {
+            PollResumeTokenCheck();
             PollSessionExpiry();
+            if (IsSessionExpiryBlocked) return;
+            PollServerClock();
             if (IsSessionExpiryBlocked) return;
             PollStageSaveTimeouts();
             PollGameDataSaveResponseTimeout();

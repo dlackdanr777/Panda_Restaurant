@@ -77,6 +77,26 @@ public static partial class PopupStoreVerificationRunner
         "AdvertisementSessionExpiryTests.ExpiryDuringRewardOrViewCallback_StopsLaterEffects"
     };
     private const string GoogleDisplay = "run-google-display-cache";
+    private const string ServerStability = "run-server-stability";
+    private static readonly string[] StabilityMethods =
+    {
+        "IapPurchaseFlowTests.MissingProductAndStartExceptionReleaseOnlyOwnRequest",
+        "IapPurchaseFlowTests.InvalidOrUnattributedPendingNeverValidatesOrConfirms",
+        "IapPurchaseFlowTests.ValidationFailureAndTimeoutIgnoreLateSuccess",
+        "IapPurchaseFlowTests.DuplicatePendingAndCallbacksGrantAndConfirmOnceEvenWithoutUi",
+        "IapPurchaseFlowTests.SessionChangeAndDestructionBlockOldCallbacks",
+        "IapPurchaseFlowTests.SaveFailureNeverConfirmsOrRegrantsOnRecreation",
+        "ResumeTokenCheckTests.ConsecutiveResumesSkipAdsAndShareReadAndRefresh",
+        "ResumeTokenCheckTests.NetworkFailuresNeverExpireOrRetry",
+        "ResumeTokenCheckTests.DocumentedExpiryOnlyTerminatesOnRefreshAndOnlyOnce",
+        "ResumeTokenCheckTests.TimeoutDiscardsLateReadAndRefreshWithoutAffectingNewRequest",
+        "ResumeTokenCheckTests.AccountSwitchReloginAndDestructionInvalidateCallbacks",
+        "ServerUtcClockTests.ElapsedAndNoonBoundary",
+        "ServerUtcClockTests.ColdFailureAndWarmFailureThrottle",
+        "ServerUtcClockTests.ExplicitQueriesJoinLiveRequestNotCache",
+        "ServerUtcClockTests.ResumeTimeoutAndLateReply",
+        "ServerUtcClockTests.RegressingTimerAndSampleNeverReopenPreviousDay"
+    };
     private static readonly string[] GoogleDisplayMethods =
     {
         "StaffStageMigrationCollectionTests.GoogleDisplayCache_LoginUiAndAccountIsolation",
@@ -96,6 +116,8 @@ public static partial class PopupStoreVerificationRunner
     };
     private static readonly string[] MailHistoryRaceMethods =
     {
+        "StaffStageMigrationCollectionTests.MailHistoryInsert_PreSendRejectionRetainsReceiptUntilConfirmed",
+        "StaffStageMigrationCollectionTests.MailHistoryInsert_UncertainSendSurvivesOwnerReplacement",
         "StaffStageMigrationCollectionTests.MailHistoryPages_AllSizesWaitForFinalPage",
         "StaffStageMigrationCollectionTests.MailHistoryPages_LateHiddenAndExpiredRowsApplyOnlyAtEnd",
         "StaffStageMigrationCollectionTests.MailHistoryPages_InvalidCursorsAndCrossPageDuplicatesFailClosed",
@@ -132,6 +154,7 @@ public static partial class PopupStoreVerificationRunner
     };
     private static readonly string[] SingleWriteMethods =
     {
+        "StaffStageMigrationCollectionTests.SingleWrites_UpsertRejectionDoesNotClaimAndAmbiguitySurvivesNewOwner",
         "StaffStageMigrationCollectionTests.SingleWriteWatch_ReplyBeforeUpdateSurvivesThrowingTimeoutObserver",
         "StaffStageMigrationCollectionTests.SingleWriteWatch_UpdateContinuesAfterThrowingTimeoutObserver",
         "StaffStageMigrationCollectionTests.SingleWriteWatch_ThrowingCurrentGuardQuarantinesOnlyItsRequest",
@@ -1442,7 +1465,7 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-floor3-details" && request != "run-floor3-details-ui"
                 && request != "run-fairy-physics" && request != "run-fairy-physics-regression"
                 && request != "run-reentry" && request != "run-floor3-p0"
-                && request != SaveWatchSingle && request != SaveWatchResponse
+                && request != SaveWatchSingle && request != SaveWatchResponse && request != ServerStability
                 && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch
                 && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != AdSessionExpiry && request != InquirySession && request != GoogleDisplay)
                 throw new InvalidOperationException("Only explicit popup/server regression requests are supported.");
@@ -1509,21 +1532,24 @@ public static partial class PopupStoreVerificationRunner
             : request == InquirySession ? "result-inquiry-session.json"
             : request == AdSessionExpiry ? "result-ad-session-expiry.json"
             : request == GoogleDisplay ? "result-google-display-cache.json"
+            : request == ServerStability ? "result-server-stability.json"
             : request == MailHistoryRace ? "result-mail-history-race.json" : "result.json";
 
     private static void ExecuteFixtures(string request)
     {
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
-        bool targeted = request == SaveWatchSingle || request == SaveWatchResponse
+        bool targeted = request == SaveWatchSingle || request == SaveWatchResponse || request == ServerStability
             || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == AdSessionExpiry || request == InquirySession || request == GoogleDisplay;
         string[] expectedMethods = request == SaveWatchSingle ? new[] { ReentryTest }
             : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
             : request == SaveWatchAccount ? new[] { SaveWatchMethods[3] }
             : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] }
+            : request == ServerStability ? StabilityMethods
             : request == MailWatch ? MailWatchMethods : request == ErrorHandling ? ErrorHandlingMethods
             : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : request == AdSessionExpiry ? AdSessionExpiryMethods : request == InquirySession ? InquirySessionMethods : request == GoogleDisplay ? GoogleDisplayMethods : null;
         var selected = request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
+            : request == ServerStability ? new[] { "IapPurchaseFlowTests", "ResumeTokenCheckTests", "ServerUtcClockTests" }
             : request == GoogleDisplay ? new[] { "StaffStageMigrationCollectionTests", "StageWaitingSaveGuardTests" }
             : request == AdSessionExpiry ? new[] { "AdvertisementSessionExpiryTests" }
             : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == InquirySession ? new[] { "StaffStageMigrationCollectionTests" }

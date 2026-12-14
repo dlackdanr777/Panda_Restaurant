@@ -28,6 +28,7 @@ public class UIPaymentSlot : MonoBehaviour
         string symbol = moneyType == MoneyType.Dia ? "₩ " : string.Empty;
         _priceText.SetText($"{symbol}{Utility.ConvertToMoney(price)}");
 
+        _button.onClick.RemoveListener(OnButtonClicked);
         _button.onClick.AddListener(OnButtonClicked);
     }
 
@@ -52,9 +53,10 @@ public class UIPaymentSlot : MonoBehaviour
                 return;
             }
 
+            var payment = _uIPayment;
             IAPManager.Instance.BuyProduct(_productId, diaAmount =>
             {
-                _uIPayment.AddDia(diaAmount);
+                if (payment != null) payment.PresentDiaPurchase(diaAmount);
             });
             return;
         }

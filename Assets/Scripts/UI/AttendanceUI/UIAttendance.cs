@@ -182,17 +182,19 @@ public class UIAttendance : MobileUIView
 
     private void BeginAttendanceAd()
     {
-        if (_attendanceOwner == null || !_attendanceOwner.CanClaimAttendance(out _, out _)) return;
+        if (_attendanceOwner == null || !_attendanceOwner.CanClaimAttendance(out _, out _) ||
+            !_attendanceOwner.TryAttendanceNow(out var now)) return;
         _adQuery = _attendanceOwner.CurrentAttendanceQuery;
         _adBefore = UserInfo.LastAttendanceTime;
-        _adDay = AttendanceProgress.GameDay(UserInfo.GetKoreanTime());
+        _adDay = AttendanceProgress.GameDay(now);
         _adPending = true; _adEarned = _adClosed = false;
         UpdateUI();
     }
 
     private bool IsAttendanceAdCurrent() => _adQuery != null && _attendanceOwner != null &&
         ReferenceEquals(_adQuery, _attendanceOwner.CurrentAttendanceQuery) &&
-        _adBefore == UserInfo.LastAttendanceTime && _adDay == AttendanceProgress.GameDay(UserInfo.GetKoreanTime());
+        _adBefore == UserInfo.LastAttendanceTime && _attendanceOwner.TryAttendanceNow(out var now) &&
+        _adDay == AttendanceProgress.GameDay(now);
 
     private void CompleteAttendanceAd()
     {

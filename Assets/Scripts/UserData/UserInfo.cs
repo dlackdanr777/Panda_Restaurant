@@ -434,7 +434,7 @@ public static partial class UserInfo
 
         param.Add("UserId", _userId);
         param.Add("FirstAccessTime", _firstAccessTime);
-        param.Add("LastAccessTime", BackendManager.Instance.ServerTime.ToString());
+        param.Add("LastAccessTime", GetKoreanTime().ToString());
         param.Add("LastAttendanceTime", _lastAttendanceTime);
         param.Add("TotalAttendanceDays", _totalAttendanceDays);
 
@@ -882,7 +882,7 @@ public static partial class UserInfo
         try
         {
             // 서버 시간을 한국 시간으로 변환
-            DateTime currentServerTime = GetKoreanTime();
+            if (!TryGetKoreanTime(out var currentServerTime)) return false;
 
             // 저장된 시간은 이미 한국 시간이므로 그대로 사용
             if (DateTime.TryParse(_lastAttendanceTime, out DateTime lastAttendanceTime))
@@ -910,7 +910,7 @@ public static partial class UserInfo
 
         try
         {
-            DateTime currentServerTime = GetKoreanTime();
+            if (!TryGetKoreanTime(out var currentServerTime)) return false;
 
             if (DateTime.TryParse(_lastAttendanceTime, out DateTime lastAttendanceTime))
             {
@@ -938,7 +938,7 @@ public static partial class UserInfo
         try
         {
             // 현재 한국 시간 가져오기
-            DateTime currentKoreaTime = GetKoreanTime();
+            if (!TryGetKoreanTime(out var currentKoreaTime)) return false;
 
             // 저장된 마지막 접속 시간은 이미 한국 시간이므로 그대로 파싱
             if (DateTime.TryParse(_lastAccessTime, out DateTime lastAccessTime))
@@ -969,7 +969,7 @@ public static partial class UserInfo
         try
         {
             // 현재 한국 시간 가져오기
-            DateTime currentKoreaTime = GetKoreanTime();
+            if (!TryGetKoreanTime(out var currentKoreaTime)) return false;
 
             // 저장된 마지막 접속 시간은 이미 한국 시간이므로 그대로 파싱
             if (DateTime.TryParse(_lastAccessTime, out DateTime lastAccessTime))
@@ -1025,6 +1025,7 @@ public static partial class UserInfo
 
     public static void UpdateAttendanceData()
     {
+        if (!TryGetKoreanTime(out var now)) return;
         // 연속 출석이 끊겼는지 확인
         if (IsConsecutiveAttendanceBroken())
         {
@@ -1038,7 +1039,7 @@ public static partial class UserInfo
             _totalAttendanceDays += 1;
         }
         
-        _lastAttendanceTime = BackendManager.Instance.ServerTime.ToString();
+        _lastAttendanceTime = now.ToString();
         OnUpdateAttendanceDataHandler?.Invoke();
     }
 
@@ -1394,33 +1395,19 @@ public static partial class UserInfo
     }
 
     // 현재 한국 시간(UTC+9)을 반환하는 메서드
-    public static DateTime GetKoreanTime()
+    public static DateTime GetKoreanTime() => TryGetKoreanTime(out var now) ? now
+        : throw new InvalidOperationException("Server UTC is not available yet.");
+
+    private static bool TryGetKoreanTime(out DateTime now)
     {
-        try
+        var owner = BackendManager.ExistingInstance;
+        if (owner != null && owner.TryGetServerUtc(out var utc))
         {
-#if UNITY_ANDROID && !UNITY_EDITOR
-            // 안드로이드에서는 서버 시간에 9시간을 더한 값 사용
-            return BackendManager.Instance.ServerTime.ToUniversalTime().AddHours(9);
-#else
-            try
-            {
-                // 다른 플랫폼에서는 시스템 타임존 사용 시도
-                TimeZoneInfo koreaTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Korea Standard Time");
-                return TimeZoneInfo.ConvertTimeFromUtc(BackendManager.Instance.ServerTime.ToUniversalTime(), koreaTimeZone);
-            }
-            catch
-            {
-                // 타임존 정보를 찾을 수 없는 경우 UTC+9 사용
-                return BackendManager.Instance.ServerTime.ToUniversalTime().AddHours(9);
-            }
-#endif
+            now = ServerUtcClock.KoreaTime(utc);
+            return true;
         }
-        catch (Exception ex)
-        {
-            // 모든 방법 실패 시 로컬 시간 + 9시간 사용
-            DebugLog.LogError($"한국 시간 변환 오류: {ex.Message}, 로컬 시간으로 대체합니다.");
-            return DateTime.UtcNow.AddHours(9);
-        }
+        now = default;
+        return false;
     }
 
     public static bool IsScoreValid(ShopData data)
