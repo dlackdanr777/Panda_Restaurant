@@ -96,6 +96,11 @@ public static partial class PopupStoreVerificationRunner
     };
     private static readonly string[] MailHistoryRaceMethods =
     {
+        "StaffStageMigrationCollectionTests.MailHistoryPages_AllSizesWaitForFinalPage",
+        "StaffStageMigrationCollectionTests.MailHistoryPages_LateHiddenAndExpiredRowsApplyOnlyAtEnd",
+        "StaffStageMigrationCollectionTests.MailHistoryPages_InvalidCursorsAndCrossPageDuplicatesFailClosed",
+        "StaffStageMigrationCollectionTests.MailHistoryPages_MiddleFailureThenRecoveryPreservesReceivedMail",
+        "StaffStageMigrationCollectionTests.MailHistoryPages_AccountAndRefreshRejectLatePageCallbacks",
         "StaffStageMigrationCollectionTests.MailHistoryLookup_FailuresAndMalformedRowsNeverInsert",
         "StaffStageMigrationCollectionTests.MailHistoryLookup_HiddenAndTypeIdentityPreventWrongInsertOrDisplay",
         "StaffStageMigrationCollectionTests.MailHistoryLookup_EmptyAndRecoveryReconcileReceiptOnce",

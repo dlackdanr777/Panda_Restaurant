@@ -683,7 +683,7 @@ public partial class StaffStageMigrationCollectionTests
             new Action<PostType, Action<BackendReturnObject>>((_, reply) =>
                 reply(Bro("200", "{\"postList\":[]}"))));
         Field(typeof(MailManager), "_editorHistoryGet").SetValue(manager,
-            new Action<Where, Action<BackendReturnObject>>((_, reply) => reply(Bro("200", Rows()))));
+            new Action<Where, int, string, Action<BackendReturnObject>>((_, __, ___, reply) => reply(Bro("200", Rows()))));
         Field(typeof(MailManager), "_editorHistoryInsert").SetValue(manager,
             new Action<Param, Action<BackendReturnObject>>((_, reply) => replies.Add(reply)));
         Field(typeof(MailManager), "_editorRewardSend").SetValue(manager,
