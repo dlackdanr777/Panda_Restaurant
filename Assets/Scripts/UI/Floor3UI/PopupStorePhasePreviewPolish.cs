@@ -28,6 +28,8 @@ public sealed class PopupStorePhasePreviewPolish : MonoBehaviour
     private TMP_Text _time;
     private Color _normalTimeColor;
     private double _warningElapsed;
+    private float _lastWarningPeriod;
+    private Color _lastWarningTint, _lastWarningColor;
     private readonly List<Action> _restore = new List<Action>();
     public bool IsWarning { get; private set; }
     public bool IsBound => _owner != null;
@@ -68,19 +70,24 @@ public sealed class PopupStorePhasePreviewPolish : MonoBehaviour
         bool eligible = _owner.Session != null && _owner.Session.State == PopupStorePhaseState.Playing
             && string.IsNullOrEmpty(_owner.PresentationCue) && _owner.RemainingSeconds > 0
             && _owner.RemainingSeconds <= _warningSeconds;
-        if (!eligible) { ResetWarning(); return; }
+        if (!eligible) { if (IsWarning || !_time.color.Equals(_normalTimeColor)) ResetWarning(); return; }
+        if (delta == 0 && IsWarning && _lastWarningPeriod == _warningPeriod
+            && _lastWarningTint.Equals(_warningColor) && _lastWarningColor.Equals(_time.color)) return;
         if (!isActiveAndEnabled || !_owner.CanPlay || _clock == null || !_clock.CanAdvanceVisuals) return;
         IsWarning = true;
         _warningElapsed += delta;
         float cycle = (float)(_warningElapsed % _warningPeriod / _warningPeriod);
         float pulse = .5f + .5f * Mathf.Cos(cycle * Mathf.PI * 2);
-        _time.color = Color.Lerp(_normalTimeColor, _warningColor, pulse);
+        _lastWarningPeriod = _warningPeriod;
+        _lastWarningTint = _warningColor;
+        _lastWarningColor = Color.Lerp(_normalTimeColor, _warningColor, pulse);
+        if (!_time.color.Equals(_lastWarningColor)) _time.color = _lastWarningColor;
     }
 
     public void ResetWarning()
     {
         IsWarning = false; _warningElapsed = 0;
-        if (_time != null) _time.color = _normalTimeColor;
+        if (_time != null && !_time.color.Equals(_normalTimeColor)) _time.color = _normalTimeColor;
     }
     private void SetText(TMP_Text target, string value)
     { string old = target.text; _restore.Add(() => { if (target != null) target.text = old; }); target.text = value; }

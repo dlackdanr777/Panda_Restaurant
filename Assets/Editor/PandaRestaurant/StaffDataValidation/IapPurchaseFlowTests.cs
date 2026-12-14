@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using Muks.BackEnd;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
@@ -13,7 +14,11 @@ public sealed class IapPurchaseFlowTests
         internal object Cart;
         internal string Profile;
         internal int Starts, Validations, Grants, Dia, Saves, Confirmations, Presentations;
-        internal Action<bool> Validated, Saved;
+        internal Action<bool> Validated;
+        internal Func<GameDataSaveRequest> Save;
+        internal GameDataSaveRequest Ticket;
+        internal bool CanGrant = true;
+        internal Action OnConfirm;
         internal readonly IapPurchaseFlow Flow;
         internal readonly List<string> Warnings = new List<string>();
 
@@ -39,8 +44,12 @@ public sealed class IapPurchaseFlowTests
                     LastProduct = product;
                     LastToken = token;
                 },
-                amount => { Grants++; Dia += amount; },
-                reply => { Saves++; Saved = reply; },
+                () => CanGrant, amount => { Grants++; Dia += amount; },
+                () =>
+                {
+                    Saves++;
+                    return Ticket = Save == null ? new GameDataSaveRequest(null, null, null) : Save();
+                },
                 ui ? new Action<int>(_ => Presentations++) : null);
         }
 
@@ -55,8 +64,20 @@ public sealed class IapPurchaseFlowTests
                 ["Store"] = "GooglePlay", ["TransactionID"] = token,
                 ["Payload"] = new JObject { ["json"] = data.ToString() }.ToString()
             };
-            Flow.Pending(product, token, raw ?? wrapper.ToString(), account, profile ?? Profile, () => Confirmations++);
+            Flow.Pending(product, token, raw ?? wrapper.ToString(), account, profile ?? Profile, () =>
+            {
+                Confirmations++;
+                OnConfirm?.Invoke();
+            });
         }
+
+        internal void Saved(GameDataSaveRequestStatus status = GameDataSaveRequestStatus.SuccessConfirmed)
+        {
+            Ticket.SetState(status, null, null);
+            Flow.PollSave();
+        }
+
+        internal void Confirm(bool success = true) => Flow.Confirmation(LastProduct, LastToken, "A", Profile, success);
     }
 
     [Test]
@@ -131,8 +152,11 @@ public sealed class IapPurchaseFlowTests
             shop.Validated(true);
             shop.Pending();
             Assert.AreEqual(0, shop.Confirmations);
-            shop.Saved(true);
-            shop.Saved(true);
+            shop.Saved();
+            shop.Saved();
+            Assert.AreEqual(0, shop.Presentations);
+            shop.Confirm();
+            shop.Confirm();
             shop.Pending();
             Assert.AreEqual(1, shop.Validations);
             Assert.AreEqual(1, shop.Grants);
@@ -161,7 +185,7 @@ public sealed class IapPurchaseFlowTests
             shop.Pending("second");
             shop.Validated(true);
             shop.Current = false;
-            shop.Saved(true);
+            shop.Saved();
             Assert.AreEqual(0, shop.Presentations + shop.Confirmations);
         }
     }
@@ -174,8 +198,8 @@ public sealed class IapPurchaseFlowTests
         shop.Begin();
         shop.Pending();
         shop.Validated(true);
-        shop.Saved(false);
-        shop.Saved(true);
+        shop.Saved(GameDataSaveRequestStatus.LocalCompletionFailed);
+        shop.Saved();
         Assert.AreEqual(1, shop.Grants);
         Assert.AreEqual(0, shop.Confirmations + shop.Presentations);
         var next = new Shop(ledger);
@@ -184,6 +208,125 @@ public sealed class IapPurchaseFlowTests
         Assert.AreEqual(0, next.Validations + next.Grants + next.Confirmations);
         next.Pending("different");
         Assert.AreEqual(1, next.Validations);
+    }
+
+    [Test]
+    public void OriginalTicketTimesOutAt30AndLateSuccessAt35ConfirmsOnce()
+    {
+        var shop = new Shop();
+        var target = new GameDataSaveTarget("TEST_ONLY_IAP", Guid.NewGuid().ToString("N"));
+        var transport = new GameDataSaveCoordinatorTests.FakeTransport();
+        int saved = 0;
+        var coordinator = new GameDataSaveCoordinator(target, GameDataSaveCoordinatorTests.Sender(target, transport),
+            () => { var p = new BackEnd.Param(); p.Add("Dia", shop.Dia); return p; });
+        coordinator.UseResponseClocks(() => shop.Now, () => shop.Now);
+        shop.Save = () => coordinator.RequestAutosave(_ => saved++, canCreateValues: () => shop.CanGrant);
+        shop.Begin();
+        shop.Pending();
+        shop.Validated(true);
+        var identity = shop.Ticket.Identity;
+        var success = new GameDataRawResponse(true, "204", "", "");
+        try
+        {
+            Assert.AreEqual(1, transport.Calls.Count);
+            Assert.AreEqual(65, (int)JObject.Parse(transport.Calls[0].Values.GetJson())["Dia"]);
+            shop.Now = 30;
+            Assert.IsTrue(coordinator.PollResponseTimeout(30, "TEST_ONLY timeout"));
+            Assert.AreEqual(GameDataSaveRequestStatus.Indeterminate, shop.Ticket.Status);
+            shop.CanGrant = coordinator.CanStartPurchase;
+            Assert.IsFalse(shop.CanGrant);
+            Assert.IsFalse(shop.Flow.Expire());
+            shop.Flow.PollSave();
+            Assert.AreEqual(0, saved + shop.Confirmations + shop.Presentations);
+            shop.Now = 35;
+            transport.Reply(0, identity, success);
+            transport.Reply(0, identity, success);
+            shop.Flow.PollSave();
+            shop.Flow.PollSave();
+            Assert.AreEqual(1, saved);
+            Assert.AreEqual(1, shop.Grants);
+            Assert.AreEqual(1, shop.Saves);
+            Assert.AreEqual(1, transport.Calls.Count);
+            Assert.AreEqual(1, shop.Confirmations);
+            Assert.AreEqual(0, shop.Presentations);
+            shop.Confirm();
+            shop.Confirm();
+            Assert.AreEqual(1, shop.Presentations);
+        }
+        finally
+        {
+            if (transport.Calls.Count != 0 && GameDataSaveCoordinator.IsTargetBlocked(target))
+                transport.Reply(0, identity, success);
+        }
+    }
+
+    [Test]
+    public void RejectedBeforeSendAndBlockedGrantNeverConfirm()
+    {
+        var shop = new Shop { CanGrant = false };
+        shop.Begin();
+        shop.Pending();
+        shop.Validated(true);
+        Assert.AreEqual(0, shop.Grants + shop.Saves + shop.Confirmations);
+        shop.CanGrant = true;
+        shop.Save = () => GameDataSaveRequest.Rejected("TEST_ONLY");
+        Assert.IsTrue(shop.Begin());
+        shop.Pending("new");
+        shop.Validated(true);
+        Assert.IsFalse(shop.Flow.Busy);
+        Assert.AreEqual(1, shop.Grants);
+        Assert.AreEqual(0, shop.Confirmations + shop.Presentations);
+    }
+
+    [Test]
+    public void SynchronousConfirmationAndFailureNeverRegrant()
+    {
+        foreach (bool success in new[] { true, false })
+        {
+            var shop = new Shop();
+            shop.OnConfirm = () => shop.Confirm(success);
+            shop.Begin();
+            shop.Pending();
+            shop.Validated(true);
+            shop.Saved();
+            shop.Confirm();
+            Assert.IsFalse(shop.Flow.Busy);
+            Assert.IsTrue(shop.Begin());
+            shop.Pending();
+            Assert.AreEqual(1, shop.Grants);
+            Assert.AreEqual(1, shop.Validations);
+            Assert.AreEqual(1, shop.Confirmations);
+            Assert.AreEqual(success ? 1 : 0, shop.Presentations);
+        }
+    }
+
+    [Test]
+    public void MissingMismatchedAndStaleConfirmationsCannotPresent()
+    {
+        var shop = new Shop();
+        shop.Begin();
+        shop.Pending();
+        shop.Validated(true);
+        shop.Saved();
+        string first = shop.Profile;
+        shop.Flow.Confirmation("dia_12", "token", "A", first, true);
+        shop.Flow.Confirmation("dia_65", "token", "B", first, true);
+        shop.Flow.Confirmation("dia_65", "other", "A", first, true);
+        shop.Flow.Confirmation("dia_65", "token", "A", "wrong", true);
+        Assert.IsTrue(shop.Flow.Busy);
+        shop.Now = 31;
+        Assert.IsTrue(shop.Flow.Expire());
+        Assert.IsTrue(shop.Begin());
+        shop.Pending("second");
+        shop.Validated(true);
+        shop.Saved();
+        shop.Flow.Confirmation("dia_65", "token", "A", first, false);
+        Assert.IsTrue(shop.Flow.Busy);
+        shop.Current = false;
+        shop.Confirm();
+        Assert.AreEqual(0, shop.Presentations);
+        Assert.AreEqual(2, shop.Grants);
+        Assert.AreEqual(2, shop.Confirmations);
     }
 }
 #endif

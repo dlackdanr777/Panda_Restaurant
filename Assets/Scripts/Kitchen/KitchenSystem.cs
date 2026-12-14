@@ -52,6 +52,9 @@ public class KitchenSystem : MonoBehaviour
         return _kitchenUtensilGroupDic[floorType].GetCookingBurnerDataList();
     }
 
+    internal void FillCookingBurners(ERestaurantFloorType floorType, List<KitchenBurnerData> burners)
+        => _kitchenUtensilGroupDic[floorType].FillCookingBurners(burners);
+
     public SinkKitchenUtensil GetSinkKitchenUtensil(ERestaurantFloorType floorType)
     {
         return _kitchenUtensilGroupDic[floorType].GetSinkKitchenUtensil();

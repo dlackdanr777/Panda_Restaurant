@@ -414,6 +414,23 @@ public sealed class PopupStorePhasePreviewIntegrationTests
     }
 
     [Test]
+    public void RenderingAnObservedScoreChangeDoesNotPublishTheSameHudChangeAgain()
+    {
+        using (var h = new Host())
+        {
+            h.Ready();
+            h.Preview.RenderHud();
+            int notifications = 0;
+            h.Preview.HudChanged += () => notifications++;
+            h.Pack();
+            int afterPacking = notifications;
+            Assert.That(afterPacking, Is.Positive);
+            h.Preview.RenderHud();
+            Assert.That(notifications, Is.EqualTo(afterPacking));
+        }
+    }
+
+    [Test]
     public void SteadyPhaseHudAllocationProbe()
     {
         using (var h = new Host())

@@ -69,8 +69,8 @@ public sealed class PopupStorePatienceSlot
     {
         if (_displayedFill == _fill && _displayedSprite == sprite && _displayedColor == color) return;
         _displayedFill = _fill; _displayedSprite = sprite; _displayedColor = color;
-        if (sprite != null) _fill.sprite = sprite;
-        _fill.color = color;
+        if (sprite != null && _fill.sprite != sprite) _fill.sprite = sprite;
+        if (!_fill.color.Equals(color)) _fill.color = color;
     }
 }
 
@@ -101,6 +101,9 @@ public sealed class PopupStoreCustomerPatience : MonoBehaviour
     private readonly Dictionary<string, PopupStorePatienceTimer> _history = new Dictionary<string, PopupStorePatienceTimer>(StringComparer.Ordinal);
     private PopupStoreBusinessClock _boundClock;
     private PopupStoreOrderDisplay _boundOrders;
+    private UIPopupStore _popup;
+    private PopupStoreCustomerEntrance _entrance;
+    private PopupStoreCustomerEntrance Entrance => _entrance != null ? _entrance : (_entrance = GetComponent<PopupStoreCustomerEntrance>());
     private bool _refreshing, _refreshRequested;
     private string _lastError;
     private bool _formatChecked;
@@ -114,10 +117,13 @@ public sealed class PopupStoreCustomerPatience : MonoBehaviour
 
     /// <summary>Consumers of a retained expiration signal must revalidate it before acting on its slot.</summary>
     public bool IsCurrent(PopupStorePatienceTimer timer)
-        => timer != null && timer.Owner == this && timer.IdentityMatches
+        => timer != null && _orders != null && _orders.TryGetEntryBinding(timer.SlotIndex, out var order, out _)
+            && IsCurrentBinding(timer, order);
+
+    private bool IsCurrentBinding(PopupStorePatienceTimer timer, PopupStoreOrder order)
+        => timer.Owner == this && timer.IdentityMatches
             && timer.SlotIndex >= 0 && timer.SlotIndex < _timers.Length
             && ReferenceEquals(_timers[timer.SlotIndex], timer)
-            && _orders != null && _orders.TryGetEntryBinding(timer.SlotIndex, out var order, out _)
             && ReferenceEquals(order, timer.Order)
             && _orders.GetDisplayedOrderId(timer.SlotIndex) == timer.OrderId
             && _orders.GetDisplayedCustomerId(timer.SlotIndex) == timer.CustomerId;
@@ -154,11 +160,11 @@ public sealed class PopupStoreCustomerPatience : MonoBehaviour
             {
                 var previous = _timers[i];
                 if (previous != null && previous.Order.IsExpired && IsCurrent(previous))
-                    GetComponent<PopupStoreCustomerEntrance>()?.TryStartComplaint(previous, false);
+                    Entrance?.TryStartComplaint(previous, false);
                 if (!TryWaiting(i, out var order))
                 {
                     if (previous != null) previous.Eligible = false;
-                    var entrance = GetComponent<PopupStoreCustomerEntrance>();
+                    var entrance = Entrance;
                     if (!_orders.TryGetEntryBinding(i, out var current, out _)
                         || (entrance != null && entrance.ControlsOrders && entrance.GetState(i) == PopupStoreCustomerState.Empty)
                         || (previous != null && !ReferenceEquals(previous.Order, current))) _timers[i] = null;
@@ -210,7 +216,7 @@ public sealed class PopupStoreCustomerPatience : MonoBehaviour
             || order.PlushIds == null || order.PlushIds.Count < 1 || order.PlushIds.Count > 3
             || string.IsNullOrEmpty(order.RuntimeId) || string.IsNullOrEmpty(order.CustomerId)
             || _orders.GetDisplayedMaterials(slot).Count != order.PlushIds.Count + 2) return false;
-        var entrance = GetComponent<PopupStoreCustomerEntrance>();
+        var entrance = Entrance;
         if (entrance != null && entrance.ControlsOrders && !entrance.IsWaiting(slot)) return false;
         var frame = _orders.Slots[slot]?.OrderFrame;
         return frame != null && frame.isActiveAndEnabled;
@@ -274,23 +280,27 @@ public sealed class PopupStoreCustomerPatience : MonoBehaviour
         if (!isActiveAndEnabled || !IsReady || _clock == null || !_clock.isActiveAndEnabled
             || !_clock.CanAdvancePatience || expired == null
             || !NonNegative(_complaintPenaltySeconds) || !Finite(_complaintPenaltySeconds * 3)) return 0;
-        var accepted = new List<PopupStorePatienceTimer>();
-        var ids = new HashSet<string>(StringComparer.Ordinal);
+        List<PopupStorePatienceTimer> accepted = null;
+        HashSet<string> ids = null;
         foreach (var timer in expired)
         {
             if (timer == null || !timer.IsExpired || !IsCurrent(timer) || timer.Order.IsPacked || timer.Order.IsExpired
-                || !TryWaiting(timer.SlotIndex, out var order) || !ReferenceEquals(order, timer.Order)
-                || !ids.Add(timer.OrderId)) continue;
-            accepted.Add(timer);
+                || !TryWaiting(timer.SlotIndex, out var order) || !ReferenceEquals(order, timer.Order)) continue;
+            if (accepted == null)
+            {
+                accepted = new List<PopupStorePatienceTimer>(3);
+                ids = new HashSet<string>(StringComparer.Ordinal);
+            }
+            if (ids.Add(timer.OrderId)) accepted.Add(timer);
         }
-        if (!_clock.CanAcceptComplaintBatch(accepted.Count, _complaintPenaltySeconds)) return 0;
+        if (accepted == null || !_clock.CanAcceptComplaintBatch(accepted.Count, _complaintPenaltySeconds)) return 0;
         // All terminal decisions precede all notifications. A sibling cannot pack between two expirations.
         foreach (var timer in accepted)
         {
             if (!timer.Order.TryCommitExpiration()) return 0; // Validated, callback-free transition above.
             timer.Eligible = false;
         }
-        var entrance = GetComponent<PopupStoreCustomerEntrance>();
+        var entrance = Entrance;
         foreach (var timer in accepted) entrance?.TryStartComplaint(timer, false);
         int applied = _clock.ApplyComplaintPenalties(accepted, _complaintPenaltySeconds);
         _orders.ApplyCustomerEntryState();
@@ -329,14 +339,17 @@ public sealed class PopupStoreCustomerPatience : MonoBehaviour
         {
             var view = _slots[i];
             var timer = _timers[i];
-            bool visible = timer != null && IsCurrent(timer) && TryWaiting(i, out _);
-            view.Root.SetActive(visible && (_showGauge || _showTime));
-            view.Fill.transform.parent.gameObject.SetActive(visible && _showGauge);
-            view.Fill.enabled = visible && _showGauge;
-            view.TimeText.enabled = visible && _showTime;
+            bool visible = timer != null && timer.SlotIndex == i && TryWaiting(i, out var order) && IsCurrentBinding(timer, order);
+            bool gauge = visible && _showGauge, label = visible && _showTime;
+            if (view.Root.activeSelf != (gauge || label)) view.Root.SetActive(gauge || label);
+            var background = view.Fill.transform.parent.gameObject;
+            if (background.activeSelf != gauge) background.SetActive(gauge);
+            if (view.Fill.enabled != gauge) view.Fill.enabled = gauge;
+            if (view.TimeText.enabled != label) view.TimeText.enabled = label;
             if (!visible) continue;
             float ratio = timer.InitialPatience > 0 ? (float)(timer.RemainingPatience / timer.InitialPatience) : 0;
-            view.Fill.fillAmount = Mathf.Clamp01(ratio);
+            float fill = Mathf.Clamp01(ratio);
+            if (view.Fill.fillAmount != fill) view.Fill.fillAmount = fill;
             // Use the same established thresholds; choosing artwork never settles a timer.
             Sprite artwork = ratio <= _urgentThreshold ? _urgentSprite : ratio <= _cautionThreshold ? _cautionSprite : _normalSprite;
             Color color = artwork != null ? Color.white
@@ -349,8 +362,9 @@ public sealed class PopupStoreCustomerPatience : MonoBehaviour
     private bool Validate(out string error)
     {
         error = null;
+        if (_popup == null) _popup = GetComponent<UIPopupStore>();
         if (_clock == null || _clock.gameObject != gameObject || _orders == null || _orders.gameObject != gameObject
-            || GetComponent<UIPopupStore>() == null)
+            || _popup == null)
             error = "Clock and order display must belong to this popup.";
         else if (!NonNegative(_onePlushSeconds) || !NonNegative(_twoPlushSeconds) || !NonNegative(_threePlushSeconds)
             || !NonNegative(_complaintPenaltySeconds) || !Finite(_complaintPenaltySeconds * 3)
@@ -364,9 +378,6 @@ public sealed class PopupStoreCustomerPatience : MonoBehaviour
             error = "The Editor phase patience duration must be finite and non-negative.";
         else
         {
-            var roots = new HashSet<GameObject>();
-            var images = new HashSet<Image>();
-            var texts = new HashSet<TMP_Text>();
             for (int i = 0; i < _slots.Length; i++)
             {
                 var view = _slots[i];
@@ -377,12 +388,20 @@ public sealed class PopupStoreCustomerPatience : MonoBehaviour
                     || view.Root == _orders.Slots[i].CustomerImage?.gameObject
                     || !view.Fill.transform.IsChildOf(view.Root.transform) || !view.TimeText.transform.IsChildOf(view.Root.transform)
                     || view.Fill.transform.parent == view.Root.transform || view.Fill.transform.parent == null
-                    || view.Fill.type != Image.Type.Filled || !roots.Add(view.Root) || !images.Add(view.Fill) || !texts.Add(view.TimeText))
+                    || view.Fill.type != Image.Type.Filled || DuplicateView(i, view))
                 { error = "Each order needs its own sibling gauge root, filled Image and child TMP label."; break; }
             }
             if (error == null) error = ValidateTimeFormat();
         }
         return error == null;
+    }
+
+    private bool DuplicateView(int index, PopupStorePatienceSlot view)
+    {
+        for (int i = 0; i < index; i++)
+            if (_slots[i].Root == view.Root || _slots[i].Fill == view.Fill || _slots[i].TimeText == view.TimeText)
+                return true;
+        return false;
     }
 
     private string ValidateTimeFormat()
@@ -420,9 +439,9 @@ public sealed class PopupStoreCustomerPatience : MonoBehaviour
         if (_slots == null) return;
         foreach (var view in _slots)
             if (view?.Root != null && Owned(view.Root.transform) && view.Root != gameObject
-                && !IsOrderView(view.Root)) view.Root.SetActive(false);
+                && view.Root.activeSelf && !IsOrderView(view.Root)) view.Root.SetActive(false);
     }
-    private bool Owned(Component item) => item != null && item.GetComponentInParent<UIPopupStore>(true) == GetComponent<UIPopupStore>();
+    private bool Owned(Component item) => _popup != null && item != null && item.GetComponentInParent<UIPopupStore>(true) == _popup;
     private bool IsOrderView(GameObject root)
     {
         if (_orders == null) return false;

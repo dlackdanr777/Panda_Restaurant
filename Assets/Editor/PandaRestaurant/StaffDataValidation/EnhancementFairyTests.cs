@@ -86,6 +86,42 @@ public sealed class EnhancementFairyTests
     }
 
     [Test]
+    public void BirthEffectsToggleOnlyAtTransitionsAndResetOnHideAndPoolReuse()
+    {
+        using (var f = new Fixture())
+        {
+            f.Habitat.ConfirmAcquisition("birth", f.Items[0]);
+            var view = FairyView(f, "ITEM0");
+            var stars = (SpriteRenderer[])EnhancementFairyStage1Host.Get(view, "Stars");
+            var puff = (SpriteRenderer)EnhancementFairyStage1Host.Get(view, "Puff");
+            var body = (SpriteRenderer)EnhancementFairyStage1Host.Get(view, "Body");
+            void CheckEffect(int count, bool visible)
+            {
+                for (int i = 0; i < stars.Length; i++) Assert.That(stars[i].enabled, Is.EqualTo(i < count));
+                Assert.That(puff.enabled, Is.EqualTo(visible));
+                int writes = f.Habitat.EffectToggleCount;
+                RenderView(f, view);
+                Assert.That(f.Habitat.EffectToggleCount, Is.EqualTo(writes));
+            }
+
+            CheckEffect(3, false);
+            int trailWrites = f.Habitat.EffectToggleCount;
+            Advance(f, f.Settings.TrailSeconds + f.Settings.GatherSeconds + .05f);
+            CheckEffect(5, true);
+            Assert.That(f.Habitat.EffectToggleCount - trailWrites, Is.EqualTo(3), "Keep the three trail stars enabled");
+            f.Habitat.SetFloorVisible(true, false);
+            CheckEffect(0, false);
+            f.Habitat.SetFloorVisible(true, true);
+            CheckEffect(5, true);
+            f.Habitat.ResetOfflineSession(new[] { "ITEM1" });
+            Assert.That(FairyView(f, "ITEM1"), Is.SameAs(view));
+            Advance(f, 1f);
+            CheckEffect(0, false);
+            Assert.That(body.color.a, Is.GreaterThan(0f));
+        }
+    }
+
+    [Test]
     public void ActiveCapKeepsAllOwnershipAndReusesBoundedPoolWhileRotating()
     {
         using (var f = new Fixture())
@@ -268,13 +304,17 @@ public sealed class EnhancementFairyTests
                 var view = viewHost.AddComponent<FairyClosingTestView>();
                 Set(f.Habitat, "_sceneViews", new UIView[] { view });
                 var check = typeof(EnhancementFairyHabitat).GetMethod("HasClosingViews", BindingFlags.Instance | BindingFlags.NonPublic);
+                var blocking = typeof(EnhancementFairyHabitat).GetMethod("HasBlockingViews", BindingFlags.Instance | BindingFlags.NonPublic);
                 view.VisibleState = VisibleState.Disappearing;
                 Assert.That((bool)check.Invoke(f.Habitat, null), Is.True);
+                Assert.That((bool)blocking.Invoke(f.Habitat, null), Is.True);
                 view.VisibleState = VisibleState.Disappeared;
                 Assert.That((bool)check.Invoke(f.Habitat, null), Is.False);
+                Assert.That((bool)blocking.Invoke(f.Habitat, null), Is.False);
                 view.VisibleState = VisibleState.Disappearing;
                 viewHost.SetActive(false);
                 Assert.That((bool)check.Invoke(f.Habitat, null), Is.False);
+                Assert.That((bool)blocking.Invoke(f.Habitat, null), Is.False);
             }
             finally { UnityEngine.Object.DestroyImmediate(viewHost); }
         }

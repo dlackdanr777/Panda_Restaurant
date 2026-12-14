@@ -65,7 +65,6 @@ public sealed partial class PopupStoreResultPanel : MonoBehaviour
     public bool Refresh()
     {
         if (!Validate(out string error)) { Fail(error); return false; }
-        _view = GetComponent<UIPopupStore>();
         if (_ownerGrade == null)
         {
             _ownerGrade = _grade; _ownerClock = _clock; _ownerPacking = _packing;
@@ -231,8 +230,8 @@ public sealed partial class PopupStoreResultPanel : MonoBehaviour
     private bool Validate(out string error)
     {
         error = null;
-        var view = GetComponent<UIPopupStore>();
-        if (view == null || !LocalRoot(_grade) || !LocalRoot(_clock) || !LocalRoot(_packing)
+        if (_view == null) _view = GetComponent<UIPopupStore>();
+        if (_view == null || !LocalRoot(_grade) || !LocalRoot(_clock) || !LocalRoot(_packing)
             || !LocalRoot(_presentation) || !LocalRoot(_entrance) || !LocalRoot(_inputGroup))
             error = "Result sources and input group must belong to this popup root.";
         else if ((_ownerGrade != null && _ownerGrade != _grade) || (_ownerClock != null && _ownerClock != _clock)
@@ -248,8 +247,7 @@ public sealed partial class PopupStoreResultPanel : MonoBehaviour
         else if (!Finite(_showDuration) || _showDuration < 0 || !Finite(_startScale) || _startScale <= 0 || _startScale > 1
             || _showCurve == null || _showCurve.length == 0)
             error = "Result appearance settings must be finite and valid.";
-        else foreach (var key in _showCurve.keys)
-            if (!Finite(key.time) || !Finite(key.value)) { error = "Result curve keys must be finite."; break; }
+        else if (!PopupStoreCurve.HasFiniteKeys(_showCurve)) error = "Result curve keys must be finite.";
         return error == null;
     }
 

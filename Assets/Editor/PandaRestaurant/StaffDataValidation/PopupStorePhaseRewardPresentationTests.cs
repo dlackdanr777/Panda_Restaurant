@@ -204,6 +204,27 @@ public sealed class PopupStorePhaseRewardPresentationTests
         }
     }
     [Test]
+    public void ReusedImageValidationRejectsLiveDuplicatesAndRecoversWithoutReplayingTheReward()
+    {
+        using (var h = new ViewHost())
+        {
+            h.Arrive();
+            var diamonds = (Image[])typeof(PopupStorePhaseRewardPresentation)
+                .GetField("_diamondImages", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(h.View);
+            var original = diamonds[1];
+            diamonds[1] = diamonds[0];
+            h.View.Tick(.1f, true);
+            Assert.That(h.View.IsVisible, Is.False);
+            Assert.That(h.View.ResumePresentation(), Is.False);
+            diamonds[1] = original;
+            Assert.That(h.View.ResumePresentation(), Is.True);
+            Assert.That(h.View.State, Is.EqualTo(PopupStorePhaseRewardVisualState.AwaitingTap));
+            Assert.That(h.View.BeginCount, Is.EqualTo(1));
+            Assert.That(h.View.TryOpen(), Is.True);
+        }
+    }
+
+    [Test]
     public void DuplicateBeginCannotChangeRevealedValueOrRestartAppearance()
     {
         using (var h = new ViewHost())

@@ -39,6 +39,13 @@ public partial class KitchenUtensilGroup: MonoBehaviour
     public List<KitchenBurnerData> GetCookingBurnerDataList()
     {
         List<KitchenBurnerData> dataList = new List<KitchenBurnerData>();
+        FillCookingBurners(dataList);
+        return dataList;
+    }
+
+    internal void FillCookingBurners(List<KitchenBurnerData> dataList)
+    {
+        dataList.Clear();
         for(int i = 0, cnt = _burnerDatas.Length; i < cnt; ++i)
         {
             if (!_burnerDatas[i].IsUsable || _burnerDatas[i].CookingData.IsDefault() || _burnerDatas[i].IsStaffUsable)
@@ -46,8 +53,6 @@ public partial class KitchenUtensilGroup: MonoBehaviour
 
             dataList.Add(_burnerDatas[i]);
         }
-
-        return dataList;
     }
 
     public CookingRemainingTimeReductionBatchResult ApplyRemainingCookingTimeReductionToActiveBurners(

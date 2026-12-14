@@ -155,10 +155,10 @@ public sealed class ThirdFloorFairyPlayArea : MonoBehaviour
         var floor = GetComponentInParent<Floor3Controller>();
         if (floor == null) return false;
         var habitat = floor.GetComponent<EnhancementFairyHabitat>();
-        if (habitat == null || habitat.Settings == null || habitat.FurnitureWorldCamera == null
-            || (_cameraController == null && habitat.FurnitureInputCamera == null)) return false;
+        if (habitat == null || habitat.Settings == null || !habitat.EnsureFurnitureCamera()) return false;
         _habitat = habitat;
-        if (_cameraController == null) _cameraController = habitat.FurnitureInputCamera;
+        if (_cameraController == null || _cameraController.gameObject.scene != gameObject.scene)
+            _cameraController = habitat.FurnitureInputCamera;
         _worldCamera = habitat.FurnitureWorldCamera;
         _runtimeBound = true;
         Register();
@@ -218,28 +218,30 @@ public sealed class ThirdFloorFairyPlayArea : MonoBehaviour
     /// <summary>The existing camera rejects drags, cancellation, multitouch and UI before dispatch.</summary>
     public bool HandleCompletedWorldTap(Vector2 screenPosition)
     {
+        bool available = InputAvailable;
 #if UNITY_EDITOR
-        EditorLastFurnitureTapDiagnostic = "world tap delivered: allowed=" + InputAvailable
+        EditorLastFurnitureTapDiagnostic = "world tap delivered: allowed=" + available
             + "; camera=" + (_worldCamera != null);
 #endif
-        if (!TryScreenPoint(screenPosition, out Vector3 world)) return false;
-        return TryTapAtWorldPoint(world);
+        return available && TryScreenPoint(screenPosition, out Vector3 world) && TryTapAvailablePoint(world);
     }
 
     internal bool IsFurnitureTapTarget(Vector2 screenPosition)
-        => TryScreenPoint(screenPosition, out Vector3 world) && FindTappedFurniture(world) != null;
+        => TryGetFurnitureTap(screenPosition, out _);
 
-    internal bool IsAnimatingFurnitureTapTarget(Vector2 screenPosition)
+    internal bool TryGetFurnitureTap(Vector2 screenPosition, out bool animating)
     {
-        if (!TryScreenPoint(screenPosition, out Vector3 world)) return false;
+        animating = false;
+        if (!InputAvailable || !TryScreenPoint(screenPosition, out Vector3 world)) return false;
         var point = FindTappedFurniture(world);
-        return point != null && point.TouchActive;
+        animating = point != null && point.TouchActive;
+        return point != null;
     }
 
     private bool TryScreenPoint(Vector2 screenPosition, out Vector3 world)
     {
         world = default;
-        if (!InputAvailable || _worldCamera == null || !FairyFurnitureVisualSafety.IsFinite(screenPosition)) return false;
+        if (_worldCamera == null || !FairyFurnitureVisualSafety.IsFinite(screenPosition)) return false;
         Ray ray = _worldCamera.ScreenPointToRay(screenPosition);
         var plane = new Plane(transform.forward, transform.position);
         if (!plane.Raycast(ray, out float distance)) return false;
@@ -248,8 +250,11 @@ public sealed class ThirdFloorFairyPlayArea : MonoBehaviour
     }
 
     public bool TryTapAtWorldPoint(Vector2 worldPosition)
+        => InputAvailable && TryTapAvailablePoint(worldPosition);
+
+    private bool TryTapAvailablePoint(Vector2 worldPosition)
     {
-        if (!InputAvailable || !FairyFurnitureVisualSafety.IsFinite(worldPosition)) return false;
+        if (!FairyFurnitureVisualSafety.IsFinite(worldPosition)) return false;
         var point = FindTappedFurniture(worldPosition);
         if (point == null) return false;
         if (point.TouchActive)

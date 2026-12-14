@@ -1,3 +1,4 @@
+using Unity.Profiling;
 using UnityEngine;
 
 /// <summary>Temporary visual physics, rendered and pooled by the existing habitat.</summary>
@@ -16,6 +17,7 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
 #endif
     }
 
+    private static readonly ProfilerMarker PhysicsMarker = new ProfilerMarker("EnhancementFairy.Physics");
     private readonly EnhancementFairyPhysicsSolver _physics = new EnhancementFairyPhysicsSolver();
     private readonly EnhancementFairyPhysicsSolver.Body[] _physicsBodies = new EnhancementFairyPhysicsSolver.Body[64];
     private readonly Vector2[] _pointerSamples = new Vector2[16];
@@ -86,12 +88,8 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
         if (Input.touchCount > 1) return false;
         if (_cameraController == null || _worldCamera == null || _cameraController.IsCameraMoving
             || _cameraController.IsWorldInputBlocked || _cameraController.CurrentFloor != ERestaurantFloorType.Floor3
-            || _waitingForUiHide || HasClosingViews() || UserInfo.IsTutorialStart
-            || PopupManager.IsCustomerEncounterPresentationBlocked
-            || (_navigation != null && _navigation.GetOpenViewCount() > 0)) return false;
-        foreach (var ui in _sceneViews)
-            if (ui != null && ui.gameObject.activeInHierarchy && ui.VisibleState != VisibleState.Disappeared) return false;
-        return true;
+            || UserInfo.IsTutorialStart || PopupManager.IsCustomerEncounterPresentationBlocked) return false;
+        return !HasBlockingViews();
     }
 
     private bool PhysicsEligible(View view)
@@ -118,18 +116,19 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
         if (view.Body == null || view.Root == null) { body.Enabled = body.Eligible = false; return; }
         if (!IsPhysical(view))
         {
-            Vector2 size = view.Body.sprite != null ? (Vector2)view.Body.sprite.bounds.size * view.Scale : Vector2.one;
-            float radians = _settings.Physics.SafeAngularReactionLimit * Mathf.Deg2Rad;
+            var sprite = view.Body.sprite;
+            Vector2 size = sprite != null ? (Vector2)sprite.bounds.size * view.Scale : Vector2.one;
+            float tilt = Mathf.Sin(_settings.Physics.SafeAngularReactionLimit * Mathf.Deg2Rad);
             // Conservative visual extents include squash and tilt; actual foot anchoring remains in Render.
-            body.HalfExtents = new Vector2((size.x + size.y * Mathf.Sin(radians)) * .57f,
-                (size.y + size.x * Mathf.Sin(radians)) * .57f);
+            body.HalfExtents = new Vector2((size.x + size.y * tilt) * .57f,
+                (size.y + size.x * tilt) * .57f);
             body.Radius = Mathf.Max(.12f, Mathf.Min(size.x, size.y) * .5f * _settings.Physics.SafeCollisionRadiusScale);
             body.Mass = Mathf.Clamp(body.Radius * body.Radius, .2f, 3f);
             body.Position = new Vector2(view.Brain.GroundPosition.x,
                 view.Brain.GroundPosition.y + body.HalfExtents.y + view.Brain.VisualHeight);
             body.Velocity = Vector2.zero;
         }
-        body.Enabled = view.Root != null && view.Root.gameObject.activeInHierarchy && view.Body != null && view.Body.enabled;
+        body.Enabled = view.Root.gameObject.activeInHierarchy && view.Body.enabled;
         // A pending press owns this fairy until it becomes a drag or a short tap.
         // An incoming airborne fairy must not convert it to Physics in that gap.
         body.Eligible = PhysicsEligible(view) && (!ReferenceEquals(view, _gestureView) || IsPhysical(view));
@@ -140,8 +139,11 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
 #if UNITY_EDITOR
         _lastPhysicsPickDiagnostic = "input/presentation unavailable";
 #endif
-        if (!CanRunPhysics() || !_runtime || _gestureView != null || !_worldCamera.pixelRect.Contains(screenPosition)
-            || !TryPhysicsLocal(screenPosition, out Vector2 point)) return false;
+        if (!CanRunPhysics() || !_runtime || _gestureView != null || !_worldCamera.pixelRect.Contains(screenPosition)) return false;
+        Ray ray = _worldCamera.ScreenPointToRay(screenPosition);
+        if (!TryPhysicsRay(ray, out Vector2 point)) return false;
+        Vector2 worldPoint = transform.TransformPoint(point);
+        int physicalCount = PhysicalFairyCount;
         // A visible fairy in front of a prop can own a drag. Only its actual mesh
         // takes this priority; exposed props and transparent padding retain their taps.
         View nearest = null;
@@ -152,8 +154,8 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
         foreach (var view in _views)
         {
             SyncPhysicsBody(view);
-            if (view.Body == null || !view.Body.enabled || !IsDirectFairyMeshHit(view, screenPosition)) continue;
-            if (!PhysicsEligible(view))
+            if (view.Body == null || !view.Body.enabled || !IsFairyMeshRayHit(view, ray)) continue;
+            if (view.PhysicsBody == null || !view.PhysicsBody.Eligible)
             {
 #if UNITY_EDITOR
                 _lastPhysicsPickDiagnostic = view.PhysicsCooldownUntil > _clock
@@ -162,19 +164,19 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
 #endif
                 continue;
             }
-            if (!IsPhysical(view) && PhysicalFairyCount >= _settings.Physics.SafeMaximumPhysicalFairies)
+            if (!IsPhysical(view) && physicalCount >= _settings.Physics.SafeMaximumPhysicalFairies)
             {
 #if UNITY_EDITOR
-                _lastPhysicsPickDiagnostic = "physical capacity=" + PhysicalFairyCount + "/" + _settings.Physics.SafeMaximumPhysicalFairies;
+                _lastPhysicsPickDiagnostic = "physical capacity=" + physicalCount + "/" + _settings.Physics.SafeMaximumPhysicalFairies;
 #endif
                 continue;
             }
-            float candidate = ((Vector2)view.Body.bounds.center - (Vector2)transform.TransformPoint(point)).sqrMagnitude;
+            float candidate = ((Vector2)view.Body.bounds.center - worldPoint).sqrMagnitude;
             if (candidate < distance) { nearest = view; distance = candidate; }
         }
         if (nearest == null) return false;
 #if UNITY_EDITOR
-        _lastPhysicsPickDiagnostic = "captured=" + nearest.Brain.ItemId + "; active=" + PhysicalFairyCount;
+        _lastPhysicsPickDiagnostic = "captured=" + nearest.Brain.ItemId + "; active=" + physicalCount;
 #endif
         // An already airborne fairy is captured immediately, but still cannot produce a card on release.
         _gestureView = nearest;
@@ -276,7 +278,12 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
     {
         local = Vector2.zero;
         if (_worldCamera == null) return false;
-        var ray = _worldCamera.ScreenPointToRay(screen);
+        return TryPhysicsRay(_worldCamera.ScreenPointToRay(screen), out local);
+    }
+
+    private bool TryPhysicsRay(Ray ray, out Vector2 local)
+    {
+        local = Vector2.zero;
         var plane = new Plane(transform.forward, transform.position);
         if (!plane.Raycast(ray, out float distance)) return false;
         local = transform.InverseTransformPoint(ray.GetPoint(distance));
@@ -323,6 +330,7 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
 
     private void AdvancePhysics(float dt)
     {
+        using var marker = PhysicsMarker.Auto();
         if (!CanRunPhysics()) { CancelAllPhysics(); return; }
         if (_gestureView != null && _clock - _gestureStartedAt >= _settings.Physics.SafeMaximumDragSeconds)
         { CancelAllPhysics(); return; }

@@ -33,12 +33,14 @@ public sealed partial class PopupStoreResultPanel
     private PopupStorePreviewTextStyle _editorPhaseGradeStyle, _editorPhaseCountStyle, _editorPhaseScoreStyle;
     private uint _editorPhaseVisualResumeVersion;
     private Action _editorRestoreSummary;
+    private PopupStorePhasePreview _phasePreview;
 
     // Reuses the authored panel and approved sprites. It never constructs a score-grade result,
     // invokes RewardBox.Present/Reveal, decides a reward, or consumes a receipt.
     private bool EditorTickPhasePreview(float delta)
     {
-        var preview = GetComponent<PopupStorePhasePreview>();
+        if (_phasePreview == null) _phasePreview = GetComponent<PopupStorePhasePreview>();
+        var preview = _phasePreview;
         if (preview == null || !preview.IsInitialized) return false;
         if (!isActiveAndEnabled || !Finite(delta) || delta < 0 || (!_ready && !Refresh())
             || !Validate(out _) || _view.VisibleState != VisibleState.Appeared || !_clock.CanAdvanceVisuals) return true;
@@ -50,10 +52,7 @@ public sealed partial class PopupStoreResultPanel
         if (preview.RewardPresentation != null && preview.RewardPresentation.BeginCount != 0
             && preview.RewardPresentation.State != PopupStorePhaseRewardVisualState.Confirmed)
         {
-            EditorHideSummaryForReward();
-            preview.RewardPresentation.ResumePresentation();
-            preview.RewardPresentation.transform.SetAsLastSibling();
-            preview.RewardPresentation.Tick(delta, true);
+            TickReward(preview.RewardPresentation, delta);
             return true;
         }
         if (!_shown)
@@ -131,10 +130,12 @@ public sealed partial class PopupStoreResultPanel
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
             _overlay.alpha = _appearing ? 0 : 1;
             _panel.localScale = _baseScale * (_appearing ? _startScale : 1f);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (Application.isPlaying) Debug.Log("POPUP_STORE_PHASE_RESULT session=" + result.BusinessSessionId
                 + "; reason=" + result.EndReason + "; highest=" + result.HighestClearedGrade
                 + "; displayed=" + preview.SecuredGrade + "; successful=" + result.SuccessfulOrders
                 + "; finalized=" + result.FinalizationCount + "; draws=0; unpaid=true", this);
+#endif
         }
         if (_appearing)
         {
@@ -248,6 +249,13 @@ public sealed partial class PopupStoreResultPanel
         return error == null;
     }
 
+    private void TickReward(PopupStorePhaseRewardPresentation reward, float delta)
+    {
+        if (_lockedGroup == null || _lockedGroup.interactable || _lockedGroup.blocksRaycasts || _overlay.gameObject.activeSelf)
+            EditorHideSummaryForReward();
+        reward.TickFromPanel(delta);
+    }
+
     internal void EditorHideSummaryForReward()
     {
         if (_lockedGroup == null)
@@ -258,7 +266,7 @@ public sealed partial class PopupStoreResultPanel
         _lockedGroup.interactable = false; _lockedGroup.blocksRaycasts = false;
         _appearing = false;
         _overlay.alpha = 0; _overlay.interactable = false; _overlay.blocksRaycasts = false;
-        _overlay.gameObject.SetActive(false);
+        if (_overlay.gameObject.activeSelf) _overlay.gameObject.SetActive(false);
     }
 
     internal void SetAccountClaimStatus(string label, bool retry)

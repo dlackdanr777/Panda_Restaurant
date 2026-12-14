@@ -102,7 +102,8 @@ public sealed class PopupStorePhasePreview : MonoBehaviour, IPopupStorePhasePrev
     private readonly List<PopupStorePackingReceipt> _accepted = new List<PopupStorePackingReceipt>();
     internal Func<int, int> OrderRandomOverride; // Automated fixtures only; the menu never injects it.
     public PopupStorePhaseSession Session { get; private set; }
-    public UIPopupStore Popup => GetComponent<UIPopupStore>();
+    private UIPopupStore _popup;
+    public UIPopupStore Popup => _popup != null ? _popup : (_popup = GetComponent<UIPopupStore>());
     public string LastError { get; private set; }
     public bool IsInitialized => _ready;
     public int CleanupCount { get; private set; }
@@ -246,8 +247,7 @@ public sealed class PopupStorePhasePreview : MonoBehaviour, IPopupStorePhasePrev
         else if (before == PopupStorePhaseState.ClearNotice && Session.State == PopupStorePhaseState.Countdown)
             SetGate(Gate.NextStage, StageNoticeSeconds);
         UpdateTerminalPresentation();
-        _polish?.TickWarning(elapsed);
-        Observe();
+        Observe(elapsed);
     }
 
     private void SetGate(Gate gate, double duration)
@@ -579,11 +579,11 @@ public sealed class PopupStorePhasePreview : MonoBehaviour, IPopupStorePhasePrev
         return true;
     }
 
-    private void Observe()
+    private void Observe(double warningDelta = 0)
     {
         if (Session == null) return;
         PrepareAccountResult();
-        _polish?.TickWarning(0);
+        _polish?.TickWarning(warningDelta);
         if (!Application.isPlaying) RenderPresentation();
         string cue = PresentationCue;
         if (_lastCue != cue)
@@ -602,6 +602,7 @@ public sealed class PopupStorePhasePreview : MonoBehaviour, IPopupStorePhasePrev
             + "; metric=" + Session.Profile.GoalMetric
             + "; highest=" + Session.HighestClearedGrade + "; finalized=" + Session.FinalizationCount);
     }
+    [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
     private void Log(string text)
     {
         if (Application.isPlaying) Debug.Log("POPUP_STORE_PHASE_PREVIEW session=" + Session?.BusinessSessionId
@@ -632,10 +633,11 @@ public sealed class PopupStorePhasePreview : MonoBehaviour, IPopupStorePhasePrev
 #if UNITY_EDITOR
             HudRenderCount++;
 #endif
+            bool alreadyNotified = _hudDirty && _hasLoggedState && _loggedState.Matches(this);
             _hudDirty = false;
             _renderedHudState = new HudState(this);
             _gradeHud?.EditorRenderPhaseHud(TransitionText, GoalProgress);
-            HudChanged?.Invoke();
+            if (!alreadyNotified) HudChanged?.Invoke();
         }
         _currentGradeHud?.RefreshIfDirty();
         RenderPresentation();
@@ -669,7 +671,8 @@ public sealed class PopupStorePhasePreview : MonoBehaviour, IPopupStorePhasePrev
             + (remaining < 0 ? "—" : remaining.ToString()) + "/" + (limit < 0 ? "—" : limit.ToString()));
         if (IsAccountMode) _view.RenderAccountAdmission(requestPending, canStart && AccountAuthorityReady, status,
             confirmedTicketExhaustion && remaining == 0 && limit > 0 && AccountAuthorityReady);
-        if (_originalClose != null) _originalClose.gameObject.SetActive(!show && _closeWasActive);
+        if (_originalClose != null && _originalClose.gameObject.activeSelf != (!show && _closeWasActive))
+            _originalClose.gameObject.SetActive(!show && _closeWasActive);
         if (!Application.isPlaying) RenderPresentation();
         return true;
     }
@@ -687,7 +690,11 @@ public sealed class PopupStorePhasePreview : MonoBehaviour, IPopupStorePhasePrev
 #endif
         _view.RenderCue(PresentationCue, PresentationStage, PresentationProgress);
         // Exit confirmation must remain above the cue so cancel/abandon is always reachable.
-        if (_exitConfirmation?.IsVisible != true) _view.transform.SetAsLastSibling();
+        if (_exitConfirmation?.IsVisible != true && RewardPresentation?.IsVisible != true)
+        {
+            var cue = _view.transform;
+            if (cue.parent != null && cue.GetSiblingIndex() != cue.parent.childCount - 1) cue.SetAsLastSibling();
+        }
     }
     private void OnEnable() { _hudDirty = true; _presentationFrame = -1; HudChanged?.Invoke(); }
     private void OnDestroy()

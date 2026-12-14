@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -10,6 +11,13 @@ public enum PopupStoreDepartureReason { None, Packed, PatienceExpired }
 [DisallowMultipleComponent]
 public sealed class PopupStoreCustomerEntrance : MonoBehaviour
 {
+    private static readonly ProfilerMarker ValidateMarker = new ProfilerMarker("PopupStore.CustomerEntrance.Validate");
+    private UIPopupStore _popup;
+    private PopupStoreBusinessClock _clock;
+    private PopupStoreCustomerPatience _patience;
+    private UIPopupStore Popup => _popup != null ? _popup : (_popup = GetComponent<UIPopupStore>());
+    private PopupStoreBusinessClock Clock => _clock != null ? _clock : (_clock = GetComponent<PopupStoreBusinessClock>());
+    private PopupStoreCustomerPatience Patience => _patience != null ? _patience : (_patience = GetComponent<PopupStoreCustomerPatience>());
     [Tooltip("Disable before Play to inspect the original static sample orders.")]
     [SerializeField] private bool _automaticEntry = true;
     [SerializeField] private PopupStoreOrderDisplay _orders;
@@ -66,7 +74,7 @@ public sealed class PopupStoreCustomerEntrance : MonoBehaviour
     internal bool BindEditorPhaseSupply(IPopupStorePhasePreviewSupply supply, out string error)
     {
         error = null;
-        if (supply == null || supply.Popup != GetComponent<UIPopupStore>() || _editorPhaseSupply != null
+        if (supply == null || supply.Popup != Popup || _editorPhaseSupply != null
             || !isActiveAndEnabled || !IsReady || !_running || StartedEntranceCount != 0
             || _suppliedOrders.Count != 0 || _presentation == null || _presentation.HasPendingVisualWork)
         { error = "Preview supply must bind once to an untouched, ready local popup."; return false; }
@@ -173,7 +181,7 @@ public sealed class PopupStoreCustomerEntrance : MonoBehaviour
 
     private bool EditorSupplyOwner(IPopupStorePhasePreviewSupply supply)
         => supply != null && ReferenceEquals(supply, _editorPhaseSupply)
-            && supply.Popup != null && supply.Popup == GetComponent<UIPopupStore>();
+            && supply.Popup != null && supply.Popup == Popup;
 
     private bool EditorHasReleasedReceipt(PopupStorePackingReceipt receipt)
     {
@@ -311,8 +319,8 @@ public sealed class PopupStoreCustomerEntrance : MonoBehaviour
     {
         if (!ControlsOrders || !IsReady || !_running || !isActiveAndEnabled || timer == null
             || !timer.IsExpired || !timer.IdentityMatches || timer.Owner == null
-            || timer.Owner != GetComponent<PopupStoreCustomerPatience>() || !timer.Owner.IsCurrent(timer)
-            || timer.Clock != GetComponent<PopupStoreBusinessClock>()) return false;
+            || timer.Owner != Patience || !timer.Owner.IsCurrent(timer)
+            || timer.Clock != Clock) return false;
         int index = timer.SlotIndex;
         var slot = index >= 0 && index < _slots.Length ? _slots[index] : null;
         if (!BindingMatches(index, slot) || slot.Released || slot.State != PopupStoreCustomerState.Waiting
@@ -425,7 +433,7 @@ public sealed class PopupStoreCustomerEntrance : MonoBehaviour
             PauseVisibleSession();
             return;
         }
-        var clock = GetComponent<PopupStoreBusinessClock>();
+        var clock = Clock;
         // Preserve the whole movement timeline while the popup context is paused. Ended is
         // deliberately allowed: previously committed deliveries and departures must finish.
         if (clock == null || !clock.CanAdvanceVisuals) return;
@@ -620,7 +628,7 @@ public sealed class PopupStoreCustomerEntrance : MonoBehaviour
     {
         if (_editorPhaseSupply != null && (_editorPhaseFaulted || !_editorPhasePrepared
             || !EditorSupplyOwner(_editorPhaseSupply) || !_editorPhaseSupply.CanSupply)) return false;
-        var clock = GetComponent<PopupStoreBusinessClock>();
+        var clock = Clock;
         return clock != null && clock.isActiveAndEnabled && clock.CanStartCustomerEntry;
     }
 
@@ -657,14 +665,14 @@ public sealed class PopupStoreCustomerEntrance : MonoBehaviour
             && slot.Order.IsExpired && !slot.Order.IsPacked && timer.IsExpired && timer.IdentityMatches
             && timer.SlotIndex == index && ReferenceEquals(timer.Order, slot.Order)
             && timer.OrderId == slot.OrderId && timer.CustomerId == slot.CustomerId
-            && timer.Owner != null && timer.Owner == GetComponent<PopupStoreCustomerPatience>()
+            && timer.Owner != null && timer.Owner == Patience
             && (requireCurrentTimer ? timer.Owner.IsCurrent(timer) : slot.Released && slot.State == PopupStoreCustomerState.Empty)
-            && timer.Clock == GetComponent<PopupStoreBusinessClock>();
+            && timer.Clock == Clock;
     }
 
     private bool CanAdvanceComplaint()
     {
-        var clock = GetComponent<PopupStoreBusinessClock>();
+        var clock = Clock;
         return clock != null && clock.isActiveAndEnabled && clock.CanAdvanceVisuals
             && (clock.State == PopupStoreBusinessState.Running || clock.State == PopupStoreBusinessState.Ended);
     }
@@ -678,7 +686,7 @@ public sealed class PopupStoreCustomerEntrance : MonoBehaviour
             portrait = _orders.Slots[index]?.CustomerImage;
         return icon != null && portrait != null && icon != portrait
             && icon.transform.parent == portrait.transform
-            && icon.GetComponentInParent<UIPopupStore>(true) == GetComponent<UIPopupStore>() ? icon : null;
+            && icon.GetComponentInParent<UIPopupStore>(true) == Popup ? icon : null;
     }
 
     private void UpdateComplaintIcon(int index, Slot slot)
@@ -697,14 +705,14 @@ public sealed class PopupStoreCustomerEntrance : MonoBehaviour
         float phase = _complaintPulseDuration > 0 ? Mathf.Clamp01(slot.ComplaintElapsed / _complaintPulseDuration) : 1;
         float scale = Mathf.Lerp(1, _complaintPulseScale, Mathf.Sin(phase * Mathf.PI));
         icon.rectTransform.localScale = slot.ComplaintIconScale * scale;
-        icon.gameObject.SetActive(true);
+        if (!icon.gameObject.activeSelf) icon.gameObject.SetActive(true);
     }
 
     private void HideComplaintIcon(int index, Slot slot)
     {
         var icon = OwnedComplaintIcon(index, slot);
         if (icon == null) return;
-        icon.gameObject.SetActive(false);
+        if (icon.gameObject.activeSelf) icon.gameObject.SetActive(false);
         if (slot != null && slot.ComplaintIcon == icon) icon.rectTransform.localScale = slot.ComplaintIconScale;
     }
 
@@ -831,11 +839,12 @@ public sealed class PopupStoreCustomerEntrance : MonoBehaviour
     private bool Validate(out string error)
     {
         error = null;
-        var popup = GetComponent<UIPopupStore>();
+        using var marker = ValidateMarker.Auto();
+        var popup = Popup;
         if (popup == null || _orders == null || _orders.gameObject != gameObject || _entryBoundary == null
             || _entryBoundary.GetComponentInParent<UIPopupStore>(true) != popup
             || _presentation == null || _presentation.gameObject != gameObject || _exitBoundary == null
-            || _exitBoundary.GetComponentInParent<UIPopupStore>(true) != popup)
+            || (_exitBoundary != _entryBoundary && _exitBoundary.GetComponentInParent<UIPopupStore>(true) != popup))
             error = "Entrance orders and visible boundary must belong to this popup.";
         else if (!Finite(_entryDuration) || _entryDuration < 0 || !Finite(_entryInterval) || _entryInterval < 0
             || !Finite(_startOffset.x) || _startOffset.x < 0 || !Finite(_startOffset.y)
@@ -848,10 +857,8 @@ public sealed class PopupStoreCustomerEntrance : MonoBehaviour
             || !Finite(_complaintPulseDuration) || _complaintPulseDuration < 0
             || !Finite(_complaintPulseScale) || _complaintPulseScale < 1)
             error = "Entrance requires a positive boundary width and finite duration, interval, offset and curve.";
-        else foreach (var key in _moveCurve.keys)
-            if (!Finite(key.time) || !Finite(key.value)) { error = "Entrance curve keys must be finite."; break; }
-        if (error == null) foreach (var key in _exitCurve.keys)
-            if (!Finite(key.time) || !Finite(key.value)) { error = "Departure curve keys must be finite."; break; }
+        else if (!PopupStoreCurve.HasFiniteKeys(_moveCurve)) error = "Entrance curve keys must be finite.";
+        else if (!PopupStoreCurve.HasFiniteKeys(_exitCurve)) error = "Departure curve keys must be finite.";
         return error == null;
     }
 
@@ -871,7 +878,7 @@ public sealed class PopupStoreCustomerEntrance : MonoBehaviour
     private void RestoreHome(Slot slot)
     {
         if (slot != null && slot.Image != null && slot.Image.transform.parent == slot.Parent
-            && slot.Image.GetComponentInParent<UIPopupStore>(true) == GetComponent<UIPopupStore>())
+            && slot.Image.GetComponentInParent<UIPopupStore>(true) == Popup)
             slot.Image.rectTransform.anchoredPosition3D = slot.Home;
     }
     private void Report(string error)
@@ -900,7 +907,7 @@ public sealed class PopupStoreCustomerEntrance : MonoBehaviour
     private void Update()
     {
         if (!Application.isPlaying) return;
-        var clock = GetComponent<PopupStoreBusinessClock>();
+        var clock = Clock;
         if (clock != null)
             TickEntrance(clock.FilterAutomaticVisualDelta(Time.unscaledDeltaTime, ref _visualResumeVersion));
     }

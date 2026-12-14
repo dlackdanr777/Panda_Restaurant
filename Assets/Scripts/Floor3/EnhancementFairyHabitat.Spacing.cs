@@ -19,6 +19,8 @@ public sealed partial class EnhancementFairyHabitat
         public bool SpacingYielding;
         public Vector2 PlannedExitTarget;
         public int IntervalPass;
+        public int EligibilityPass;
+        public bool EligibleThisPass;
         public float IntervalGroundX, IntervalHalfWidth, IntervalMin, IntervalMax;
     }
 
@@ -26,6 +28,8 @@ public sealed partial class EnhancementFairyHabitat
     // Non-zero only while UpdateHouseSpacing runs; every call gets a new value.
     private int _spacingPass;
     private int _spacingPassSerial;
+    private Vector2 _spacingCenter;
+    private float _spacingExitHalfWidth;
 #if UNITY_EDITOR
     internal int DrawnIntervalComputeCount { get; private set; }
     internal int BodiesOverlapCount { get; private set; }
@@ -83,7 +87,7 @@ public sealed partial class EnhancementFairyHabitat
         return Vector2.zero;
     }
 
-    private Vector2 HouseSpacingCenter => transform.InverseTransformPoint(_houseEntrance.position);
+    private Vector2 HouseSpacingCenter => _spacingPass != 0 ? _spacingCenter : (Vector2)transform.InverseTransformPoint(_houseEntrance.position);
     private static bool IsDispersing(View view) => view.Dispersing;
 
     private void InitializeSpacing(View view)
@@ -98,6 +102,7 @@ public sealed partial class EnhancementFairyHabitat
         view.HasPlannedExit = false;
         view.PlannedExitTarget = Vector2.zero;
         view.IntervalPass = 0;
+        view.EligibilityPass = 0;
         view.SpacingHalfWidth = EstimateHalfWidth(view.Body.sprite);
         if (_spacingTargetResolver == null) _spacingTargetResolver = ResolveSpacedWalkingTarget;
         view.Brain.TargetResolver = _spacingTargetResolver;
@@ -380,6 +385,7 @@ public sealed partial class EnhancementFairyHabitat
     {
         get
         {
+            if (_spacingPass != 0) return _spacingExitHalfWidth;
             float half = 0f;
             foreach (string id in _houseRequests)
                 if (_catalog.TryGetValue(id, out var entry)) half = Mathf.Max(half, EstimateHalfWidth(entry.Sprite));
@@ -396,7 +402,19 @@ public sealed partial class EnhancementFairyHabitat
         return Mathf.Abs(distance - _houseSettings.SafeEntranceSpread) < gap;
     }
 
-    private bool SpacingEligible(View view) => !PhysicsOwns(view) && view.Brain != null && view.Root != null && view.Body != null
+    private bool SpacingEligible(View view)
+    {
+        // Directed walks change only movement targets, not eligibility within this pass.
+        if (_spacingPass == 0) return CheckSpacingEligibility(view);
+        if (view.EligibilityPass != _spacingPass)
+        {
+            view.EligibleThisPass = CheckSpacingEligibility(view);
+            view.EligibilityPass = _spacingPass;
+        }
+        return view.EligibleThisPass;
+    }
+
+    private bool CheckSpacingEligibility(View view) => !PhysicsOwns(view) && view.Brain != null && view.Root != null && view.Body != null
         && view.Root.gameObject.activeInHierarchy && view.Body.enabled && view.Body.sprite != null
         && view.HouseMotion == HouseMotion.None
         && !view.Replacing && view.ArrivalRemaining <= 0f && view.PriorityUntil <= _clock
@@ -418,6 +436,8 @@ public sealed partial class EnhancementFairyHabitat
                 return;
             }
             if (++_spacingPassSerial == 0) _spacingPassSerial = 1;
+            _spacingCenter = HouseSpacingCenter;
+            _spacingExitHalfWidth = PendingExitHalfWidth;
             _spacingPass = _spacingPassSerial;
             try { UpdateHouseSpacingPass(deltaTime); }
             finally { _spacingPass = 0; }

@@ -71,8 +71,7 @@ public sealed class PopupStoreRewardBox : MonoBehaviour
         if (!Finite(_baseScale) || _baseScale <= 0 || !Finite(_peakScale) || _peakScale < _baseScale
             || !Finite(_duration) || _duration < 0 || _scaleCurve == null || _scaleCurve.length == 0)
             return Reject("Reward scale and duration must be finite and valid.");
-        foreach (var key in _scaleCurve.keys)
-            if (!Finite(key.time) || !Finite(key.value)) return Reject("Reward curve keys must be finite.");
+        if (!PopupStoreCurve.HasFiniteKeys(_scaleCurve)) return Reject("Reward curve keys must be finite.");
         var sprite = SpriteFor(result.Grade);
         // Repeated calls during one presentation must not restart an in-progress pulse.
         if (_displayedImage == _image && IsVisible && _image.sprite == sprite) return true;

@@ -24,6 +24,38 @@ public sealed class CustomerPartyQueueTests
         foreach (var member in party.Members) { member.Customer.transform.position=member.Customer.TargetPos; Get<Action>(member.Customer,"_moveCompleted")(); }
     }
 
+    [Test]
+    public void ExpirySnapshot_SurvivesNestedClockAndDoesNotExpireReplacement()
+    {
+        using (var s = new Flow())
+        {
+            Set(s.Data, "_wiatTime", 40);
+            var first = Add(s, 2); var second = Add(s, 2); var third = Add(s, 2);
+            Arrive(first); Arrive(second); Arrive(third);
+            var parties = s.Controller.WaitingParties;
+            var customers = s.Controller.WaitingCustomers;
+            CustomerVisitParty replacement = null;
+            bool nested = false;
+            s.Controller.OnChangeCustomerHandler += () =>
+            {
+                if (nested) return;
+                nested = true;
+                Assert.That(first.WaitingDeparture, Is.True);
+                Assert.That(s.Controller.CancelWaitingParty(second), Is.True);
+                replacement = Add(s, 2);
+                Arrive(replacement);
+                s.Controller.TickPartyClocks(Time.timeAsDouble);
+            };
+            s.Controller.TickPartyClocks(Time.timeAsDouble + 1000);
+            Assert.That(third.WaitingDeparture, Is.True);
+            Assert.That(second.IsActive, Is.False);
+            Assert.That(s.Controller.WaitingParties.Single(), Is.SameAs(replacement));
+            Assert.That(parties, Is.EqualTo(new[] { first, second, third }));
+            Assert.That(customers.Count, Is.EqualTo(6));
+            Assert.That(s.Controller.WaitingCustomers.Count, Is.EqualTo(2));
+        }
+    }
+
     [TestCase(18, 2, 20, 22)]
     [TestCase(19, 1, 20, 21)]
     [TestCase(0, 30, 30, 60)]

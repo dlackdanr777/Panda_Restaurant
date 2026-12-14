@@ -1,10 +1,11 @@
 using Muks.Tween;
-using System.Collections.Generic;
-using System.Linq;
+using Unity.Profiling;
 using UnityEngine;
 
 public class CleanerAction : IStaffAction
 {
+    private static readonly ProfilerMarker SearchMarker = new ProfilerMarker("CleanerAction.FindTarget");
+    private readonly System.Func<RestaurantType, Vector3, Vector3> _doorPosition;
     private const float _duration = 1f;
 
     private TableManager _tableManager;
@@ -22,6 +23,7 @@ public class CleanerAction : IStaffAction
         _cleaner = (StaffCleaner)staff;
 
         _tableManager = tableManager;
+        _doorPosition = tableManager.GetDoorPos;
         _isUsed = false;
         _isNoAction = false;
         _time = 0;
@@ -56,89 +58,39 @@ public class CleanerAction : IStaffAction
 
         _isUsed = true;
 
-        Vector3 staffPos = staff.transform.position;
-
-        // 대상 수집
-        DropGarbageArea garbageArea = _tableManager.GetMinDistanceGarbageArea(staff.EquipFloorType, staffPos);
-        DropCoinArea coinArea = _tableManager.GetMinDistanceCoinArea(staff.EquipFloorType, staffPos);
-        TableData tableData = _tableManager.FindCleanableTable(staffPos, staff.EquipFloorType);
-
-        if (UserInfo.IsTutorialStart || (garbageArea == null && coinArea == null && tableData == null))
+        DropGarbageArea garbage;
+        DropCoinArea coin;
+        TableData table;
+        CleanerTarget target;
+        using (SearchMarker.Auto())
         {
-            ResetStaffState(staff);
-            return;
+            Vector3 position = staff.transform.position;
+            var floor = staff.EquipFloorType;
+            garbage = _tableManager.GetMinDistanceGarbageArea(floor, position);
+            coin = _tableManager.GetMinDistanceCoinArea(floor, position);
+            table = _tableManager.FindCleanableTable(position, floor);
+            target = UserInfo.IsTutorialStart ? CleanerTarget.None : CleanerTargetSelection.Choose(
+                position, garbage != null ? garbage.transform.position : (Vector3?)null,
+                coin != null ? coin.transform.position : (Vector3?)null,
+                table != null ? table.transform.position : (Vector3?)null, _doorPosition);
         }
 
-        // 거리 계산 함수
-        float GetYDist(Transform t) => Mathf.Abs(t.position.y - staffPos.y);
-        float GetXDist(Transform t) => Mathf.Abs(t.position.x - staffPos.x);
-        float TOLERANCE_Y = 1f;
-
-        // 후보 리스트 구성
-        var candidates = new List<(string type, Transform transform)>
-    {
-        ("Garbage", garbageArea?.transform),
-        ("Coin", coinArea?.transform),
-        ("Table", tableData?.transform)
-    };
-
-        // 1. Y 유효 거리 내 대상만 추려서 X 거리 기준 정렬
-        var valid = candidates
-            .Where(c => c.transform != null && GetYDist(c.transform) <= TOLERANCE_Y)
-            .Select(c => (c.type, dist: GetXDist(c.transform)))
-            .ToList();
-
-        string selectedType = null;
-
-        if (valid.Count > 0)
+        switch (target)
         {
-            selectedType = valid.OrderBy(c => c.dist).First().type;
-        }
-        else
-        {
-            // 2. Y 거리 가장 작은 값 찾기
-            float garbageY = garbageArea ? GetYDist(garbageArea.transform) : float.MaxValue;
-            float coinY = coinArea ? GetYDist(coinArea.transform) : float.MaxValue;
-            float tableY = tableData ? GetYDist(tableData.transform) : float.MaxValue;
-
-            float minY = Mathf.Min(garbageY, coinY, tableY);
-
-            // 3. 오차 범위 내(Y 차이 ±1) 후보 추림
-            var yMinCandidates = new List<(string type, Transform transform)>
-        {
-            (Mathf.Abs(garbageY - minY) <= TOLERANCE_Y && garbageArea != null ? "Garbage" : null, garbageArea?.transform),
-            (Mathf.Abs(coinY - minY) <= TOLERANCE_Y && coinArea != null ? "Coin" : null, coinArea?.transform),
-            (Mathf.Abs(tableY - minY) <= TOLERANCE_Y && tableData != null ? "Table" : null, tableData?.transform),
-        }.Where(c => c.type != null).ToList();
-
-            // 4. 문 위치와의 거리 기준으로 선택
-            selectedType = yMinCandidates
-                .OrderBy(c => Vector3.Distance(_tableManager.GetDoorPos(RestaurantType.Hall, c.transform.position), c.transform.position))
-                .First().type;
-        }
-
-        // 최종 대상에 맞는 액션 수행
-        switch (selectedType)
-        {
-            case "Garbage":
-                if (garbageArea != null)
-                    CleanGarbageAction(staff, garbageArea);
+            case CleanerTarget.Garbage:
+                CleanGarbageAction(staff, garbage);
                 break;
-            case "Coin":
-                if (coinArea != null)
-                    GiveCoinAction(staff, coinArea);
+            case CleanerTarget.Coin:
+                GiveCoinAction(staff, coin);
                 break;
-            case "Table":
-                if (tableData != null)
-                    CleanTableAction(staff, tableData);
+            case CleanerTarget.Table:
+                CleanTableAction(staff, table);
                 break;
             default:
                 ResetStaffState(staff);
                 break;
         }
     }
-
-
 
 
     private void ResetStaffState(Staff staff)
@@ -247,5 +199,43 @@ public class CleanerAction : IStaffAction
             return;
 
         _durationMul = 6f / _cleaner.StaffData.GetSpeed(_cleaner.Level);
+    }
+}
+
+internal enum CleanerTarget { None, Garbage, Coin, Table }
+
+internal static class CleanerTargetSelection
+{
+    internal static CleanerTarget Choose(Vector3 staff, Vector3? garbage, Vector3? coin, Vector3? table,
+        System.Func<RestaurantType, Vector3, Vector3> doorPosition)
+    {
+        const float tolerance = 1f;
+        float YDistance(Vector3? position) => position.HasValue
+            ? Mathf.Abs(position.Value.y - staff.y) : float.PositiveInfinity;
+
+        float garbageY = YDistance(garbage);
+        float coinY = YDistance(coin);
+        float tableY = YDistance(table);
+        float minY = Mathf.Min(garbageY, Mathf.Min(coinY, tableY));
+        bool nearby = minY <= tolerance;
+        CleanerTarget best = CleanerTarget.None;
+        float bestDistance = float.PositiveInfinity;
+
+        void Consider(CleanerTarget target, Vector3? candidate, float y)
+        {
+            if (!candidate.HasValue || (nearby ? y : Mathf.Abs(y - minY)) > tolerance) return;
+            Vector3 position = candidate.Value;
+            float distance = nearby ? Mathf.Abs(position.x - staff.x)
+                : Vector3.Distance(doorPosition(RestaurantType.Hall, position), position);
+            // Keep the first registered target on equal distances.
+            if (best != CleanerTarget.None && distance.CompareTo(bestDistance) >= 0) return;
+            best = target;
+            bestDistance = distance;
+        }
+
+        Consider(CleanerTarget.Garbage, garbage, garbageY);
+        Consider(CleanerTarget.Coin, coin, coinY);
+        Consider(CleanerTarget.Table, table, tableY);
+        return best;
     }
 }

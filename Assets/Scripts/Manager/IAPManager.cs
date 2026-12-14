@@ -40,6 +40,7 @@ public class IAPManager : MonoBehaviour
         {
             var store = _storeController = UnityIAPServices.StoreController();
             store.OnPurchasePending += OnPurchasePending;
+            store.OnPurchaseConfirmed += OnPurchaseConfirmed;
             store.OnPurchaseFailed += OnPurchaseFailed;
             store.OnProductsFetched += OnProductsFetched;
             store.OnProductsFetchFailed += OnProductsFetchFailed;
@@ -58,6 +59,7 @@ public class IAPManager : MonoBehaviour
         IsInitialized = false;
         if (_storeController == null) return;
         _storeController.OnPurchasePending -= OnPurchasePending;
+        _storeController.OnPurchaseConfirmed -= OnPurchaseConfirmed;
         _storeController.OnPurchaseFailed -= OnPurchaseFailed;
         _storeController.OnProductsFetched -= OnProductsFetched;
         _storeController.OnProductsFetchFailed -= OnProductsFetchFailed;
@@ -76,6 +78,7 @@ public class IAPManager : MonoBehaviour
     private void Update()
     {
         if (_flow.Expire()) Debug.LogWarning("[IAPManager] 결제 응답 미확인 또는 세션 변경");
+        else _flow.PollSave();
     }
 
     public void BuyProduct(string productId, Action<int> onSuccess)
@@ -105,7 +108,7 @@ public class IAPManager : MonoBehaviour
         if (session == null || string.IsNullOrWhiteSpace(owner)) return;
         string account = IapPurchaseFlow.Digest(owner);
         bool Current() => this != null && Instance == this && backend != null && BackendManager.ExistingInstance == backend
-            && !BackendManager.IsSessionExpired && session() && Backend.UserInDate == owner && backend.CanSaveLegacyGameData;
+            && !BackendManager.IsSessionExpired && Backend.IsLogin && session() && Backend.UserInDate == owner;
 
         if (!_flow.Begin(productId, account, Current, () =>
         {
@@ -123,10 +126,8 @@ public class IAPManager : MonoBehaviour
             // SDK 5.15: productId, purchaseToken, receiptDescription, callback. Never retry an ambiguous result.
             Backend.Receipt.IsValidateGooglePurchase(id, token, "", bro =>
                 dispatcher.Enqueue(() => done(bro != null && bro.IsSuccess())));
-        }, UserInfo.AddDia, done =>
-        {
-            backend.RequestGameDataAutosave(_ => done(true), _ => done(false), requireGameplay: true);
-        }, dia =>
+        }, () => backend.CanSaveLegacyGameData && UserInfo.IsFirstTutorialClear && !UserInfo.IsTutorialStart,
+        UserInfo.AddDia, () => backend.RequestGameDataAutosave(requireGameplay: true), dia =>
         {
             PaymentInfo.RecordIapAsync(backend, dia, Current);
             if (Current()) onSuccess?.Invoke(dia);
@@ -135,16 +136,30 @@ public class IAPManager : MonoBehaviour
 #endif
     }
 
+    private static string SingleProduct(Order order)
+    {
+        var products = order?.Info?.PurchasedProductInfo;
+        var items = order?.CartOrdered?.Items();
+        if (products == null || products.Count != 1 || products[0] == null
+            || items == null || items.Count != 1 || items[0]?.Quantity != 1
+            || items[0].Product?.definition?.id != products[0].productId) return null;
+        return products[0].productId;
+    }
+
     private void OnPurchasePending(PendingOrder order)
     {
         var info = order?.Info;
-        var products = info?.PurchasedProductInfo;
-        var items = order?.CartOrdered?.Items();
-        if (Instance != this || products == null || products.Count != 1 || products[0] == null
-            || items == null || items.Count != 1 || items[0]?.Quantity != 1
-            || items[0].Product?.definition?.id != products[0].productId) return;
-        _flow.Pending(products[0].productId, info.TransactionID, info.Receipt,
+        if (Instance != this || info == null) return;
+        _flow.Pending(SingleProduct(order), info.TransactionID, info.Receipt,
             info.Google?.ObfuscatedAccountId, info.Google?.ObfuscatedProfileId, () => _storeController.ConfirmPurchase(order));
+    }
+
+    private void OnPurchaseConfirmed(Order order)
+    {
+        var info = order?.Info;
+        if (Instance != this || info == null || !(order is ConfirmedOrder || order is FailedOrder)) return;
+        _flow.Confirmation(SingleProduct(order), info.TransactionID, info.Google?.ObfuscatedAccountId,
+            info.Google?.ObfuscatedProfileId, order is ConfirmedOrder);
     }
 
     private void OnPurchaseFailed(FailedOrder order) => _flow.Fail(order?.CartOrdered);
@@ -159,16 +174,18 @@ internal sealed class IapPurchaseFlow
         { "dia_450", 450 }, { "dia_800", 800 }
     };
 
-    private enum Step { Store, Verify, Save, Finished }
+    private enum Step { Store, Verify, Save, Confirm }
     private sealed class Request
     {
-        internal string Product, Account, Profile;
+        internal string Product, Account, Profile, Transaction;
         internal int Amount;
         internal object Cart;
-        internal Func<bool> Current;
+        internal Func<bool> Current, CanGrant;
         internal Action<string, string, Action<bool>> Verify;
         internal Action<int> Grant, Present;
-        internal Action<Action<bool>> Save;
+        internal Func<GameDataSaveRequest> Save;
+        internal GameDataSaveRequest Ticket;
+        internal Action Confirm;
         internal double Deadline;
         internal Step Step;
     }
@@ -193,10 +210,10 @@ internal sealed class IapPurchaseFlow
     }
 
     internal bool Begin(string product, string account, Func<bool> current, Func<object> lookup,
-        Action<object, string> purchase, Action<string, string, Action<bool>> verify, Action<int> grant,
-        Action<Action<bool>> save, Action<int> present)
+        Action<object, string> purchase, Action<string, string, Action<bool>> verify, Func<bool> canGrant,
+        Action<int> grant, Func<GameDataSaveRequest> save, Action<int> present)
     {
-        if (current == null || lookup == null || purchase == null || verify == null || grant == null || save == null)
+        if (current == null || lookup == null || purchase == null || verify == null || canGrant == null || grant == null || save == null)
             throw new ArgumentNullException("Purchase dependencies required");
         Expire();
         if (Busy || string.IsNullOrWhiteSpace(account) || string.IsNullOrEmpty(product)
@@ -205,7 +222,7 @@ internal sealed class IapPurchaseFlow
         {
             Product = product, Amount = amount, Account = account, Current = current,
             Profile = Guid.NewGuid().ToString("N"), Deadline = _now() + 300,
-            Verify = verify, Grant = grant, Save = save, Present = present
+            Verify = verify, CanGrant = canGrant, Grant = grant, Save = save, Present = present
         };
         try
         {
@@ -239,6 +256,42 @@ internal sealed class IapPurchaseFlow
         if (cart != null && _active?.Step == Step.Store && ReferenceEquals(cart, _active.Cart)) Cancel();
     }
 
+    internal void PollSave()
+    {
+        var request = _active;
+        if (request?.Step != Step.Save || request.Ticket == null) return;
+        // Only the original ticket can transition from timeout to confirmed, even while new saves are blocked.
+        var status = request.Ticket.Status;
+        if (status == GameDataSaveRequestStatus.Accepted || status == GameDataSaveRequestStatus.Sending
+            || status == GameDataSaveRequestStatus.Indeterminate) return;
+        if (!Accept(request, Step.Save)) return;
+        if (status != GameDataSaveRequestStatus.SuccessConfirmed)
+        {
+            Cancel();
+            _warn("[IAPManager] 구매 확정 보류: " + status);
+            return;
+        }
+        request.Step = Step.Confirm;
+        request.Deadline = _now() + 30;
+        try { request.Confirm(); }
+        catch (Exception)
+        {
+            if (_active == request) Cancel();
+            _warn("[IAPManager] 구매 확정 요청 실패");
+        }
+    }
+
+    internal void Confirmation(string product, string transaction, string account, string profile, bool confirmed)
+    {
+        var request = _active;
+        if (!Accept(request, Step.Confirm) || product != request.Product || account != request.Account
+            || profile != request.Profile || transaction != request.Transaction) return;
+        Cancel();
+        if (!confirmed) { _warn("[IAPManager] 스토어 구매 확정 실패"); return; }
+        try { request.Present?.Invoke(request.Amount); }
+        catch (Exception) { _warn("[IAPManager] 구매 확정 후 연출 미완료"); }
+    }
+
     internal void Pending(string product, string transaction, string receipt, string account, string profile, Action confirm)
     {
         var request = _active;
@@ -253,35 +306,22 @@ internal sealed class IapPurchaseFlow
             request.Verify(product, transaction, verified =>
             {
                 if (!Accept(request, Step.Verify)) return;
-                if (!verified)
+                if (!verified || !request.CanGrant())
                 {
                     Cancel();
-                    _warn("[IAPManager] 영수증 검증 미확인: 구매 확정 보류");
+                    _warn("[IAPManager] 영수증 검증 또는 지급 조건 미충족: 구매 확정 보류");
                     return;
                 }
                 request.Step = Step.Save;
-                request.Deadline = _now() + 90;
+                request.Deadline = double.PositiveInfinity;
+                request.Transaction = transaction;
+                request.Confirm = confirm;
                 try
                 {
                     request.Grant(request.Amount);
                     if (!Accept(request, Step.Save)) return;
-                    request.Save(saved =>
-                    {
-                        if (!Accept(request, Step.Save)) return;
-                        request.Step = Step.Finished;
-                        Cancel();
-                        if (!saved)
-                        {
-                            _warn("[IAPManager] 보상 저장 미확인: 구매 확정 보류");
-                            return;
-                        }
-                        try
-                        {
-                            confirm();
-                            if (request.Current()) request.Present?.Invoke(request.Amount);
-                        }
-                        catch (Exception) { _warn("[IAPManager] 저장 후 구매 확정 또는 연출 미완료"); }
-                    });
+                    request.Ticket = request.Save() ?? throw new InvalidOperationException("Missing save ticket.");
+                    if (_active == request) PollSave();
                 }
                 catch (Exception)
                 {
