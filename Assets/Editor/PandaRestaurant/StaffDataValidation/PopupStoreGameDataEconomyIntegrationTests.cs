@@ -459,7 +459,7 @@ public partial class StaffStageMigrationCollectionTests
                     Assert.That(mail.HistoryInDate, Is.Null.Or.Empty);
                     var refreshed = SingleWriteMail(fixture, status + kind);
                     Field(typeof(MailManager), "_mailList").SetValue(manager, new List<MailData> { refreshed });
-                    Field(typeof(MailManager), "_historyOrigInDates").SetValue(manager, new HashSet<string>());
+                    Field(typeof(MailManager), "_historyOrigInDates").SetValue(manager, new HashSet<Tuple<PostType, string>>());
                     typeof(MailManager).GetMethod("SaveNewMailsToHistory", BindingFlags.Instance | BindingFlags.NonPublic)
                         .Invoke(manager, null);
                 }
@@ -676,10 +676,19 @@ public partial class StaffStageMigrationCollectionTests
             new Func<GameDataRestoreQuery>(() => fixture.Manager.CurrentMailReceiveQuery));
         Field(typeof(MailManager), "_isReceiveQueryCurrent").SetValue(manager,
             new Func<GameDataRestoreQuery, bool>(fixture.Manager.IsCurrentGameDataQuery));
+        Field(typeof(MailManager), "_mailList").SetValue(manager, new List<MailData>());
+        Field(typeof(MailManager), "_historyOrigInDates").SetValue(manager, new HashSet<Tuple<PostType, string>>());
+        Field(typeof(MailManager), "_hiddenOrigInDates").SetValue(manager, new HashSet<Tuple<PostType, string>>());
+        Field(typeof(MailManager), "_editorPostList").SetValue(manager,
+            new Action<PostType, Action<BackendReturnObject>>((_, reply) =>
+                reply(Bro("200", "{\"postList\":[]}"))));
+        Field(typeof(MailManager), "_editorHistoryGet").SetValue(manager,
+            new Action<Where, Action<BackendReturnObject>>((_, reply) => reply(Bro("200", Rows()))));
         Field(typeof(MailManager), "_editorHistoryInsert").SetValue(manager,
             new Action<Param, Action<BackendReturnObject>>((_, reply) => replies.Add(reply)));
         Field(typeof(MailManager), "_editorRewardSend").SetValue(manager,
             new Action<string, PostItem, Action<BackendReturnObject>>((_, __, reply) => replies.Add(reply)));
+        manager.LoadMailListAsync();
         return manager;
     }
 
