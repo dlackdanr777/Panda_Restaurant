@@ -39,6 +39,8 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
     internal const string OwnerNonceKey = "Panda.PartyManual.OwnerNonce";
     internal const string ApMemoryOwnerKey = "Panda.AP01.MemoryStateOwner";
     internal const string ApMemoryStateKey = "Panda.AP01.MemoryState";
+    private const string ApTrackedWatchOwnerKey = "Panda.AP01.TrackedCleanupWatchOwner";
+    private const string ApTrackedEvidenceOwnerKey = "Panda.AP01.TrackedSubsetDestroyedOwner";
     private static CustomerController controller;
     private static TableManager tables;
     private static CustomerPartySettings settings;
@@ -91,16 +93,51 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
         SessionState.SetBool(AP01OwnedStage1Session.StopKey, true);
         try
         {
-            ObjectPoolManager.TryStopApPoolOwnership(owner);
+            bool poolStopped = ObjectPoolManager.TryStopApPoolOwnership(owner);
             // This only requests destruction of tracked AP coins. Confirmation
             // of their actual destruction is separate and is not pool cleanup.
             ObjectPoolManager.TryRequestApCoinCleanup(owner);
+            // A missing tracker remains unconfirmed, never cleanup success.
+            bool trackedRequested = ObjectPoolManager.TryRequestApTrackedPoolCleanup(owner);
+            if (!poolStopped || !trackedRequested)
+            {
+                SessionState.SetString(AP01OwnedStage1Session.PoolStopErrorKey, owner);
+                Debug.LogError("AP pool stop or tracked cleanup request could not be confirmed; external protection remains armed.");
+            }
+            StartApTrackedCleanupWatch(owner);
         }
         catch (Exception)
         {
             SessionState.SetString(AP01OwnedStage1Session.PoolStopErrorKey, owner);
             Debug.LogError("AP pool stop failed; external protection remains armed.");
         }
+    }
+
+    private static void StartApTrackedCleanupWatch(string owner)
+    {
+        string pending = SessionState.GetString(ApTrackedWatchOwnerKey, "");
+        if (!string.IsNullOrEmpty(pending) && !string.Equals(pending, owner, StringComparison.Ordinal)) return;
+        SessionState.SetString(ApTrackedWatchOwnerKey, owner);
+        EditorApplication.update -= ObserveApTrackedCleanup;
+        EditorApplication.update += ObserveApTrackedCleanup;
+        ObserveApTrackedCleanup();
+    }
+
+    // The Editor may reload before another update; then no observation is
+    // recorded. A preserved subset witness cannot release the whole-pool fence.
+    private static void ObserveApTrackedCleanup()
+    {
+        string owner = SessionState.GetString(ApTrackedWatchOwnerKey, "");
+        if (string.IsNullOrEmpty(owner) || !CustomerPartyManualPlayBootstrap.HasExactApFenceOwner(owner)
+            || !SessionState.GetBool(CustomerPartyManualPlayBootstrap.SessionKey, false))
+        { EditorApplication.update -= ObserveApTrackedCleanup; return; }
+        if (!ObjectPoolManager.TryCaptureApTrackedCleanupEvidence(owner, out string fingerprint, out int trackedCount)) return;
+        SessionState.SetString("Panda.AP01.TrackedSubsetFingerprint", fingerprint);
+        SessionState.SetInt("Panda.AP01.TrackedSubsetCount", trackedCount);
+        SessionState.SetString(ApTrackedEvidenceOwnerKey, owner);
+        SessionState.EraseString(ApTrackedWatchOwnerKey);
+        EditorApplication.update -= ObserveApTrackedCleanup;
+        Debug.Log("AP_TRACKED_SUBSET_DESTROYED: tracked=" + trackedCount + "; whole-pool cleanup remains unconfirmed.");
     }
 
     private void OnGUI()

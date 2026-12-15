@@ -78,6 +78,12 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
 
         // Capture before requesting Stop while the exact owner still exists.
         // Mutations after this point are not claimed to be covered.
+        internal void MarkTransactionInconclusive(string reason)
+        {
+            incomplete = true;
+            issue = string.IsNullOrWhiteSpace(reason) ? "거래 결과 미확정" : "거래 결과 미확정: " + reason;
+        }
+
         internal bool Seal()
         {
             if (!active) return closing.HasValue;

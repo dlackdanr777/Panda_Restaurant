@@ -788,6 +788,11 @@ public partial class TableManager : MonoBehaviour
         UpdateTable();
         exitCustomer.Move(GameManager.Instance.OutDoorPos, 0, GuardExit(use, () =>
         {
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+                ObjectPoolManager.ReturnApCustomerAtValidatedBoundary(exitCustomer);
+            else
+#endif
             ObjectPoolManager.Instance.DespawnNormalCustomer(exitCustomer);
             exitCustomer.StopHappy();
             exitCustomer = null;
@@ -829,6 +834,11 @@ public partial class TableManager : MonoBehaviour
         exitCustomer.Move(GameManager.Instance.OutDoorPos, 0, GuardExit(use, () =>
         {
             exitCustomer.StopAnger();
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+                ObjectPoolManager.ReturnApCustomerAtValidatedBoundary(exitCustomer);
+            else
+#endif
             ObjectPoolManager.Instance.DespawnNormalCustomer(exitCustomer);
             exitCustomer = null;
             UpdateTable();
@@ -877,6 +887,11 @@ public partial class TableManager : MonoBehaviour
         exitCustomer.Move(GameManager.Instance.OutDoorPos, 0, () =>
         {
             if (use == null || !use.IsCustomerContextCurrent) return;
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+                ObjectPoolManager.ReturnApCustomerAtValidatedBoundary(exitCustomer);
+            else
+#endif
             ObjectPoolManager.Instance.DespawnNormalCustomer(exitCustomer);
             exitCustomer = null;
             UpdateTable();

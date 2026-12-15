@@ -24,6 +24,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         private static JObject initial;
         private static readonly JArray errors = new JArray();
         private static bool logAttached;
+        private static string reportedTransactionFailure;
         private static double nextTick, editCleanupDeadline;
         private static string note = "실제 실행 경로 검증 전 · 시작 차단";
         internal static bool RuntimeValidated => false;
@@ -70,6 +71,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             bridge = null;
             initial = null;
             errors.Clear();
+            reportedTransactionFailure = null;
             nextTick = 0;
             editCleanupDeadline = 0;
             SessionState.SetString(DurationKey, durationSeconds.ToString("R", CultureInfo.InvariantCulture));
@@ -112,6 +114,31 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             if (!EditorApplication.isPlaying)
             {
                 if (!EditorApplication.isPlayingOrWillChangePlaymode && editCleanupDeadline > 0) CheckCleanup(id);
+                return;
+            }
+            // A transaction may have partially applied before a callback or
+            // settlement operation threw. Record uncertainty and stop only
+            // the same AP-owned Play; never retry or adjust the player's Gold.
+            string failedOwner = SessionState.GetString("Panda.AP01.TransactionFailureOwner", "");
+            if (!string.IsNullOrEmpty(failedOwner))
+            {
+                // A different run's retained failure is an unsafe conflict,
+                // not permission to erase it or ignore the current failure.
+                string failure = string.Equals(failedOwner, id, StringComparison.Ordinal)
+                    ? SessionState.GetString("Panda.AP01.TransactionFailureReason", "unknown")
+                    : "transaction-failure-owner-conflict";
+                if (reportedTransactionFailure != id)
+                {
+                    reportedTransactionFailure = id;
+                    errors.Add(new JObject { ["type"] = "AP_TRANSACTION_INCONCLUSIVE",
+                        ["message"] = QAReportWriter.Sanitize(failure),
+                        ["classification"] = "거래 확정 여부 미확인 · 재시도와 보정 금지" });
+                }
+                note = "거래 상태 미확정 · 소유 세션 중단 및 판정 보류: " + QAReportWriter.Sanitize(failure);
+                goldLedger?.MarkTransactionInconclusive(failure);
+                goldLedger?.Seal();
+                if (AP01OwnedStage1Session.HasExactBootstrap(id))
+                    AP01OwnedStage1Session.RequestStop(id);
                 return;
             }
             if (!logAttached) { Application.logMessageReceived += Logged; logAttached = true; }

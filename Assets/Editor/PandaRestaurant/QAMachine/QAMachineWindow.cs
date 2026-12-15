@@ -54,6 +54,7 @@ namespace PandaRestaurant.Editor.QAMachine
         private Vector2 bodyScroll, listScroll, detailScroll, historyScroll;
         private GUIStyle wrapLabel, wrapButton;
         private string message;
+        private AP01PoolAssetValidator.Row[] autoPlayAssetRows;
 
         [MenuItem("Tools/Panda Restaurant/QA Machine/통합 QA 시뮬레이터")]
         public static void Open()
@@ -220,8 +221,49 @@ namespace PandaRestaurant.Editor.QAMachine
                 autoPlayMinutes = Mathf.Clamp(EditorGUILayout.FloatField("플레이 시간 (분)", autoPlayMinutes), 0.1f, 30f);
             EditorGUILayout.LabelField("실행 상태", AP01RunController.Status);
             if (GUILayout.Button("개발 검증 준비 상태 확인 (Play 실행 안 함)"))
+            {
                 message = AP01RunController.CheckDevelopmentReadiness();
+                autoPlayAssetRows = null;
+                if (EditorApplication.isPlayingOrWillChangePlaymode)
+                    message += "\n자산 판정은 Edit Mode에서만 실행합니다.";
+                else
+                {
+                    try { autoPlayAssetRows = AP01PoolAssetValidator.InspectAll(); }
+                    catch (Exception ex) { message += "\n자산 판정 미완료: " + ex.GetType().Name; }
+                }
+            }
             if (!string.IsNullOrEmpty(message)) EditorGUILayout.HelpBox(message, MessageType.Info);
+            // Loading referenced Unity assets may run deserialization/lifecycle
+            // callbacks. Keep this new diagnostic unavailable until those
+            // paths have been reviewed; the previous result remains visible.
+            using (new EditorGUI.DisabledScope(true))
+            if (GUILayout.Button("풀 자산만 확인·기록 (안전 경로 확인 중)"))
+            {
+                autoPlayAssetRows = null;
+                if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
+                    message = "자산 확인은 컴파일·갱신이 끝난 Edit Mode에서만 가능합니다.";
+                else
+                {
+                    try
+                    {
+                        autoPlayAssetRows = AP01PoolAssetValidator.InspectAllAndRecord();
+                        message = string.IsNullOrEmpty(AP01PoolAssetValidator.LastEvidenceError)
+                            ? "풀 자산 확인 기록: " + AP01PoolAssetValidator.LastEvidencePath
+                            : "풀 자산 기록 실패: " + AP01PoolAssetValidator.LastEvidenceError;
+                    }
+                    catch (Exception ex) { message = "풀 자산 확인 실패: " + ex.GetType().Name; }
+                }
+            }
+            if (autoPlayAssetRows != null)
+            {
+                EditorGUILayout.LabelField("풀 자산 기본 확인 · 전체 실행 승인과 별도", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("확인 그룹", autoPlayAssetRows.Length + " / 11");
+                EditorGUILayout.LabelField("자산 기본 조건 충족", autoPlayAssetRows.Count(r => r.BasicAssetChecksPass) + " / 11");
+                EditorGUILayout.LabelField("전체 실행 승인", autoPlayAssetRows.Count(r => r.BasicAssetChecksPass && r.SourceConfigurationMatches && r.ExecutableOwnershipReviewed) + " / 11");
+                foreach (var row in autoPlayAssetRows)
+                    EditorGUILayout.LabelField(row.Group + " · " + row.BasicAssetsPassed + "/" + row.Candidates + " · " + row.FirstFailure, wrapLabel);
+                EditorGUILayout.HelpBox("이 검사는 프리팹을 생성하거나 실행을 시작하지 않습니다. 자산 기본 확인만으로 생성·대여·정리의 안전성이 승인되지는 않습니다.", MessageType.Warning);
+            }
             var observation = AP01RunController.Current;
             if (observation != null)
             {

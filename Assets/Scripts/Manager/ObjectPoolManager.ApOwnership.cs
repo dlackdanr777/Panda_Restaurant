@@ -17,9 +17,12 @@ public partial class ObjectPoolManager
     private static readonly HashSet<PointerDownSpriteRenderer> apOwnedCoins = new HashSet<PointerDownSpriteRenderer>();
     private static readonly HashSet<int> apCoinComponentIds = new HashSet<int>();
     private static readonly HashSet<int> apCoinGameObjectIds = new HashSet<int>();
+    // A reserved coin has an active lease but is not yet visible or in the
+    // enabled list. It is still included in apOwnedCoins for Stop cleanup.
+    private static readonly Dictionary<PointerDownSpriteRenderer, ApLeaseToken> apReservedCoins = new Dictionary<PointerDownSpriteRenderer, ApLeaseToken>();
     private static GameObject apInactiveCoinRoot;
     private static int apInactiveCoinRootId;
-    private static bool apCoinCreationUncertain, apCoinCleanupRequested, apCoinCleanupFailed;
+    private static bool apCoinCreationUncertain, apCoinCleanupRequested, apCoinCleanupRequestCompleted, apCoinCleanupFailed;
     private static AP01PoolOwnership apOwnership;
     private static string apOwnershipOwner;
     private const string ApPreStartOwnerKey = "Panda.AP01.PoolPreStartOwner";
@@ -115,6 +118,7 @@ public partial class ObjectPoolManager
     internal static bool IsApPrefabApprovedBeforeCreation(string prefabKey)
         => apOwnership != null && ApOwnerIsRunning(apOwnershipOwner)
             && apOwnership.MayCreate(apOwnershipOwner, prefabKey)
+            && AP01PoolAssetValidator.IsPrefabCreationApproved(prefabKey)
             && string.Equals(prefabKey, ApCoinPrefabKey, StringComparison.Ordinal)
             && ApCoinPrefabMatches();
 
@@ -170,6 +174,8 @@ public partial class ObjectPoolManager
                 apInactiveCoinRootId = apInactiveCoinRoot.GetInstanceID();
                 apInactiveCoinRoot.SetActive(false);
                 apInactiveCoinRoot.transform.SetParent(_instance.transform);
+                if (!ApTrackOwnedObject(apInactiveCoinRoot.transform, apInactiveCoinRoot, () => { }))
+                    throw new InvalidOperationException("AP coin creation root tracking failed; cleanup remains uncertain.");
             }
             var coin = Instantiate(_coinPrefab, apInactiveCoinRoot.transform);
             // Retain exact Unity references and IDs before ownership registration.
@@ -178,6 +184,8 @@ public partial class ObjectPoolManager
             apOwnedCoins.Add(coin);
             apCoinComponentIds.Add(coin.GetInstanceID());
             apCoinGameObjectIds.Add(coin.gameObject.GetInstanceID());
+            if (!ApTrackOwnedObject(coin, coin.gameObject, () => { if (coin != null) { coin.TweenStop(); coin.RemoveAllEvent(); } }))
+                throw new InvalidOperationException("AP coin cleanup tracking failed; creation remains uncertain.");
             if (!TryRecordApCreated(ApCoinPrefabKey, coin))
                 throw new InvalidOperationException("AP coin created but ownership registration failed; cleanup remains unverified.");
             coin.gameObject.SetActive(false);
@@ -190,14 +198,73 @@ public partial class ObjectPoolManager
 
     private PointerDownSpriteRenderer SpawnApCoin(Vector3 pos, Quaternion rot)
     {
-        if (!CanStartApCoinSpawn()) throw new InvalidOperationException("AP coin spawn remains blocked until complete pool and settlement validation.");
-        var coin = _coinPool.Count == 0 ? CreateApCoinBeforeActivation() : _coinPool.Dequeue();
-        if (!apOwnedCoins.Contains(coin) || !TryBorrowApObject(coin, out _))
-            throw new InvalidOperationException("AP coin owner or lease invalid before activation.");
-        coin.transform.SetPositionAndRotation(pos, rot);
-        _enabledCoinPool.Add(coin);
-        coin.gameObject.SetActive(true);
+        // Use the same owner/lease and queue-preservation contract as the
+        // transaction path. A failed activation remains tracked and uncertain.
+        if (!TryReserveApCoin(out var coin, out var token))
+            throw new InvalidOperationException("AP coin reservation failed; spawn remains blocked.");
+        if (!TryActivateApCoinReservation(coin, token, pos, rot))
+        {
+            apCoinCreationUncertain = true;
+            throw new InvalidOperationException("AP coin activation failed; cleanup remains unverified.");
+        }
         return coin;
+    }
+
+    // Reserve the actual inactive object and its lease before a settlement
+    // mutates Gold or Stage data. Today the common pool remains disabled and
+    // CanStartApCoinSpawn returns false; do not bypass that gate.
+    internal static bool TryReserveApCoin(out PointerDownSpriteRenderer coin, out ApLeaseToken token)
+    {
+        coin = null; token = default;
+        if (!CanStartApCoinSpawn() || _instance == null || _coinParent == null
+            || apCoinCleanupRequested || apCoinCleanupFailed || apCoinCreationUncertain) return false;
+        try
+        {
+            bool queued = _coinPool.Count != 0;
+            coin = queued ? _coinPool.Peek() : CreateApCoinBeforeActivation();
+            // Never dequeue a foreign or otherwise unapproved object.
+            if (coin == null || coin.gameObject.activeSelf || !apOwnedCoins.Contains(coin)
+                || apReservedCoins.ContainsKey(coin) || !TryBorrowApObject(coin, out token))
+            { apCoinCreationUncertain = true; return false; }
+            if (queued) _coinPool.Dequeue();
+            apReservedCoins.Add(coin, token);
+            return true;
+        }
+        catch (Exception) { apCoinCreationUncertain = true; return false; }
+    }
+
+    internal static bool IsApCoinReservationCurrent(PointerDownSpriteRenderer coin, ApLeaseToken token)
+        => coin != null && apReservedCoins.TryGetValue(coin, out var reserved)
+            && reserved.Lease.Owner == token.Lease.Owner && reserved.Lease.ObjectId == token.Lease.ObjectId
+            && reserved.Lease.Generation == token.Lease.Generation && IsApLeaseCurrent(coin, token);
+
+    internal static bool TryActivateApCoinReservation(PointerDownSpriteRenderer coin, ApLeaseToken token, Vector3 pos, Quaternion rot)
+    {
+        if (!IsApCoinReservationCurrent(coin, token) || coin.gameObject.activeSelf) return false;
+        try
+        {
+            coin.transform.SetPositionAndRotation(pos, rot);
+            _enabledCoinPool.Add(coin);
+            coin.gameObject.SetActive(true);
+            apReservedCoins.Remove(coin);
+            return true;
+        }
+        catch (Exception) { apCoinCreationUncertain = true; return false; }
+    }
+
+    internal static bool TryCancelApCoinReservation(PointerDownSpriteRenderer coin, ApLeaseToken token)
+    {
+        // Ownership loss and Stop leave the object in tracked cleanup; never
+        // hand it to another session or infer cancellation from missing state.
+        if (!IsApCoinReservationCurrent(coin, token) || coin.gameObject.activeSelf) return false;
+        try
+        {
+            if (!TryReturnApObject(coin, token)) return false;
+            apReservedCoins.Remove(coin);
+            _coinPool.Enqueue(coin);
+            return true;
+        }
+        catch (Exception) { apCoinCreationUncertain = true; return false; }
     }
 
     public static bool TryReturnApCoin(PointerDownSpriteRenderer coin, ApLeaseToken token)
@@ -215,13 +282,37 @@ public partial class ObjectPoolManager
             _enabledCoinPool.Remove(coin);
             return true;
         }
-        catch (Exception) { return false; }
+        // The lease has already been returned above. An exception may leave
+        // activation, callbacks, parent or shared queues only partly updated.
+        catch (Exception) { apCoinCreationUncertain = true; return false; }
     }
 
-    // SpawnCoin is unconditionally fenced for AP today. A future allowlist
-    // alone must never make this preflight pass before the actual spawn path,
-    // registration and lease capture are connected and validated together.
-    internal static bool CanStartApCoinSpawn() => false;
+    // An asset decision is necessary but is not proof of whole-pool setup,
+    // transaction completion or teardown. Keep the final fence closed until
+    // those independent contracts have been demonstrated for this run.
+    internal static bool CanStartApCoinSpawn()
+    {
+        // The full-session contract is not validated. Do not invoke the asset
+        // validator while closed: it can load assets and run callbacks. A
+        // future opening must first review the validator and reintroduce all
+        // owner, cleanup, asset and code-basis prerequisites as a single gate.
+        return false;
+    }
+
+    // A reservation without a visible coin still belongs to one exact run.
+    // Never use the current run as a replacement for the captured owner.
+    internal static bool TryCaptureApTransactionOwner(out string owner)
+    {
+        owner = apOwnershipOwner;
+        if (apOwnership == null || !ApOwnerIsRunning(owner)
+            || !apOwnership.IsOwnerActive(owner)) { owner = null; return false; }
+        return true;
+    }
+
+    internal static bool IsApTransactionOwnerCurrent(string owner)
+        => !string.IsNullOrEmpty(owner) && apOwnership != null
+            && string.Equals(owner, apOwnershipOwner, StringComparison.Ordinal)
+            && ApOwnerIsRunning(owner) && apOwnership.IsOwnerActive(owner);
 
     internal static bool TryRecordApCreated(string prefabKey, UnityEngine.Object obj)
         => obj != null && IsApPrefabApprovedBeforeCreation(prefabKey)
@@ -264,27 +355,35 @@ public partial class ObjectPoolManager
             && string.Equals(owner, apOwnershipOwner, StringComparison.Ordinal)
             && apOwnership.TryStop(owner);
 
-    // This is a coin-only request. It never finds or destroys an untracked
-    // object and does not depend on ObjectPoolManager.Instance surviving.
+    // Detach this owner's coin reservations and queues. Tracked coin objects
+    // are destroyed only by TryRequestApTrackedPoolCleanup; true here means
+    // this phase completed, not that coin destruction has been requested or
+    // observed. An untracked object is not touched and makes cleanup fail.
+    // The method never accesses ObjectPoolManager.Instance.
     public static bool TryRequestApCoinCleanup(string owner)
     {
         if (apOwnership == null || !ApOwnerIsIntact(owner)
             || !string.Equals(owner, apOwnershipOwner, StringComparison.Ordinal)
             || !apOwnership.TryStop(owner) || apCoinCleanupFailed) return false;
-        if (apCoinCleanupRequested) return true;
+        if (apCoinCleanupRequested) return apCoinCleanupRequestCompleted && !apCoinCleanupFailed;
         apCoinCleanupRequested = true;
         try
         {
+            // A retained reference alone does not prove that its current
+            // descendants are AP-owned. Leave unknown hierarchies untouched.
+            if (apInactiveCoinRoot != null && !apCleanupEntries.ContainsKey(apInactiveCoinRoot.transform.GetInstanceID()))
+            { apCoinCleanupFailed = true; return false; }
+            foreach (var coin in apOwnedCoins)
+                if (coin != null && !apCleanupEntries.ContainsKey(coin.GetInstanceID()))
+                { apCoinCleanupFailed = true; return false; }
             _coinPool = new Queue<PointerDownSpriteRenderer>(_coinPool.Where(coin => !apOwnedCoins.Contains(coin)));
             _enabledCoinPool.RemoveAll(coin => apOwnedCoins.Contains(coin));
-            foreach (var coin in apOwnedCoins)
-            {
-                if (coin == null) continue;
-                coin.TweenStop(); coin.RemoveAllEvent(); coin.gameObject.SetActive(false);
-                UnityEngine.Object.Destroy(coin.gameObject);
-            }
-            if (apInactiveCoinRoot != null) UnityEngine.Object.Destroy(apInactiveCoinRoot);
-            return true;
+            apReservedCoins.Clear(); // all entries belong to the exact owner checked above
+            if (!ApOwnerIsIntact(owner)) { apCoinCleanupFailed = true; return false; }
+            // The common tracker owns cancellation, hierarchy checks and
+            // destruction for both the root and every registered coin.
+            apCoinCleanupRequestCompleted = true;
+            return !apCoinCleanupFailed;
         }
         catch (Exception) { apCoinCleanupFailed = true; return false; }
     }
@@ -295,7 +394,7 @@ public partial class ObjectPoolManager
     {
         if (apOwnership == null || !ApOwnerIsIntact(owner)
             || !string.Equals(owner, apOwnershipOwner, StringComparison.Ordinal)
-            || !apCoinCleanupRequested || apCoinCleanupFailed || apCoinCreationUncertain
+            || !apCoinCleanupRequested || !apCoinCleanupRequestCompleted || apCoinCleanupFailed || apCoinCreationUncertain
             || apCoinComponentIds.Count == 0 || apCoinComponentIds.Count != apCoinGameObjectIds.Count) return false;
         try
         {
@@ -311,6 +410,6 @@ public partial class ObjectPoolManager
 
     // No real Unity ownership/destruction observer is connected yet. An empty
     // model or a lost static registry is never evidence of successful cleanup.
-    public static bool TryConfirmApPoolCleanup(string owner) => false;
+    public static bool TryConfirmApPoolCleanup(string owner) => TryConfirmApTrackedPoolCleanup(owner);
 }
 #endif

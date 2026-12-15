@@ -76,6 +76,64 @@ public partial class TableManager
         catch (Exception error) { use.Table.LastServiceDiagnostic = error.ToString(); }
     }
 
+#if UNITY_EDITOR
+    private bool PrepareApPartyDrops(TableUseIdentity use, bool mealsOnly,
+        out Dictionary<PartyMemberCompletion, DropCoinArea.ApDropReservation> reservations)
+    {
+        reservations = null;
+        if (!CustomerPartyManualPlayBootstrap.ApProtectionRequired) return true;
+        reservations = new Dictionary<PartyMemberCompletion, DropCoinArea.ApDropReservation>();
+        try
+        {
+            foreach (var result in use.Completions)
+            {
+                if (result.CoinDropped || (mealsOnly && result.MealsCompleted <= 0)) continue;
+                var area = use.Table.DropCoinAreas[result.Seat];
+                if (!area.TryReserveApDrop(out var reservation))
+                { CancelApPartyDrops(use, reservations); return false; }
+                try { reservations.Add(result, reservation); }
+                catch
+                {
+                    try { area.CancelApDrop(reservation); }
+                    catch { DropCoinArea.ReportApTransactionFailure("drop-reservation-cancel-unconfirmed"); }
+                    throw;
+                }
+            }
+            return true;
+        }
+        catch
+        {
+            DropCoinArea.ReportApTransactionFailure("party-reservation-exception");
+            CancelApPartyDrops(use, reservations);
+            return false;
+        }
+    }
+
+    private void CancelApPartyDrops(TableUseIdentity use,
+        Dictionary<PartyMemberCompletion, DropCoinArea.ApDropReservation> reservations)
+    {
+        if (reservations == null) return;
+        foreach (var entry in reservations)
+            try { use.Table.DropCoinAreas[entry.Key.Seat].CancelApDrop(entry.Value); }
+            catch { DropCoinArea.ReportApTransactionFailure("drop-reservation-cancel-unconfirmed"); }
+    }
+
+    private bool DropReservedPartyCoin(TableUseIdentity use, PartyMemberCompletion result,
+        Dictionary<PartyMemberCompletion, DropCoinArea.ApDropReservation> reservations)
+    {
+        if (reservations == null)
+        {
+            PartyEffect(use, ref result.CoinDropped, () => use.Table.DropCoinAreas[result.Seat].DropCoin(result.DropPosition, result.CoinAmount, true));
+            return true;
+        }
+        if (result.CoinDropped) return true;
+        if (!reservations.TryGetValue(result, out var reservation))
+        { DropCoinArea.ReportApTransactionFailure("party-reservation-missing"); return false; }
+        PartyEffect(use, ref result.CoinDropped, () => use.Table.DropCoinAreas[result.Seat].DropCoinReserved(result.DropPosition, result.CoinAmount, true, reservation));
+        return !DropCoinArea.ApTransactionFailed;
+    }
+#endif
+
     internal void BeginPartyDeparture(TableUseIdentity use)
     {
         if (use == null || use.IsSingle || !use.IsPartyCurrent(use.Table) || use.PolicyPending || use.ServiceAborted) return;
@@ -84,6 +142,11 @@ public partial class TableManager
         foreach (var order in use.Orders.Orders)
             if (!order.CompletionRecorded || order.Identity.ServingReservation != null) return;
         if (use.CompletionStarted) return;
+#if UNITY_EDITOR
+        if (!PrepareApPartyDrops(use, false, out var apReservations)) return;
+        try
+        {
+#endif
         use.CompletionStarted = true;
         use.OrderReservation?.Release();
         var table = use.Table;
@@ -94,7 +157,11 @@ public partial class TableManager
         {
             if (!use.IsCompletionContextCurrent) return;
             var customer = result.Member.Customer;
+#if UNITY_EDITOR
+            if (!DropReservedPartyCoin(use, result, apReservations)) return;
+#else
             PartyEffect(use, ref result.CoinDropped, () => table.DropCoinAreas[result.Seat].DropCoin(result.DropPosition, result.CoinAmount, true));
+#endif
             DropPartyGarbage(use, result);
             PartyEffect(use, ref result.SatisfactionApplied,
                 () => UserInfo.AddSatisfaction(use.Stage, result.Satisfaction * customer.AddSatisfactionMul));
@@ -106,6 +173,10 @@ public partial class TableManager
             catch (Exception error) { table.LastServiceDiagnostic = error.ToString(); }
         table.NotifyServiceChanged();
         try { UpdateTable(); } catch (Exception error) { table.LastServiceDiagnostic = error.ToString(); }
+#if UNITY_EDITOR
+        }
+        finally { CancelApPartyDrops(use, apReservations); }
+#endif
     }
 
     private void DropPartyGarbage(TableUseIdentity use, PartyMemberCompletion result)
@@ -149,6 +220,11 @@ public partial class TableManager
             if (!use.Party.CompleteDeparture(result.Member, CustomerVisitDepartureResolution.ReachedExit))
             { result.Returned = false; return; }
             try { if (use.ServiceAborted) customer.StopAnger(); else customer.StopHappy(); } catch (Exception error) { use.Table.LastServiceDiagnostic = error.ToString(); }
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+                ObjectPoolManager.ReturnApCustomerAtValidatedBoundary(customer);
+            else
+#endif
             ObjectPoolManager.Instance.DespawnNormalCustomer(customer);
             TryReleasePartyAfterExitResolution(use);
         }, () => ResolvePartyExitFailure(use, result, customer, movementSequence, "AStarPathUnavailable"));
@@ -184,7 +260,14 @@ public partial class TableManager
         try { customer.StopMove(); } catch (Exception error) { use.Table.LastServiceDiagnostic = error.ToString(); }
         try { customer.StopHappy(); } catch (Exception error) { use.Table.LastServiceDiagnostic = error.ToString(); }
         try { customer.StopAnger(); } catch (Exception error) { use.Table.LastServiceDiagnostic = error.ToString(); }
-        try { ObjectPoolManager.Instance.DespawnNormalCustomer(customer); }
+        try {
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+                ObjectPoolManager.ReturnApCustomerAtValidatedBoundary(customer);
+            else
+#endif
+            ObjectPoolManager.Instance.DespawnNormalCustomer(customer);
+        }
         catch (Exception error) { use.Table.LastServiceDiagnostic = error.ToString(); }
         use.Table.LastServiceDiagnostic = "PartyExitTechnicalCleanup; reason=" + reason
             + "; member=" + result.Member.Customer.CustomerData.Id;

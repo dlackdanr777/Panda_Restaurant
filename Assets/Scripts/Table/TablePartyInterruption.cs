@@ -55,6 +55,11 @@ public partial class TableManager
         if (!use.FurnitureRemoved && use.Orders != null)
             foreach (var food in use.Orders.Orders)
                 if (food.Identity.ServingStarted && !food.CompletionRecorded) return;
+#if UNITY_EDITOR
+        if (!PrepareApPartyDrops(use, true, out var apReservations)) return;
+        try
+        {
+#endif
         use.CompletionStarted = true;
         var table = use.Table;
         bool used = false;
@@ -82,8 +87,12 @@ public partial class TableManager
         {
             if (!use.IsCompletionContextCurrent) return;
             if (result.MealsCompleted > 0)
+#if UNITY_EDITOR
+            { if (!DropReservedPartyCoin(use, result, apReservations)) return; }
+#else
                 PartyEffect(use, ref result.CoinDropped,
                     () => table.DropCoinAreas[result.Seat].DropCoin(result.DropPosition, result.CoinAmount, true));
+#endif
             if (result.MealStarted) DropPartyGarbage(use, result);
         }
         foreach (var result in use.Completions)
@@ -91,5 +100,9 @@ public partial class TableManager
             catch (Exception error) { table.LastServiceDiagnostic = error.ToString(); }
         table.NotifyServiceChanged();
         try { UpdateTable(); } catch (Exception error) { table.LastServiceDiagnostic = error.ToString(); }
+#if UNITY_EDITOR
+        }
+        finally { CancelApPartyDrops(use, apReservations); }
+#endif
     }
 }

@@ -40,6 +40,16 @@ public partial class ObjectPoolManager : MonoBehaviour
     }
 
 
+    // Unsupported pool types have no AP lease/owner return contract yet.
+    // Refuse stale callbacks before they touch objects or shared queues.
+    [System.Diagnostics.Conditional("UNITY_EDITOR")]
+    private static void GuardApUnverifiedPoolReturn()
+    {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP pool return has no verified ownership and lease contract.");
+#endif
+    }
     private static int _staffCount = (int)ERestaurantFloorType.Length;
     private static GameObject _staffParent;
     private static GameObject[] _staffParents = new GameObject[(int)EquipStaffType.Length];
@@ -290,6 +300,10 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     private static void GarbagePooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP garbage prewarm remains blocked until asset and complete ownership validation.");
+#endif
         _garbageParent = new GameObject("GarbageParent");
         _garbageParent.transform.parent = _instance.transform;
 
@@ -381,6 +395,9 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public Staff SpawnStaff(EquipStaffType type, Vector3 pos, Transform parent)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApStaff(type, pos, parent);
+#endif
         GuardApPoolAllocation();
         Staff staff;
         int typeIndex = (int)type;
@@ -404,6 +421,9 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public void DespawnStaff(EquipStaffType type, Staff staff)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) RejectApTokenlessActorReturn();
+#endif
         int typeIndex = (int)type;
         if (staff == null) return;
         if (_staffPools[typeIndex].Contains(staff))
@@ -420,6 +440,9 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public NormalCustomer SpawnNormalCustomer(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApNormalCustomer(pos, rot);
+#endif
         GuardApPoolAllocation();
         NormalCustomer customer;
 
@@ -441,6 +464,9 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public void DespawnNormalCustomer(NormalCustomer customer)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) RejectApTokenlessActorReturn();
+#endif
         if (customer == null) return;
         if (_normalCustomerPool.Contains(customer))
         {
@@ -497,6 +523,7 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public void DespawnSpecialCustomer(SpecialCustomer customer)
     {
+        GuardApUnverifiedPoolReturn();
         if (customer == null) return;
         if (_specialCustomerPool.Contains(customer))
         {
@@ -510,6 +537,7 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public void DespawnGatecrasherCustomer(GatecrasherCustomer customer)
     {
+        GuardApUnverifiedPoolReturn();
         if (customer == null) return;
         if (_gatecrasherCustomerPool.Contains(customer))
         {
@@ -587,6 +615,7 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public void DespawnUICoin(RectTransform coin)
     {
+        GuardApUnverifiedPoolReturn();
         coin.TweenStop();
         coin.SetParent(_uiCanvas.transform);
         coin.gameObject.SetActive(false);
@@ -615,6 +644,7 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public void DespawnUIDia(RectTransform dia)
     {
+        GuardApUnverifiedPoolReturn();
         dia.TweenStop();
         dia.SetParent(_uiCanvas.transform);
         dia.gameObject.SetActive(false);
@@ -642,6 +672,7 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public void DespawnUIScore(RectTransform score)
     {
+        GuardApUnverifiedPoolReturn();
         score.TweenStop();
         score.SetParent(_uiCanvas.transform);
         score.gameObject.SetActive(false);
@@ -651,6 +682,9 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public PointerDownSpriteRenderer SpawnGarbage(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApGarbage(pos, rot);
+#endif
         GuardApPoolAllocation();
         PointerDownSpriteRenderer garbage;
 
@@ -674,6 +708,10 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public void DespawnGarbage(PointerDownSpriteRenderer garbage)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP garbage return requires the original lease.");
+#endif
         if (!_enabledGarbagePool.Contains(garbage))
         {
             DebugLog.LogError("반환하려는 오브젝트가 garbarge가 아니거나, 활성화된 Garbage Pool에 등록되있지 않습니다.");
@@ -715,6 +753,7 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public void DespawnTmp(TextMeshProUGUI tmp)
     {
+        GuardApUnverifiedPoolReturn();
         if (!_enabledTmpPool.Contains(tmp))
         {
             DebugLog.LogError("반환하려는 오브젝트가 tmp가 아니거나, 활성화된 tmp Pool에 등록되있지 않습니다.");
@@ -754,6 +793,7 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public void DespawnUIEffect(UIEffectType type, UIParticleEffect effect)
     {
+        GuardApUnverifiedPoolReturn();
         int index = (int)type;
 
         if (_uiEffectPool[index].Contains(effect))
@@ -789,6 +829,7 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public void DespawnSmokeParticle(SmokeParticle smokeParticle)
     {
+        GuardApUnverifiedPoolReturn();
         if (_smokeParitclePool.Contains(smokeParticle))
             return;
 
@@ -839,6 +880,7 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public static void DespawnTouchEffect(TouchEffect touchEffect)
     {
+        GuardApUnverifiedPoolReturn();
         if (touchEffect == null || _touchEffectPool.Contains(touchEffect))
             return;
 
