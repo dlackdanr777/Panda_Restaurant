@@ -19,6 +19,23 @@ public sealed class KitchenSpriteAssetTests
     private const string Root = "Assets/Resources/KitchenUtensilData/Sprites";
 
     [Test]
+    public void DisplayOnlyCabinetsDoNotKeepReadableTextureCopies()
+    {
+        for (int id = 13; id <= 26; id++)
+        {
+            string[] paths = Directory.GetFiles(Root + "/" + id, "CABINET" + id + "*_적용.png");
+            Assert.That(paths.Length, Is.EqualTo(1), "cabinet " + id);
+            string path = paths[0].Replace('\\', '/');
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            Assert.That(importer, Is.Not.Null, path);
+            Assert.That(importer.isReadable, Is.False, path);
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            Assert.That(sprite, Is.Not.Null, path);
+            Assert.That(sprite.texture.isReadable, Is.False, path);
+        }
+    }
+
+    [Test]
     public void NumberedResources_KeepSingleSpritesNamesAndLocalFileIds()
     {
         string[] paths = Directory.GetFiles(Root, "*.png", SearchOption.AllDirectories)

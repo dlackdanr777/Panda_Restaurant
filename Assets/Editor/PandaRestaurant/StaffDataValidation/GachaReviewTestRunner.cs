@@ -264,6 +264,17 @@ public static class GachaReviewTestRunner
                 Begin(command);
             }
             else if (command == "ui-sprite-audit") UiSpriteOptimizationAudit.Capture();
+            else if (command == "ui-sprite-inventory") UiSpriteOptimizationAudit.CaptureTextureInventory();
+            else if (command == "ui-sprite-regression") Begin(command);
+            else if (command == "staff-full92")
+            {
+                if (EditorApplication.isPlayingOrWillChangePlaymode || BackEnd.Backend.IsInitialized || BackEnd.Backend.IsLogin)
+                    throw new InvalidOperationException("Staff validation requires SDK-free Edit Mode.");
+                var witness = GachaCollectionPreviewSceneWitness.Capture();
+                PandaRestaurant.Editor.StaffDataValidation.StaffDataAssetInventoryValidator.ValidateFull92();
+                witness.AssertUnchanged("Full92 staff inventory validation");
+                Debug.Log("STAFF_FULL92_INVENTORY_COMPLETED");
+            }
             else if (command == "ui-sprite-consolidate") UiSpriteOptimizationAudit.ConsolidateVerifiedWallpapers();
             else if (command == "ui-refresh" || command == "ui-deferred-refresh"
                 || command == "ui-sprite-baseline" || command == "ui-sprite")
@@ -364,6 +375,7 @@ public static class GachaReviewTestRunner
         if (_group == "ui-refresh") fixtures = new[] { "UIRefreshRegressionTests", "StaffStageMigrationCollectionTests", "StaffAiShutdownTests" };
         if (_group == "ui-sprite-baseline") fixtures = new[] { "UIRefreshRegressionTests", "QuestShortcutRoutingTests", "DiamondConsumerRegressionTests" };
         if (_group == "ui-sprite") fixtures = new[] { "FurnitureKitchenRefreshTests", "UIRefreshRegressionTests", "QuestShortcutRoutingTests", "DiamondConsumerRegressionTests" };
+        if (_group == "ui-sprite-regression") fixtures = new[] { "PopupStoreApprovedUiTests", "DefaultTableRenderingTests", "UiPerformanceLogicTests" };
         if (_group == "kitchen-apk") fixtures = new[] { "KitchenSpriteAssetTests" };
         if (_group == "tokens") fixtures = new[] { "StaffStageMigrationCollectionTests", "GachaCollectionUiTests",
             "DiamondConsumerRegressionTests", "UserGachaCountRestoreTests", "GameDataEntrySafetyTests" };

@@ -19,6 +19,12 @@ using Object = UnityEngine.Object;
 public sealed class ThirdFloorApprovedArtTests
 {
     [Test]
+    public void ReviewedAndroidBackgroundsPreserveSourceSpriteImportersAndPrefabReferences()
+    {
+        UiSpriteOptimizationAudit.ValidateReviewedAndroidBackgrounds(true);
+    }
+
+    [Test]
     public void ActualStage1PrefabHasApprovedSlicesAlignedSeamAndOriginalMapReferences()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode || BackEnd.Backend.IsInitialized || BackEnd.Backend.IsLogin)
