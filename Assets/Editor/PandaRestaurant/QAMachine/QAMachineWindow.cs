@@ -7,6 +7,7 @@ using System.Text;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
+using PandaRestaurant.Editor.QAMachine.AutoPlay;
 
 namespace PandaRestaurant.Editor.QAMachine
 {
@@ -19,7 +20,7 @@ namespace PandaRestaurant.Editor.QAMachine
             public bool Selected;
             public int Iterations = 100;
         }
-        private static readonly string[] Areas = { "요약", "기능 검사", "플레이·화면", "경제·성장 준비", "실행 기록" };
+        private static readonly string[] Areas = { "요약", "기능 검사", "플레이·화면", "경제·성장 준비", "실행 기록", "자동 플레이" };
         private static readonly string[] EnvironmentLabels = { "MODE A · 격리 검사", "MODE B · 원본 메모리 Play" };
         private static readonly string[] ModeLabels = { "정상 반복", "경계 상황", "시드 랜덤", "복합 스트레스" };
         private static readonly QAMode[] Modes = { QAMode.Normal, QAMode.Boundary, QAMode.Random, QAMode.Combined };
@@ -35,6 +36,7 @@ namespace PandaRestaurant.Editor.QAMachine
         [SerializeField] private string search = "", detailId, issueId, historySearch = "", historyEnvironment = "", historyMode = "";
         [SerializeField] private bool selectedOnly, showSettings, showCurrentResults, showDeveloper;
         [SerializeField] private bool showUiFoundation;
+        [SerializeField] private float autoPlayMinutes = 10f;
         private QAScenarioDefinition[] catalog = Array.Empty<QAScenarioDefinition>();
         private string[] groupIds = Array.Empty<string>();
         private List<QAScenarioDefinition> visible = new List<QAScenarioDefinition>();
@@ -167,7 +169,8 @@ namespace PandaRestaurant.Editor.QAMachine
         {
             if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Escape)
             {
-                if (QAUiCenterController.IsRunning) { QAUiCenterController.Stop(); Event.current.Use(); }
+                if (AP01RunController.HasOwnedRun) { AP01RunController.Stop(); Event.current.Use(); }
+                else if (QAUiCenterController.IsRunning) { QAUiCenterController.Stop(); Event.current.Use(); }
                 else if (QAEconomyCenterController.IsRunning) { economyPanel?.StopObservation(); Event.current.Use(); }
                 else if (QAEconomyModelController.IsRunning) { QAEconomyModelController.Stop(); Event.current.Use(); }
                 else if (QAMachineController.IsRunning) { QAMachineController.Stop(); Event.current.Use(); }
@@ -189,6 +192,11 @@ namespace PandaRestaurant.Editor.QAMachine
                 EditorGUILayout.LabelField("경제 입력 영역 · 기능 QA 선택·MODE·현재 결과는 별도로 보존합니다.", wrapLabel);
                 if (QAMachineController.IsRunning && GUILayout.Button("진행 중인 기능 QA 중단 요청 (Esc)")) QAMachineController.Stop();
             }
+            else if (area == 5)
+            {
+                EditorGUILayout.LabelField("자동 플레이 준비 영역 · 기능 검사와 경제 실험은 기존 메뉴에서 사용합니다.", wrapLabel);
+                if (QAMachineController.IsRunning && GUILayout.Button("진행 중인 기능 QA 중단 요청 (Esc)")) QAMachineController.Stop();
+            }
             else { DrawCurrentHeader(); DrawPlanBar(); }
             int nextArea = GUILayout.Toolbar(area, Areas, GUILayout.Height(28));
             if (nextArea != area) { GUI.FocusControl(null); area = nextArea; draftDirty = true; RefreshDraft(); }
@@ -197,9 +205,40 @@ namespace PandaRestaurant.Editor.QAMachine
             else
             {
                 bodyScroll = EditorGUILayout.BeginScrollView(bodyScroll);
-                if (area == 0) DrawOverview(); else if (area == 3) DrawEconomy(); else DrawHistory();
+                if (area == 0) DrawOverview(); else if (area == 3) DrawEconomy(); else if (area == 5) DrawAutoPlayPreparation(); else DrawHistory();
                 EditorGUILayout.EndScrollView();
             }
+        }
+        private void DrawAutoPlayPreparation()
+        {
+            EditorGUILayout.LabelField("자동 플레이 · 준비 중", EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox("실제 Stage1 자동 플레이와 외부 요청 차단·정리의 Unity 검증이 완료되지 않아 시작할 수 없습니다. 기존 수동 세션은 자동으로 인계받지 않습니다.", MessageType.Warning);
+            EditorGUILayout.LabelField("예정 플레이", "일반층 · 목표 구매 우선 · 무과금 · 광고 미이용");
+            EditorGUILayout.LabelField("시작 상태", "Stage1 검수용 통제 메모리 · 실제 신규 계정 아님");
+            EditorGUILayout.LabelField("목표 가구", "우든 클래식 테이블02 · TABLE01_02");
+            using (new EditorGUI.DisabledScope(AP01RunController.HasOwnedRun))
+                autoPlayMinutes = Mathf.Clamp(EditorGUILayout.FloatField("플레이 시간 (분)", autoPlayMinutes), 0.1f, 30f);
+            EditorGUILayout.LabelField("실행 상태", AP01RunController.Status);
+            if (GUILayout.Button("개발 검증 준비 상태 확인 (Play 실행 안 함)"))
+                message = AP01RunController.CheckDevelopmentReadiness();
+            if (!string.IsNullOrEmpty(message)) EditorGUILayout.HelpBox(message, MessageType.Info);
+            var observation = AP01RunController.Current;
+            if (observation != null)
+            {
+                EditorGUILayout.LabelField("경과 시간", observation.PlaySeconds.ToString("F1") + "초");
+                EditorGUILayout.LabelField("현재 코인", observation.Gold.HasValue ? observation.Gold.Value.ToString("N0") : "미수집");
+                EditorGUILayout.LabelField("누적 양수 재화", observation.LifetimeIncome.HasValue ? observation.LifetimeIncome.Value.ToString("N0") : "미수집");
+                EditorGUILayout.LabelField("목표 보유·배치", (observation.GoalOwned?.ToString() ?? "미수집") + " / " + (observation.GoalEquipped?.ToString() ?? "미수집"));
+                EditorGUILayout.LabelField("최근 행동", AP01RunController.LastEvent ?? "아직 없음", wrapLabel);
+            }
+            using (new EditorGUI.DisabledScope(!AP01RunController.RuntimeValidated || AP01RunController.HasOwnedRun))
+                if (GUILayout.Button("자동 플레이 시작"))
+                    if (!AP01RunController.Start(autoPlayMinutes * 60d, "TABLE01_02", out string reason)) message = reason;
+            using (new EditorGUI.DisabledScope(!AP01RunController.HasOwnedRun))
+                if (GUILayout.Button("자동 플레이 중단 (Esc)")) AP01RunController.Stop();
+            string report = Path.Combine(AP01RunController.ReportDirectory, "autoplay-report.html");
+            using (new EditorGUI.DisabledScope(!File.Exists(report)))
+                if (GUILayout.Button("최근 자동 플레이 보고서 열기")) Application.OpenURL(new Uri(Path.GetFullPath(report)).AbsoluteUri);
         }
         private void DrawCurrentHeader()
         {

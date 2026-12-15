@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using Muks.BackEnd;
 using Muks.PathFinding.AStar;
+using PandaRestaurant.Editor.QAMachine.AutoPlay;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -35,6 +36,9 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
     };
     private static readonly int[] EncounterVisitOptions = { 0, 24, 49 };
     private static CustomerPartyOwnedMemory memory;
+    internal const string OwnerNonceKey = "Panda.PartyManual.OwnerNonce";
+    internal const string ApMemoryOwnerKey = "Panda.AP01.MemoryStateOwner";
+    internal const string ApMemoryStateKey = "Panda.AP01.MemoryState";
     private static CustomerController controller;
     private static TableManager tables;
     private static CustomerPartySettings settings;
@@ -74,7 +78,30 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
     }
     [MenuItem("Tools/Panda Restaurant/Customer Parties/Stop Manual Play")]
     public static void StopManual()
-    { if (SessionState.GetBool(CustomerPartyManualPlayBootstrap.SessionKey, false)) EditorApplication.isPlaying = false; }
+    {
+        if (!SessionState.GetBool(CustomerPartyManualPlayBootstrap.SessionKey, false)) return;
+        StopOwnedApPoolIfExact(SessionState.GetString(OwnerNonceKey, ""));
+        EditorApplication.isPlaying = false;
+    }
+    private static void StopOwnedApPoolIfExact(string owner)
+    {
+        if (string.IsNullOrEmpty(owner)
+            || !string.Equals(owner, SessionState.GetString("Panda.AP01.OwnedSessionId", ""), StringComparison.Ordinal)
+            || !CustomerPartyManualPlayBootstrap.HasExactApFenceOwner(owner)) return;
+        SessionState.SetBool(AP01OwnedStage1Session.StopKey, true);
+        try
+        {
+            ObjectPoolManager.TryStopApPoolOwnership(owner);
+            // This only requests destruction of tracked AP coins. Confirmation
+            // of their actual destruction is separate and is not pool cleanup.
+            ObjectPoolManager.TryRequestApCoinCleanup(owner);
+        }
+        catch (Exception)
+        {
+            SessionState.SetString(AP01OwnedStage1Session.PoolStopErrorKey, owner);
+            Debug.LogError("AP pool stop failed; external protection remains armed.");
+        }
+    }
 
     private void OnGUI()
     {
@@ -184,10 +211,28 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
             }
         }
     }
-    internal static bool CanStart(out string reason)
+    // A just-created AP owner is the only permitted partial state, and only
+    // for the matching AP StartManual call. A manual run must never erase or
+    // inherit leftover AP markers after a lost fence or interrupted cleanup.
+    internal static bool IsApAdmissionSafe(string pendingOwner, string owner, string bootstrapOwner,
+        string fenceOwner, string memoryOwner, string memoryState, bool fenceArmed, bool manualSession)
+    {
+        bool otherMarkersClear = string.IsNullOrEmpty(bootstrapOwner) && string.IsNullOrEmpty(fenceOwner)
+            && string.IsNullOrEmpty(memoryOwner) && string.IsNullOrEmpty(memoryState) && !fenceArmed;
+        if (string.IsNullOrEmpty(pendingOwner)) return string.IsNullOrEmpty(owner) && otherMarkersClear;
+        return !manualSession && otherMarkersClear && !string.IsNullOrEmpty(owner)
+            && string.Equals(owner, pendingOwner, StringComparison.Ordinal);
+    }
+    internal static bool CanStart(out string reason, string pendingApOwner = null)
     {
         reason = null;
         if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) reason = "현재 Play/컴파일을 먼저 종료하세요.";
+        else if (!IsApAdmissionSafe(pendingApOwner, SessionState.GetString("Panda.AP01.OwnedSessionId", ""),
+            SessionState.GetString(OwnerNonceKey, ""), SessionState.GetString("Panda.AP01.ExternalFenceOwner", ""),
+            SessionState.GetString(ApMemoryOwnerKey, ""), SessionState.GetString(ApMemoryStateKey, ""),
+            CustomerPartyManualPlayBootstrap.ApExternalFenceArmed,
+            SessionState.GetBool(CustomerPartyManualPlayBootstrap.SessionKey, false)))
+            reason = "이전 자동 플레이의 소유 또는 보호 표식이 남아 있어 시작할 수 없습니다.";
         else if (GachaReviewTestRunner.IsRunning) reason = "현재 회귀 검사가 끝날 때까지 기다리세요.";
         else if (BackEnd.Backend.IsInitialized || BackEnd.Backend.IsLogin || BackendManager.ExistingInstance != null) reason = "실계정 SDK가 남아 있는 Editor에서는 시작하지 않습니다. 로그인하지 않은 Editor 세션이 필요합니다.";
         else if (EditorSettings.enterPlayModeOptionsEnabled && EditorSettings.enterPlayModeOptions != EnterPlayModeOptions.None) reason = "Domain Reload와 Scene Reload가 모두 켜진 Play 설정이 필요합니다.";
@@ -195,9 +240,14 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
         return reason == null;
     }
     internal static void StartManual(ERestaurantFloorType selectedFloor, bool missingMenu,
-        bool prepareEncounter, string encounterCustomerId, int encounterVisitCount, bool prepareFairies = false)
+        bool prepareEncounter, string encounterCustomerId, int encounterVisitCount, bool prepareFairies = false,
+        bool noSelectionRestore = false, string apOwnerNonce = null)
     {
-        if (!CanStart(out string reason)) { status = reason; Debug.LogWarning(reason); return; }
+        if (!CanStart(out string reason, apOwnerNonce)) { status = reason; Debug.LogWarning(reason); return; }
+        if (!string.IsNullOrEmpty(apOwnerNonce) && (!noSelectionRestore
+            || SessionState.GetBool(CustomerPartyManualPlayBootstrap.SessionKey, false)
+            || !string.Equals(apOwnerNonce, SessionState.GetString("Panda.AP01.OwnedSessionId", ""), StringComparison.Ordinal)))
+            throw new InvalidOperationException("AP manual bootstrap owner does not match the initiating session.");
         GachaReviewTestRunner.ReleaseCreationTargetBeforeManualPlay();
         SessionState.SetInt("Panda.PartyManual.Selection", Selection.activeObject == null ? 0 : Selection.activeObject.GetInstanceID());
         SessionState.SetIntArray("Panda.PartyManual.SelectionAll", Selection.instanceIDs);
@@ -209,8 +259,18 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
         SessionState.SetBool(StaffAiKey, staffAi); SessionState.SetBool(NaturalAiKey, staffAi && naturalAi);
         SessionState.SetBool(EncounterPrepKey, prepareEncounter);
         SessionState.SetBool(FairyPrepKey, prepareFairies);
+        SessionState.SetBool("Panda.PartyManual.NoSelectionRestore", noSelectionRestore);
         SessionState.SetString(EncounterCustomerKey, encounterCustomerId);
         SessionState.SetInt(EncounterVisitsKey, encounterVisitCount);
+        // Every start explicitly replaces the bootstrap identity. A later
+        // ordinary manual run must never inherit a stale AP marker.
+        SessionState.SetString(OwnerNonceKey, apOwnerNonce ?? string.Empty);
+        if (!string.IsNullOrEmpty(apOwnerNonce))
+        {
+            CustomerPartyManualPlayBootstrap.ArmApExternalFence(apOwnerNonce);
+            SessionState.SetString(ApMemoryOwnerKey, apOwnerNonce);
+            SessionState.SetString(ApMemoryStateKey, "not-created");
+        }
         SessionState.SetBool(CustomerPartyManualPlayBootstrap.SessionKey, true);
         EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath);
         status = "Awake 이전 외부 호출 차단 후 원본 Stage1을 초기화합니다.";
@@ -220,17 +280,46 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
     public static void PrepareMemoryBeforeAwake()
     {
         Require(CustomerPartyManualPlayBootstrap.Active && !BackEnd.Backend.IsInitialized && !BackEnd.Backend.IsLogin, "Offline fence missing");
+        string bootstrapNonce = SessionState.GetString(OwnerNonceKey, "");
+        if (!string.IsNullOrEmpty(bootstrapNonce))
+        {
+            Require(string.Equals(bootstrapNonce, SessionState.GetString("Panda.AP01.OwnedSessionId", ""), StringComparison.Ordinal),
+                "AP bootstrap identity mismatch before ad fence");
+            Require(CustomerPartyManualPlayBootstrap.HasExactApFenceOwner(bootstrapNonce),
+                "AP external service fence missing or owner changed before scene activation");
+            // The runtime guard is the primary protection when normal UI code
+            // later reactivates a button; initial deactivation is additional.
+            WatchAdButton.EditorSuppressAdsForTesting = true;
+        }
         EditorApplication.LockReloadAssemblies(); reloadLocked = true;
         var roots = CustomerPartyManualPlayBootstrap.Roots;
+        if (!string.IsNullOrEmpty(bootstrapNonce))
+            BlockApAdButtonsBeforeRootActivation(roots);
         MainScene.SuppressEditorDebugGrantsForTesting = true;
         foreach (var alarm in roots.SelectMany(r => r.GetComponentsInChildren<UIMailAlarm>(true))) alarm.enabled = false;
         foreach (var type in new[] { typeof(SoundManager), typeof(GameManager), typeof(FurnitureDataManager), typeof(SkinDataManager), typeof(ItemManager), typeof(AttendanceDataManager) })
         {
             var c = roots.SelectMany(r => r.GetComponentsInChildren(type, true)).FirstOrDefault() as Component;
+            // For AP-owned sessions do not awaken an unrelated SDK-bearing root
+            // before the offline memory owner exists. Do not alter manual runs.
+            if (c != null && SessionState.GetBool("Panda.PartyManual.NoSelectionRestore", false)
+                && IsExternalRoot(c.transform.root.gameObject))
+                throw new InvalidOperationException("AP memory preparation requires a manager root without external SDK components: " + type.Name);
+            if (c != null && !string.IsNullOrEmpty(bootstrapNonce)
+                && c.transform.root.GetComponentInChildren<Canvas>(true) != null)
+                throw new InvalidOperationException("AP memory preparation blocked before manager root activation: root '"
+                    + c.transform.root.name + "' for " + type.Name + " contains a Canvas; UI must remain inactive until the memory owner is installed.");
             if (c != null) c.transform.root.gameObject.SetActive(true);
+            if (!string.IsNullOrEmpty(SessionState.GetString(OwnerNonceKey, ""))) RequireNoApAdManager();
         }
         _ = CustomerDataManager.Instance; _ = FoodDataManager.Instance; _ = KitchenUtensilDataManager.Instance; _ = StaffDataManager.Instance;
-        memory = new CustomerPartyOwnedMemory();
+        string ownerNonce = SessionState.GetString(OwnerNonceKey, "");
+        if (!string.IsNullOrEmpty(ownerNonce)
+            && !string.Equals(ownerNonce, SessionState.GetString("Panda.AP01.OwnedSessionId", ""), StringComparison.Ordinal))
+            throw new InvalidOperationException("AP bootstrap owner changed before memory creation.");
+        if (!string.IsNullOrEmpty(ownerNonce)) SessionState.SetString(ApMemoryStateKey, "creating");
+        memory = new CustomerPartyOwnedMemory(ownerNonce);
+        if (!string.IsNullOrEmpty(ownerNonce)) SessionState.SetString(ApMemoryStateKey, "created");
         memory.Initialize(true, SessionState.GetBool(StaffAiKey, false),
             SessionState.GetBool(EncounterPrepKey, false) ? SessionState.GetString(EncounterCustomerKey, "") : null,
             SessionState.GetInt(EncounterVisitsKey, 0), SessionState.GetBool(FairyPrepKey, false));
@@ -239,8 +328,38 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
         if (SessionState.GetBool(ModeKey, false)) ((Dictionary<string, int>)Field(typeof(UserInfo), "_giveRecipeLevelDic").GetValue(null)).Remove("FOOD04");
         Debug.Log("PARTY_MANUAL_MEMORY_BEFORE_AWAKE: SDK initialized=" + BackEnd.Backend.IsInitialized);
     }
+    // Only the AP-owned, in-memory Play scene is modified. Check didAwake
+    // before disabling: deactivating an object afterwards cannot undo Awake.
+    private static void BlockApAdButtonsBeforeRootActivation(GameObject[] roots)
+    {
+        string nonce = SessionState.GetString(OwnerNonceKey, "");
+        Require(!string.IsNullOrEmpty(nonce) && string.Equals(nonce,
+            SessionState.GetString("Panda.AP01.OwnedSessionId", ""), StringComparison.Ordinal), "AP bootstrap identity mismatch");
+        Require(roots != null && roots.All(root => root != null && !root.activeSelf), "AP scene roots were activated before ad fence");
+        RequireNoApAdManager();
+        var buttons = roots.SelectMany(root => root.GetComponentsInChildren<WatchAdButton>(true)).ToArray();
+        foreach (var button in buttons)
+        {
+            Require(button != null && !button.didAwake && !button.gameObject.activeInHierarchy,
+                "AP ad button may have already awakened");
+            // A subsequent bootstrap root activation could re-enable a root
+            // button, so fail closed instead of trying to reactivate that root.
+            Require(button.transform != button.transform.root, "AP ad button is itself a scene root");
+        }
+        foreach (var button in buttons) button.gameObject.SetActive(false);
+        Require(buttons.All(button => button != null && !button.gameObject.activeSelf && !button.didAwake),
+            "AP could not deactivate every ad button before Awake");
+        RequireNoApAdManager();
+    }
+    private static void RequireNoApAdManager()
+    {
+        Require(!AdManager.HasInstance && !Resources.FindObjectsOfTypeAll<AdManager>().Any(item => item != null
+            && !EditorUtility.IsPersistent(item) && item.gameObject.scene.IsValid()),
+            "AP ad manager exists; offline ad boundary cannot be established");
+    }
     public static void InitializeManualSession()
     {
+        if (!string.IsNullOrEmpty(SessionState.GetString(OwnerNonceKey, ""))) RequireNoApAdManager();
         Require(memory != null && ReferenceEquals(BackendManager.ExistingInstance, memory.Owner) && memory.LoggedIn, "Memory owner not installed before Awake");
         var scene = SceneManager.GetActiveScene(); var roots = CustomerPartyManualPlayBootstrap.Roots; var active = CustomerPartyManualPlayBootstrap.ActiveRoots;
         foreach (var alarm in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<UIMailAlarm>(true))) alarm.enabled = false;
@@ -284,7 +403,7 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
             Set(targetClone, "_visitCountFoodDic", new Dictionary<int, string>(normalTarget.GetVisitCountFoodDic()));
             ReplaceCustomer(normalTarget, targetClone);
         }
-        Find<CameraController>(scene).transform.root.gameObject.SetActive(true);
+        ActivateApChecked(Find<CameraController>(scene).transform.root.gameObject);
         foreach (var root in roots)
         {
             if (!active.Contains(root) || IsExternalRoot(root) || root.GetComponent<AStar>() != null || root.GetComponent<StaffController>() != null
@@ -292,13 +411,14 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
                 || root.GetComponentInChildren<CameraController>(true) != null || root.GetComponentInChildren<Canvas>(true) != null) continue;
             root.SetActive(true);
         }
-        Physics2D.SyncTransforms(); Find<AStar>(scene).gameObject.SetActive(true); Find<KitchenSystem>(scene).gameObject.SetActive(true);
+        Physics2D.SyncTransforms(); ActivateApChecked(Find<AStar>(scene).gameObject); ActivateApChecked(Find<KitchenSystem>(scene).gameObject);
         foreach (var root in roots) if (active.Contains(root) && root.GetComponentInChildren<Canvas>(true) != null && !IsExternalRoot(root)) root.SetActive(true);
         if (SessionState.GetBool(StaffAiKey, false)) InitializeCompletedCustomerTutorialNavigation(scene);
-        Canvas.ForceUpdateCanvases(); Find<FurnitureSystem>(scene).gameObject.SetActive(true); Physics2D.SyncTransforms();
+        Canvas.ForceUpdateCanvases(); ActivateApChecked(Find<FurnitureSystem>(scene).gameObject); Physics2D.SyncTransforms();
         var astar = Find<AStar>(scene);
         foreach (var map in Get<IDictionary>(astar, "_maps").Values) typeof(AStar).GetMethod("GenerateNodes", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(astar, new[] { map });
-        Find<StaffController>(scene).gameObject.SetActive(true);
+        ActivateApChecked(Find<StaffController>(scene).gameObject);
+        if (!string.IsNullOrEmpty(SessionState.GetString(OwnerNonceKey, ""))) RequireNoApAdManager();
         ready = true; prepared = guideBound = false;
         status = "메모리 테스트 준비 완료. 대기열 준비 후 Game 뷰에서 안내·주문·상점을 직접 조작하세요. 자동 클릭/종료는 없습니다.";
         Debug.Log("PARTY_MANUAL_READY: original Stage1; SDK initialized=" + BackEnd.Backend.IsInitialized + "; memory owner=" + ReferenceEquals(BackendManager.ExistingInstance, memory.Owner));
@@ -308,6 +428,27 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
             + "; timeScale=" + Time.timeScale + "; natural=" + settings.EnableNaturalParties
             + "; equipped=" + Enumerable.Range(0, 2).Sum(f => CustomerPartyOwnedMemory.StaffAiStaffIds.Keys.Count(
                 role => UserInfo.GetEquipStaff(UserInfo.CurrentStage, (ERestaurantFloorType)f, role) != null)));
+    }
+    // These explicit activations bypass the general root loop. During AP, check
+    // the whole root before activation; a failed check never falls back online.
+    // This is a known-type guard, not proof about arbitrary components/plugins.
+    private static void ActivateApChecked(GameObject target)
+    {
+        string nonce = SessionState.GetString(OwnerNonceKey, "");
+        bool apMarked = CustomerPartyManualPlayBootstrap.ApExternalFenceArmed
+            || !string.IsNullOrEmpty(SessionState.GetString("Panda.AP01.OwnedSessionId", ""))
+            || !string.IsNullOrEmpty(nonce);
+        if (apMarked)
+        {
+            Require(CustomerPartyManualPlayBootstrap.HasExactApFenceOwner(nonce), "AP owner or fence lost before explicit activation");
+            Require(target != null, "AP activation target is missing");
+            var root = target.transform.root.gameObject;
+            Require(!IsExternalRoot(root) && root.GetComponentInChildren<AdManager>(true) == null,
+                "AP explicit activation blocked: root contains a known external service component: " + root.name);
+            RequireNoApAdManager();
+        }
+        target.SetActive(true);
+        if (apMarked) RequireNoApAdManager();
     }
     internal static bool IsExternalRoot(GameObject root) => root.GetComponentsInChildren<MonoBehaviour>(true).Any(c => c is BackendManager || c is GoogleLoginManager || c is LevelPlayBoot || c is IAPManager || c is FirstLoadingScene);
     private static void InitializeCompletedCustomerTutorialNavigation(Scene scene)
@@ -443,6 +584,8 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
         if (!SessionState.GetBool(CustomerPartyManualPlayBootstrap.SessionKey, false)) return;
         if (state == PlayModeStateChange.ExitingPlayMode)
         {
+            // Handles direct Editor Play exit as well as AP Stop and Escape.
+            StopOwnedApPoolIfExact(SessionState.GetString(OwnerNonceKey, ""));
             StopStaffAiObservation();
             ready = false;
             if (controller != null) typeof(CustomerController).GetMethod("EndVisitParties", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(controller, null);
@@ -456,22 +599,103 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
             // Keep memory transport through OnApplicationQuit and normal game autosave.
         }
         if (state != PlayModeStateChange.EnteredEditMode) return;
-        try { memory?.Dispose(); }
+        string exitingNonce = SessionState.GetString(OwnerNonceKey, "");
+        bool ownsApAdGuard = !string.IsNullOrEmpty(exitingNonce) && string.Equals(exitingNonce,
+            SessionState.GetString("Panda.AP01.OwnedSessionId", ""), StringComparison.Ordinal);
+        bool isApSession = !string.IsNullOrEmpty(exitingNonce) || CustomerPartyManualPlayBootstrap.ApExternalFenceArmed;
+        bool apMemoryReleased = false;
+        bool apPoolReleased = false;
+        bool apCoinReleased = false;
+        bool apFenceReleased = false;
+        try
+        {
+            if (!isApSession) memory?.Dispose();
+            else if (ownsApAdGuard && string.Equals(exitingNonce,
+                SessionState.GetString(ApMemoryOwnerKey, ""), StringComparison.Ordinal))
+            {
+                string memoryState = SessionState.GetString(ApMemoryStateKey, "");
+                if (memory != null && string.Equals(memory.SessionNonce, exitingNonce, StringComparison.Ordinal)
+                    && (memoryState == "created" || memoryState == "creating")
+                    && ReferenceEquals(BackendManager.ExistingInstance, memory.Owner))
+                {
+                    memory.Dispose();
+                    apMemoryReleased = ReferenceEquals(memory.Owner, null)
+                        && ReferenceEquals(BackendManager.ExistingInstance, null)
+                        && !BackEnd.Backend.IsInitialized && !BackEnd.Backend.IsLogin;
+                }
+                else if (memory == null && memoryState == "not-created"
+                    && ReferenceEquals(BackendManager.ExistingInstance, null)
+                    && !BackEnd.Backend.IsInitialized && !BackEnd.Backend.IsLogin)
+                    apMemoryReleased = true;
+                if (apMemoryReleased) SessionState.SetString(ApMemoryStateKey, "released");
+            }
+            if (isApSession && ownsApAdGuard && apMemoryReleased
+                && string.IsNullOrEmpty(SessionState.GetString(AP01OwnedStage1Session.PoolStopErrorKey, "")))
+            {
+                // A missing registry, domain reload, or unobserved destruction
+                // must remain false; only the pool can confirm actual cleanup.
+                try
+                {
+                    apCoinReleased = ObjectPoolManager.TryConfirmApCoinCleanup(exitingNonce);
+                    // Coin-only success never proves cleanup of other pools.
+                    apPoolReleased = ObjectPoolManager.TryConfirmApPoolCleanup(exitingNonce);
+                }
+                catch (Exception)
+                {
+                    SessionState.SetString(AP01OwnedStage1Session.PoolStopErrorKey, exitingNonce);
+                    Debug.LogError("AP pool cleanup confirmation failed; external protection remains armed.");
+                }
+                if (apPoolReleased) SessionState.SetString(AP01OwnedStage1Session.PoolCleanupKey, exitingNonce);
+            }
+        }
         finally
         {
-            memory = null; controller = null; tables = null; settings = null; ready = prepared = guideBound = false;
+            // Only the AP bootstrap that installed the guard can release it.
+            // If identity was lost, keep the guard and leave a blocked state.
+            if (ownsApAdGuard && apMemoryReleased && apPoolReleased)
+            {
+                try
+                {
+                    if (!CustomerPartyManualPlayBootstrap.HasExactApFenceOwner(exitingNonce))
+                        throw new InvalidOperationException("AP fence ownership was lost before release.");
+                    CustomerPartyManualPlayBootstrap.ReleaseApExternalFence(exitingNonce);
+                    if (CustomerPartyManualPlayBootstrap.ApExternalFenceArmed
+                        || !string.IsNullOrEmpty(SessionState.GetString("Panda.AP01.ExternalFenceOwner", "")))
+                        throw new InvalidOperationException("AP fence release was not confirmed.");
+                    WatchAdButton.EditorSuppressAdsForTesting = false;
+                    apFenceReleased = true;
+                }
+                catch (InvalidOperationException)
+                {
+                    // Retain the guard and continue releasing owned scene
+                    // resources; cleanup verification will remain blocked.
+                    Debug.LogError("AP external fence owner could not be confirmed during cleanup.");
+                }
+            }
+            if (!isApSession || apMemoryReleased) memory = null;
+            controller = null; tables = null; settings = null; ready = prepared = guideBound = false;
             fairyReviewHabitat = null; fairyReviewArea = null; nextFairyReviewLookup = 0d;
             MainScene.SuppressEditorDebugGrantsForTesting = false;
             EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(SessionState.GetString(PreviousStart, ""));
-            Selection.objects = SessionState.GetIntArray("Panda.PartyManual.SelectionAll", new int[0])
-                .Select(EditorUtility.InstanceIDToObject).Where(o => o != null).ToArray();
-            Selection.SetActiveObjectWithContext(EditorUtility.InstanceIDToObject(SessionState.GetInt("Panda.PartyManual.Selection", 0)),
-                EditorUtility.InstanceIDToObject(SessionState.GetInt("Panda.PartyManual.SelectionContext", 0)));
+            if (!SessionState.GetBool("Panda.PartyManual.NoSelectionRestore", false))
+            {
+                Selection.objects = SessionState.GetIntArray("Panda.PartyManual.SelectionAll", new int[0])
+                    .Select(EditorUtility.InstanceIDToObject).Where(o => o != null).ToArray();
+                Selection.SetActiveObjectWithContext(EditorUtility.InstanceIDToObject(SessionState.GetInt("Panda.PartyManual.Selection", 0)),
+                    EditorUtility.InstanceIDToObject(SessionState.GetInt("Panda.PartyManual.SelectionContext", 0)));
+            }
+            SessionState.EraseBool("Panda.PartyManual.NoSelectionRestore");
             SessionState.EraseBool(CustomerPartyManualPlayBootstrap.SessionKey); CustomerPartyManualPlayBootstrap.Clear();
+            if (!isApSession || (apMemoryReleased && apPoolReleased && apFenceReleased)) SessionState.EraseString(OwnerNonceKey);
             SessionState.EraseBool(FairyPrepKey);
             if (reloadLocked) { reloadLocked = false; EditorApplication.UnlockReloadAssemblies(); }
-            status = "테스트 종료. 메모리 계정은 폐기되었고 원래 편집 Scene으로 돌아왔습니다.";
-            Debug.Log("PARTY_MANUAL_STOPPED: memory released; SDK initialized=" + BackEnd.Backend.IsInitialized);
+            status = isApSession && (!apMemoryReleased || !apPoolReleased || !apFenceReleased)
+                ? "자동 플레이 정리 또는 보호 해제를 확인하지 못해 소유 보호를 유지합니다."
+                : "테스트 종료. 메모리 계정은 폐기되었고 원래 편집 Scene으로 돌아왔습니다.";
+            Debug.Log("PARTY_MANUAL_STOPPED: memory=" + (isApSession && !apMemoryReleased ? "release-unconfirmed" : "released")
+                + "; AP coin cleanup=" + (isApSession ? (apCoinReleased ? "confirmed" : "unconfirmed") : "not-applicable")
+                + "; AP pool cleanup=" + (isApSession ? (apPoolReleased ? "confirmed" : "unconfirmed") : "not-applicable")
+                + "; SDK initialized=" + BackEnd.Backend.IsInitialized);
             string managerAfter = ReadManagerWitness();
             Debug.Log("PARTY_MANUAL_MANAGER_RESTORE: matches=" + (managerAfter == SessionState.GetString(ManagerWitnessKey, ""))
                 + "; before=" + SessionState.GetString(ManagerWitnessKey, "") + "; after=" + managerAfter);

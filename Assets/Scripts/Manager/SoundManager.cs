@@ -57,6 +57,55 @@ public class SoundManager : MonoBehaviour
     }
     private static SoundManager _instance;
 
+#if UNITY_EDITOR
+    // AP is marked before Play; latch isolation so lost markers cannot fall
+    // back to the real user's settings while this SoundManager still exists.
+    private bool _apIsolatedSoundData;
+    private readonly Dictionary<string, float> _apSoundFloats = new Dictionary<string, float>();
+    private int _apVibration;
+    private bool UseApSoundData
+    {
+        get
+        {
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+                _apIsolatedSoundData = true;
+            return _apIsolatedSoundData;
+        }
+    }
+#endif
+
+    private float ReadSoundFloat(string key, float defaultValue)
+    {
+#if UNITY_EDITOR
+        if (UseApSoundData) return _apSoundFloats.TryGetValue(key, out float value) ? value : defaultValue;
+#endif
+        return PlayerPrefs.HasKey(key) ? PlayerPrefs.GetFloat(key) : defaultValue;
+    }
+
+    private int ReadSoundVibration()
+    {
+#if UNITY_EDITOR
+        if (UseApSoundData) return _apVibration;
+#endif
+        return PlayerPrefs.GetInt("IsVibration", 0);
+    }
+
+    private void WriteSoundFloat(string key, float value)
+    {
+#if UNITY_EDITOR
+        if (UseApSoundData) { _apSoundFloats[key] = value; return; }
+#endif
+        PlayerPrefs.SetFloat(key, value);
+    }
+
+    private void WriteSoundVibration(int value)
+    {
+#if UNITY_EDITOR
+        if (UseApSoundData) { _apVibration = value; return; }
+#endif
+        PlayerPrefs.SetInt("IsVibration", value);
+    }
+
     // Presentation adapters must not create a persistent manager during teardown or previews.
     public static SoundManager TryGetExistingInstance() => _instance != null ? _instance : null;
     private float _masterVolume = 1f;
@@ -249,6 +298,9 @@ public class SoundManager : MonoBehaviour
         }
 
         _instance = this;
+#if UNITY_EDITOR
+        _ = UseApSoundData; // Latch before any mixer-dependent early return.
+#endif
         DontDestroyOnLoad(gameObject);
         Init();
         LoadSoundData();
@@ -354,10 +406,10 @@ public class SoundManager : MonoBehaviour
         if (_audioMixer == null)
             return;
 
-        float masterVolume = PlayerPrefs.HasKey("MasterVolume") ? Mathf.Clamp(PlayerPrefs.GetFloat("MasterVolume"), 0, 1) : 1;
-        float backgroundVolume = PlayerPrefs.HasKey("BackgroundVolume") ? Mathf.Clamp(PlayerPrefs.GetFloat("BackgroundVolume"), 0, 1) : 1;
-        float soundEffectVolume = PlayerPrefs.HasKey("SoundEffectVolume") ? Mathf.Clamp(PlayerPrefs.GetFloat("SoundEffectVolume"), 0, 1) : 1;
-        bool isVibration = PlayerPrefs.GetInt("IsVibration", 0) == 1;
+        float masterVolume = Mathf.Clamp(ReadSoundFloat("MasterVolume", 1), 0, 1);
+        float backgroundVolume = Mathf.Clamp(ReadSoundFloat("BackgroundVolume", 1), 0, 1);
+        float soundEffectVolume = Mathf.Clamp(ReadSoundFloat("SoundEffectVolume", 1), 0, 1);
+        bool isVibration = ReadSoundVibration() == 1;
 
         // ? dB 변환 후 AudioMixer에 적용
         float masterDB = masterVolume != 0 ? Mathf.Log10(masterVolume) * 20 : -80;
@@ -379,15 +431,15 @@ public class SoundManager : MonoBehaviour
         switch (audioType)
         {
             case AudioType.Master:
-                volume = PlayerPrefs.HasKey("MasterVolume") ? PlayerPrefs.GetFloat("MasterVolume") : 1;
+                volume = ReadSoundFloat("MasterVolume", 1);
                 break;
 
             case AudioType.BackgroundAudio:
-                volume = PlayerPrefs.HasKey("BackgroundVolume") ? PlayerPrefs.GetFloat("BackgroundVolume") : 1;
+                volume = ReadSoundFloat("BackgroundVolume", 1);
                 break;
 
             case AudioType.EffectAudio:
-                volume = PlayerPrefs.HasKey("SoundEffectVolume") ? PlayerPrefs.GetFloat("SoundEffectVolume") : 1;
+                volume = ReadSoundFloat("SoundEffectVolume", 1);
                 break;
         }
 
@@ -396,13 +448,13 @@ public class SoundManager : MonoBehaviour
 
     public void SaveSoundData(string name, float value)
     {
-        PlayerPrefs.SetFloat(name + "Volume", value);
+        WriteSoundFloat(name + "Volume", value);
     }
 
     public void SetVibration(bool value)
     {
         _isVibration = value;
-        PlayerPrefs.SetInt("IsVibration", _isVibration ? 1 : 0);
+        WriteSoundVibration(_isVibration ? 1 : 0);
     }
 
     public void PlayBackgroundAudio(AudioClip clip, float duration = 0, bool isLoop = true)
@@ -442,7 +494,7 @@ public class SoundManager : MonoBehaviour
         _effectType = type;
 
         // 효과음이 꺼진 상태면 모든 그룹 음소거 유지
-        float effectVolume = PlayerPrefs.HasKey("SoundEffectVolume") ? PlayerPrefs.GetFloat("SoundEffectVolume") : 1;
+        float effectVolume = ReadSoundFloat("SoundEffectVolume", 1);
         if (effectVolume <= 0)
         {
             _audioMixer.SetFloat("Restaurant", -80f);

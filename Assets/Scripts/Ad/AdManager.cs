@@ -29,6 +29,9 @@ public class AdManager : MonoBehaviour
     {
         get
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("AdManager.Instance");
+#endif
             if (_instance == null)
             {
                 var go = new GameObject("AdManager");
@@ -97,6 +100,9 @@ public class AdManager : MonoBehaviour
 
     private void Awake()
     {
+#if UNITY_EDITOR
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("AdManager.Awake");
+#endif
         if (_instance != null && _instance != this)
         {
             Destroy(gameObject);
@@ -206,6 +212,9 @@ public class AdManager : MonoBehaviour
     /// </summary>
     public void PrepareAdUnit(string adUnitId, AdType adType)
     {
+#if UNITY_EDITOR
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("AdManager.PrepareAdUnit");
+#endif
         if (_adTypes.ContainsKey(adUnitId)) return; // 이미 등록됨
 
         if (_sdkReady && !_testSuiteMode)
@@ -227,6 +236,9 @@ public class AdManager : MonoBehaviour
         System.Action onClosed,
         System.Action onFailed)
     {
+#if UNITY_EDITOR
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("AdManager.ShowAd");
+#endif
         if (Muks.BackEnd.BackendManager.IsSessionExpired) { onFailed?.Invoke(); return; }
         if (!_sdkReady)
         {

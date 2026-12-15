@@ -183,7 +183,7 @@ namespace Muks.BackEnd
             try
             {
                 var current = CurrentQuestStaffGrantMask;
-                var field = JObject.Parse(values.GetJson()).Property(QuestStaffTutorialPolicy.GrantFieldName);
+                var field = JObject.Parse(UserInfo.ParamJsonForApOrSdk(values)).Property(QuestStaffTutorialPolicy.GrantFieldName);
                 if (field != null)
                 {
                     if (field.Value.Type == JTokenType.Integer && current.HasValue

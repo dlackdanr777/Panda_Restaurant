@@ -109,6 +109,11 @@ public class IAPManager : MonoBehaviour
     /// <summary>특정 상품 구매를 시작합니다. 검증 성공 시 onSuccess(diaAmount)가 호출됩니다.</summary>
     public void BuyProduct(string productId, Action<int> onSuccess)
     {
+#if UNITY_EDITOR
+        // AP must neither start a store transaction nor grant the Editor's
+        // simulated purchase reward as if a real payment succeeded.
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("IAPManager.BuyProduct");
+#endif
         if (BackendManager.IsSessionExpired) return;
 #if UNITY_EDITOR
         if (EditorAccountSafety.DebugActionsBlocked) return;

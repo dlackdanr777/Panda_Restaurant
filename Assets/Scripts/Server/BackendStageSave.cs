@@ -223,7 +223,7 @@ namespace Muks.BackEnd
                         if (!BindFirstTutorialStageSaveGuard(stage + "Data", values, request.Current)())
                             throw new InvalidOperationException("Tutorial Stage save held");
                         request.WaitingQueuePreserved = !source.WaitingParties.CanSave;
-                        request.TransmittedJson = values.GetJson();
+                        request.TransmittedJson = UserInfo.ParamJsonForApOrSdk(values);
                         request.WriteStarted = true;
                         ArmTimeout(() => HoldUnknown("Stage write response timed out; later saves are blocked"));
                         return values;
@@ -302,6 +302,8 @@ namespace Muks.BackEnd
 
         private void ReadStageForSave(EStage stage, string account, Func<bool> current, bool asynchronous, Action<BackendReturnObject> reply)
         {
+            // This method is the live SDK fallback, never the injected AP memory transport.
+            RequireLiveBackendOwner();
             var where = new Where(); where.Equal("owner_inDate", account);
             // A save failure retries a save, never a Stage reload over unsaved changes.
             if (asynchronous)
@@ -326,14 +328,16 @@ namespace Muks.BackEnd
         private void WriteStageValues(EStage stage, string account, string row, Func<Param> latest,
             Func<bool> current, bool asynchronous, Action<BackendReturnObject> reply)
         {
+            // Check before evaluating a potentially stale payload or accessing the SDK.
+            RequireLiveBackendOwner();
             string table = stage + "Data";
             if (!current() || _gameDataInitializationPolicy == null || !_gameDataInitializationPolicy.IsSupported)
                 throw new InvalidOperationException("Stage write SDK policy or session unavailable");
             var values = latest();
             if (asynchronous)
                 ObserveOrdinaryStageWrite(table,
-                    done => Backend.GameData.UpdateV2(table, row, account, values, response => done(response)), reply);
-            else reply(ObserveOrdinaryStageWrite(table, () => Backend.GameData.UpdateV2(table, row, account, values)));
+                    done => { RequireLiveBackendOwner(); Backend.GameData.UpdateV2(table, row, account, values, response => done(response)); }, reply);
+            else reply(ObserveOrdinaryStageWrite(table, () => { RequireLiveBackendOwner(); return Backend.GameData.UpdateV2(table, row, account, values); }));
         }
     }
 }

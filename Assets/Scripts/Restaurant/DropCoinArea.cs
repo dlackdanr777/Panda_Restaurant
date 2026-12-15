@@ -136,6 +136,12 @@ public class DropCoinArea : MonoBehaviour
     {
 #if UNITY_EDITOR
         RequireEditorSettlementOwner();
+        bool apDrop = _editorSettlementOwner == null && CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+        bool editorOwnedDrop = _editorSettlementOwner != null;
+        // AP pool creation is currently unsupported. Fail before the in-memory
+        // balance or stage data changes; never fall through to a normal pool.
+        if (apDrop && !ObjectPoolManager.CanStartApCoinSpawn())
+            throw new System.InvalidOperationException("AP coin pool is not ready before settlement.");
 #endif
         _currentMoney += moneyValue;
         _data.SetMoney(_currentMoney);
@@ -149,6 +155,11 @@ public class DropCoinArea : MonoBehaviour
         // Do not create an untracked pooled image which collection cannot return.
         if (Count >= _maxCoinCount) return;
         PointerDownSpriteRenderer coin = CreateCoin(startPos, Quaternion.identity);
+#if UNITY_EDITOR
+        ObjectPoolManager.ApLeaseToken apDropLease = default;
+        if (apDrop && !ObjectPoolManager.TryCaptureApLease(coin, out apDropLease))
+            throw new System.InvalidOperationException("AP coin lease could not be confirmed before movement.");
+#endif
         CollectionOwners.Remove(coin);
         coin.AddEvent(GiveCoin);
         Vector3 targetPos = _dropArea.position;
@@ -164,6 +175,10 @@ public class DropCoinArea : MonoBehaviour
         MoveCoinX(coin, targetPos.x, 0.45f);
         MoveCoinY(coin, targetPos.y, 0.45f, () =>
         {
+#if UNITY_EDITOR
+            if (apDrop && !ObjectPoolManager.IsApLeaseCurrent(coin, apDropLease)) return;
+            if (!apDrop && !editorOwnedDrop && CustomerPartyManualPlayBootstrap.ApProtectionRequired) return;
+#endif
             if (!_coinList.Contains(coin)) return;
 
             coin.transform.position = targetPos;
@@ -238,6 +253,16 @@ public class DropCoinArea : MonoBehaviour
 #if UNITY_EDITOR
         var editorOwner = _editorSettlementOwner;
         object editorAccount = editorOwner == null ? null : editorOwner.CaptureAccount();
+        bool apCollect = editorOwner == null && CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+        ObjectPoolManager.ApLeaseToken[] apLeases = null;
+        if (apCollect)
+        {
+            // Capture all leases before clearing the pending Gold or coin list.
+            apLeases = new ObjectPoolManager.ApLeaseToken[_coinList.Count];
+            for (int i = 0; i < _coinList.Count; i++)
+                if (!ObjectPoolManager.TryCaptureApLease(_coinList[i], out apLeases[i]))
+                    throw new System.InvalidOperationException("AP coin lease could not be confirmed before collection.");
+        }
         var backend = editorOwner == null ? Muks.BackEnd.BackendManager.ExistingInstance : null;
 #else
         var backend = Muks.BackEnd.BackendManager.ExistingInstance;
@@ -269,9 +294,23 @@ public class DropCoinArea : MonoBehaviour
             bool collected = false;
             var imageLease = new object();
             collectionOwners[coin] = imageLease;
+#if UNITY_EDITOR
+            ObjectPoolManager.ApLeaseToken apLease = apCollect ? apLeases[coinIndex] : default;
+#endif
             StopCoin(coin);
             CollectCoin(coin, _coinEndTr.position, endTime, () =>
                 {
+#if UNITY_EDITOR
+                    if (apCollect)
+                    {
+                        if (!ObjectPoolManager.IsApLeaseCurrent(coin, apLease)
+                            || !collectionOwners.TryGetValue(coin, out var apImageOwner)
+                            || !ReferenceEquals(apImageOwner, imageLease)
+                            || coin == null || !coin.gameObject.activeSelf) return;
+                    }
+                    else if (editorOwner == null && CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+                        return;
+#endif
                     if (collected) return;
                     collected = true;
                     if (collectionOwners.TryGetValue(coin, out var owner) && ReferenceEquals(owner, imageLease))
@@ -281,6 +320,10 @@ public class DropCoinArea : MonoBehaviour
                         {
 #if UNITY_EDITOR
                             if (editorOwner != null) { editorOwner.StopAnimation(coin); editorOwner.DespawnCoin(coin); }
+                            else if (apCollect)
+                            {
+                                if (!ObjectPoolManager.TryReturnApCoin(coin, apLease)) return;
+                            }
                             else
 #endif
                             { coin.TweenStop(); ObjectPoolManager.Instance.DespawnCoin(coin); }
@@ -297,6 +340,9 @@ public class DropCoinArea : MonoBehaviour
                         editorOwner.AddMoney(collectedAmount);
                         return;
                     }
+                    // Returning an object can invoke lifecycle callbacks. Stop
+                    // or ownership loss during return must prevent late credit.
+                    if (apCollect && !ObjectPoolManager.IsApLeaseOwnerActive(apLease)) return;
 #endif
                     if (!ReferenceEquals(backend, Muks.BackEnd.BackendManager.ExistingInstance)
                         || (!ReferenceEquals(backend, null) && (backend == null || account == null || !backend.IsCurrentGameDataQuery(account)))) return;

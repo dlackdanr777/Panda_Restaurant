@@ -11,6 +11,59 @@ using UnityEngine.SceneManagement;
 public static class CustomerPartyManualPlayBootstrap
 {
     public const string SessionKey = "Panda.PartyManual.ExplicitSession";
+    private const string ApFenceKey = "Panda.AP01.ExternalFenceArmed";
+    private const string ApFenceOwnerKey = "Panda.AP01.ExternalFenceOwner";
+    private const string ApFenceCountKey = "Panda.AP01.ExternalFenceBlockedCount";
+    private const string ApFenceLastKey = "Panda.AP01.ExternalFenceLastOperation";
+    private const string ApOwnerKey = "Panda.AP01.OwnedSessionId";
+    // SessionState survives a managed Domain Reload. A lost owner does not
+    // disable the fence: only the same owner can release it after Play exits.
+    public static bool ApExternalFenceArmed => SessionState.GetBool(ApFenceKey, false);
+    // The armed bit is not the only evidence of an AP session. If any owner or
+    // memory marker survives a lost bit, external access must remain blocked.
+    // Keep this separate from ApExternalFenceArmed: release requires the exact
+    // original fence, not merely the presence of a marker.
+    public static bool ApProtectionRequired => ApExternalFenceArmed
+        || !string.IsNullOrEmpty(SessionState.GetString(ApOwnerKey, ""))
+        || !string.IsNullOrEmpty(SessionState.GetString(ApFenceOwnerKey, ""))
+        || !string.IsNullOrEmpty(SessionState.GetString("Panda.PartyManual.OwnerNonce", ""))
+        || !string.IsNullOrEmpty(SessionState.GetString("Panda.AP01.MemoryStateOwner", ""))
+        || !string.IsNullOrEmpty(SessionState.GetString("Panda.AP01.MemoryState", ""));
+    public static int ApExternalBlockedCount => SessionState.GetInt(ApFenceCountKey, 0);
+    public static string ApExternalLastBlockedOperation => SessionState.GetString(ApFenceLastKey, "");
+    public static bool HasExactApFenceOwner(string owner) => ApExternalFenceArmed
+        && !string.IsNullOrEmpty(owner)
+        && string.Equals(owner, SessionState.GetString(ApOwnerKey, ""), StringComparison.Ordinal)
+        && string.Equals(owner, SessionState.GetString(ApFenceOwnerKey, ""), StringComparison.Ordinal);
+    public static void ArmApExternalFence(string owner)
+    {
+        if (string.IsNullOrEmpty(owner) || ApExternalFenceArmed
+            || !string.Equals(owner, SessionState.GetString(ApOwnerKey, ""), StringComparison.Ordinal))
+            throw new InvalidOperationException("AP external fence owner does not match.");
+        SessionState.SetString(ApFenceOwnerKey, owner);
+        SessionState.SetInt(ApFenceCountKey, 0);
+        SessionState.SetString(ApFenceLastKey, "");
+        SessionState.SetBool(ApFenceKey, true);
+    }
+    public static void ReleaseApExternalFence(string owner)
+    {
+        if (!ApExternalFenceArmed || string.IsNullOrEmpty(owner)
+            || !string.Equals(owner, SessionState.GetString(ApOwnerKey, ""), StringComparison.Ordinal)
+            || !string.Equals(owner, SessionState.GetString(ApFenceOwnerKey, ""), StringComparison.Ordinal)
+            || EditorApplication.isPlayingOrWillChangePlaymode)
+            throw new InvalidOperationException("AP external fence cannot be released without its owner after Play.");
+        SessionState.EraseBool(ApFenceKey);
+        SessionState.EraseString(ApFenceOwnerKey);
+    }
+    // Call immediately before a real service entry point, using a fixed,
+    // non-sensitive operation name. Never synthesize a successful callback.
+    public static void RequireApExternalAllowed(string operation)
+    {
+        if (!ApProtectionRequired) return;
+        SessionState.SetInt(ApFenceCountKey, ApExternalBlockedCount + 1);
+        SessionState.SetString(ApFenceLastKey, operation ?? "unknown");
+        throw new InvalidOperationException("AP external service request blocked: " + operation);
+    }
     public static bool Active { get; private set; }
     public static GameObject[] Roots { get; private set; }
     public static HashSet<GameObject> ActiveRoots { get; private set; }
@@ -18,10 +71,16 @@ public static class CustomerPartyManualPlayBootstrap
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void FenceBeforeAwake()
     {
-        if (!SessionState.GetBool(SessionKey, false)) return;
+        bool manual = SessionState.GetBool(SessionKey, false);
+        bool apMarker = ApProtectionRequired;
+        if (!manual && !apMarker) return;
         Active = true; var scene = SceneManager.GetActiveScene();
         Roots = scene.GetRootGameObjects(); ActiveRoots = new HashSet<GameObject>(Roots.Where(r => r.activeSelf));
         foreach (var root in Roots) root.SetActive(false);
+        // Missing or mismatched AP markers are never treated as an ordinary
+        // manual Play; keep roots fenced and request exit.
+        if (apMarker && (!manual || !HasExactApFenceOwner(SessionState.GetString("Panda.PartyManual.OwnerNonce", ""))))
+        { Fail(new InvalidOperationException("AP owner or external fence was lost before scene Awake.")); return; }
         if (scene.path != "Assets/Scenes/Stage1.unity" || BackEnd.Backend.IsInitialized || BackEnd.Backend.IsLogin)
         { Fail(new InvalidOperationException("Manual Play requires original Stage1 before external initialization.")); return; }
         PrepareWhenUserDataReady();

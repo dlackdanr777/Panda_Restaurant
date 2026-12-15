@@ -296,7 +296,7 @@ namespace Muks.BackEnd
             if (values == null) { error = "저장 값이 없습니다."; return false; }
             try
             {
-                string json = values.GetJson();
+                string json = UserInfo.ParamJsonForApOrSdk(values);
                 JObject root = ReadObject(json);
                 if (!root.HasValues) { error = "저장할 필드가 없습니다."; return false; }
                 foreach (JProperty field in root.Properties())
@@ -320,6 +320,18 @@ namespace Muks.BackEnd
 
         public Param CreateParamCopy()
         {
+#if UNITY_EDITOR
+            if (UserInfo.EditorHasAnyApMarker())
+            {
+                var apResult = new Param();
+                string owner = UnityEditor.SessionState.GetString("Panda.AP01.OwnedSessionId", "");
+                UserInfo.EditorApParamObject(apResult, owner);
+                foreach (JProperty field in ReadObject(Json).Properties())
+                    UserInfo.EditorApAdd(apResult, field.Name, PlainValue(field.Value));
+                UserInfo.EditorApParamObject(apResult, owner);
+                return apResult;
+            }
+#endif
             var result = new Param();
             foreach (JProperty field in ReadObject(Json).Properties()) result.Add(field.Name, PlainValue(field.Value));
             return result;

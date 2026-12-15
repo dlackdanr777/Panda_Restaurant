@@ -4,6 +4,10 @@ using Muks.BackEnd;
 using Muks.DataBind;
 using System;
 using System.Collections.Generic;
+#if UNITY_EDITOR
+using System.Collections;
+using Newtonsoft.Json.Linq;
+#endif
 using System.Linq;
 using UnityEngine;
 
@@ -390,6 +394,9 @@ public static partial class UserInfo
 
     public static Param GetSaveUserData()
     {
+#if UNITY_EDITOR
+        if (EditorHasAnyApMarker()) return EditorApGetSaveUserData();
+#endif
         Param param = new Param();
         AddPopupStoreAccountSaveField(param);
 
@@ -515,6 +522,137 @@ public static partial class UserInfo
     }
 
 
+#if UNITY_EDITOR
+    private static Param EditorApGetSaveUserData()
+    {
+        Param param = new Param();
+        string owner = UnityEditor.SessionState.GetString("Panda.AP01.OwnedSessionId", "");
+        EditorApParamObject(param, owner);
+        if (_popupStoreAccountJson != null) EditorApAdd(param, PopupStoreGameDataRecord.FieldName, _popupStoreAccountJson);
+
+        EditorApAdd(param, "IsFirstTutorialClear", IsFirstTutorialClear);
+        if (FirstTutorialStartRewardGranted.HasValue) EditorApAdd(param, "FirstTutorialStartRewardGranted", FirstTutorialStartRewardGranted.Value);
+        if (QuestStaffGrantMask.HasValue) EditorApAdd(param, QuestStaffTutorialPolicy.GrantFieldName, QuestStaffGrantMask.Value);
+        EditorApAdd(param, "IsMiniGameTutorialClear", IsMiniGameTutorialClear);
+        EditorApAdd(param, "IsFeverTutorialClear", IsFeverTutorialClear);
+        EditorApAdd(param, "IsGatecrasher1TutorialClear", IsGatecrasher1TutorialClear);
+        EditorApAdd(param, "IsGatecrasher2TutorialClear", IsGatecrasher2TutorialClear);
+        EditorApAdd(param, "IsSpecialCustomer1TutorialClear", IsSpecialCustomer1TutorialClear);
+        EditorApAdd(param, "IsSpecialCustomer2TutorialClear", IsSpecialCustomer2TutorialClear);
+        EditorApAdd(param, "IsFurnitureTutorialClear", IsFurnitureTutorialClear);
+        EditorApAdd(param, "IsRecipeTutorialClear", IsRecipeTutorialClear);
+
+        EditorApAdd(param, "UnlockStage", (int)_unlockStage);
+        EditorApAdd(param, "Dia", _dia);
+        EditorApAdd(param, "Money", _money);
+        EditorApAdd(param, "TotalAddMoney", _totalAddMoney);
+        EditorApAdd(param, "DailyAddMoney", _dailyAddMoney);
+        EditorApAdd(param, "Score", _score);
+        EditorApAdd(param, "TotalCookCount", _totalCookCount);
+        EditorApAdd(param, "DailyCookCount", _dailyCookCount);
+        EditorApAdd(param, "TotalCumulativeCustomerCount", _totalCumulativeCustomerCount);
+        EditorApAdd(param, "DailyCumulativeCustomerCount", _dailyCumulativeCustomerCount);
+        EditorApAdd(param, "PromotionCount", _promotionCount);
+        EditorApAdd(param, "TotalAdvertisingViewCount", _totalAdvertisingViewCount);
+        EditorApAdd(param, "DailyAdvertisingViewCount", _dailyAdvertisingViewCount);
+        EditorApAdd(param, "TotalCleanCount", _totalCleanCount);
+        EditorApAdd(param, "DailyCleanCount", _dailyCleanCount);
+        EditorApAdd(param, "TotalVisitSpecialCustomerCount", _totalVisitSpecialCustomerCount);
+        EditorApAdd(param, "TotalExterminationGatecrasherCustomer1Count", _totalExterminationGatecrasherCustomer1Count);
+        EditorApAdd(param, "TotalExterminationGatecrasherCustomer2Count", _totalExterminationGatecrasherCustomer2Count);
+        EditorApAdd(param, "TotalUseGachaMachineCount", _totalUseGachaMachineCount);
+
+        EditorApAdd(param, "WeeklyAddMoney", _weeklyAddMoney);
+        EditorApAdd(param, "WeeklyCookCount", _weeklyCookCount);
+        EditorApAdd(param, "WeeklyCumulativeCustomerCount", _weeklyCumulativeCustomerCount);
+        EditorApAdd(param, "WeeklyCleanCount", _weeklyCleanCount);
+        EditorApAdd(param, "WeeklyExterminationGatecrasherCustomerCount", _weeklyExterminationGatecrasherCustomerCount);
+
+
+        EditorApAdd(param, "UserId", _userId);
+        EditorApAdd(param, "FirstAccessTime", _firstAccessTime);
+        EditorApAdd(param, "LastAccessTime", BackendManager.Instance.ServerTime.ToString());
+        EditorApAdd(param, "LastAttendanceTime", _lastAttendanceTime);
+        EditorApAdd(param, "TotalAttendanceDays", _totalAttendanceDays);
+
+
+        List<SaveLevelData> giveRecipeSaveDataList = new List<SaveLevelData>();
+        foreach (var value in _giveRecipeLevelDic)
+        {
+            giveRecipeSaveDataList.Add(new SaveLevelData(value.Key, value.Value));
+        }
+        EditorApAdd(param, "GiveRecipeList", giveRecipeSaveDataList);
+
+        List<SaveCountData> recipeCookCountSaveDataList = new List<SaveCountData>();
+        foreach (var value in _recipeCookCountDic)
+        {
+            recipeCookCountSaveDataList.Add(new SaveCountData(value.Key, value.Value));
+        }
+        EditorApAdd(param, "RecipeCookCountList", recipeCookCountSaveDataList);
+
+        List<SaveCountData> giveGachaItemCountList = new List<SaveCountData>();
+        foreach (var value in _giveGachaItemCountDic)
+        {
+            giveGachaItemCountList.Add(new SaveCountData(value.Key, value.Value));
+        }
+        EditorApAdd(param, "GiveGachaItemCountList", giveGachaItemCountList);
+
+        List<SaveLevelData> giveGachaItemLevelList = new List<SaveLevelData>();
+        foreach (var value in _giveGachaItemLevelDic)
+        {
+            giveGachaItemLevelList.Add(new SaveLevelData(value.Key, value.Value));
+        }
+        EditorApAdd(param, "GiveGachaItemLevelList", giveGachaItemLevelList);
+
+        List<SaveCustomerData> _saveCustomerDataList = _enabledCustomerDic.Values.ToList();
+
+        EditorApAdd(param, "GiveStaffSkinList", _giveStaffSkinSet.ToList());
+        EditorApAdd(param, "EnabledCustomerDataList", _saveCustomerDataList);
+        if (_customerEncounterStateWritable)
+        {
+            EditorApAdd(param, CustomerEncounterCatalog.StateVersionField, CustomerEncounterCatalog.StateVersion);
+            EditorApAdd(param, CustomerEncounterCatalog.StateListField, _customerEncounterProgress.ToSaveRecords());
+        }
+        EditorApAdd(param, "GiveCustomerSkinList", _giveCustomerSkinSet.ToList());
+
+        EditorApAdd(param, "DoneMainChallengeList", _doneMainChallengeSet.ToList());
+        EditorApAdd(param, "ClearMainChallengeList", _clearMainChallengeSet.ToList());
+        EditorApAdd(param, "DoneAllTimeChallengeList", _doneAllTimeChallengeSet.ToList());
+        EditorApAdd(param, "ClearAllTimeChallengeList", _clearAllTimeChallengeSet.ToList());
+        EditorApAdd(param, "DoneDailyChallengeList", _doneDailyChallengeSet.ToList());
+        EditorApAdd(param, "ClearDailyChallengeList", _clearDailyChallengeSet.ToList());
+        EditorApAdd(param, "DoneWeeklyChallengeList", _doneWeeklyChallengeSet.ToList());
+        EditorApAdd(param, "ClearWeeklyChallengeList", _clearWeeklyChallengeSet.ToList());
+
+
+        EditorApAdd(param, "NotificationMessageList", _notificationMessageSet.ToList());
+        EditorApAdd(param, "ClearNotificationMessageList", _clearNotificationMessageSet.ToList());
+
+
+        //광고 관련 변수
+        EditorApAdd(param, "AddCustomerAdCount", _addCustomerAdCount);
+        EditorApAdd(param, "DoubleTipCounterAdCount", _doubleTipCounterAdCount);
+        EditorApAdd(param, "FeverAdCount", _feverAdCount);
+        EditorApAdd(param, "AddCustomerDiaCount", _addCustomerDiaCount);
+        EditorApAdd(param, "FeverDiaCount", _feverDiaCount);
+
+        EditorApAdd(param, "DailyAdGoldRewardCount", _dailyAdGoldRewardCount);
+        EditorApAdd(param, "DailyAdDiaRewardCount", _dailyAdDiaRewardCount);
+        //--------------------------------
+
+        IReadOnlyDictionary<string, int> timeDic = TimeManager.Instance.GetTimeDic();
+        List<SaveTimeData> timeDataList = new List<SaveTimeData>();
+        foreach (var data in timeDic)
+        {
+            timeDataList.Add(new SaveTimeData(data.Key, data.Value));
+        }
+        EditorApAdd(param, "TimeDataList", timeDataList);
+
+        EditorApParamObject(param, owner);
+        return param;
+    }
+#endif
+
     public static void SaveStageData()
     {
         for (int i = 0, cnt = (int)EStage.Length; i < cnt; ++i)
@@ -559,11 +697,121 @@ public static partial class UserInfo
         var destination = _stageInfos?[(int)stage];
         if (destination == null) return () => _stageInfos?[(int)stage] == null;
         var waiting = destination.WaitingParties;
-        string values = destination.SaveData().GetParam(true).GetJson();
+        string values = ParamJsonForApOrSdk(destination.SaveData().GetParam(true));
         return () => _stageInfos != null && ReferenceEquals(_stageInfos[(int)stage], destination)
             && ReferenceEquals(destination.WaitingParties, waiting)
-            && destination.SaveData().GetParam(true).GetJson() == values;
+            && ParamJsonForApOrSdk(destination.SaveData().GetParam(true)) == values;
     }
+
+    internal static string ParamJsonForApOrSdk(Param values)
+    {
+#if UNITY_EDITOR
+        string owner = UnityEditor.SessionState.GetString("Panda.AP01.OwnedSessionId", "");
+        string bootstrap = UnityEditor.SessionState.GetString("Panda.PartyManual.OwnerNonce", "");
+        string fenceOwner = UnityEditor.SessionState.GetString("Panda.AP01.ExternalFenceOwner", "");
+        string memoryOwner = UnityEditor.SessionState.GetString("Panda.AP01.MemoryStateOwner", "");
+        string memoryState = UnityEditor.SessionState.GetString("Panda.AP01.MemoryState", "");
+        if (EditorHasAnyApMarker())
+        {
+            if (string.IsNullOrEmpty(owner) || !string.Equals(owner, bootstrap, StringComparison.Ordinal)
+                || !string.Equals(owner, memoryOwner, StringComparison.Ordinal)
+                || !string.Equals(owner, fenceOwner, StringComparison.Ordinal))
+                throw new InvalidOperationException("AP Stage guard owner mismatch");
+            return EditorApParamObject(values, owner).ToString(Newtonsoft.Json.Formatting.None);
+        }
+#endif
+        return values.GetJson();
+    }
+
+#if UNITY_EDITOR
+    public static bool EditorHasAnyApMarker()
+    {
+        return CustomerPartyManualPlayBootstrap.ApExternalFenceArmed
+            || !string.IsNullOrEmpty(UnityEditor.SessionState.GetString("Panda.AP01.OwnedSessionId", ""))
+            || !string.IsNullOrEmpty(UnityEditor.SessionState.GetString("Panda.PartyManual.OwnerNonce", ""))
+            || !string.IsNullOrEmpty(UnityEditor.SessionState.GetString("Panda.AP01.ExternalFenceOwner", ""))
+            || !string.IsNullOrEmpty(UnityEditor.SessionState.GetString("Panda.AP01.MemoryStateOwner", ""))
+            || !string.IsNullOrEmpty(UnityEditor.SessionState.GetString("Panda.AP01.MemoryState", ""));
+    }
+    // AP uses only the explicitly enumerated plain save records below.  Do not
+    // run SDK/global JSON converters against arbitrary objects in a live session.
+    // New save types fail closed until their data contract has been reviewed.
+    public static JObject EditorApParamObject(Param param, string owner)
+    {
+        if (string.IsNullOrEmpty(owner)
+            || !CustomerPartyManualPlayBootstrap.HasExactApFenceOwner(owner)
+            || !string.Equals(owner, UnityEditor.SessionState.GetString("Panda.PartyManual.OwnerNonce", ""), StringComparison.Ordinal)
+            || !string.Equals(owner, UnityEditor.SessionState.GetString("Panda.AP01.MemoryStateOwner", ""), StringComparison.Ordinal)
+            || (UnityEditor.SessionState.GetString("Panda.AP01.MemoryState", "") != "creating"
+                && UnityEditor.SessionState.GetString("Panda.AP01.MemoryState", "") != "created"))
+            throw new InvalidOperationException("AP save owner or fence mismatch");
+        if (param == null || param.GetType() != typeof(Param)) throw new InvalidOperationException("AP save Param type mismatch");
+        int nodes = 0;
+        return (JObject)ApToken(param, 0, ref nodes);
+    }
+    // Validate exact AP owner and each allowed value before local insertion.
+    public static void EditorApAdd(Param param, string key, object value)
+    {
+        string owner = UnityEditor.SessionState.GetString("Panda.AP01.OwnedSessionId", "");
+        EditorApParamObject(param, owner);
+        if (string.IsNullOrEmpty(key) || char.IsDigit(key[0]))
+            throw new InvalidOperationException("Invalid AP save field");
+        int nodes = 0;
+        ApToken(value, 0, ref nodes);
+        ((IDictionary)param).Add(key, value);
+    }
+
+    private static JToken ApToken(object value, int depth, ref int nodes)
+    {
+        if (++nodes > 100000 || depth > 32) throw new InvalidOperationException("AP save data limit exceeded");
+        if (value == null) return JValue.CreateNull();
+        Type type = value.GetType();
+        if (type == typeof(string)) return new JValue((string)value);
+        if (type == typeof(bool)) return new JValue((bool)value);
+        if (type == typeof(int)) return new JValue((int)value);
+        if (type == typeof(long)) return new JValue((long)value);
+        if (type == typeof(float)) { float n = (float)value; if (float.IsNaN(n) || float.IsInfinity(n)) throw new InvalidOperationException("Non-finite AP save value"); return new JValue(n); }
+        if (type == typeof(double)) { double n = (double)value; if (double.IsNaN(n) || double.IsInfinity(n)) throw new InvalidOperationException("Non-finite AP save value"); return new JValue(n); }
+        if (type == typeof(ERestaurantFloorType)) return new JValue((int)(ERestaurantFloorType)value);
+        if (type == typeof(TableType)) return new JValue((int)(TableType)value);
+        if (type == typeof(SaveLevelData)) { var v=(SaveLevelData)value; return new JObject { ["Id"]=v.Id, ["Level"]=v.Level }; }
+        if (type == typeof(SaveCountData)) { var v=(SaveCountData)value; return new JObject { ["Id"]=v.Id, ["Count"]=v.Count }; }
+        if (type == typeof(SaveCustomerData)) { var v=(SaveCustomerData)value; return new JObject { ["Id"]=v.Id, ["SkinId"]=v.SkinId, ["VisitCount"]=v.VisitCount }; }
+        if (type == typeof(SaveTimeData)) { var v=(SaveTimeData)value; return new JObject { ["Id"]=v.Id, ["Time"]=v.Time }; }
+        if (type == typeof(SaveStaffData)) { var v=(SaveStaffData)value; return new JObject { ["Id"]=v.Id, ["Level"]=v.Level, ["SkinId"]=v.SkinId }; }
+        if (type == typeof(CustomerEncounterSaveData)) { var v=(CustomerEncounterSaveData)value; return new JObject { ["CustomerId"]=v.CustomerId, ["EventKind"]=v.EventKind, ["VisitMilestone"]=v.VisitMilestone, ["State"]=v.State }; }
+        if (type == typeof(CoinAreaData)) { var v=(CoinAreaData)value; return new JObject { ["CoinCount"]=v.CoinCount, ["Money"]=v.Money }; }
+        if (type == typeof(GarbageAreaData)) { var v=(GarbageAreaData)value; return new JObject { ["Count"]=v.Count }; }
+        if (type == typeof(SaveKitchenData)) { var v=(SaveKitchenData)value; return new JObject { ["FloorType"]=(int)v.FloorType, ["SinkBowlCount"]=v.SinkBowlCount, ["MaxSinkBowlCount"]=v.MaxSinkBowlCount }; }
+        if (type == typeof(SaveTableData))
+        {
+            var v=(SaveTableData)value;
+            return new JObject { ["FloorType"]=(int)v.FloorType, ["TableType"]=(int)v.TableType, ["NeedCleaning"]=v.NeedCleaning,
+                ["CleaningBowlProcessed"]=v.CleaningBowlProcessed, ["CoinAreaDatas"]=ApToken(v.CoinAreaDatas,depth+1,ref nodes),
+                ["GarbageAreaData"]=ApToken(v.GarbageAreaData,depth+1,ref nodes) };
+        }
+        if (type == typeof(Param) || type == typeof(SortedList)
+            || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Dictionary<,>) && type.GetGenericArguments()[0] == typeof(string)))
+        {
+            var result = new JObject();
+            foreach (DictionaryEntry entry in (IDictionary)value)
+            {
+                if (!(entry.Key is string key)) throw new InvalidOperationException("AP save key is not a string");
+                result.Add(key, ApToken(entry.Value, depth+1, ref nodes));
+            }
+            return result;
+        }
+        if ((type.IsArray && type.GetArrayRank() == 1)
+            || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>)))
+        {
+            var result = new JArray();
+            foreach (object item in (IEnumerable)value) result.Add(ApToken(item, depth+1, ref nodes));
+            return result;
+        }
+        throw new InvalidOperationException("Unreviewed AP save value type: " + type.FullName);
+    }
+
+#endif
 
     public static void LoadStageData()
     {
@@ -630,6 +878,16 @@ public static partial class UserInfo
     {
         if (stage < EStage.Stage1 || stage >= EStage.Length || response == null || !response.IsSuccess()
             || isCurrent == null || applyLegacy == null || !isCurrent()) return false;
+#if UNITY_EDITOR
+        // Validate the AP response identity and unchanged raw payload before
+        // parsing. The AP transport also requires the new waiting field, so
+        // the legacy global-serializer fallback cannot run in this path.
+        if (EditorHasAnyApMarker() || EditorApIsKnownMemoryResponse(response))
+        {
+            try { EditorApValidateMemoryResponse(response, true); }
+            catch (InvalidOperationException) { return false; }
+        }
+#endif
         var waitingPreflight = WaitingPartySaveData.PreflightResponse(response.GetReturnValue());
         if (!isCurrent()) return false;
         if (waitingPreflight.IsProtected && (waitingPreflight.Reason == "InvalidStageEnvelope" || waitingPreflight.Reason == "MalformedStageEnvelope"))
@@ -638,7 +896,13 @@ public static partial class UserInfo
         bool migrationApplied;
         try
         {
+#if UNITY_EDITOR
+            JsonData json = EditorHasAnyApMarker() || EditorApIsKnownMemoryResponse(response)
+                ? EditorApLocalRows(response, true)
+                : WaitingPartySaveData.FlattenOtherStageFields(response.GetReturnValue());
+#else
             JsonData json = WaitingPartySaveData.FlattenOtherStageFields(response.GetReturnValue());
+#endif
             if (!isCurrent() || json == null || json.Count != 1) return false;
             data = new ServerStageData();
             data.SetData(json, waitingPreflight);
@@ -674,7 +938,11 @@ public static partial class UserInfo
             return false;
         }
 
+#if UNITY_EDITOR
+        JsonData json = EditorHasAnyApMarker() || EditorApIsKnownMemoryResponse(bro) ? EditorApLocalRows(bro, false) : bro.FlattenRows();
+#else
         JsonData json = bro.FlattenRows();
+#endif
         if (json == null || json.Count <= 0)
         {
             Debug.LogError("No Server Data");
@@ -1152,9 +1420,23 @@ public static partial class UserInfo
     }
 
 
+#if UNITY_EDITOR
+    // Observation only: absent from player builds; does not cover profile loads.
+    public static event Action<long, long, long> EditorGoldMutationObserved;
+#endif
+
     public static void AddMoney(long value)
     {
+#if UNITY_EDITOR
+        long editorGoldBefore = _money;
+#endif
         ApplyMoneyDelta(ref _money, ref _totalAddMoney, ref _dailyAddMoney, ref _weeklyAddMoney, value);
+#if UNITY_EDITOR
+        var editorObservers = EditorGoldMutationObserved;
+        if (editorObservers != null)
+            foreach (Action<long, long, long> observer in editorObservers.GetInvocationList())
+                try { observer(editorGoldBefore, _money, value); } catch (Exception) { }
+#endif
         if (_staffCostCommitDepth == 0)
         {
             DataBindMoney();

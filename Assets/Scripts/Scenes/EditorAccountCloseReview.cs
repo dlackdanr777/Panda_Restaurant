@@ -34,6 +34,9 @@ public static class EditorAccountCloseReview
     private static string _configurationPath, _configurationHash;
     private static ServerSnapshot _latestSnapshot;
     public static bool Active => SessionState.GetBool(Key + "Active", false);
+    public static bool OwnsAccountMode => SessionState.GetBool(Key + "OwnsAccountMode", false);
+    // Read-only preflight: an AP run must not consume or alter another review's request.
+    public static bool HasPendingRequest => File.Exists(Path.Combine(DirectoryPath, "live-request.json"));
 
     public sealed class ServerSnapshot
     {
@@ -56,6 +59,8 @@ public static class EditorAccountCloseReview
 
     private static void Poll()
     {
+        // Defer the existing-account workflow without consuming its request or touching its state.
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return;
         if (SessionState.GetBool(Key + "OwnsAccountMode", false) && !SameAuthentication()) RestoreAccountMode();
         if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
         string path = Path.Combine(DirectoryPath, "live-request.json");
@@ -110,6 +115,7 @@ public static class EditorAccountCloseReview
 
     public static void BeginLogin(BackendManager owner, Action continuation)
     {
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("AccountReview.BeginLogin");
         if (!Active || !EditorAccountSafety.IsArmed || !EditorApplication.isPlaying || _loginStarted
             || owner == null || owner.EditorCloseReviewOfflineOwner || !EditorAccountSafety.RequireFreshAuthentication())
         { Record("BLOCKED", "Login admission rejected"); return; }
@@ -165,7 +171,8 @@ public static class EditorAccountCloseReview
     public static bool IsSuccessfulExistingTokenResponse(bool success, string statusCode)
         => success && statusCode == "201";
 
-    private static bool SameAuthentication() => Active && EditorAccountSafety.IsArmed && EditorApplication.isPlaying
+    private static bool SameAuthentication() => !CustomerPartyManualPlayBootstrap.ApProtectionRequired
+        && Active && EditorAccountSafety.IsArmed && EditorApplication.isPlaying
         && _owner != null && ReferenceEquals(_owner, BackendManager.ExistingInstance)
         && _owner.IsLogin && Backend.IsLogin && _authentication != null
         && ReferenceEquals(_authentication, _owner.EditorCloseReviewAuthenticationIdentity)
@@ -192,6 +199,7 @@ public static class EditorAccountCloseReview
 
     private static void ReadServer(Action continuation, bool admission)
     {
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("AccountReview.ReadServer");
         if (!SameAuthentication() || !SessionState.GetBool(Key + "IdentityMatched", false) || _reading)
         { Record("BLOCKED", "Fresh read requires the same verified login"); return; }
         _reading = true;
@@ -453,6 +461,7 @@ public static class EditorAccountCloseReview
 
     private static void RestoreAccountMode()
     {
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return;
         if (!SessionState.GetBool(Key + "OwnsAccountMode", false)) return;
         var config = _ownedConfiguration != null ? _ownedConfiguration
             : AssetDatabase.LoadAssetAtPath<PopupStoreAccountPhaseConfiguration>(SessionState.GetString(Key + "OwnedConfigurationPath", ""));

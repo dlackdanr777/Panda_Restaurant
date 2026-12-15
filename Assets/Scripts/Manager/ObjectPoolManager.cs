@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 
-public class ObjectPoolManager : MonoBehaviour
+public partial class ObjectPoolManager : MonoBehaviour
 {
     public static ObjectPoolManager Instance
     {
@@ -14,6 +14,7 @@ public class ObjectPoolManager : MonoBehaviour
         {
             if (_instance == null)
             {
+                GuardApPoolAllocation();
                 GameObject obj = new GameObject("ObjectPoolManager");
                 _instance = obj.AddComponent<ObjectPoolManager>();
                 DontDestroyOnLoad(obj);
@@ -24,6 +25,19 @@ public class ObjectPoolManager : MonoBehaviour
     }
 
     private static ObjectPoolManager _instance;
+
+    // Block unverified AP allocation; cleanup can still fail if the instance is missing.
+    [System.Diagnostics.Conditional("UNITY_EDITOR")]
+    private static void GuardApPoolAllocation()
+    {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+        {
+            TryPrepareApOwnershipFromMarkers();
+            throw new System.InvalidOperationException("AP pool creation or borrowing is not validated.");
+        }
+#endif
+    }
 
 
     private static int _staffCount = (int)ERestaurantFloorType.Length;
@@ -103,6 +117,7 @@ public class ObjectPoolManager : MonoBehaviour
             return;
         }
 
+        GuardApPoolAllocation();
         _instance = this;
         DontDestroyOnLoad(gameObject);
 
@@ -220,7 +235,12 @@ public class ObjectPoolManager : MonoBehaviour
 
         for (int i = 0, count = _coinCount; i < count; i++)
         {
-            PointerDownSpriteRenderer coin = Instantiate(_coinPrefab, _coinParent.transform);
+            PointerDownSpriteRenderer coin;
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) coin = CreateApCoinBeforeActivation();
+            else
+#endif
+            coin = Instantiate(_coinPrefab, _coinParent.transform);
             coin.name = "Coin";
             _coinPool.Enqueue(coin);
             coin.gameObject.SetActive(false);
@@ -361,6 +381,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public Staff SpawnStaff(EquipStaffType type, Vector3 pos, Transform parent)
     {
+        GuardApPoolAllocation();
         Staff staff;
         int typeIndex = (int)type;
         if (_staffPools[typeIndex].Count == 0)
@@ -399,6 +420,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public NormalCustomer SpawnNormalCustomer(Vector3 pos, Quaternion rot)
     {
+        GuardApPoolAllocation();
         NormalCustomer customer;
 
         if (_normalCustomerPool.Count == 0)
@@ -433,6 +455,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public SpecialCustomer SpawnSpecialCustomer(Vector3 pos, Quaternion rot)
     {
+        GuardApPoolAllocation();
         SpecialCustomer customer;
 
         if (_specialCustomerPool.Count == 0)
@@ -452,6 +475,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public GatecrasherCustomer SpawnGatecrasherCustomer(Vector3 pos, Quaternion rot)
     {
+        GuardApPoolAllocation();
         GatecrasherCustomer customer;
 
         if (_gatecrasherCustomerPool.Count == 0)
@@ -500,6 +524,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     public PointerDownSpriteRenderer SpawnCoin(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApCoin(pos, rot);
+#endif
+        GuardApPoolAllocation();
         PointerDownSpriteRenderer coin;
 
         if (_coinPool.Count == 0)
@@ -520,6 +548,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     public void DespawnCoin(PointerDownSpriteRenderer coin)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP coin return requires its captured lease.");
+#endif
         if (!_enabledCoinPool.Contains(coin))
         {
             DebugLog.LogError("반환하려는 오브젝트가 coin이 아니거나, 활성화된 Coin Pool에 등록되있지 않습니다.");
@@ -536,6 +568,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public RectTransform SpawnUICoin(Vector3 pos, Quaternion rot)
     {
+        GuardApPoolAllocation();
         RectTransform coin;
 
         if (_uiCoinPool.Count == 0)
@@ -563,6 +596,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public RectTransform SpawnUIDia(Vector3 pos, Quaternion rot)
     {
+        GuardApPoolAllocation();
         RectTransform dia;
 
         if (_uiDiaPool.Count == 0)
@@ -589,6 +623,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public RectTransform SpawnUIScore(Vector3 pos, Quaternion rot)
     {
+        GuardApPoolAllocation();
         RectTransform score;
 
         if (_uiScorePool.Count == 0)
@@ -616,6 +651,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public PointerDownSpriteRenderer SpawnGarbage(Vector3 pos, Quaternion rot)
     {
+        GuardApPoolAllocation();
         PointerDownSpriteRenderer garbage;
 
         if (_garbagePool.Count == 0)
@@ -654,6 +690,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public TextMeshProUGUI SpawnTMP(Vector3 pos, Quaternion rot, RectTransform parent)
     {
+        GuardApPoolAllocation();
         TextMeshProUGUI tmp;
 
         if (_tmpPool.Count == 0)
@@ -695,6 +732,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public UIParticleEffect SpawnUIEffect(UIEffectType type, Vector3 pos, Quaternion rot)
     {
+        GuardApPoolAllocation();
         UIParticleEffect effect;
         int index = (int)type;
 
@@ -728,6 +766,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public SmokeParticle SpawnSmokeParticle(Vector3 pos, Quaternion rot, float scale = 1)
     {
+        GuardApPoolAllocation();
         SmokeParticle particle;
 
         if (_smokeParitclePool.Count == 0)
@@ -779,6 +818,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public static TouchEffect SpawnTouchEffect(Transform parent, Vector2 pos)
     {
+        GuardApPoolAllocation();
         TouchEffect touchEffect;
 
         if (_touchEffectPool.Count == 0)

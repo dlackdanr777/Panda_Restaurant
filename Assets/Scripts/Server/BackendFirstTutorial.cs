@@ -350,7 +350,7 @@ namespace Muks.BackEnd
                 bool stale = false;
                 try
                 {
-                    var placement = JObject.Parse(values.GetJson())["EquipStaffDataDic"];
+                    var placement = JObject.Parse(UserInfo.ParamJsonForApOrSdk(values))["EquipStaffDataDic"];
                     stale = placement != null && !JToken.DeepEquals(placement, JObject.Parse(TutorialState.Stage1.CaptureTutorialPlacement()));
                 }
                 catch { stale = true; }
@@ -401,8 +401,20 @@ namespace Muks.BackEnd
 
         private sealed class NativeFirstTutorialStageTransport : IFirstTutorialStageTransport
         {
-            public void InsertInitial(EStage stage, Param values, Action<BackendReturnObject> response) => Backend.GameData.Insert(stage + "Data", values, bro => response(bro));
-            public void UpdatePlacement(GameDataSaveTarget target, Param values, Action<BackendReturnObject> response) => Backend.GameData.UpdateV2("Stage1Data", target.RowInDate, target.AccountInDate, values, bro => response(bro));
+            public void InsertInitial(EStage stage, Param values, Action<BackendReturnObject> response)
+            {
+#if UNITY_EDITOR
+                CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Tutorial.Stage.Insert");
+#endif
+                Backend.GameData.Insert(stage + "Data", values, bro => response(bro));
+            }
+            public void UpdatePlacement(GameDataSaveTarget target, Param values, Action<BackendReturnObject> response)
+            {
+#if UNITY_EDITOR
+                CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Tutorial.Stage.Update");
+#endif
+                Backend.GameData.UpdateV2("Stage1Data", target.RowInDate, target.AccountInDate, values, bro => response(bro));
+            }
         }
 
         // Called before Capture only for a positively empty SDK page on this session's confirmed new signup.

@@ -65,7 +65,7 @@ namespace Muks.BackEnd
                 if (_instance == null)
                 {
 #if UNITY_EDITOR
-                    if (CustomerPartyManualPlayBootstrap.Active)
+                    if (CustomerPartyManualPlayBootstrap.Active || CustomerPartyManualPlayBootstrap.ApProtectionRequired)
                         throw new InvalidOperationException("Manual Play has no memory Backend owner; online fallback is blocked.");
 #endif
                     GameObject obj = new GameObject("BackendManager");
@@ -165,6 +165,11 @@ namespace Muks.BackEnd
         private bool SavingEnabledForOwner => !IsSessionExpiryBlocked && (IsOfflineOwner || _isSaveEnabled);
         private void RequireLiveBackendOwner()
         {
+#if UNITY_EDITOR
+            // This persists for the complete AP-owned lifecycle, including a lost owner.
+            // Memory transports do not enter this live SDK path.
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Backend.LiveOwner");
+#endif
             if (IsOfflineOwner) throw new InvalidOperationException("This Editor owner permits injected memory transport only.");
         }
 
@@ -253,20 +258,48 @@ namespace Muks.BackEnd
         private sealed class SdkGameDataBackendTransport : IGameDataBackendTransport
         {
             private readonly BackendManager _owner;
-            public SdkGameDataBackendTransport(BackendManager owner) { _owner = owner; }
+            public SdkGameDataBackendTransport(BackendManager owner) {
+#if UNITY_EDITOR
+                owner.RequireLiveBackendOwner();
+#endif
+                _owner = owner;
+            }
             public bool LoggedIn => _owner._isLogin && Backend.IsLogin;
             public bool NativeLoggedIn => Backend.IsLogin;
-            public string AccountInDate => Backend.UserInDate;
+            public string AccountInDate
+            {
+                get
+                {
+#if UNITY_EDITOR
+                    // A cached live transport may outlast the point where the AP fence is armed.
+                    _owner.RequireLiveBackendOwner();
+#endif
+                    return Backend.UserInDate;
+                }
+            }
             public void Get(string accountInDate, Action<BackendReturnObject> callback)
             {
+#if UNITY_EDITOR
+                _owner.RequireLiveBackendOwner();
+#endif
                 var where = new Where();
                 where.Equal("owner_inDate", accountInDate);
                 Backend.GameData.Get("GameData", where, bro => callback(bro));
             }
-            public void Insert(Param values, Action<BackendReturnObject> callback) =>
+            public void Insert(Param values, Action<BackendReturnObject> callback)
+            {
+#if UNITY_EDITOR
+                _owner.RequireLiveBackendOwner();
+#endif
                 Backend.GameData.Insert("GameData", values, bro => callback(bro));
-            public void Update(GameDataSaveTarget target, Param values, Action<BackendReturnObject> callback) =>
+            }
+            public void Update(GameDataSaveTarget target, Param values, Action<BackendReturnObject> callback)
+            {
+#if UNITY_EDITOR
+                _owner.RequireLiveBackendOwner();
+#endif
                 Backend.GameData.UpdateV2("GameData", target.RowInDate, target.AccountInDate, values, bro => callback(bro));
+            }
             public Param LatestValues()
             {
                 UserInfo.ApplyDailyWeeklyResetIfNeeded();
@@ -281,7 +314,12 @@ namespace Muks.BackEnd
         private sealed class SdkStageDataLoadTransport : IStageDataLoadTransport, IStageDataWriteTransport
         {
             private readonly BackendManager _owner;
-            public SdkStageDataLoadTransport(BackendManager owner) { _owner = owner; }
+            public SdkStageDataLoadTransport(BackendManager owner) {
+#if UNITY_EDITOR
+                owner.RequireLiveBackendOwner();
+#endif
+                _owner = owner;
+            }
             public void Get(EStage stage, string accountInDate, Func<bool> isCurrent,
                 Action<BackendReturnObject> callback)
             {
@@ -321,11 +359,21 @@ namespace Muks.BackEnd
             public bool Apply(EStage stage, BackendReturnObject response, Func<bool> isCurrent, bool asynchronous) =>
                 UserInfo.ApplyLoadedStageData(stage, response, isCurrent, asynchronous);
             public StaffStageRuntimeSnapshot ReadStaff(EStage stage) => UserInfo.CaptureStageStaffRuntimeSnapshot(stage);
-            public void ReadForSave(EStage stage, string account, Func<bool> current, bool asynchronous, Action<BackendReturnObject> reply) =>
+            public void ReadForSave(EStage stage, string account, Func<bool> current, bool asynchronous, Action<BackendReturnObject> reply)
+            {
+#if UNITY_EDITOR
+                _owner.RequireLiveBackendOwner();
+#endif
                 _owner.ReadStageForSave(stage, account, current, asynchronous, reply);
+            }
             public void Update(EStage stage, string account, string row, Func<Param> latestValues,
-                Func<bool> current, bool asynchronous, Action<BackendReturnObject> reply) =>
+                Func<bool> current, bool asynchronous, Action<BackendReturnObject> reply)
+            {
+#if UNITY_EDITOR
+                _owner.RequireLiveBackendOwner();
+#endif
                 _owner.WriteStageValues(stage, account, row, latestValues, current, asynchronous, reply);
+            }
         }
 
         // The existing initialization creates/queries Stage1, Stage2 and Stage3, regardless of unlock state.
@@ -703,7 +751,7 @@ namespace Muks.BackEnd
             // Inactive AddComponent defers Awake; this fence also fails closed if Unity invokes it early.
             if (_editorOfflineOwner || ReferenceEquals(gameObject, _editorOfflineHostBeingCreated))
             { _editorOfflineOwner = true; return; }
-            if (CustomerPartyManualPlayBootstrap.Active)
+            if (CustomerPartyManualPlayBootstrap.Active || CustomerPartyManualPlayBootstrap.ApProtectionRequired)
             { enabled = false; return; }
 #endif
             if (_instance != null)
@@ -1060,6 +1108,9 @@ namespace Muks.BackEnd
 
             void Send(Action<BackendReturnObject> callback)
             {
+                // A retry or popup callback can outlive the original admission check.
+                // Recheck immediately before every actual SDK dispatch.
+                RequireLiveBackendOwner();
                 if (IsSessionExpiryBlocked) return;
                 if (isCurrent != null && !isCurrent()) return;
                 if (retryPolicy == BackendRetryPolicy.Default) { backendFunction(callback); return; }
@@ -1182,6 +1233,7 @@ namespace Muks.BackEnd
         {
 #if UNITY_EDITOR
             if (_editorOrdinaryGet != null) { _editorOrdinaryGet(tableId, where, callback); return; }
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Backend.Ordinary.Get");
 #endif
             Backend.GameData.Get(tableId, where, bro => callback(bro));
         }
@@ -1190,6 +1242,7 @@ namespace Muks.BackEnd
         {
 #if UNITY_EDITOR
             if (_editorOrdinaryInsert != null) { _editorOrdinaryInsert(tableId, param, callback); return; }
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Backend.Ordinary.Insert");
 #endif
             Backend.GameData.Insert(tableId, param, bro => callback(bro));
         }
@@ -1237,6 +1290,7 @@ namespace Muks.BackEnd
                     if (IsSessionExpiryBlocked) return null;
                     if (isCurrent != null && !isCurrent()) return null;
                     // API 호출
+                    RequireLiveBackendOwner();
                     bro = backendFunction();
                     if (IsSessionExpiryBlocked) return null;
                     if (isCurrent != null && !isCurrent()) return null;

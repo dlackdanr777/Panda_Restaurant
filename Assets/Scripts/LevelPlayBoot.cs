@@ -32,6 +32,9 @@ public sealed class LevelPlayBoot : MonoBehaviour
     public bool IsInitializing => _initializing;
     private void Awake()
     {
+#if UNITY_EDITOR
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("LevelPlayBoot.Awake");
+#endif
         if (Instance != null && Instance != this)
         {
             Destroy(gameObject);
@@ -77,6 +80,9 @@ public sealed class LevelPlayBoot : MonoBehaviour
     /// </summary>
     public void EnsureInitialized()
     {
+#if UNITY_EDITOR
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("LevelPlayBoot.EnsureInitialized");
+#endif
         if (_initialized || _initializing) return;
 
         if (Application.internetReachability == NetworkReachability.NotReachable)

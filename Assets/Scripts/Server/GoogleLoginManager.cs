@@ -48,6 +48,7 @@ namespace Muks.BackEnd
         public static LoginPreference GetLoginPreference()
         {
 #if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.LoginPreference.Read");
             if (_editorLoginPreference != null) return _editorLoginPreference();
 #endif
             return (LoginPreference)PlayerPrefs.GetInt(LOGIN_PREF_KEY, (int)LoginPreference.None);
@@ -56,6 +57,7 @@ namespace Muks.BackEnd
         public static void SetLoginPreference(LoginPreference preference)
         {
 #if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.LoginPreference.Write");
             if (_editorSetLoginPreference != null) { _editorSetLoginPreference(preference); return; }
 #endif
             PlayerPrefs.SetInt(LOGIN_PREF_KEY, (int)preference);
@@ -73,6 +75,9 @@ namespace Muks.BackEnd
 
         public static string GetLinkedGoogleDisplayName()
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.DisplayName.Read");
+#endif
             string account = CurrentDisplayAccount();
             if (string.IsNullOrWhiteSpace(account)) return string.Empty;
             string key = GOOGLE_DISPLAY_NAME_KEY + "." + account;
@@ -97,6 +102,9 @@ namespace Muks.BackEnd
 
         private static void SaveLinkedGoogleDisplayName(string account, string displayName)
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.DisplayName.Write");
+#endif
             if (string.IsNullOrWhiteSpace(account)) return;
             string key = GOOGLE_DISPLAY_NAME_KEY + "." + account;
             if (string.IsNullOrWhiteSpace(displayName) || !displayName.Contains("@"))
@@ -117,6 +125,9 @@ namespace Muks.BackEnd
 
         public static void ClearLinkedGoogleDisplayName()
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.DisplayName.Delete");
+#endif
             var owner = BackendManager.ExistingInstance;
             string account = owner != null ? owner.CurrentDisplayAccount : null;
             if (string.IsNullOrWhiteSpace(account)) return;
@@ -162,6 +173,9 @@ namespace Muks.BackEnd
         /// </summary>
         public void TryAutoLogin(Action onFail = null)
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.AutoLogin");
+#endif
             if (BackendManager.IsSessionExpired) return;
             Action<BackendReturnObject> success = bro =>
                 {
@@ -191,6 +205,9 @@ namespace Muks.BackEnd
 
         private void TryGoogleAutoLogin(Action onFail)
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.AutoLogin.Native");
+#endif
             if (BackendManager.IsSessionExpired) return;
 #if UNITY_ANDROID
             if (_isGoogleLoginInProgress) { onFail?.Invoke(); return; }
@@ -218,6 +235,9 @@ namespace Muks.BackEnd
         /// <summary>뒤끝 토큰 로그인만 시도합니다. 게스트 사용자 재로그인에 사용합니다.</summary>
         public void TryTokenLogin(Action onSuccess, Action onFail = null)
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.TokenLogin");
+#endif
             if (BackendManager.IsSessionExpired) return;
             BackendManager.Instance.TokenLoginAsync(
                 onSuccess: (bro) =>
@@ -241,6 +261,9 @@ namespace Muks.BackEnd
         /// <summary>구글 로그인 버튼 클릭 시 호출합니다.</summary>
         public void OnClickGoogleLogin()
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.Login.Native");
+#endif
             if (BackendManager.IsSessionExpired) return;
 #if UNITY_ANDROID
             if (_isGoogleLoginInProgress) return;
@@ -267,6 +290,9 @@ namespace Muks.BackEnd
 
         private void LoginBackendWithGoogleToken(string token, bool isAuto, Action onFail)
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.Federation.Login");
+#endif
             if (BackendManager.IsSessionExpired) return;
 #if UNITY_EDITOR
             var backend = !ReferenceEquals(_editorAuthenticationOwner, null) ? _editorAuthenticationOwner : BackendManager.Instance;
@@ -305,6 +331,7 @@ namespace Muks.BackEnd
             };
 #if UNITY_EDITOR
             if (_editorAuthorizeFederation != null) { _editorAuthorizeFederation(token, receive); return; }
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.Federation.Send");
 #endif
             Backend.BMember.AuthorizeFederation(token, FederationType.Google, bro => receive(bro));
         }
@@ -315,6 +342,9 @@ namespace Muks.BackEnd
         /// </summary>
         public void SignOutGoogle(Action onSuccess = null, Action onFail = null)
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.SignOut");
+#endif
 #if UNITY_ANDROID
             TheBackend.ToolKit.GoogleLogin.Android.GoogleSignOut((isSuccess, errorMessage) =>
             {
@@ -324,6 +354,9 @@ namespace Muks.BackEnd
                     onFail?.Invoke();
                     return;
                 }
+#if UNITY_EDITOR
+                CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.SignOut.Callback");
+#endif
                 Backend.BMember.Logout();
                 BackendManager.Instance.LogOut();
                 SetLoginPreference(LoginPreference.None);
@@ -343,6 +376,9 @@ namespace Muks.BackEnd
         /// <summary>뒤끝 세션만 초기화합니다.</summary>
         public void SignOut()
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.SignOut.Memory");
+#endif
             BackendManager.Instance.LogOut();
             Debug.Log("[GoogleLoginManager] 로그아웃 완료");
         }
@@ -350,6 +386,9 @@ namespace Muks.BackEnd
         /// <summary>세션을 완전히 초기화합니다. 다른 계정으로 전환 전에 호출합니다.</summary>
         public void ClearSessionForSwitch()
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.Session.Clear");
+#endif
             Backend.BMember.Logout();
             BackendManager.Instance.LogOut();
             Debug.Log("[GoogleLoginManager] 세션 클리어 완료");
@@ -373,6 +412,9 @@ namespace Muks.BackEnd
             Action onAlreadyLinked,
             Action onFail)
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.Link.Native");
+#endif
 #if UNITY_ANDROID
             if (_isGoogleLoginInProgress)
             {
@@ -412,6 +454,9 @@ namespace Muks.BackEnd
                 // Linking/switch UI is never a new-account GameData bootstrap permission.
                 var attempt = backend.BeginGameDataAuthentication(GameDataAuthenticationKind.Other);
                 if (attempt == null) { onFail?.Invoke(); return; }
+#if UNITY_EDITOR
+                CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.Link.Federation.Send");
+#endif
                 Backend.BMember.AuthorizeFederation(token, FederationType.Google, bro =>
                 {
                     if (!backend.ObserveGameDataAuthenticationResponse(attempt)) return;
@@ -504,6 +549,9 @@ namespace Muks.BackEnd
         /// </summary>
         public void CancelExistingAccountSwitch(Action onSuccess = null, Action onFail = null)
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.Switch.Cancel");
+#endif
             _pendingToken = null;
             _pendingDisplayName = null;
             _pendingAccount = null;
@@ -542,6 +590,9 @@ namespace Muks.BackEnd
         /// <summary>연동된 다른 구글 계정으로 전환합니다.</summary>
         public void SwitchToLinkedAccount(Action onSuccess, Action onFail)
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Google.Switch.Confirm");
+#endif
             string token = _pendingToken;
             string displayName = _pendingDisplayName;
             string targetAccount = _pendingAccount;

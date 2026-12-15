@@ -221,6 +221,9 @@ namespace Muks.BackEnd
 
         private static void InvokeSdk(string functionName, Param body, Action<NativeResponse> completed)
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("PopupStore.Function.Invoke");
+#endif
             Backend.BFunc.InvokeFunction(functionName, body, reply =>
             {
                 try { completed(reply == null ? null : new NativeResponse(reply.IsSuccess(), reply.GetReturnValue())); }

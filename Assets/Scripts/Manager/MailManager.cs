@@ -169,6 +169,7 @@ public class MailManager : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (_editorHistoryInsert != null) { _editorHistoryInsert(param, callback); return; }
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Mail.History.Insert");
 #endif
         Backend.GameData.Insert(HISTORY_TABLE, param, bro => callback(bro));
     }
@@ -185,6 +186,7 @@ public class MailManager : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (_editorHistoryUpdate != null) { _editorHistoryUpdate(row, account, param, callback); return; }
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Mail.History.Update");
 #endif
         Backend.GameData.UpdateV2(HISTORY_TABLE, row, account, param, bro => callback(bro));
     }
@@ -193,6 +195,7 @@ public class MailManager : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (_editorHistoryGet != null) { _editorHistoryGet(where, callback); return; }
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Mail.History.Get");
 #endif
         Backend.GameData.Get(HISTORY_TABLE, where, bro => callback(bro));
     }
@@ -201,6 +204,7 @@ public class MailManager : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (_editorPostList != null) { _editorPostList(type, callback); return; }
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Mail.Post.List");
 #endif
         Backend.UPost.GetPostList(type, 100, bro => callback(bro));
     }
@@ -209,6 +213,7 @@ public class MailManager : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (_editorRewardSend != null) { _editorRewardSend(receiver, item, callback); return; }
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Mail.Post.Send");
 #endif
         Backend.UPost.SendUserPost(receiver, item, bro => callback(bro));
     }
@@ -752,7 +757,13 @@ public class MailManager : MonoBehaviour
     {
         BackendManager.Instance.ProcessBackendAPI(
             "만료 이력 서버 삭제",
-            callback => Backend.GameData.DeleteV2(HISTORY_TABLE, histInDate, Backend.UserInDate, bro => callback(bro)),
+            callback =>
+            {
+#if UNITY_EDITOR
+                CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Mail.History.Delete");
+#endif
+                Backend.GameData.DeleteV2(HISTORY_TABLE, histInDate, Backend.UserInDate, bro => callback(bro));
+            },
             bro => Debug.Log($"[MailManager] 만료 이력 삭제 완료: {histInDate}"),
             state => Debug.LogWarning($"[MailManager] 만료 이력 삭제 실패: {state}"),
             maxRetries: 1,
@@ -923,6 +934,9 @@ public class MailManager : MonoBehaviour
         public void ReceiveOnce(MailReceiveTarget target, Action<MailReceiveResponse> onResponse)
         {
             // No ProcessBackendAPI, popup or application retry around a consuming request.
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Mail.Post.Receive");
+#endif
             Backend.UPost.ReceivePostItem(target.PostType, target.InDate, response =>
             {
                 MailReceiveResponse copied;
