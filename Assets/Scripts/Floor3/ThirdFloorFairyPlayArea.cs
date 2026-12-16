@@ -114,6 +114,7 @@ public sealed class ThirdFloorFairyPlayArea : MonoBehaviour
     private ThirdFloorApprovedArt _approvedArt;
     private readonly System.Random _hintRandom = new System.Random();
     private float _hintClock;
+    private bool _hintStateNeedsReset;
 
     public FairyFurniturePoint[] Points => _points;
     public bool IsRegistered => _registered && _habitat != null;
@@ -125,6 +126,7 @@ public sealed class ThirdFloorFairyPlayArea : MonoBehaviour
 
     private void OnEnable()
     {
+        _hintStateNeedsReset = true;
         ValidateSettings();
         CaptureRestPoses();
         _approvedArt = GetComponentInParent<ThirdFloorApprovedArt>();
@@ -174,6 +176,7 @@ public sealed class ThirdFloorFairyPlayArea : MonoBehaviour
         _offline = true;
         _habitat = habitat;
         _points = points ?? Array.Empty<FairyFurniturePoint>();
+        _hintStateNeedsReset = true;
         _cameraController = inputCamera;
         _worldCamera = worldCamera != null ? worldCamera : inputCamera != null ? inputCamera.GetComponent<Camera>() : null;
         _hintClock = 0f;
@@ -257,6 +260,7 @@ public sealed class ThirdFloorFairyPlayArea : MonoBehaviour
         if (!FairyFurnitureVisualSafety.IsFinite(worldPosition)) return false;
         var point = FindTappedFurniture(worldPosition);
         if (point == null) return false;
+        _hintStateNeedsReset = true;
         if (point.TouchActive)
         {
 #if UNITY_EDITOR
@@ -326,6 +330,12 @@ public sealed class ThirdFloorFairyPlayArea : MonoBehaviour
     {
         if (!FairyFurnitureVisualSafety.IsFinite(deltaTime) || deltaTime < 0f) return;
         bool inputAvailable = InputAvailable;
+        if (!inputAvailable)
+        {
+            if (_hintStateNeedsReset) CancelAll();
+            return;
+        }
+        _hintStateNeedsReset = true;
         foreach (var point in _points)
         {
             if (point == null) continue;
@@ -454,6 +464,7 @@ public sealed class ThirdFloorFairyPlayArea : MonoBehaviour
     public void CancelAll()
     {
         foreach (var point in _points) { StopTouch(point); StopHint(point); }
+        _hintStateNeedsReset = false;
     }
 
     private bool Contains(FairyFurniturePoint point)

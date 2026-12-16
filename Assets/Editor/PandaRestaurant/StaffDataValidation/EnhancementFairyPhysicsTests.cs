@@ -375,6 +375,25 @@ public sealed class EnhancementFairyPhysicsTests
         Assert.That(solver.EditorLastPairChecks, Is.GreaterThan(0));
     }
 
+    [Test]
+    public void DraggedAndSettlingBodiesSkipPairsWhileReleasedBodiesStillCheck()
+    {
+        var settings = SolverSettings(); settings.Bounds = new Rect(-50f, 0f, 100f, 12f);
+        var solver = new EnhancementFairyPhysicsSolver(); var bodies = new Body[24];
+        for (int i = 0; i < bodies.Length; i++) bodies[i] = MakeBody(i, new Vector2(-36f + i * 3f, 3f));
+        solver.BeginDrag(bodies[12], settings);
+        solver.Step(bodies, bodies.Length, EnhancementFairyPhysicsSolver.FixedStepSeconds, settings);
+        Assert.That(solver.EditorLastPairChecks, Is.Zero);
+        solver.Release(bodies[12], Vector2.zero, settings);
+        solver.Step(bodies, bodies.Length, EnhancementFairyPhysicsSolver.FixedStepSeconds, settings);
+        Assert.That(solver.EditorLastPairChecks, Is.EqualTo(2 * (bodies.Length - 1)));
+        bodies[12].Settling = true;
+        solver.Step(bodies, bodies.Length, EnhancementFairyPhysicsSolver.FixedStepSeconds, settings);
+        Assert.That(solver.EditorLastPairChecks, Is.Zero);
+        for (int i = 0; i < bodies.Length; i++)
+            if (i != 12) Assert.That(bodies[i].Mode, Is.EqualTo(Mode.Autonomous));
+    }
+
     [TestCase(30)] [TestCase(60)] [TestCase(120)]
     public void LongIdleDoesNotAccumulateCatchUpBeforeFirstThrow(int fps)
     {

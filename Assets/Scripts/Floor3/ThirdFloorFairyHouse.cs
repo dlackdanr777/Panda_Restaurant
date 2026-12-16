@@ -259,9 +259,9 @@ public sealed class ThirdFloorFairyHouse : MonoBehaviour
     private void RestoreRestPose()
     {
         if (!_hasRestPose || _visual == null) return;
-        _visual.localPosition = _restPosition;
-        _visual.localScale = _restScale;
-        _visual.localRotation = _restRotation;
+        if (!_visual.localPosition.Equals(_restPosition)) _visual.localPosition = _restPosition;
+        if (!_visual.localScale.Equals(_restScale)) _visual.localScale = _restScale;
+        if (!_visual.localRotation.Equals(_restRotation)) _visual.localRotation = _restRotation;
     }
 
     private void ResetSequence()

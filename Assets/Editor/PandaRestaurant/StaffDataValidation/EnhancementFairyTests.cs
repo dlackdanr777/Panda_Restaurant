@@ -616,6 +616,223 @@ public sealed class EnhancementFairyTests
         }
     }
 
+    [Test]
+    public void OneActiveBirthDoesNotReconcileEachFrameAndPausedBirthResumes()
+    {
+        using (var f = new Fixture())
+        {
+            Assert.That(f.Habitat.ConfirmAcquisition("single", f.Items[0]), Is.True);
+            Assert.That(f.Habitat.ActiveBirthCount, Is.EqualTo(1));
+            int calls = f.Habitat.ReconcileCount;
+            for (int i = 0; i < 10; i++) f.Habitat.AdvancePreview(.02f);
+            Assert.That(f.Habitat.ReconcileCount, Is.EqualTo(calls));
+            float elapsed = f.Habitat.BirthElapsed;
+            f.Habitat.SetFloorVisible(true, false);
+            f.Habitat.SetFloorVisible(true, true);
+            Assert.That(f.Habitat.ActiveBirthCount, Is.EqualTo(1));
+            Assert.That(f.Habitat.BirthElapsed, Is.EqualTo(elapsed));
+            Advance(f, BirthSeconds(f) + .1f);
+            Assert.That(f.Arrivals.PendingCount, Is.Zero);
+            Assert.That(f.Habitat.ArrivalPresentationCount, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void ThirtyVisibilityCyclesKeepViewsBoundedAndSuspendHiddenSimulation()
+    {
+        using (var f = new Fixture())
+        {
+            f.Settings.RotationSeconds = 1000f;
+            f.Habitat.RestoreOwnership(new[] { "ITEM0", "ITEM1", "ITEM2", "ITEM3", "ITEM4" });
+            var brain = f.Habitat.GetActiveBrain(0);
+            int creates = f.Habitat.ViewCreateCount;
+            for (int i = 0; i < 30; i++)
+            {
+                f.Habitat.SetFloorVisible(true, false);
+                float elapsed = brain.ElapsedSeconds;
+                f.Habitat.AdvancePreview(.1f);
+                Assert.That(brain.ElapsedSeconds, Is.EqualTo(elapsed));
+                f.Habitat.SetFloorVisible(true, true);
+                f.Habitat.AdvancePreview(.1f);
+                Assert.That(f.Habitat.GetActiveBrain(0), Is.SameAs(brain));
+                Assert.That(f.Habitat.PooledObjectCount, Is.EqualTo(5));
+            }
+            Assert.That(f.Habitat.ViewCreateCount, Is.EqualTo(creates));
+        }
+    }
+
+    [Test]
+    public void FiveActiveBirthsRetainTheNextWaitingArrival()
+    {
+        using (var f = new Fixture())
+        {
+            var sixth = UnityEngine.Object.Instantiate(f.Items[0]);
+            Set(sixth, "_id", "ITEM5");
+            f.Items.Insert(5, sixth);
+            f.Settings.GroundArea = new Rect(-40f, 0f, 80f, 0f);
+            f.Settings.BirthArea = new Rect(-35f, 1f, 70f, 6f);
+            f.Settings.BirthStartDelay = new Vector2(.02f, .02f);
+            f.Habitat.ConfigureOffline(f.Items, Array.Empty<string>(), f.Settings, f.Arrivals);
+            for (int i = 0; i < 6; i++)
+            {
+                Assert.That(f.Habitat.ConfirmAcquisition("birth-" + i, f.Items[i]), Is.True);
+                f.Habitat.AdvancePreview(.04f);
+            }
+            Assert.That(f.Habitat.ActiveBirthCount, Is.EqualTo(5));
+            Assert.That(f.Arrivals.PendingCount, Is.EqualTo(6));
+            int calls = f.Habitat.ReconcileCount;
+            for (int i = 0; i < 10; i++) f.Habitat.AdvancePreview(.02f);
+            Assert.That(f.Habitat.ReconcileCount, Is.EqualTo(calls));
+            Advance(f, BirthSeconds(f) * 2f + 1f);
+            Assert.That(f.Arrivals.PendingCount, Is.Zero);
+            Assert.That(f.Habitat.ArrivalPresentationCount, Is.EqualTo(6));
+        }
+    }
+
+    [Test]
+    public void PhysicsGeometryReusesUnchangedInputsAndTracksLiveSettings()
+    {
+        using (var f = new Fixture())
+        {
+            f.Habitat.RestoreOwnership(new[] { "ITEM0" });
+            object view = FairyView(f, "ITEM0");
+            int initial = f.Habitat.PhysicsGeometryCalculationCount;
+            for (int i = 0; i < 10; i++) EnhancementFairyStage1Host.Invoke(f.Habitat, "SyncPhysicsBody", view);
+            Assert.That(f.Habitat.PhysicsGeometryCalculationCount, Is.EqualTo(initial));
+            f.Settings.Physics.CollisionRadiusScale = .5f;
+            EnhancementFairyStage1Host.Invoke(f.Habitat, "SyncPhysicsBody", view);
+            Assert.That(f.Habitat.PhysicsGeometryCalculationCount, Is.EqualTo(initial + 1));
+            f.Settings.Physics.AngularReactionLimit = 20f;
+            EnhancementFairyStage1Host.Invoke(f.Habitat, "SyncPhysicsBody", view);
+            Assert.That(f.Habitat.PhysicsGeometryCalculationCount, Is.EqualTo(initial + 2));
+        }
+    }
+
+    [Test]
+    public void PooledAssetMeshIsReusedOnlyForTheSameSpriteAndSession()
+    {
+        using (var f = new Fixture())
+        {
+            var first = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(
+                "Assets/Resources/ItemData/GachaItemData/Sprites/UpgradeSprites/UPGRADE01.png");
+            var second = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(
+                "Assets/Resources/ItemData/GachaItemData/Sprites/UpgradeSprites/UPGRADE02.png");
+            Assert.That(first, Is.Not.Null);
+            Assert.That(second, Is.Not.Null);
+            Set(f.Items[0], "_sprite", first);
+            Set(f.Items[1], "_sprite", second);
+            f.Habitat.RestoreOwnership(new[] { "ITEM0" });
+            object view = FairyView(f, "ITEM0");
+            object vertices = EnhancementFairyStage1Host.Get(view, "SpriteVertices");
+            int reads = f.Habitat.SpriteMeshReadCount, reuses = f.Habitat.SpriteMeshReuseCount;
+            f.Habitat.RestoreOwnership(Array.Empty<string>());
+            f.Habitat.RestoreOwnership(new[] { "ITEM0" });
+            Assert.That(FairyView(f, "ITEM0"), Is.SameAs(view));
+            Assert.That(EnhancementFairyStage1Host.Get(view, "SpriteVertices"), Is.SameAs(vertices));
+            Assert.That(f.Habitat.SpriteMeshReadCount, Is.EqualTo(reads));
+            Assert.That(f.Habitat.SpriteMeshReuseCount, Is.EqualTo(reuses + 1));
+            f.Habitat.RestoreOwnership(Array.Empty<string>());
+            EnhancementFairyStage1Host.Set(view, "CachedMeshDependencyHash", default(Hash128));
+            f.Habitat.RestoreOwnership(new[] { "ITEM0" });
+            Assert.That(f.Habitat.SpriteMeshReadCount, Is.EqualTo(reads + 1));
+            f.Habitat.RestoreOwnership(Array.Empty<string>());
+            f.Habitat.RestoreOwnership(new[] { "ITEM1" });
+            Assert.That(f.Habitat.SpriteMeshReadCount, Is.EqualTo(reads + 2));
+            Assert.That(EnhancementFairyStage1Host.Get(view, "SpriteVertices"), Is.Not.SameAs(vertices));
+            f.Habitat.ResetOfflineSession(Array.Empty<string>());
+            f.Habitat.RestoreOwnership(new[] { "ITEM1" });
+            Assert.That(f.Habitat.SpriteMeshReadCount, Is.EqualTo(reads + 3));
+        }
+    }
+
+    [Test]
+    public void FloorMinimumMatchesQuaternionReferenceAcrossFlipScaleAndAngles()
+    {
+        using (var f = new Fixture())
+        {
+            f.Habitat.RestoreOwnership(new[] { "ITEM0" });
+            object view = FairyView(f, "ITEM0");
+            var brain = f.Habitat.GetActiveBrain(0);
+            var body = f.Host.transform.Find("Fairy ITEM0/Item sprite").GetComponent<SpriteRenderer>();
+            foreach (bool flipped in new[] { false, true })
+                foreach (float angle in new[] { -180f, -45f, -9f, 0f, 15f, 90f, 180f })
+                    foreach (float scale in new[] { .35f, 1f, 2.3f })
+                    {
+                        Set(brain, "<FacingLeft>k__BackingField", flipped);
+                        Set(brain, "<Tilt>k__BackingField", angle);
+                        EnhancementFairyStage1Host.Set(view, "Scale", scale);
+                        RenderView(f, view);
+                        AssertFloorContact(body, brain.VisualHeight);
+                    }
+        }
+    }
+
+    [Test]
+    public void TargetSearchSnapshotMatchesLiveValuesAndRefreshesBetweenSearches()
+    {
+        using (var f = new Fixture())
+        {
+            f.Habitat.RestoreOwnership(new[] { "ITEM0", "ITEM1" });
+            var entrance = new GameObject("Detached entrance").transform;
+            entrance.SetParent(f.Host.transform, false);
+            f.Habitat.RegisterHouse(f, entrance, new EnhancementFairyHouseSettings());
+            var approach = new GameObject("Approach").transform;
+            var activity = new GameObject("Activity").transform;
+            var exit = new GameObject("Exit").transform;
+            approach.SetParent(f.Host.transform, false);
+            activity.SetParent(f.Host.transform, false);
+            exit.SetParent(f.Host.transform, false);
+            approach.localPosition = Vector3.left;
+            activity.localPosition = Vector3.zero;
+            exit.localPosition = Vector3.right;
+            var point = new FairyFurniturePoint { Approach = approach, Activity = activity, Exit = exit };
+            var area = f.Host.AddComponent<ThirdFloorFairyPlayArea>();
+            area.ConfigureOffline(f.Habitat, new[] { point });
+            object view = FairyView(f, "ITEM0");
+            Type viewType = view.GetType();
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var clearance = typeof(EnhancementFairyHabitat).GetMethod("TargetClearance", flags, null,
+                new[] { viewType, typeof(float), typeof(Vector2) }, null);
+            var blocked = typeof(EnhancementFairyHabitat).GetMethod("BlocksFurniture", flags, null,
+                new[] { typeof(float), typeof(Vector2) }, null);
+            Assert.That(clearance, Is.Not.Null);
+            Assert.That(blocked, Is.Not.Null);
+            void ComparePass()
+            {
+                var candidates = new[] { new Vector2(-1f, 0f), new Vector2(0f, 0f),
+                    new Vector2(1f, 0f), new Vector2(8f, 0f) };
+                var expectedGaps = new float[candidates.Length];
+                var expectedBlocks = new bool[candidates.Length];
+                for (int i = 0; i < candidates.Length; i++)
+                {
+                    expectedGaps[i] = (float)clearance.Invoke(f.Habitat, new object[] { null, .5f, candidates[i] });
+                    expectedBlocks[i] = (bool)blocked.Invoke(f.Habitat, new object[] { .5f, candidates[i] });
+                }
+                int conversions = f.Habitat.FurnitureCoordinateConversionCount;
+                EnhancementFairyStage1Host.Invoke(f.Habitat, "BeginTargetSearch");
+                try
+                {
+                    for (int i = 0; i < candidates.Length; i++)
+                    {
+                        Assert.That((float)clearance.Invoke(f.Habitat, new object[] { null, .5f, candidates[i] }),
+                            Is.EqualTo(expectedGaps[i]));
+                        Assert.That((bool)blocked.Invoke(f.Habitat, new object[] { .5f, candidates[i] }),
+                            Is.EqualTo(expectedBlocks[i]));
+                    }
+                    Assert.That(f.Habitat.FurnitureCoordinateConversionCount - conversions,
+                        Is.EqualTo(point.Enabled ? 3 : 0));
+                }
+                finally { EnhancementFairyStage1Host.Invoke(f.Habitat, "EndTargetSearch"); }
+            }
+            ComparePass();
+            approach.localPosition += Vector3.right * 5f;
+            f.Habitat.GetActiveBrain(1).PlaceForHouse(new Vector2(6f, 0f));
+            ComparePass();
+            point.Enabled = false;
+            ComparePass();
+        }
+    }
+
     private static object FairyView(Fixture f, string id)
     {
         foreach (object view in (System.Collections.IList)EnhancementFairyStage1Host.Get(f.Habitat, "_views"))

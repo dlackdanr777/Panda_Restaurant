@@ -21,6 +21,31 @@ public sealed class FairyBirthSequenceTests
         queue.Clear(); Assert.That(queue.FirstPending, Is.Null);
     }
 
+    [Test]
+    public void Queue_IndexedOrderTracksCompletionAndDoesNotAllocateOnRepeatedReads()
+    {
+        var queue = new EnhancementFairyArrivalQueue();
+        foreach (string id in new[] { "A", "B", "C", "D", "E", "F" })
+            Assert.That(queue.Confirm("committed", id), Is.True);
+        var order = queue.PendingItemsInOrder;
+        var allocationMethod = typeof(System.GC).GetMethod("GetAllocatedBytesForCurrentThread", System.Type.EmptyTypes);
+        var allocated = allocationMethod == null ? null
+            : (System.Func<long>)System.Delegate.CreateDelegate(typeof(System.Func<long>), allocationMethod);
+        int sum = 0;
+        for (int i = 0; i < order.Count; i++) sum += order[i].Length;
+        long before = allocated?.Invoke() ?? -1;
+        for (int repeat = 0; repeat < 1000; repeat++)
+            for (int i = 0; i < queue.PendingItemsInOrder.Count; i++)
+                sum += queue.PendingItemsInOrder[i].Length;
+        long bytes = allocated == null ? -1 : allocated() - before;
+        Assert.That(sum, Is.EqualTo(6006));
+        if (allocated != null) Assert.That(bytes, Is.Zero);
+        Assert.That(queue.Consume("B"), Is.True);
+        CollectionAssert.AreEqual(new[] { "A", "C", "D", "E", "F" }, order);
+        queue.Clear();
+        Assert.That(order, Is.Empty);
+    }
+
     [TestCase(17)]
     [TestCase(84)]
     [TestCase(239)]

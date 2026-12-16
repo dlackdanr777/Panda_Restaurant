@@ -12,6 +12,11 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
         public readonly object WallSoundOwner = new object();
         public float NextWallSoundAt = float.NegativeInfinity;
         public float WallSoundEndsAt = float.NegativeInfinity;
+        public bool PhysicsGeometryValid;
+        public Sprite PhysicsGeometrySprite;
+        public Vector2 PhysicsGeometrySize, PhysicsGeometryHalfExtents;
+        public float PhysicsGeometryScale, PhysicsGeometryAngle, PhysicsGeometryRadiusScale;
+        public float PhysicsGeometryRadius, PhysicsGeometryMass;
 #if UNITY_EDITOR
         public int ObservedPhysicsBounces;
 #endif
@@ -33,8 +38,12 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
     private bool _cleaningPhysics;
     private bool _gestureDidDrag;
     private float _nextWallSoundAt = float.NegativeInfinity;
+    private float _physicsTiltAngle = float.NaN, _physicsTilt;
 #if UNITY_EDITOR
     private int _observedDrags, _observedThrows, _observedCollisionActivations, _observedBounces, _observedPhysicsReturns, _observedPeakPhysics;
+    internal int PhysicsSyncCount { get; private set; }
+    internal int PhysicsGeometryCalculationCount { get; private set; }
+    internal int PhysicsLastPairChecks => _physics.EditorLastPairChecks;
     private Vector2 _observedReleaseVelocity;
     private string _lastPhysicsPickDiagnostic = "No pickup attempted";
 #endif
@@ -111,6 +120,9 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
 
     private void SyncPhysicsBody(View view)
     {
+#if UNITY_EDITOR
+        PhysicsSyncCount++;
+#endif
         var body = view.PhysicsBody;
         if (body == null || view.Brain == null || _settings?.Physics == null) return;
         if (view.Body == null || view.Root == null) { body.Enabled = body.Eligible = false; return; }
@@ -118,12 +130,35 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
         {
             var sprite = view.Body.sprite;
             Vector2 size = sprite != null ? (Vector2)sprite.bounds.size * view.Scale : Vector2.one;
-            float tilt = Mathf.Sin(_settings.Physics.SafeAngularReactionLimit * Mathf.Deg2Rad);
+            float angle = _settings.Physics.SafeAngularReactionLimit;
+            float radiusScale = _settings.Physics.SafeCollisionRadiusScale;
+            if (!view.PhysicsGeometryValid || view.PhysicsGeometrySprite != sprite
+                || !view.PhysicsGeometrySize.Equals(size) || view.PhysicsGeometryScale != view.Scale
+                || view.PhysicsGeometryAngle != angle || view.PhysicsGeometryRadiusScale != radiusScale)
+            {
+                if (_physicsTiltAngle != angle)
+                {
+                    _physicsTiltAngle = angle;
+                    _physicsTilt = Mathf.Sin(angle * Mathf.Deg2Rad);
+                }
+                view.PhysicsGeometrySprite = sprite;
+                view.PhysicsGeometrySize = size;
+                view.PhysicsGeometryScale = view.Scale;
+                view.PhysicsGeometryAngle = angle;
+                view.PhysicsGeometryRadiusScale = radiusScale;
+                view.PhysicsGeometryHalfExtents = new Vector2((size.x + size.y * _physicsTilt) * .57f,
+                    (size.y + size.x * _physicsTilt) * .57f);
+                view.PhysicsGeometryRadius = Mathf.Max(.12f, Mathf.Min(size.x, size.y) * .5f * radiusScale);
+                view.PhysicsGeometryMass = Mathf.Clamp(view.PhysicsGeometryRadius * view.PhysicsGeometryRadius, .2f, 3f);
+                view.PhysicsGeometryValid = true;
+#if UNITY_EDITOR
+                PhysicsGeometryCalculationCount++;
+#endif
+            }
             // Conservative visual extents include squash and tilt; actual foot anchoring remains in Render.
-            body.HalfExtents = new Vector2((size.x + size.y * tilt) * .57f,
-                (size.y + size.x * tilt) * .57f);
-            body.Radius = Mathf.Max(.12f, Mathf.Min(size.x, size.y) * .5f * _settings.Physics.SafeCollisionRadiusScale);
-            body.Mass = Mathf.Clamp(body.Radius * body.Radius, .2f, 3f);
+            body.HalfExtents = view.PhysicsGeometryHalfExtents;
+            body.Radius = view.PhysicsGeometryRadius;
+            body.Mass = view.PhysicsGeometryMass;
             body.Position = new Vector2(view.Brain.GroundPosition.x,
                 view.Brain.GroundPosition.y + body.HalfExtents.y + view.Brain.VisualHeight);
             body.Velocity = Vector2.zero;
