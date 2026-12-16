@@ -128,17 +128,19 @@ public static class UiSpriteOptimizationAudit
     {
         public readonly string path, guid, sourceHash, importerHash;
         public readonly float originalQuality, targetQuality;
-        public FinalAudio(string path, string guid, string sourceHash, string importerHash, float originalQuality, float targetQuality)
+        public readonly int samples;
+        public FinalAudio(string path, string guid, string sourceHash, string importerHash, float originalQuality, float targetQuality, int samples)
         {
             this.path = path; this.guid = guid; this.sourceHash = sourceHash; this.importerHash = importerHash;
             this.originalQuality = originalQuality; this.targetQuality = targetQuality;
+            this.samples = samples;
         }
     }
 
     private static readonly FinalTexture[] FinalTextures = {
         new FinalTexture("Assets/Resources/UI/PopupStore/Account/PopupStoreTutorialGameplayV4.png",
             "2795940da5f54df2b7ada5724ef8c925", "c4f8ec300027a484c7446a940609415c0f142b13e5b11adbcc78463aa60a973a",
-            "5ab620ff6f70d1f485885e073355c4470dde780e38e346bf0b12b0dd4c209536",
+            "d0e08bfd47bea4c166654cebe417e32bfd5e32a1f4b32c5ddafa1b16884f92db",
             "96553a3754bed84ff68bb777fe5c496c120b3696bf266ab456a23c54ee1b5972",
             "Assets/Resources/UI/PopupStore/Account/PopupStorePhasePreviewView.prefab", 2048, TextureImporterFormat.ASTC_4x4),
         new FinalTexture("Assets/Sprites/PopupStore/Tickets/PopupStore_MiniGameTicket.png",
@@ -154,14 +156,14 @@ public static class UiSpriteOptimizationAudit
     };
 
     private static readonly FinalAudio[] FinalAudioClips = {
-        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_01_일반 낮,해질녘,.mp3", "1cbc4157d9944454990c073b7ba01970", "3ea9bb77b77d3dfb9a7f6ed724f3d57264ee0b2ea1a52a7f4a49077512f01209", "859862c179609fd95458359df5c2d53c8897db31bbe12055d0df0c469f81f9a5", .7f, .65f),
-        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_02_비온 저녁,한밤 중.mp3", "5e906ec76c927b149b20aee29a477fbb", "e0f00b7d1b7a0aa4f5034fa9377b5416d853d9052820f7dad8b67ae21ddd9ce8", "3014733cfb9b30da840aebd4e3ad508f651059674520523faccb50712ce9963b", .7f, .65f),
-        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_03_숲 속 밤.mp3", "6cbc6f22faa617041991c6bb587cda99", "6cb877aaf664e78840c4388981c9e0ef79f5791e8ba8416623e1913fed70fcb4", "f4e4ba8a2b3d7eb9603e2327bb0a1f8eb2c4eb1e1e39465751132420e1fbdaad", .7f, .65f),
-        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_04_비오는날.mp3", "3eae3e2c82af4f542b2b1e2788dafa89", "ecf2d1068ead2189b7d6107e78799de87b369602eaf631f072784972bd1a5712", "f1bcaa1c5a1c9943b9a1eca958d158e2a430fb22b0bcda99fa98556c43f0e2a2", .7f, .65f),
-        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_05_눈오는 날.mp3", "a0bdce3ec07d9164880973c862009c71", "36dc3eb98adab7fe47b025c5b682fdc92d356997d6e4ccc276841d9819e45aa3", "91f8898b88241256def93b403baea200631243dc8edf402ee9d997e20a827962", .7f, .65f),
-        new FinalAudio("Assets/Sound/상점/상점_BGM.mp3", "0fdc2ffc19d87d04f9fca58cc9949c20", "35c5fbdd32fdbca3e47e1466dead0f0e4285a91bc9ad3f6f873a330c87f050b9", "49e4a1972570b137d0dd19fc4fd211612d5e1348b9e2182a976ed73b63ecafa2", .7f, .65f),
-        new FinalAudio("Assets/Sound/캡슐머신/캡슐 머신_BGM.mp3", "488c4161db2eedd4cb1cca8f5a57ade9", "6d3a8d339296f95c344f56f0e059e22dca6b8e3686e286bdd52a8b6aaacbcde9", "c476cd1bf3b0ea04d685e0b1ca046276a60aa51259f4f980b86e4ef663bc3bc9", .7f, .65f),
-        new FinalAudio("Assets/Sound/미니게임/미니게임_BGM.mp3", "fbc95f0d7d782464ab51023ca2e421c2", "078babb2c19cbfaca9f2b123791130a82958f1d206f770368023f3026924b78a", "59b9819ec9dc8d13eebeff3cd7f65abd664d778f13ed138ee14feb147376531d", .9f, .8f)
+        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_01_일반 낮,해질녘,.mp3", "1cbc4157d9944454990c073b7ba01970", "3ea9bb77b77d3dfb9a7f6ed724f3d57264ee0b2ea1a52a7f4a49077512f01209", "859862c179609fd95458359df5c2d53c8897db31bbe12055d0df0c469f81f9a5", .7f, .65f, 7411968),
+        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_02_비온 저녁,한밤 중.mp3", "5e906ec76c927b149b20aee29a477fbb", "e0f00b7d1b7a0aa4f5034fa9377b5416d853d9052820f7dad8b67ae21ddd9ce8", "3014733cfb9b30da840aebd4e3ad508f651059674520523faccb50712ce9963b", .7f, .65f, 5616000),
+        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_03_숲 속 밤.mp3", "6cbc6f22faa617041991c6bb587cda99", "6cb877aaf664e78840c4388981c9e0ef79f5791e8ba8416623e1913fed70fcb4", "f4e4ba8a2b3d7eb9603e2327bb0a1f8eb2c4eb1e1e39465751132420e1fbdaad", .7f, .65f, 6132096),
+        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_04_비오는날.mp3", "3eae3e2c82af4f542b2b1e2788dafa89", "ecf2d1068ead2189b7d6107e78799de87b369602eaf631f072784972bd1a5712", "f1bcaa1c5a1c9943b9a1eca958d158e2a430fb22b0bcda99fa98556c43f0e2a2", .7f, .65f, 9851904),
+        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_05_눈오는 날.mp3", "a0bdce3ec07d9164880973c862009c71", "36dc3eb98adab7fe47b025c5b682fdc92d356997d6e4ccc276841d9819e45aa3", "91f8898b88241256def93b403baea200631243dc8edf402ee9d997e20a827962", .7f, .65f, 5692032),
+        new FinalAudio("Assets/Sound/상점/상점_BGM.mp3", "0fdc2ffc19d87d04f9fca58cc9949c20", "35c5fbdd32fdbca3e47e1466dead0f0e4285a91bc9ad3f6f873a330c87f050b9", "49e4a1972570b137d0dd19fc4fd211612d5e1348b9e2182a976ed73b63ecafa2", .7f, .65f, 7961472),
+        new FinalAudio("Assets/Sound/캡슐머신/캡슐 머신_BGM.mp3", "488c4161db2eedd4cb1cca8f5a57ade9", "6d3a8d339296f95c344f56f0e059e22dca6b8e3686e286bdd52a8b6aaacbcde9", "c476cd1bf3b0ea04d685e0b1ca046276a60aa51259f4f980b86e4ef663bc3bc9", .7f, .65f, 4999680),
+        new FinalAudio("Assets/Sound/미니게임/미니게임_BGM.mp3", "fbc95f0d7d782464ab51023ca2e421c2", "078babb2c19cbfaca9f2b123791130a82958f1d206f770368023f3026924b78a", "59b9819ec9dc8d13eebeff3cd7f65abd664d778f13ed138ee14feb147376531d", .9f, .8f, 2852352)
     };
 
     private static readonly Regex AndroidTextureBlock = new Regex(
@@ -171,6 +173,24 @@ public static class UiSpriteOptimizationAudit
 
     private static string NormalizedMeta(string path)
         => File.ReadAllText(path + ".meta").Replace("\r\n", "\n").TrimStart('\uFEFF');
+
+    internal static string NormalizeFinalTextureMeta(string meta)
+    {
+        meta = Regex.Replace(meta, @"(?ms)(^  spriteSheet:\n)(.*?)(?=^  mipmapLimitGroupName:)",
+            match => match.Groups[1].Value + Regex.Replace(match.Groups[2].Value,
+                @"(?m)^(    (?:customData|indices)): *$", "$1:"));
+        return Regex.Replace(meta, @"(?m)^(  (?:mipmapLimitGroupName|assetBundleName|assetBundleVariant)): *$", "$1:");
+    }
+
+    internal static bool ValidFinalAudioOverrides(string block, bool requireApplied)
+    {
+        if (block == "  platformSettingOverrides: {}\n") return !requireApplied;
+        return Regex.IsMatch(block, @"\A  platformSettingOverrides:\n    Android:\n"
+            + @"      serializedVersion: 2\n      loadType: \d+\n      sampleRateSetting: \d+\n"
+            + @"      sampleRateOverride: \d+\n      compressionFormat: \d+\n"
+            + @"      quality: (?:0(?:\.\d+)?|1(?:\.0+)?)\n      conversionMode: \d+\n"
+            + @"      preloadAudioData: [01]\n\z");
+    }
 
     private static void ValidateSource(string path, string guid, string sourceHash)
     {
@@ -188,7 +208,7 @@ public static class UiSpriteOptimizationAudit
         foreach (var item in FinalTextures)
         {
             ValidateSource(item.path, item.guid, item.sourceHash);
-            string meta = NormalizedMeta(item.path);
+            string meta = NormalizeFinalTextureMeta(NormalizedMeta(item.path));
             var matches = AndroidTextureBlock.Matches(meta);
             if (matches.Count != 1 || HashBytes(Encoding.UTF8.GetBytes(AndroidTextureBlock.Replace(meta, ""))) != item.importerHash
                 || HashBytes(Encoding.UTF8.GetBytes(Regex.Replace(matches[0].Value,
@@ -230,8 +250,8 @@ public static class UiSpriteOptimizationAudit
             if (overrides.Count != 1
                 || HashBytes(Encoding.UTF8.GetBytes(AudioOverridesBlock.Replace(meta, "  platformSettingOverrides: {}\n"))) != item.importerHash)
                 throw new InvalidOperationException("Unexpected non-Android audio settings: " + item.path);
-            var platformKeys = Regex.Matches(overrides[0].Value, @"(?m)^    ([^:\n]+):");
-            if (platformKeys.Count > 1 || (platformKeys.Count == 1 && platformKeys[0].Groups[1].Value != "Android"))
+            string overrideBlock = overrides[0].Value;
+            if (!ValidFinalAudioOverrides(overrideBlock, requireApplied))
                 throw new InvalidOperationException("Unexpected audio platform override: " + item.path);
             var importer = AssetImporter.GetAtPath(item.path) as AudioImporter;
             if (importer == null) throw new InvalidOperationException("Missing audio importer: " + item.path);
@@ -240,20 +260,37 @@ public static class UiSpriteOptimizationAudit
                 || !Mathf.Approximately(defaults.quality, item.originalQuality) || importer.forceToMono)
                 throw new InvalidOperationException("Unexpected default audio settings: " + item.path);
             bool overridden = importer.ContainsSampleSettingsOverride("Android");
-            if (overridden != (platformKeys.Count == 1))
+            if (overridden != (overrideBlock != "  platformSettingOverrides: {}\n"))
                 throw new InvalidOperationException("Audio importer and metadata disagree about Android override: " + item.path);
             if (requireApplied && !overridden) throw new InvalidOperationException("Missing Android override: " + item.path);
             if (overridden)
             {
                 var android = importer.GetOverrideSampleSettings("Android");
                 if (!SameAudioSettingsExceptQuality(defaults, android) || float.IsNaN(android.quality)
-                    || android.quality < 0 || android.quality > item.targetQuality + .0001f)
+                    || android.quality < 0 || android.quality > item.targetQuality + .0001f
+                    || (requireApplied && !Mathf.Approximately(android.quality, item.targetQuality)))
                     throw new InvalidOperationException("Unexpected Android audio override: " + item.path);
             }
             var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(item.path);
-            if (clip == null || clip.channels != 2 || clip.frequency <= 0 || clip.samples <= 0)
-                throw new InvalidOperationException("Expected a valid stereo audio clip: " + item.path);
+            if (clip == null || clip.channels != 2 || clip.frequency != 44100 || clip.samples != item.samples
+                || Mathf.Abs(clip.length - item.samples / 44100f) > .001f)
+                throw new InvalidOperationException("Unexpected audio channels, sample rate or duration: " + item.path);
         }
+    }
+
+    [MenuItem("Tools/Panda Restaurant/UI Optimization/Verify Final Android Size Optimizations (Read Only)")]
+    public static void VerifyFinalAndroidSizeOptimizations()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating
+            || BackEnd.Backend.IsInitialized || BackEnd.Backend.IsLogin || GachaReviewTestRunner.IsRunning
+            || GachaCollectionFairyReviewCapture.IsRunning)
+            throw new InvalidOperationException("Android optimization verification requires idle, SDK-free Edit Mode.");
+        if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
+            throw new InvalidOperationException("Select Android manually before Android optimization verification.");
+        var witness = GachaCollectionPreviewSceneWitness.Capture();
+        ValidateFinalAndroidAssets(true);
+        witness.AssertUnchanged("final Android optimization verification");
+        Debug.Log("FINAL_ANDROID_SIZE_OPTIMIZATION_VERIFIED");
     }
 
     [MenuItem("Tools/Panda Restaurant/UI Optimization/Apply Final Android Size Optimizations")]

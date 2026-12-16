@@ -170,6 +170,46 @@ public sealed class PopupStoreSalesCounterTests
         }
     }
 
+    [Test]
+    public void HeldMaterialFeedbackRemainsStableAcross300Checks()
+    {
+        using (var host = new Host())
+        {
+            var item = host.Reveal("STAFF01").GetComponent<PopupStoreMaterialItem>();
+            Assert.That(item.Owner.CanShowPressFeedback(item), Is.True);
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            long time = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool accepted = true;
+            for (int i = 0; i < 300; i++) accepted &= item.Owner.CanShowPressFeedback(item);
+            long ticks = System.Diagnostics.Stopwatch.GetTimestamp() - time;
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            Assert.That(accepted, Is.True);
+            Assert.That(host.Counter.Count, Is.Zero);
+            Debug.Log("POPUP_STORE_HELD_CHECK_METRICS count=300 bytes=" + bytes + " ticks=" + ticks
+                + " frequency=" + System.Diagnostics.Stopwatch.Frequency);
+        }
+    }
+
+    [Test]
+    public void SameIdFromAnotherCatalogStillCannotEnterCounter()
+    {
+        using (var host = new Host())
+        {
+            var other = Object.Instantiate(Catalog());
+            try
+            {
+                Assert.That(other.TryGetMaterials(PopupStoreMaterialKind.Plush, out var entries, out string error), Is.True, error);
+                var foreign = entries.Single(entry => entry.Id == "STAFF01");
+                var local = host.Reveal("STAFF01").GetComponent<PopupStoreMaterialItem>().Material;
+                Assert.That(foreign.Id, Is.EqualTo(local.Id));
+                Assert.That(foreign, Is.Not.SameAs(local));
+                Assert.That(host.Counter.CanAdd(foreign), Is.False);
+                Assert.That(host.Counter.CanAdd(local), Is.True);
+            }
+            finally { Object.DestroyImmediate(other); }
+        }
+    }
+
     [TestCase("drag")]
     [TestCase("wheel")]
     [TestCase("next-page")]

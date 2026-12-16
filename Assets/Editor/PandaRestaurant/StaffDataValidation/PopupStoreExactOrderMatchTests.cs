@@ -90,6 +90,46 @@ public sealed class PopupStoreExactOrderMatchTests
         Assert.That(PopupStoreExactOrderMatch.IsExact(Catalog(), order, copied), Is.True);
     }
 
+    [Test]
+    public void RepeatedMatchersReuseValidatedCatalogAndInvalidateOnRuntimeEdits()
+    {
+        var catalog = Object.Instantiate(Catalog());
+        try
+        {
+            var entries = (PopupStoreMaterialEntry[])Read(catalog, "_entries");
+            var plush = entries.Single(entry => entry.Id == "STAFF01");
+            var box = entries.Single(entry => entry.Id == "BOX_PINK");
+            var ribbon = entries.Single(entry => entry.Id == "RIBBON_YELLOW");
+            var order = new[] { plush, plush, box, ribbon };
+            var reversed = new[] { ribbon, plush, box, plush };
+            var wrong = new[] { ribbon, plush, box, entries.Single(entry => entry.Id == "STAFF02") };
+            Assert.That(catalog.TryGetRegisteredKinds(out var first), Is.True);
+            Assert.That(PopupStoreUnorderedOrderMatch.IsExact(catalog, order, reversed), Is.True);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long time = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool correct = true;
+            for (int i = 0; i < 1000; i++)
+                correct &= PopupStoreExactOrderMatch.IsExact(catalog, order, order)
+                    && PopupStoreUnorderedOrderMatch.IsExact(catalog, order, reversed)
+                    && !PopupStoreUnorderedOrderMatch.IsExact(catalog, order, wrong);
+            long ticks = System.Diagnostics.Stopwatch.GetTimestamp() - time;
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.That(correct, Is.True);
+            Assert.That(catalog.TryGetRegisteredKinds(out var unchanged), Is.True);
+            Assert.That(unchanged, Is.SameAs(first));
+            string originalId = plush.Id;
+            Write(plush, "_id", "STAFF02");
+            Assert.That(PopupStoreUnorderedOrderMatch.IsExact(catalog, order, reversed), Is.False);
+            Write(plush, "_id", originalId);
+            Assert.That(PopupStoreUnorderedOrderMatch.IsExact(catalog, order, reversed), Is.True);
+            Assert.That(catalog.TryGetRegisteredKinds(out var rebuilt), Is.True);
+            Assert.That(rebuilt, Is.Not.SameAs(first));
+            Debug.Log("POPUP_STORE_MATCH_METRICS iterations=1000 comparisons=3000 bytes=" + bytes + " ticks=" + ticks
+                + " frequency=" + System.Diagnostics.Stopwatch.Frequency);
+        }
+        finally { Object.DestroyImmediate(catalog); }
+    }
+
     [TestCase(0)]
     [TestCase(1)]
     [TestCase(2)]

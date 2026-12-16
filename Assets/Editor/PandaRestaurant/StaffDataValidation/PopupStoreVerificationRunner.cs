@@ -26,6 +26,37 @@ public static partial class PopupStoreVerificationRunner
 {
     private const string DirectoryPath = "Temp/PopupStoreVerification";
     private const string RequestPath = DirectoryPath + "/request.txt";
+    private const string SizeHotpaths = "run-size-hotpaths";
+    private const string FullHotpathRegression = "run-popup-hotpaths";
+    private static readonly string[] SizeHotpathMethods =
+    {
+        "ThirdFloorApprovedArtTests.ReviewedAndroidBackgroundsPreserveSourceSpriteImportersAndPrefabReferences",
+        "ThirdFloorApprovedArtTests.FinalAndroidAssetsPreserveReviewedSourcesAndImporterSettings",
+        "ThirdFloorApprovedArtTests.AudioOverrideComparisonRejectsNonQualityChanges",
+        "ThirdFloorApprovedArtTests.FinalTextureNormalizationOnlyIgnoresReviewedEmptyFieldSpaces",
+        "ThirdFloorApprovedArtTests.FinalAudioOverrideValidationRejectsUnexpectedPlatformsAndMalformedBlocks",
+        "PopupStoreMaterialTests.CachedListsRefreshAfterEditsRejectInvalidDataAndNeverShareReturnedArrays",
+        "PopupStoreMaterialTests.CachedListsNoticeAnEntryReplacedWithIdenticalFields",
+        "PopupStoreSalesCounterTests.HeldMaterialFeedbackRemainsStableAcross300Checks",
+        "PopupStoreSalesCounterTests.SameIdFromAnotherCatalogStillCannotEnterCounter",
+        "PopupStoreSalesCounterTests.RepeatedClicksAllowDuplicateMaterialsWithoutReplacingEarlierSlots",
+        "PopupStoreExactOrderMatchTests.RegisteredKindAndIdMatchWithoutSpriteOrEntryObjectIdentity",
+        "PopupStoreExactOrderMatchTests.RepeatedMatchersReuseValidatedCatalogAndInvalidateOnRuntimeEdits",
+        "PopupStoreExactOrderMatchTests.QueryUsesDisplayedCustomerAndMaterialSnapshotsUntilTheOrdersAreActuallyRefreshed",
+        "PopupStoreExactOrderMatchTests.RepeatedExactQueriesDoNotChangeCounterOrdersRingsFeedbackAccountOrDisabledPacking",
+        "PopupStoreOrderMatchTests.ActualWrongMiddleClickStillMarksLaterRequiredMaterialsByQuantity",
+        "PopupStoreOrderMatchTests.RepeatedPlushClicksExtendOnlyTheMatchingCustomerAndDoNotDuplicateFeedback",
+        "PopupStoreUnorderedPackingTests.IdentityUsesKindAndOrdinalIdInsteadOfSpriteOrObjectIdentity",
+        "PopupStoreUnorderedPackingTests.NullInputsMissingCatalogAndInvalidCanonicalOrdersAreRejected",
+        "PopupStoreUnorderedPackingTests.MaskRejectsNullOrForgedMaterialsAndTreatsEachOrderIndependently",
+        "PopupStoreUnorderedPackingTests.ThreeConcurrentOrdersPackOneRecipientAndRejectReentry",
+        "PopupStoreUnorderedPackingTests.SelectedRecipientExpiringOnFinalClockSampleRejectsWithoutRetargeting",
+        "PopupStoreUnorderedPackingTests.ActualProgressIsUnorderedSilentOnExcessClearAndRefresh",
+        "PopupStorePackingTests.RefillingACompletedOrderCannotPackItAgain",
+        "PopupStorePackingTests.RapidRepeatedButtonClicksConsumeAndCompleteOnlyOnce",
+        "PopupStorePackingTests.PackingRequeriesTheCurrentCounterInsteadOfReusingAPreviousSingleResult",
+        "PopupStorePackingTests.ReceiptsAreImmutableUniqueAndDeliveredOnlyOnceInCommitOrder"
+    };
     private const string SaveWatchSingle = "run-save-watch-single";
     private const string SaveWatchResponse = "run-save-watch-response";
     private const string SaveWatchAccount = "run-save-watch-account";
@@ -447,6 +478,8 @@ public static partial class PopupStoreVerificationRunner
             else AssetDatabase.Refresh();
         }
         else if (request == "ui-apply") RunApprovedUiOperation("PopupStoreApprovedUiIntegration", "Apply", null);
+        else if (request == "verify-final-android") RunApprovedUiOperation("UiSpriteOptimizationAudit", "VerifyFinalAndroidSizeOptimizations", null);
+        else if (request == "apply-final-android") RunApprovedUiOperation("UiSpriteOptimizationAudit", "ApplyFinalAndroidSizeOptimizations", null);
         else if (request == "ui03-evidence") RunApprovedUiOperation("PopupStoreFinalGuideEvidence", "Run", null);
         else if (request == "ui04-apply") RunApprovedUiOperation("PopupStoreCleanPartsIntegration", "Apply", null);
         else if (request == "ui04-audit") RunApprovedUiOperation("PopupStoreCleanPartsIntegration", "AuditDependencies", null);
@@ -1471,7 +1504,7 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-reentry" && request != "run-floor3-p0"
                 && request != SaveWatchSingle && request != SaveWatchResponse && request != ServerStability
                 && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch
-                && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != AdSessionExpiry && request != InquirySession && request != GoogleDisplay)
+                && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != AdSessionExpiry && request != InquirySession && request != GoogleDisplay && request != SizeHotpaths && request != FullHotpathRegression)
                 throw new InvalidOperationException("Only explicit popup/server regression requests are supported.");
             _report.preflight = CapturePreflight();
             if (_report.preflight.failures.Length != 0)
@@ -1525,7 +1558,8 @@ public static partial class PopupStoreVerificationRunner
     }
 
     private static string ResultFile(string request)
-        => request == SaveWatchSingle ? "result-save-watch-single.json"
+        => request == FullHotpathRegression ? "result-popup-hotpaths.json"
+            : request == SaveWatchSingle ? "result-save-watch-single.json"
             : request == SaveWatchResponse ? "result-save-watch-response.json"
             : request == SaveWatchAccount ? "result-save-watch-account.json"
             : request == SaveWatchPopup ? "result-save-watch-popup.json"
@@ -1543,16 +1577,21 @@ public static partial class PopupStoreVerificationRunner
     {
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
-        bool targeted = request == SaveWatchSingle || request == SaveWatchResponse || request == ServerStability
+        bool targeted = request == SizeHotpaths || request == SaveWatchSingle || request == SaveWatchResponse || request == ServerStability
             || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == AdSessionExpiry || request == InquirySession || request == GoogleDisplay;
-        string[] expectedMethods = request == SaveWatchSingle ? new[] { ReentryTest }
+        string[] expectedMethods = request == SizeHotpaths ? SizeHotpathMethods
+            : request == SaveWatchSingle ? new[] { ReentryTest }
             : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
             : request == SaveWatchAccount ? new[] { SaveWatchMethods[3] }
             : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] }
             : request == ServerStability ? StabilityMethods
             : request == MailWatch ? MailWatchMethods : request == ErrorHandling ? ErrorHandlingMethods
             : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : request == AdSessionExpiry ? AdSessionExpiryMethods : request == InquirySession ? InquirySessionMethods : request == GoogleDisplay ? GoogleDisplayMethods : null;
-        var selected = request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
+        var selected = request == FullHotpathRegression ? new[] { "PopupStoreMaterialTests", "PopupStoreSalesCounterTests",
+                "PopupStoreExactOrderMatchTests", "PopupStoreOrderMatchTests", "PopupStoreUnorderedPackingTests", "PopupStorePackingTests" }
+            : request == SizeHotpaths ? new[] { "ThirdFloorApprovedArtTests", "PopupStoreMaterialTests", "PopupStoreSalesCounterTests",
+                "PopupStoreExactOrderMatchTests", "PopupStoreOrderMatchTests", "PopupStoreUnorderedPackingTests", "PopupStorePackingTests" }
+            : request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
             : request == ServerStability ? new[] { "IapPurchaseFlowTests", "ResumeTokenCheckTests", "ServerUtcClockTests" }
             : request == GoogleDisplay ? new[] { "StaffStageMigrationCollectionTests", "StageWaitingSaveGuardTests" }
             : request == AdSessionExpiry ? new[] { "AdvertisementSessionExpiryTests" }

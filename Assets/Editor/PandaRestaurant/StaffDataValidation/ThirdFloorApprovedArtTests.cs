@@ -52,6 +52,38 @@ public sealed class ThirdFloorApprovedArtTests
     }
 
     [Test]
+    public void FinalTextureNormalizationOnlyIgnoresReviewedEmptyFieldSpaces()
+    {
+        const string baseline = "  spriteSheet:\n    customData:\n    indices:\n"
+            + "    spritePivot: {x: 0.5, y: 0}\n  mipmapLimitGroupName:\n"
+            + "  assetBundleName:\n  assetBundleVariant:\n  spritePixelsToUnits: 100\n";
+        string spaced = baseline.Replace("customData:\n", "customData: \n").Replace("indices:\n", "indices:  \n")
+            .Replace("mipmapLimitGroupName:\n", "mipmapLimitGroupName: \n")
+            .Replace("assetBundleName:\n", "assetBundleName: \n").Replace("assetBundleVariant:\n", "assetBundleVariant: \n");
+        string normalized = UiSpriteOptimizationAudit.NormalizeFinalTextureMeta(baseline);
+        Assert.That(UiSpriteOptimizationAudit.NormalizeFinalTextureMeta(spaced), Is.EqualTo(normalized));
+        Assert.That(UiSpriteOptimizationAudit.NormalizeFinalTextureMeta(spaced.Replace("indices:  \n", "indices: 1\n")), Is.Not.EqualTo(normalized));
+        Assert.That(UiSpriteOptimizationAudit.NormalizeFinalTextureMeta(spaced.Replace("spritePixelsToUnits: 100", "spritePixelsToUnits: 101")), Is.Not.EqualTo(normalized));
+        Assert.That(UiSpriteOptimizationAudit.NormalizeFinalTextureMeta(spaced.Replace("customData: \n", "customData:\t\n")), Is.Not.EqualTo(normalized));
+    }
+
+    [Test]
+    public void FinalAudioOverrideValidationRejectsUnexpectedPlatformsAndMalformedBlocks()
+    {
+        const string empty = "  platformSettingOverrides: {}\n";
+        const string android = "  platformSettingOverrides:\n    Android:\n      serializedVersion: 2\n"
+            + "      loadType: 1\n      sampleRateSetting: 0\n      sampleRateOverride: 44100\n"
+            + "      compressionFormat: 1\n      quality: 0.65\n      conversionMode: 0\n      preloadAudioData: 0\n";
+        Assert.That(UiSpriteOptimizationAudit.ValidFinalAudioOverrides(empty, false), Is.True);
+        Assert.That(UiSpriteOptimizationAudit.ValidFinalAudioOverrides(empty, true), Is.False);
+        Assert.That(UiSpriteOptimizationAudit.ValidFinalAudioOverrides(android, true), Is.True);
+        Assert.That(UiSpriteOptimizationAudit.ValidFinalAudioOverrides(android + "    Android:\n", true), Is.False);
+        Assert.That(UiSpriteOptimizationAudit.ValidFinalAudioOverrides(android + "    iOS:\n", true), Is.False);
+        Assert.That(UiSpriteOptimizationAudit.ValidFinalAudioOverrides(android.Replace("      loadType:", "    loadType:"), true), Is.False);
+        Assert.That(UiSpriteOptimizationAudit.ValidFinalAudioOverrides(android.Replace("quality: 0.65", "quality: NaN"), true), Is.False);
+    }
+
+    [Test]
     public void ActualStage1PrefabHasApprovedSlicesAlignedSeamAndOriginalMapReferences()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode || BackEnd.Backend.IsInitialized || BackEnd.Backend.IsLogin)

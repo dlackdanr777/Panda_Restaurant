@@ -65,12 +65,12 @@ public sealed class PopupStoreMaterialList : MonoBehaviour, IBeginDragHandler, I
             || owner.GetComponentInParent<UIPopupStore>(true) != popup
             || (_editorFilterBound && owner != _editorFilterOwner) || ids == null || ids.Count == 0)
         { error = "An Editor plush filter requires its original local owner and a nonempty ID snapshot."; return false; }
-        if (_catalog == null || !_catalog.TryGetMaterials(_kind, out var approved, out error)) return false;
+        if (_catalog == null || !_catalog.TryGetSortedMaterials(_kind, out var approved, out error)) return false;
         var allowed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in ids)
         {
             bool found = false;
-            foreach (var material in approved) if (material.Id == id) { found = true; break; }
+            for (int i = 0; i < approved.Count; i++) if (approved[i].Id == id) { found = true; break; }
             if (!found || !allowed.Add(id))
             { error = "The Editor plush filter contains an unknown or duplicate ID."; return false; }
         }
@@ -99,7 +99,7 @@ public sealed class PopupStoreMaterialList : MonoBehaviour, IBeginDragHandler, I
 
     public bool Refresh()
     {
-        CancelPendingClick();
+        CancelPendingClick(true);
         IsReady = false;
         MaterialCount = 0;
         if (!ValidateReferences(out string error)) return Reject(error);
@@ -107,8 +107,8 @@ public sealed class PopupStoreMaterialList : MonoBehaviour, IBeginDragHandler, I
         if (_editorFilterBound && _editorFilterOwner == null)
             return Reject("The Editor plush filter owner is no longer available.");
         _desiredMaterials.Clear();
-        foreach (var material in materials)
-            if (EditorMaterialAllowed(material)) _desiredMaterials.Add(material);
+        for (int i = 0; i < materials.Count; i++)
+            if (EditorMaterialAllowed(materials[i])) _desiredMaterials.Add(materials[i]);
 
         var clock = GetComponentInParent<UIPopupStore>(true).GetComponent<PopupStoreBusinessClock>();
         if (_boundScrollRect != _scrollRect || _boundPrevious != _previousButton
@@ -377,11 +377,19 @@ public sealed class PopupStoreMaterialList : MonoBehaviour, IBeginDragHandler, I
         return _counter.TryAdd(item.Material);
     }
 
-    private void CancelPendingClick()
+    private void CancelPendingClick() => CancelPendingClick(false);
+
+    private void CancelPendingClick(bool resetImmediately)
     {
         unchecked { _inputVersion++; }
         foreach (var slot in _slots)
-            if (slot != null) slot.GetComponent<PopupStoreMaterialItem>()?.CancelPressFeedback();
+        {
+            if (slot == null) continue;
+            var input = slot.GetComponent<PopupStoreMaterialItem>();
+            if (input == null) continue;
+            if (resetImmediately) input.ResetPressFeedback();
+            else input.CancelPressFeedback();
+        }
     }
 
     public void OnBeginDrag(PointerEventData eventData)

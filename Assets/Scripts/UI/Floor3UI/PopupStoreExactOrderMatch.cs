@@ -41,7 +41,7 @@ public static class PopupStoreExactOrderMatch
         IReadOnlyList<PopupStoreMaterialEntry> order, IReadOnlyList<PopupStoreMaterialEntry> counter)
     {
         if (order == null || counter == null || order.Count < 3 || order.Count > 5
-            || counter.Count != order.Count || !TryReadCatalog(catalog, out var registered)) return false;
+            || counter.Count != order.Count || catalog == null || !catalog.TryGetRegisteredKinds(out var registered)) return false;
         return MatchesRegisteredOrder(registered, order, counter);
     }
 
@@ -50,7 +50,7 @@ public static class PopupStoreExactOrderMatch
         IReadOnlyList<PopupStoreMaterialEntry> counter)
     {
         if (orders == null || orders.Count == 0 || orders.Count > 3 || counter == null
-            || counter.Count < 3 || counter.Count > 5 || !TryReadCatalog(catalog, out var registered))
+            || counter.Count < 3 || counter.Count > 5 || catalog == null || !catalog.TryGetRegisteredKinds(out var registered))
             return Array.Empty<int>();
 
         var matches = new List<int>();
@@ -59,7 +59,7 @@ public static class PopupStoreExactOrderMatch
         return matches.AsReadOnly();
     }
 
-    private static bool MatchesRegisteredOrder(Dictionary<string, PopupStoreMaterialKind> registered,
+    private static bool MatchesRegisteredOrder(IReadOnlyDictionary<string, PopupStoreMaterialKind> registered,
         IReadOnlyList<PopupStoreMaterialEntry> order, IReadOnlyList<PopupStoreMaterialEntry> counter)
     {
         if (order == null || order.Count < 3 || order.Count > 5 || counter.Count != order.Count) return false;
@@ -76,24 +76,9 @@ public static class PopupStoreExactOrderMatch
         return true;
     }
 
-    private static bool IsRegistered(Dictionary<string, PopupStoreMaterialKind> registered,
+    private static bool IsRegistered(IReadOnlyDictionary<string, PopupStoreMaterialKind> registered,
         PopupStoreMaterialEntry material, PopupStoreMaterialKind expectedKind)
         => material != null && material.Kind == expectedKind && !string.IsNullOrEmpty(material.Id)
             && registered.TryGetValue(material.Id, out var kind) && kind == expectedKind;
 
-    private static bool TryReadCatalog(PopupStoreMaterialCatalog catalog,
-        out Dictionary<string, PopupStoreMaterialKind> registered)
-    {
-        registered = null;
-        if (catalog == null) return false;
-        var entriesById = new Dictionary<string, PopupStoreMaterialKind>(StringComparer.Ordinal);
-        foreach (var kind in new[] { PopupStoreMaterialKind.Plush, PopupStoreMaterialKind.Box, PopupStoreMaterialKind.Ribbon })
-        {
-            // TryGetMaterials retains the existing full-catalog validation and registered ID policy.
-            if (!catalog.TryGetMaterials(kind, out var entries, out _)) return false;
-            foreach (var entry in entries) entriesById.Add(entry.Id, kind);
-        }
-        registered = entriesById;
-        return true;
-    }
 }

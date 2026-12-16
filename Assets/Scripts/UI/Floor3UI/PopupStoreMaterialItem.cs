@@ -114,7 +114,7 @@ public sealed class PopupStoreMaterialItem : MonoBehaviour, IPointerDownHandler,
         _visual.SetPressScale(_feedbackScale);
     }
 
-    private void ResetPressFeedback()
+    internal void ResetPressFeedback()
     {
         _pressed = false;
         _pointerHeld = false;
