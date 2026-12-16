@@ -111,6 +111,220 @@ public static class UiSpriteOptimizationAudit
             return BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
     }
 
+    private sealed class FinalTexture
+    {
+        public readonly string path, guid, sourceHash, importerHash, androidHash, prefab;
+        public readonly int maxSize;
+        public readonly TextureImporterFormat format;
+        public FinalTexture(string path, string guid, string sourceHash, string importerHash, string androidHash,
+            string prefab, int maxSize, TextureImporterFormat format)
+        {
+            this.path = path; this.guid = guid; this.sourceHash = sourceHash; this.importerHash = importerHash;
+            this.androidHash = androidHash; this.prefab = prefab; this.maxSize = maxSize; this.format = format;
+        }
+    }
+
+    private sealed class FinalAudio
+    {
+        public readonly string path, guid, sourceHash, importerHash;
+        public readonly float originalQuality, targetQuality;
+        public FinalAudio(string path, string guid, string sourceHash, string importerHash, float originalQuality, float targetQuality)
+        {
+            this.path = path; this.guid = guid; this.sourceHash = sourceHash; this.importerHash = importerHash;
+            this.originalQuality = originalQuality; this.targetQuality = targetQuality;
+        }
+    }
+
+    private static readonly FinalTexture[] FinalTextures = {
+        new FinalTexture("Assets/Resources/UI/PopupStore/Account/PopupStoreTutorialGameplayV4.png",
+            "2795940da5f54df2b7ada5724ef8c925", "c4f8ec300027a484c7446a940609415c0f142b13e5b11adbcc78463aa60a973a",
+            "5ab620ff6f70d1f485885e073355c4470dde780e38e346bf0b12b0dd4c209536",
+            "96553a3754bed84ff68bb777fe5c496c120b3696bf266ab456a23c54ee1b5972",
+            "Assets/Resources/UI/PopupStore/Account/PopupStorePhasePreviewView.prefab", 2048, TextureImporterFormat.ASTC_4x4),
+        new FinalTexture("Assets/Sprites/PopupStore/Tickets/PopupStore_MiniGameTicket.png",
+            "83b9fda091ad4a7b901868ae52928f29", "d211dcad474696f91efaca5ad4cbf3e14f77fa94f9d62523b54798ba02e02bf3",
+            "da7f9cab1ef118bc16db655df5716600b1e8e4476d79337db930c9834dd06258",
+            "b4cec463f3f812a0afc21557221c20dd36e5620b6f47b79c99512c054fb8ab68",
+            "Assets/Resources/UI/PopupStore/Account/PopupStorePhasePreviewView.prefab", 1024, TextureImporterFormat.ASTC_6x6),
+        new FinalTexture("Assets/Sprites/3층/FairyHouse/3F_FairyHouse_Standalone_Transparent.png",
+            "f1840f21777246c69712c0da3f1a3420", "d3a92c27a8b5aa35ae09f25c9753c5bead86cd4eef60d94463d66f6a6a6a4a9e",
+            "2a092e0c821259ccf78fa8e9292893c708c0f29ca916328509b5723a1cb08df3",
+            "b4cec463f3f812a0afc21557221c20dd36e5620b6f47b79c99512c054fb8ab68",
+            "Assets/Prefabs/Floor3/ThirdFloorFairyHouse.prefab", 1024, TextureImporterFormat.ASTC_6x6)
+    };
+
+    private static readonly FinalAudio[] FinalAudioClips = {
+        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_01_일반 낮,해질녘,.mp3", "1cbc4157d9944454990c073b7ba01970", "3ea9bb77b77d3dfb9a7f6ed724f3d57264ee0b2ea1a52a7f4a49077512f01209", "859862c179609fd95458359df5c2d53c8897db31bbe12055d0df0c469f81f9a5", .7f, .65f),
+        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_02_비온 저녁,한밤 중.mp3", "5e906ec76c927b149b20aee29a477fbb", "e0f00b7d1b7a0aa4f5034fa9377b5416d853d9052820f7dad8b67ae21ddd9ce8", "3014733cfb9b30da840aebd4e3ad508f651059674520523faccb50712ce9963b", .7f, .65f),
+        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_03_숲 속 밤.mp3", "6cbc6f22faa617041991c6bb587cda99", "6cb877aaf664e78840c4388981c9e0ef79f5791e8ba8416623e1913fed70fcb4", "f4e4ba8a2b3d7eb9603e2327bb0a1f8eb2c4eb1e1e39465751132420e1fbdaad", .7f, .65f),
+        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_04_비오는날.mp3", "3eae3e2c82af4f542b2b1e2788dafa89", "ecf2d1068ead2189b7d6107e78799de87b369602eaf631f072784972bd1a5712", "f1bcaa1c5a1c9943b9a1eca958d158e2a430fb22b0bcda99fa98556c43f0e2a2", .7f, .65f),
+        new FinalAudio("Assets/Sound/Stage1/배경음/배경음_05_눈오는 날.mp3", "a0bdce3ec07d9164880973c862009c71", "36dc3eb98adab7fe47b025c5b682fdc92d356997d6e4ccc276841d9819e45aa3", "91f8898b88241256def93b403baea200631243dc8edf402ee9d997e20a827962", .7f, .65f),
+        new FinalAudio("Assets/Sound/상점/상점_BGM.mp3", "0fdc2ffc19d87d04f9fca58cc9949c20", "35c5fbdd32fdbca3e47e1466dead0f0e4285a91bc9ad3f6f873a330c87f050b9", "49e4a1972570b137d0dd19fc4fd211612d5e1348b9e2182a976ed73b63ecafa2", .7f, .65f),
+        new FinalAudio("Assets/Sound/캡슐머신/캡슐 머신_BGM.mp3", "488c4161db2eedd4cb1cca8f5a57ade9", "6d3a8d339296f95c344f56f0e059e22dca6b8e3686e286bdd52a8b6aaacbcde9", "c476cd1bf3b0ea04d685e0b1ca046276a60aa51259f4f980b86e4ef663bc3bc9", .7f, .65f),
+        new FinalAudio("Assets/Sound/미니게임/미니게임_BGM.mp3", "fbc95f0d7d782464ab51023ca2e421c2", "078babb2c19cbfaca9f2b123791130a82958f1d206f770368023f3026924b78a", "59b9819ec9dc8d13eebeff3cd7f65abd664d778f13ed138ee14feb147376531d", .9f, .8f)
+    };
+
+    private static readonly Regex AndroidTextureBlock = new Regex(
+        @"(?ms)^  - serializedVersion: [^\n]*\n    buildTarget: Android\n.*?(?=^  - serializedVersion:|^  spriteSheet:)");
+    private static readonly Regex AudioOverridesBlock = new Regex(
+        @"(?ms)^  platformSettingOverrides:.*?\n(?=  forceToMono:)");
+
+    private static string NormalizedMeta(string path)
+        => File.ReadAllText(path + ".meta").Replace("\r\n", "\n").TrimStart('\uFEFF');
+
+    private static void ValidateSource(string path, string guid, string sourceHash)
+    {
+        if (AssetDatabase.AssetPathToGUID(path) != guid || HashBytes(File.ReadAllBytes(path)) != sourceHash)
+            throw new InvalidOperationException("Source or GUID changed: " + path);
+    }
+
+    internal static bool SameAudioSettingsExceptQuality(AudioImporterSampleSettings a, AudioImporterSampleSettings b)
+        => a.loadType == b.loadType && a.sampleRateSetting == b.sampleRateSetting
+            && a.sampleRateOverride == b.sampleRateOverride && a.compressionFormat == b.compressionFormat
+            && a.conversionMode == b.conversionMode && a.preloadAudioData == b.preloadAudioData;
+
+    internal static void ValidateFinalAndroidAssets(bool requireApplied)
+    {
+        foreach (var item in FinalTextures)
+        {
+            ValidateSource(item.path, item.guid, item.sourceHash);
+            string meta = NormalizedMeta(item.path);
+            var matches = AndroidTextureBlock.Matches(meta);
+            if (matches.Count != 1 || HashBytes(Encoding.UTF8.GetBytes(AndroidTextureBlock.Replace(meta, ""))) != item.importerHash
+                || HashBytes(Encoding.UTF8.GetBytes(Regex.Replace(matches[0].Value,
+                    @"(?m)^    (textureFormat|textureCompression|overridden): .*$", "    $1: *"))) != item.androidHash)
+                throw new InvalidOperationException("Unexpected non-target texture settings: " + item.path);
+            if (!File.ReadAllText(item.prefab).Contains("fileID: 21300000, guid: " + item.guid))
+                throw new InvalidOperationException("Prefab sprite reference changed: " + item.prefab);
+            if (item.guid == "83b9fda091ad4a7b901868ae52928f29"
+                && !File.ReadAllText("Assets/Editor/PandaRestaurant/StaffDataValidation/UI/PopupStorePhasePreviewView.prefab")
+                    .Contains("fileID: 21300000, guid: " + item.guid))
+                throw new InvalidOperationException("Editor preview ticket reference changed: " + item.path);
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(item.path);
+            if (sprite == null || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(sprite, out string guid, out long fileId)
+                || guid != item.guid || fileId != 21300000)
+                throw new InvalidOperationException("Sprite identity changed: " + item.path);
+            var importer = AssetImporter.GetAtPath(item.path) as TextureImporter;
+            if (importer == null || importer.GetDefaultPlatformTextureSettings().maxTextureSize != item.maxSize)
+                throw new InvalidOperationException("Unexpected default texture settings: " + item.path);
+            var android = importer.GetPlatformTextureSettings("Android");
+            if (android.maxTextureSize != item.maxSize || (requireApplied && !android.overridden)
+                || (android.overridden && (android.format != item.format || android.textureCompression != TextureImporterCompression.Compressed))
+                || (!android.overridden && (android.format != TextureImporterFormat.Automatic
+                    || android.textureCompression != (item.format == TextureImporterFormat.ASTC_4x4
+                        ? TextureImporterCompression.Compressed : TextureImporterCompression.Uncompressed))))
+                throw new InvalidOperationException("Unexpected Android texture settings: " + item.path);
+            if (android.overridden && EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android)
+            {
+                var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(item.path);
+                var expected = item.format == TextureImporterFormat.ASTC_4x4 ? TextureFormat.ASTC_4x4 : TextureFormat.ASTC_6x6;
+                if (texture == null || texture.format != expected)
+                    throw new InvalidOperationException("Unexpected imported Android texture format: " + item.path);
+            }
+        }
+        foreach (var item in FinalAudioClips)
+        {
+            ValidateSource(item.path, item.guid, item.sourceHash);
+            string meta = NormalizedMeta(item.path);
+            var overrides = AudioOverridesBlock.Matches(meta);
+            if (overrides.Count != 1
+                || HashBytes(Encoding.UTF8.GetBytes(AudioOverridesBlock.Replace(meta, "  platformSettingOverrides: {}\n"))) != item.importerHash)
+                throw new InvalidOperationException("Unexpected non-Android audio settings: " + item.path);
+            var platformKeys = Regex.Matches(overrides[0].Value, @"(?m)^    ([^:\n]+):");
+            if (platformKeys.Count > 1 || (platformKeys.Count == 1 && platformKeys[0].Groups[1].Value != "Android"))
+                throw new InvalidOperationException("Unexpected audio platform override: " + item.path);
+            var importer = AssetImporter.GetAtPath(item.path) as AudioImporter;
+            if (importer == null) throw new InvalidOperationException("Missing audio importer: " + item.path);
+            var defaults = importer.defaultSampleSettings;
+            if (defaults.compressionFormat != AudioCompressionFormat.Vorbis || defaults.loadType != AudioClipLoadType.CompressedInMemory
+                || !Mathf.Approximately(defaults.quality, item.originalQuality) || importer.forceToMono)
+                throw new InvalidOperationException("Unexpected default audio settings: " + item.path);
+            bool overridden = importer.ContainsSampleSettingsOverride("Android");
+            if (overridden != (platformKeys.Count == 1))
+                throw new InvalidOperationException("Audio importer and metadata disagree about Android override: " + item.path);
+            if (requireApplied && !overridden) throw new InvalidOperationException("Missing Android override: " + item.path);
+            if (overridden)
+            {
+                var android = importer.GetOverrideSampleSettings("Android");
+                if (!SameAudioSettingsExceptQuality(defaults, android) || float.IsNaN(android.quality)
+                    || android.quality < 0 || android.quality > item.targetQuality + .0001f)
+                    throw new InvalidOperationException("Unexpected Android audio override: " + item.path);
+            }
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(item.path);
+            if (clip == null || clip.channels != 2 || clip.frequency <= 0 || clip.samples <= 0)
+                throw new InvalidOperationException("Expected a valid stereo audio clip: " + item.path);
+        }
+    }
+
+    [MenuItem("Tools/Panda Restaurant/UI Optimization/Apply Final Android Size Optimizations")]
+    public static void ApplyFinalAndroidSizeOptimizations()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating
+            || BackEnd.Backend.IsInitialized || BackEnd.Backend.IsLogin || GachaReviewTestRunner.IsRunning
+            || GachaCollectionFairyReviewCapture.IsRunning)
+            throw new InvalidOperationException("Android optimization requires idle, SDK-free Edit Mode.");
+        if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
+            throw new InvalidOperationException("Select Android manually before applying Android optimization.");
+        var witness = GachaCollectionPreviewSceneWitness.Capture();
+        ValidateFinalAndroidAssets(false);
+        var compressedSize = typeof(AudioImporter).GetProperty("compSize", BindingFlags.Instance | BindingFlags.NonPublic);
+        if (compressedSize == null) throw new MissingMemberException("Unity AudioImporter Inspector compressed size is unavailable.");
+        var spriteIdentities = FinalTextures.Select(item => {
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(item.path);
+            return (sprite.rect, sprite.pivot, sprite.border, sprite.pixelsPerUnit);
+        }).ToArray();
+        int changed = 0;
+        foreach (var item in FinalTextures)
+        {
+            var importer = (TextureImporter)AssetImporter.GetAtPath(item.path);
+            var android = importer.GetPlatformTextureSettings("Android");
+            if (android.overridden) continue;
+            android.overridden = true;
+            android.format = item.format;
+            android.textureCompression = TextureImporterCompression.Compressed;
+            importer.SetPlatformTextureSettings(android);
+            importer.SaveAndReimport();
+            changed++;
+        }
+        Directory.CreateDirectory("Logs/UiSpriteOptimization");
+        foreach (var item in FinalAudioClips)
+        {
+            var importer = (AudioImporter)AssetImporter.GetAtPath(item.path);
+            if (importer.ContainsSampleSettingsOverride("Android")) continue;
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(item.path);
+            int channels = clip.channels, frequency = clip.frequency, samples = clip.samples;
+            int before = (int)compressedSize.GetValue(importer);
+            var settings = importer.defaultSampleSettings;
+            settings.quality = item.targetQuality;
+            if (!importer.SetOverrideSampleSettings("Android", settings))
+                throw new InvalidOperationException("Could not set Android audio override: " + item.path);
+            importer.SaveAndReimport();
+            changed++;
+            importer = (AudioImporter)AssetImporter.GetAtPath(item.path);
+            clip = AssetDatabase.LoadAssetAtPath<AudioClip>(item.path);
+            if (clip == null || clip.channels != channels || clip.frequency != frequency || clip.samples != samples)
+                throw new InvalidOperationException("Audio channel, sample rate or duration changed: " + item.path);
+            int after = (int)compressedSize.GetValue(importer);
+            string line = DateTime.UtcNow.ToString("O") + "\t" + item.path + "\t" + before + "\t" + after
+                + "\t" + channels + "\t" + frequency + "\t" + samples;
+            File.AppendAllText("Logs/UiSpriteOptimization/final-android-audio-sizes.tsv", line + Environment.NewLine);
+            Debug.Log("ANDROID_AUDIO_INSPECTOR_COMPRESSED_BYTES: " + line);
+            if (before <= 0 || after <= 0 || after >= before)
+                Debug.LogWarning("Audio Inspector compressed size is unavailable or did not decrease: " + item.path);
+        }
+        ValidateFinalAndroidAssets(true);
+        for (int i = 0; i < FinalTextures.Length; i++)
+        {
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(FinalTextures[i].path);
+            var before = spriteIdentities[i];
+            if (sprite.rect != before.rect || sprite.pivot != before.pivot || sprite.border != before.border
+                || sprite.pixelsPerUnit != before.pixelsPerUnit)
+                throw new InvalidOperationException("Imported sprite geometry changed: " + FinalTextures[i].path);
+        }
+        witness.AssertUnchanged("final Android optimization imports");
+        Debug.Log("FINAL_ANDROID_SIZE_OPTIMIZATION_CHANGED: " + changed);
+    }
+
     [MenuItem("Tools/Panda Restaurant/UI Optimization/Audit Project Textures (No Settings Changes)")]
     public static void CaptureTextureInventory()
     {

@@ -25,6 +25,33 @@ public sealed class ThirdFloorApprovedArtTests
     }
 
     [Test]
+    public void FinalAndroidAssetsPreserveReviewedSourcesAndImporterSettings()
+    {
+        UiSpriteOptimizationAudit.ValidateFinalAndroidAssets(true);
+    }
+
+    [Test]
+    public void AudioOverrideComparisonRejectsNonQualityChanges()
+    {
+        var original = new AudioImporterSampleSettings {
+            loadType = AudioClipLoadType.CompressedInMemory, compressionFormat = AudioCompressionFormat.Vorbis,
+            sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate, sampleRateOverride = 44100,
+            quality = .7f, preloadAudioData = false
+        };
+        var changed = original;
+        changed.quality = .65f;
+        Assert.That(UiSpriteOptimizationAudit.SameAudioSettingsExceptQuality(original, changed), Is.True);
+        changed.sampleRateOverride = 22050;
+        Assert.That(UiSpriteOptimizationAudit.SameAudioSettingsExceptQuality(original, changed), Is.False);
+        changed = original;
+        changed.loadType = AudioClipLoadType.Streaming;
+        Assert.That(UiSpriteOptimizationAudit.SameAudioSettingsExceptQuality(original, changed), Is.False);
+        changed = original;
+        changed.preloadAudioData = true;
+        Assert.That(UiSpriteOptimizationAudit.SameAudioSettingsExceptQuality(original, changed), Is.False);
+    }
+
+    [Test]
     public void ActualStage1PrefabHasApprovedSlicesAlignedSeamAndOriginalMapReferences()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode || BackEnd.Backend.IsInitialized || BackEnd.Backend.IsLogin)
