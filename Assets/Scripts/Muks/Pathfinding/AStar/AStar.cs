@@ -138,7 +138,13 @@ namespace Muks.PathFinding.AStar
 
             PathfindingQueue.Instance.Enqueue(() =>
             {
-                var result = PathFinding(selectedMap, correctedStart, correctedEnd, originalStart);
+                List<Vector2> result;
+                try { result = PathFinding(selectedMap, correctedStart, correctedEnd, originalStart); }
+                catch (Exception error)
+                {
+                    Debug.LogError($"[PathfindingQueue] Path calculation failed: {error}");
+                    result = new List<Vector2>();
+                }
                 MainThreadDispatcher.Instance.Enqueue(() => callback(result));
             });
         }

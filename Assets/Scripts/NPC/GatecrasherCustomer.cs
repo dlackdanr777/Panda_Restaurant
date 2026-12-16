@@ -56,8 +56,9 @@ public class GatecrasherCustomer : Customer
     private bool _pendingDeparture = false; // 타이머 만료 후 훔치기 완료 대기 중
 
 
-    private void OnDisable()
+    protected override void OnDisable()
     {
+        base.OnDisable();
         if(_tween != null)
             _tween.TweenStop();
 

@@ -319,6 +319,10 @@ public class NormalCustomer : Customer
 
     protected override IEnumerator MoveRoutine(List<Vector2> nodeList, Action onCompleted = null)
     {
+        int sequence = MovementSequenceId;
+        int routineId = CurrentMovementRoutineId;
+        bool stairs = _isStairsMove;
+        if (!IsCurrentMoveRoutine(sequence, routineId)) yield break;
         _path = nodeList;
 
         if (1 < nodeList.Count)
@@ -336,6 +340,7 @@ public class NormalCustomer : Customer
             
             while (true)
             {
+                if (!IsCurrentMoveRoutine(sequence, routineId)) yield break;
                 currentPos = _moveObj.transform.position;
                 
                 // 거리 제곱 계산 (GC 없음)
@@ -385,15 +390,7 @@ public class NormalCustomer : Customer
             }
         }
 
-        ChangeState(CustomerState.Idle);
-        SetSpriteDir(_moveEndDir);
-        onCompleted?.Invoke();
-
-        if (_isStairsMove)
-            yield break;
-
-        _moveCompleted?.Invoke();
-        _moveCompleted = null;
+        FinishMoveRoutine(sequence, routineId, stairs, onCompleted);
     }
 
     private void StopCoroutines()
@@ -458,7 +455,7 @@ public class NormalCustomer : Customer
         InvalidateMovement(true);
     }
 
-    private void OnDisable()
+    protected override void OnDisable()
     {
         InvalidateVisit();
         StopCoroutines();
