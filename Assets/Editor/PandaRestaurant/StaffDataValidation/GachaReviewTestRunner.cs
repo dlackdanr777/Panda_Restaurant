@@ -276,7 +276,7 @@ public static class GachaReviewTestRunner
                 Debug.Log("STAFF_FULL92_INVENTORY_COMPLETED");
             }
             else if (command == "ui-sprite-consolidate") UiSpriteOptimizationAudit.ConsolidateVerifiedWallpapers();
-            else if (command == "ui-refresh" || command == "ui-deferred-refresh"
+            else if (command == "ui-book" || command == "ui-refresh" || command == "ui-deferred-refresh"
                 || command == "ui-sprite-baseline" || command == "ui-sprite")
             {
                 _customerUse = true;
@@ -285,7 +285,7 @@ public static class GachaReviewTestRunner
             else if (command == "known-fever") CheckKnownFeverAssertion();
             else if (command == "run") Begin("all");
             else if (command == "economy" || command == "fairy" || command == "ui" || command == "tokens") Begin(command);
-            else throw new InvalidOperationException("Use inspect, economy, fairy, ui, tokens, run, staff-ai, party-movement, customer-unlock, ui-refresh, ui-deferred-refresh, kitchen-apk, or known-fever for the related review tests.");
+            else throw new InvalidOperationException("Use inspect, economy, fairy, ui, tokens, run, staff-ai, party-movement, customer-unlock, ui-book, ui-refresh, ui-deferred-refresh, kitchen-apk, or known-fever for the related review tests.");
         }
         catch (Exception error)
         {
@@ -373,6 +373,7 @@ public static class GachaReviewTestRunner
             "CustomerPartyServingTests", "CustomerTableUseRegressionTests", "CustomerVisitPartyTests",
             "ManagerFloorGuideTests", "FirstTutorialCustomerFloorTests", "StaffAiLifecycleTests" };
         if (_group == "ui-refresh") fixtures = new[] { "UIRefreshRegressionTests", "StaffStageMigrationCollectionTests", "StaffAiShutdownTests" };
+        if (_group == "ui-book") fixtures = new[] { "UIRefreshRegressionTests" };
         if (_group == "ui-sprite-baseline") fixtures = new[] { "UIRefreshRegressionTests", "QuestShortcutRoutingTests", "DiamondConsumerRegressionTests" };
         if (_group == "ui-sprite") fixtures = new[] { "FurnitureKitchenRefreshTests", "UIRefreshRegressionTests", "QuestShortcutRoutingTests", "DiamondConsumerRegressionTests" };
         if (_group == "ui-sprite-regression") fixtures = new[] { "PopupStoreApprovedUiTests", "DefaultTableRenderingTests", "UiPerformanceLogicTests" };
@@ -414,6 +415,9 @@ public static class GachaReviewTestRunner
                     || (name == "CustomerPartyOrderTests" && method.Name == "AuthoredBubbleSizeAndOffsets_PersistThroughTemporaryPrefabReloadAndFurnitureRefresh")
                     || (name == "CustomerNaturalPartyTests" && method.Name == "TempSettingsAsset_ReloadAffectsNewSpawnOnly_AndNeverChangesDelivery"))) continue;
                 if (selectedMethod != null && method.Name != selectedMethod) continue;
+                if (_group == "ui-book" && !method.Name.StartsWith("Customer", StringComparison.Ordinal)
+                    && !method.Name.StartsWith("Book", StringComparison.Ordinal)
+                    && !method.Name.StartsWith("Subscriptions_", StringComparison.Ordinal)) continue;
                 if (_group == "customer-unlock" && name == "UIRefreshRegressionTests"
                     && !method.Name.StartsWith("Customer", StringComparison.Ordinal)
                     && !method.Name.StartsWith("BookReopen_", StringComparison.Ordinal)) continue;
@@ -657,6 +661,7 @@ public static class GachaReviewTestRunner
         if (_group == "staff-ai") report.scope = "Selected Staff AI lifecycle and directly related customer NUnit regressions on the main Editor thread, NumberOfTestWorkers=0, using the existing disposable in-memory PreviewScene and scene/dirty/Selection/Undo witness. No scene save, scene replacement, Play transition, SDK/login or production backend call. The saved-asset roundtrip methods CounterInspectorSpacing_SurvivesSavedReloadAndFoodRefresh, AuthoredBubbleSizeAndOffsets_PersistThroughTemporaryPrefabReloadAndFurnitureRefresh and TempSettingsAsset_ReloadAffectsNewSpawnOnly_AndNeverChangesDelivery are excluded because this review permits memory instances only. Direct decision and callback tests do not establish real PlayerLoop or OS input behavior. Known Fever assertion #52 is checked separately and is not included in these totals.";
         if (_group == "party-movement") report.scope = "Party movement failure regressions and existing party, single-customer and staff guide tests on the main Editor thread in a disposable in-memory PreviewScene. Actual AStar jobs, game commands and captured movement callbacks are advanced explicitly. No user scene save/replacement, saved verification Scene/Prefab copies, Play transition, SDK/login or production backend calls. Asset-roundtrip tests are excluded. This does not verify real-time PlayerLoop movement or device input.";
         if (_group == "ui-refresh") report.scope = "Staff and pictorial book UI commands, selection, dirty-state coalescing, activation and subscription lifetime regressions plus existing staff shop/quest navigation and teardown tests. Original Stage1 UI is read in disposable in-memory PreviewScenes; isolated event/data fixtures restore their original state. No user scene save/replacement, saved verification Scene/Prefab copies, real SDK/login, production backend, ads or payments. These are functional regressions, not CPU/GC or device benchmarks.";
+        if (_group == "ui-book") report.scope = "Pictorial book slots, customer tabs, notifications and subscription lifetime in isolated memory.";
         if (_group == "customer-unlock") report.scope = "Customer unlock initialization, coin/score/recipe/item events and actual UserInfo restoration from a memory SDK envelope, plus existing single/natural-pair, encounter, visit-count and customer book regressions. SDK-free Edit Mode with isolated data/events and the existing in-memory PreviewScene witness. Asset-roundtrip tests are excluded. No user scene save/replacement, saved Scene/Prefab copies, real login, server save, ads or payments. Event subscription counts are not Main Thread/GC or Android profiling.";
         if (_group == "kitchen-apk") report.scope = "Kitchen Resources Sprite identity, production CSV catalog, shop portrait/preview binding and shelf SetData on all three original Stage1 floor placements. Static catalog and ownership/equipment fixtures are memory-only and restored. User Scene/dirty/Selection/Undo witnesses must match. No Scene save/replacement, Play Mode, account load/save, SDK/login, ads or payments. This does not verify device image quality or animated floor transitions.";
         report.success = string.IsNullOrEmpty(_error) && report.total > 0 && report.failed == 0 && report.skipped == 0 && report.inconclusive == 0;

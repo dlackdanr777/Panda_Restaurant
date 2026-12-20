@@ -23,13 +23,6 @@ public class UIStatusPreview : MonoBehaviour
     private UpgradeType _upgradeType;
     public void Init()
     {
-        for (int i = 0; i < 20; ++i)
-        {
-            UIStatusPreviewSlot slot = Instantiate(_slotPrefab, _slotParent);
-            slot.Init(OnSlotButtonClicked);
-            slot.gameObject.SetActive(false);
-            _slots.Add(slot);
-        }
         _itemPreview.Init();
     }
 

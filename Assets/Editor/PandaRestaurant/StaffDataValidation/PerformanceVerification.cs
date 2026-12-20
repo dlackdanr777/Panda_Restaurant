@@ -33,7 +33,7 @@ public sealed partial class CustomerPartyStage1Preview
     }
 }
 
-// Temp/PerformanceVerification/request.txt = run. Only the original memory Play owns the scene.
+// request.txt: book-before / book-after for the isolated book run, book-first for a fresh Play probe.
 [InitializeOnLoad]
 internal static class PerformanceVerification
 {
@@ -41,7 +41,8 @@ internal static class PerformanceVerification
     private const string Key = CustomerPartyManualPlayBootstrap.PerformanceKey;
     private const string ModeKey = Key + ".Mode";
     private static string Mode => SessionState.GetString(ModeKey, "run");
-    private static string Dir => Mode == "run" ? Root : Root + Mode + "/";
+    private static bool BookMode => Mode.StartsWith("book-", StringComparison.Ordinal);
+    private static string Dir => Mode == "run" ? Root : BookMode ? Root + "PictorialBook/" : Root + Mode + "/";
     private const int Capacity = 32768;
     private static readonly List<Counter> Counters = new List<Counter>();
     private static readonly float[] Frames = new float[Capacity];
@@ -88,6 +89,16 @@ internal static class PerformanceVerification
         public List<string> errors = new List<string>(), unavailable = new List<string>(), available = new List<string>();
         public List<Row> rows = new List<Row>();
         public List<Trace> traces = new List<Trace>();
+        public List<BookCost> bookCosts = new List<BookCost>();
+    }
+
+    [Serializable]
+    private sealed class BookCost
+    {
+        public string phase, name;
+        public int calls;
+        public double ms, peak;
+        public long bytes;
     }
 
     [Serializable]
@@ -106,6 +117,7 @@ internal static class PerformanceVerification
         public int objects, tweens, tweenComponents, customers, staff, teams, waiting, fairies, fairyPool, births;
         public int customerPool, smokePool, uiPool, coins, garbage, callsCreated, guides;
         public long managedBytes, totalAllocatedBytes;
+        public int gachaSlots, customerSlots, statusSlots, previewSlots, activeSlots;
     }
 
     [Serializable]
@@ -181,7 +193,8 @@ internal static class PerformanceVerification
         _nextPoll = EditorApplication.timeSinceStartup + 1;
         if (!File.Exists(Root + "request.txt")) return;
         string request = File.ReadAllText(Root + "request.txt").Trim();
-        if (request != "run" && request != "fairies" && request != "empty") return;
+        if (request != "run" && request != "fairies" && request != "empty"
+            && request != "book-before" && request != "book-after" && request != "book-first") return;
         File.Delete(Root + "request.txt");
         SessionState.SetString(ModeKey, request);
         Directory.CreateDirectory(Dir);
@@ -213,6 +226,7 @@ internal static class PerformanceVerification
         _report.originalBackground = Application.runInBackground;
         Application.runInBackground = true;
         _report.backgroundApplied = true;
+        if (BookMode) BookSample.Record = RecordBook;
         Application.logMessageReceived += Log;
         Save();
     }
@@ -249,6 +263,12 @@ internal static class PerformanceVerification
         if (!_stopping) _report.status = "INTERRUPTED";
         _stopping = true;
         Application.logMessageReceived -= Log;
+        if (BookMode)
+        {
+            BookSample.Record = null;
+            Canvas.preWillRenderCanvases -= BeforeCanvas;
+            Canvas.willRenderCanvases -= AfterCanvas;
+        }
         if (_report.backgroundApplied) Application.runInBackground = _report.originalBackground;
         if (_profiling) ProfilerDriver.enabled = false;
         if (_customers) { _customers.OnAddCustomerHandler -= Created; _customers.OnGuideCustomerHandler -= Guided; }
@@ -270,6 +290,8 @@ internal static class PerformanceVerification
                 : _report.errors.Count > 0 || _report.unavailable.Count > 0 ? "PARTIAL" : "COMPLETE";
             else if (_report.status == "STARTING" || _report.status == "RUNNING") _report.status = "INTERRUPTED";
             Save();
+            if (BookMode && _report.restored && (_report.status == "COMPLETE" || _report.status == "PARTIAL"))
+                File.Copy(Dir + "result.json", Dir + (Mode == "book-first" ? _report.id : Mode.Substring(5)) + ".json", true);
         }
         finally
         {
@@ -343,7 +365,7 @@ internal static class PerformanceVerification
     {
         var active = Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None);
         var tweens = Object.FindObjectsByType<TweenData>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        return new Snapshot {
+        var snapshot = new Snapshot {
             objects = active.Length, tweens = tweens.Count(x => x.isActiveAndEnabled), tweenComponents = tweens.Length,
             customers = Object.FindObjectsByType<NormalCustomer>(FindObjectsSortMode.None).Length,
             staff = Object.FindObjectsByType<Staff>(FindObjectsSortMode.None).Count(x => x.isActiveAndEnabled && x.StaffData != null),
@@ -356,17 +378,38 @@ internal static class PerformanceVerification
             managedBytes = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong(),
             totalAllocatedBytes = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()
         };
+        if (BookMode)
+        {
+            int Count<T>(Component tab) where T : Component
+            {
+                var slots = ((RectTransform)Field(tab, "_slotParent")).GetComponentsInChildren<T>(true);
+                snapshot.activeSlots += slots.Count(x => x.gameObject.activeInHierarchy);
+                return slots.Length;
+            }
+            snapshot.gachaSlots = Count<UIPictorialBookGachaItemSlot>(Find<UIPictorialBookGachaItem>());
+            snapshot.customerSlots = Count<UICustomerSlot>(Find<UICustomerPictorialBook>());
+            var status = Find<UIStatus>();
+            Count<UIStatusSlot>(status);
+            var preview = (UIStatusPreview)Field(status, "_statusPreview");
+            Count<UIStatusPreviewSlot>(preview);
+            snapshot.statusSlots = ((ICollection)Field(status, "_slots")).Count;
+            snapshot.previewSlots = ((ICollection)Field(preview, "_slots")).Count;
+        }
+        return snapshot;
     }
 
     private static void Discover()
     {
         var handles = new List<ProfilerRecorderHandle>();
         ProfilerRecorderHandle.GetAvailable(handles);
+        bool bookMode = BookMode;
         foreach (var handle in handles)
         {
             var d = ProfilerRecorderHandle.GetDescription(handle);
             string n = d.Name;
-            if (!Requested.Contains(n) && !Prefixes.Any(prefix => n.StartsWith(prefix, StringComparison.Ordinal))) continue;
+            if (!Requested.Contains(n) && !(bookMode && (n == "Layout" || n == "UGUI.Rendering.UpdateBatches"
+                || n == "CanvasUpdateRegistry.PerformUpdate" || n == "Graphic_Rebuild"))
+                && !Prefixes.Any(prefix => n.StartsWith(prefix, StringComparison.Ordinal))) continue;
             if (Counters.Any(c => c.name == n)) continue;
             var recorder = new ProfilerRecorder(handle, Capacity, ProfilerRecorderOptions.SumAllSamplesInFrame);
             if (!recorder.Valid) { recorder.Dispose(); continue; }
@@ -474,6 +517,14 @@ internal static class PerformanceVerification
         _report.height = Screen.height;
         _report.queueLimit = GameManager.Instance.MaxWaitCustomerCount;
         _report.catalogs = $"Furniture={FurnitureDataManager.Instance.GetFurnitureDataList().Count}; Kitchen={KitchenUtensilDataManager.Instance.GetKitchenUtensilDataList().Count}";
+        if (BookMode)
+        {
+            Canvas.preWillRenderCanvases += BeforeCanvas;
+            Canvas.willRenderCanvases += AfterCanvas;
+            yield return Views("PictorialBookUI");
+            if (Mode != "book-first") yield return BookChecks();
+            yield break;
+        }
         ValidateEffects();
         if (Mode != "run")
         {
@@ -558,7 +609,8 @@ internal static class PerformanceVerification
         var hide = DataBind.GetUnityActionValue("Hide" + key);
         if (!_nav.TryGetRegisteredView(name, out var view) || show == null || hide == null)
             throw new InvalidOperationException("Missing navigation: " + name);
-        for (int pass = 0; pass < 2; pass++)
+        int passes = Mode == "book-first" ? 1 : 2;
+        for (int pass = 0; pass < passes; pass++)
         {
             yield return Begin(name + (pass == 0 ? "First" : "Repeat"));
             for (int i = 0; i < (pass == 0 ? 1 : 20); i++)
@@ -596,6 +648,133 @@ internal static class PerformanceVerification
             }
             if (pass != 0) End();
         }
+    }
+
+    private static double _canvasStart;
+    private static void BeforeCanvas() => _canvasStart = Time.realtimeSinceStartupAsDouble;
+    private static void AfterCanvas()
+    {
+        if (_row != null && _canvasStart > 0)
+            RecordBook("Canvas.PreToWill", (Time.realtimeSinceStartupAsDouble - _canvasStart) * 1000, 0);
+        _canvasStart = 0;
+    }
+
+    private static void RecordBook(string name, double ms, long bytes)
+    {
+        string phase = string.IsNullOrEmpty(_report.phase) ? "Startup" : _report.phase;
+        var costs = _report.bookCosts;
+        for (int i = costs.Count - 1; i >= 0; i--)
+        {
+            var cost = costs[i];
+            if (cost.phase != phase || cost.name != name) continue;
+            cost.calls++;
+            cost.ms += ms;
+            cost.peak = Math.Max(cost.peak, ms);
+            cost.bytes += bytes;
+            return;
+        }
+        costs.Add(new BookCost { phase = phase, name = name, calls = 1, ms = ms, peak = ms, bytes = bytes });
+    }
+
+    private static IEnumerator BookChecks()
+    {
+        var book = Find<UIPictorialBook>();
+        var gacha = (UIPictorialBookGachaItem)Field(book, "_uiGachaItem");
+        var customer = (UICustomerPictorialBook)Field(book, "_uiCustomer");
+        var status = (UIStatus)Field(book, "_uiStatus");
+        var show = DataBind.GetUnityActionValue("ShowPictorialBookUI");
+        var hide = DataBind.GetUnityActionValue("HidePictorialBookUI");
+        var tabs = new Component[] { customer, status, gacha };
+        var buttons = new[] { "_customerButton", "_statusButton", "_gachaItemButton" }
+            .Select(n => (Button)Field(book, n)).ToArray();
+        _report.phase = "BookChecks";
+        show();
+        hide();
+        if (book.VisibleState != VisibleState.Appearing) throw new InvalidOperationException("Transition guard");
+        yield return Wait(() => book.VisibleState == VisibleState.Appeared);
+        for (int i = 0; i < 18; i++)
+        {
+            int index = i % 3;
+            if (i < 3) yield return Begin(tabs[index].GetType().Name + "FirstTab");
+            if (i == 3) yield return Begin("BookTabs");
+            buttons[index].onClick.Invoke();
+            _row.operations++;
+            double until = _last + .3;
+            yield return Wait(() => _last >= until);
+            if (!tabs[index].gameObject.activeInHierarchy) throw new InvalidOperationException("Wrong book tab");
+            if (i < 3 || i == 17) End();
+        }
+        var content = (RectTransform)Field(gacha, "_slotParent");
+        var scroll = content.GetComponentInParent<ScrollRect>();
+        var detail = Field(gacha, "_view");
+        var grid = content.GetComponent<GridLayoutGroup>();
+        var items = ItemManager.Instance.GetSortGachaItemDataList();
+        float height = grid.padding.vertical + Mathf.CeilToInt((float)items.Count / grid.constraintCount)
+            * (grid.cellSize.y + grid.spacing.y) - grid.spacing.y;
+        if (Mathf.Abs(content.rect.height - height) > .1f) throw new InvalidOperationException("Wrong content height");
+        yield return Begin("BookScroll");
+        for (int i = 0; i < 21; i++)
+        {
+            scroll.verticalNormalizedPosition = i % 2;
+            yield return null;
+            Sample();
+            _row.operations++;
+        }
+        End();
+        _report.phase = "BookSelection";
+        if (_report.rows.Last().before.gachaSlots != content.childCount) throw new InvalidOperationException("Pool grew");
+        void Select(GachaItemData item)
+        {
+            var slot = content.GetComponentsInChildren<UIPictorialBookGachaItemSlot>()
+                .Single(s => ReferenceEquals(Field(s, "_data"), item));
+            if (((Image)Field(slot, "_itemImage")).sprite != item.Sprite
+                || !RectTransformUtility.RectangleContainsScreenPoint(scroll.viewport,
+                    RectTransformUtility.WorldToScreenPoint(book.GetComponentInParent<Canvas>().worldCamera,
+                        ((RectTransform)slot.transform).TransformPoint(((RectTransform)slot.transform).rect.center)),
+                    book.GetComponentInParent<Canvas>().worldCamera))
+                throw new InvalidOperationException("Stale slot or position: " + item.Id);
+            ((Button)Field(slot, "_slotButton")).onClick.Invoke();
+            if (!ReferenceEquals(Field(detail, "_data"), item) || UserInfo.IsAddNotification(item.Id))
+                throw new InvalidOperationException("Wrong selection or alarm");
+        }
+        Select(items.Last());
+        scroll.verticalNormalizedPosition = 1;
+        yield return null;
+        var original = UserInfo.GachaItemSortType;
+        var changed = original == GradeSortType.NameAscending ? GradeSortType.NameDescending : GradeSortType.NameAscending;
+        yield return Begin("BookSort");
+        UserInfo.ChangeGachaItemSortType(changed);
+        yield return null;
+        Sample();
+        yield return null;
+        Sample();
+        End();
+        _report.phase = "BookHidden";
+        Select(ItemManager.Instance.GetSortGachaItemDataList()[0]);
+        hide();
+        yield return Wait(() => book.VisibleState == VisibleState.Disappeared);
+        CheckFence();
+        UserInfo.ChangeGachaItemSortType(original);
+        UserInfo.AddNotification(items[0].Id);
+        if (!((GameObject)Field(gacha, "_alarm")).activeSelf) throw new InvalidOperationException("Hidden alarm");
+        show();
+        yield return Wait(() => book.VisibleState == VisibleState.Appeared);
+        if (!ReferenceEquals(Field(detail, "_data"), items[0])) throw new InvalidOperationException("Default selection");
+        Select(items[0]);
+        if (((GameObject)Field(gacha, "_alarm")).activeSelf != items.Any(x => UserInfo.IsAddNotification(x.Id)))
+            throw new InvalidOperationException("Alarm not cleared");
+        buttons[0].onClick.Invoke();
+        var normal = CustomerDataManager.Instance.GetCustomerDataList().OfType<NormalCustomerData>()
+            .First(x => UserInfo.GetCustomerEnableState(x));
+        customer.ShowSkinView(normal);
+        yield return null;
+        if (!((Component)Field(customer, "_skinView")).gameObject.activeInHierarchy)
+            throw new InvalidOperationException("Customer skin not shown");
+        customer.HideSkinView();
+        if (!((RectTransform)Field(customer, "_customerScrollView")).gameObject.activeInHierarchy)
+            throw new InvalidOperationException("Customer list not restored");
+        hide();
+        yield return Wait(() => book.VisibleState == VisibleState.Disappeared);
     }
 
     private static IEnumerator Fairy()

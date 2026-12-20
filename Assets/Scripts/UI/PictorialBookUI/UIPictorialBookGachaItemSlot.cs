@@ -17,9 +17,11 @@ public class UIPictorialBookGachaItemSlot : MonoBehaviour
 
     private GachaItemData _data;
 
+    internal bool IsBoundTo(GachaItemData item) => _data == item;
 
     public void SetData(GachaItemData data)
     {
+        using var sample = new BookSample("Gacha.SetData");
         if(data == null)
         {
             _data = null;
@@ -29,6 +31,7 @@ public class UIPictorialBookGachaItemSlot : MonoBehaviour
             return;
         }
 
+        if (!_itemImage.gameObject.activeSelf) _itemImage.gameObject.SetActive(true);
         _itemImage.color = UserInfo.IsGiveGachaItem(data.Id) ? Utility.GetColor(ColorType.Give) : Utility.GetColor(ColorType.NoGive);
 
         if (_data == data)
@@ -57,6 +60,7 @@ public class UIPictorialBookGachaItemSlot : MonoBehaviour
 
     public void UpdateUI()
     {
+        using var sample = new BookSample("Gacha.UpdateUI");
         if (_data == null)
             return;
 

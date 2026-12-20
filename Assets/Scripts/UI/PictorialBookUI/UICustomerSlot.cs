@@ -31,6 +31,7 @@ public class UICustomerSlot : MonoBehaviour
 
     public void SetData(CustomerData data, bool refresh = true)
     {
+        using var sample = new BookSample("Customer.SetData");
         if (data == null)
         {
             _data = null;
@@ -60,10 +61,12 @@ public class UICustomerSlot : MonoBehaviour
 
     public void UpdateUI()
     {
+        using var sample = new BookSample("Customer.UpdateUI");
         if (_data == null) return;
-        CustomerSkinData skinData = UserInfo.GetEquipCustomerSkin(_data.Id);
+        bool unlocked = UserInfo.GetCustomerEnableState(_data);
+        CustomerSkinData skinData = unlocked ? UserInfo.GetEquipCustomerSkin(_data) : null;
         Sprite sprite = skinData == null ? _data.ThumbnailSprite : skinData.Sprite;
-        Color color = UserInfo.GetCustomerEnableState(_data) && 0 < UserInfo.GetVisitedCustomerCount(_data.Id)
+        Color color = unlocked && 0 < UserInfo.GetVisitedCustomerCount(_data.Id)
             ? Utility.GetColor(ColorType.Give) : Utility.GetColor(ColorType.NoGive);
         if (!_itemImage.gameObject.activeSelf) _itemImage.gameObject.SetActive(true);
         if (_itemImage.sprite != sprite) _itemImage.sprite = sprite;
