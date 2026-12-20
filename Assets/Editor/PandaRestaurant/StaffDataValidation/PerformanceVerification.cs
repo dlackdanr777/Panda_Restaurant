@@ -38,14 +38,23 @@ public sealed partial class CustomerPartyStage1Preview
 internal static class PerformanceVerification
 {
     private const string Root = "Temp/PerformanceVerification/";
+    private const string RestaurantRoot = Root + "RestaurantMemory/";
     private const string Key = CustomerPartyManualPlayBootstrap.PerformanceKey;
     private const string ModeKey = Key + ".Mode";
     private static string Mode => SessionState.GetString(ModeKey, "run");
     private static bool BookMode => Mode.StartsWith("book-", StringComparison.Ordinal);
-    private static string Dir => Mode == "run" ? Root : BookMode ? Root + "PictorialBook/" : Root + Mode + "/";
+    private static bool RestaurantMode => Mode.StartsWith("restaurant-", StringComparison.Ordinal);
+    private static bool RestaurantSmoke => Mode == "restaurant-smoke";
+    private static string RestaurantPhase => RestaurantMode ? Mode.Substring("restaurant-".Length) : string.Empty;
+    private static string Dir => RestaurantMode ? RestaurantRoot : Mode == "run" ? Root
+        : BookMode ? Root + "PictorialBook/" : Root + Mode + "/";
     private const int Capacity = 32768;
+    private const int ProfilerRecorderCapacity = 16384;
+    private const int RestaurantFrameCapacity = 120000;
+    private const int RestaurantSpikeCapacity = 8000;
     private static readonly List<Counter> Counters = new List<Counter>();
     private static readonly float[] Frames = new float[Capacity];
+    private static readonly float[] RestaurantFrames = new float[RestaurantFrameCapacity];
     private static readonly string[] Prefixes = { "CustomerController.", "StaffGroup.", "CleanerAction.", "EnhancementFairy.",
         "PopupStore.", "Panda.", "TokenExchangeView.", "UIGacha." };
     private static readonly string[] Requested = {
@@ -67,11 +76,14 @@ internal static class PerformanceVerification
     private static ObjectPoolManager _pool;
     private static PopupStoreAccessReviewOwner _shop;
     private static double _nextPoll;
+    private static double _nextRestaurantCall;
     private static bool _running, _stopping, _profiling;
     private static int _created, _guided;
     private static Row _row;
     private static int _frameCount, _gc;
+    private static int _restaurantFrameCount;
     private static double _last, _start;
+    private static int _lastGc0;
 
     [Serializable]
     private class Progress
@@ -83,13 +95,17 @@ internal static class PerformanceVerification
     [Serializable]
     private sealed class Report : Progress
     {
-        public string catalogs;
+        public string mode, scenario, catalogs;
         public bool originalBackground, backgroundApplied, restored, sdk, login, offline, ads, iap;
         public int targetFps, vsync, queueLimit, width, height;
         public List<string> errors = new List<string>(), unavailable = new List<string>(), available = new List<string>();
+        public List<string> limitations = new List<string>();
         public List<Row> rows = new List<Row>();
         public List<Trace> traces = new List<Trace>();
         public List<BookCost> bookCosts = new List<BookCost>();
+        public List<TimelinePoint> timeline = new List<TimelinePoint>();
+        public List<FrameSpike> frameSpikes = new List<FrameSpike>();
+        public Aggregate aggregate;
     }
 
     [Serializable]
@@ -105,7 +121,9 @@ internal static class PerformanceVerification
     private sealed class Row
     {
         public string name;
-        public int frames, over16, over33, over50, collections, operations, minTeams, maxTeams, minFairies, maxFairies;
+        public int frames, over16, over33, over50, over100, collections, operations, minTeams, maxTeams, minFairies, maxFairies;
+        public int recorders, newRecorders;
+        public long instrumentationManagedBytes, instrumentationAllocatedBytes;
         public double seconds, average, p95, p99, max;
         public Snapshot before, after;
         public List<Metric> counters = new List<Metric>();
@@ -114,10 +132,68 @@ internal static class PerformanceVerification
     [Serializable]
     private sealed class Snapshot
     {
-        public int objects, tweens, tweenComponents, customers, staff, teams, waiting, fairies, fairyPool, births;
-        public int customerPool, smokePool, uiPool, coins, garbage, callsCreated, guides;
-        public long managedBytes, totalAllocatedBytes;
+        public int objects, activeObjects, tweens, tweenComponents, ownedTweens, tweenCallbacks, tweenQueuedSequences;
+        public int tweenWaitComponents, activeTweenWaits, tweenWaitPool, tweenSequences;
+        public int customers, activeCustomers, staff, staffFloor1, staffFloor2, teams, waiting, fairies, fairyPool, births;
+        public int customerPool, smokePool, uiPool, coins, garbage, callsCreated, guides, visits;
+        public int particleObjects, activeParticleObjects, uiObjects, activeUiObjects;
+        public int delegateSubscriptions, duplicateSubscriptions, poolTotal, poolActive, poolWaiting;
+        public long managedBytes, managedReservedBytes, totalUsedBytes, totalReservedBytes, totalAllocatedBytes;
+        public int gc0, gc1, gc2;
+        public double measurementMs;
+        public long measurementAllocatedBytes;
         public int gachaSlots, customerSlots, statusSlots, previewSlots, activeSlots;
+        public List<TweenTypeStat> tweenTypes = new List<TweenTypeStat>();
+        public List<TweenOwnerStat> tweenOwners = new List<TweenOwnerStat>();
+        public List<PoolStat> pools = new List<PoolStat>();
+    }
+
+    [Serializable]
+    private sealed class TweenTypeStat
+    {
+        public string type;
+        public int total, active, owned, callbacks, queuedSequences;
+    }
+
+    [Serializable]
+    private sealed class TweenOwnerStat
+    {
+        public string type, owner;
+        public int instanceId, total, active;
+    }
+
+    [Serializable]
+    private sealed class PoolStat
+    {
+        public string name;
+        public int total, active, waiting;
+    }
+
+    [Serializable]
+    private sealed class TimelinePoint
+    {
+        public string phase, utc;
+        public double elapsedSeconds;
+        public Snapshot snapshot;
+    }
+
+    [Serializable]
+    private sealed class FrameSpike
+    {
+        public string phase;
+        public int frame, gcCollections;
+        public double frameMs, elapsedSeconds, gcAllocatedBytes, gcCollectMs, canvasBuildBatchMs, uiLayoutMs,
+            behaviourUpdateMs, particleUpdateMs;
+        public long allocatedDeltaBytes;
+    }
+
+    [Serializable]
+    private sealed class Aggregate
+    {
+        public int frames, over33, over50, over100, gcCollections;
+        public double seconds, average, p95, p99, max;
+        public long managedGrowthBytes, allocatedGrowthBytes;
+        public int objectGrowth, tweenComponentGrowth, guidedGrowth, visitGrowth;
     }
 
     [Serializable]
@@ -194,11 +270,24 @@ internal static class PerformanceVerification
         if (!File.Exists(Root + "request.txt")) return;
         string request = File.ReadAllText(Root + "request.txt").Trim();
         if (request != "run" && request != "fairies" && request != "empty"
-            && request != "book-before" && request != "book-after" && request != "book-first") return;
+            && request != "book-before" && request != "book-after" && request != "book-first"
+            && request != "restaurant-smoke" && request != "restaurant-before"
+            && request != "restaurant-after") return;
         File.Delete(Root + "request.txt");
         SessionState.SetString(ModeKey, request);
         Directory.CreateDirectory(Dir);
-        _report = new Report { id = Guid.NewGuid().ToString("N"), startedUtc = DateTime.UtcNow.ToString("O"), status = "STARTING" };
+        _report = new Report {
+            id = Guid.NewGuid().ToString("N"), startedUtc = DateTime.UtcNow.ToString("O"), status = "STARTING",
+            mode = request,
+            scenario = RestaurantMode
+                ? "Stage1 Floor1/Floor2 restaurant operation; excluded Floor3, fairies and popup store"
+                : string.Empty
+        };
+        _restaurantFrameCount = 0;
+        _created = _guided = 0;
+        _nextRestaurantCall = 0;
+        if (RestaurantMode)
+            _report.limitations.Add("Unity public APIs do not expose a global active coroutine count; targeted lifecycle regressions cover coroutine cancellation.");
         if (!CustomerPartyStage1Preview.CanStart(out var refusal) || EditorUtility.scriptCompilationFailed
             || EditorAccountSafety.IsArmed || CustomerPartyManualPlayBootstrap.Lifecycle || CustomerPartyManualPlayBootstrap.Performance
             || SessionState.GetBool(CustomerPartyManualPlayBootstrap.SessionKey, false)
@@ -215,7 +304,7 @@ internal static class PerformanceVerification
         }
         Save();
         SessionState.SetString(Key, _report.id);
-        CustomerPartyStage1Preview.StartPerformance(request != "empty");
+        CustomerPartyStage1Preview.StartPerformance(request != "empty" && !RestaurantMode);
     }
 
     internal static void BeforeAwake()
@@ -252,6 +341,8 @@ internal static class PerformanceVerification
     private static void Stop(string status)
     {
         if (_stopping) return;
+        if (RestaurantMode && status == "FINISHING")
+            FinalizeRestaurantMetrics();
         _stopping = true;
         _report.status = status;
         if (_report.id == SessionState.GetString(Key, "")) CustomerPartyStage1Preview.StopManual();
@@ -292,6 +383,11 @@ internal static class PerformanceVerification
             Save();
             if (BookMode && _report.restored && (_report.status == "COMPLETE" || _report.status == "PARTIAL"))
                 File.Copy(Dir + "result.json", Dir + (Mode == "book-first" ? _report.id : Mode.Substring(5)) + ".json", true);
+            if (RestaurantMode && _report.restored && (_report.status == "COMPLETE" || _report.status == "PARTIAL"))
+            {
+                File.Copy(Dir + "result.json", Dir + RestaurantPhase + ".json", true);
+                WriteRestaurantArtifacts();
+            }
         }
         finally
         {
@@ -312,12 +408,12 @@ internal static class PerformanceVerification
         }));
         File.WriteAllText(Dir + "result.json", JsonUtility.ToJson(_report, true));
         using var writer = new StreamWriter(Dir + "summary.csv");
-        writer.WriteLine("scenario,frames,seconds,avgMs,p95Ms,p99Ms,maxMs,over16.67,over33.33,over50,collections,customers,staff,fairies,teams,activeObjects,tweens,managedBytes,totalAllocatedBytes,"
+        writer.WriteLine("scenario,frames,seconds,avgMs,p95Ms,p99Ms,maxMs,over16.67,over33.33,over50,over100,collections,recorders,newRecorders,instrumentationManagedBytes,instrumentationAllocatedBytes,customers,staff,fairies,teams,objects,activeObjects,tweens,tweenComponents,managedBytes,managedReservedBytes,totalUsedBytes,totalReservedBytes,totalAllocatedBytes,"
             + string.Join(",", Requested.Select(n => n + " avg," + n + " max")));
         foreach (var row in _report.rows)
         {
             var a = row.after;
-            writer.Write(FormattableString.Invariant($"{row.name},{row.frames},{row.seconds:F3},{row.average:F3},{row.p95:F3},{row.p99:F3},{row.max:F3},{row.over16},{row.over33},{row.over50},{row.collections},{a.customers},{a.staff},{a.fairies},{a.teams},{a.objects},{a.tweens},{a.managedBytes},{a.totalAllocatedBytes}"));
+            writer.Write(FormattableString.Invariant($"{row.name},{row.frames},{row.seconds:F3},{row.average:F3},{row.p95:F3},{row.p99:F3},{row.max:F3},{row.over16},{row.over33},{row.over50},{row.over100},{row.collections},{row.recorders},{row.newRecorders},{row.instrumentationManagedBytes},{row.instrumentationAllocatedBytes},{a.customers},{a.staff},{a.fairies},{a.teams},{a.objects},{a.activeObjects},{a.tweens},{a.tweenComponents},{a.managedBytes},{a.managedReservedBytes},{a.totalUsedBytes},{a.totalReservedBytes},{a.totalAllocatedBytes}"));
             foreach (string n in Requested)
             {
                 var m = row.counters.Find(x => x.name == n);
@@ -325,6 +421,77 @@ internal static class PerformanceVerification
             }
             writer.WriteLine();
         }
+        if (RestaurantMode)
+            WriteRestaurantArtifacts();
+    }
+
+    private static void WriteRestaurantArtifacts()
+    {
+        if (_report == null || !RestaurantMode)
+            return;
+
+        Directory.CreateDirectory(RestaurantRoot);
+        using (var writer = new StreamWriter(RestaurantRoot + "memory-timeline.csv"))
+        {
+            writer.WriteLine("utc,phase,elapsedSeconds,managedBytes,managedReservedBytes,totalUsedBytes,totalReservedBytes,totalAllocatedBytes,gc0,gc1,gc2,objects,activeObjects,customers,activeCustomers,staff,staffFloor1,staffFloor2,teams,waiting,tweenComponents,activeTweens,ownedTweens,tweenCallbacks,tweenQueuedSequences,tweenWaitComponents,activeTweenWaits,tweenWaitPool,tweenSequences,particles,activeParticles,uiObjects,activeUiObjects,poolTotal,poolActive,poolWaiting,subscriptions,duplicateSubscriptions,measurementMs,measurementAllocatedBytes,visits,guides");
+            foreach (var point in _report.timeline)
+            {
+                Snapshot s = point.snapshot;
+                writer.WriteLine(FormattableString.Invariant($"{point.utc},{point.phase},{point.elapsedSeconds:F3},{s.managedBytes},{s.managedReservedBytes},{s.totalUsedBytes},{s.totalReservedBytes},{s.totalAllocatedBytes},{s.gc0},{s.gc1},{s.gc2},{s.objects},{s.activeObjects},{s.customers},{s.activeCustomers},{s.staff},{s.staffFloor1},{s.staffFloor2},{s.teams},{s.waiting},{s.tweenComponents},{s.tweens},{s.ownedTweens},{s.tweenCallbacks},{s.tweenQueuedSequences},{s.tweenWaitComponents},{s.activeTweenWaits},{s.tweenWaitPool},{s.tweenSequences},{s.particleObjects},{s.activeParticleObjects},{s.uiObjects},{s.activeUiObjects},{s.poolTotal},{s.poolActive},{s.poolWaiting},{s.delegateSubscriptions},{s.duplicateSubscriptions},{s.measurementMs:F3},{s.measurementAllocatedBytes},{s.visits},{s.guides}"));
+            }
+        }
+
+        using (var writer = new StreamWriter(RestaurantRoot + "tween-summary.csv"))
+        {
+            writer.WriteLine("utc,phase,elapsedSeconds,kind,type,owner,instanceId,total,active,owned,callbacks,queuedSequences");
+            foreach (var point in _report.timeline)
+            {
+                foreach (var stat in point.snapshot.tweenTypes)
+                    writer.WriteLine(FormattableString.Invariant($"{point.utc},{point.phase},{point.elapsedSeconds:F3},type,{stat.type},,,{stat.total},{stat.active},{stat.owned},{stat.callbacks},{stat.queuedSequences}"));
+                foreach (var owner in point.snapshot.tweenOwners)
+                    writer.WriteLine(FormattableString.Invariant($"{point.utc},{point.phase},{point.elapsedSeconds:F3},owner,{owner.type},{owner.owner},{owner.instanceId},{owner.total},{owner.active},,,"));
+            }
+        }
+
+        using (var writer = new StreamWriter(RestaurantRoot + "frame-spikes.csv"))
+        {
+            writer.WriteLine("phase,frame,elapsedSeconds,frameMs,gcCollections,allocatedDeltaBytes,gcAllocatedBytes,gcCollectMs,canvasBuildBatchMs,uiLayoutMs,behaviourUpdateMs,particleUpdateMs");
+            foreach (var spike in _report.frameSpikes)
+                writer.WriteLine(FormattableString.Invariant($"{spike.phase},{spike.frame},{spike.elapsedSeconds:F3},{spike.frameMs:F3},{spike.gcCollections},{spike.allocatedDeltaBytes},{spike.gcAllocatedBytes:F3},{spike.gcCollectMs:F3},{spike.canvasBuildBatchMs:F3},{spike.uiLayoutMs:F3},{spike.behaviourUpdateMs:F3},{spike.particleUpdateMs:F3}"));
+        }
+
+        string beforePath = RestaurantRoot + "before.json";
+        string afterPath = RestaurantRoot + "after.json";
+        if (File.Exists(beforePath) && File.Exists(afterPath))
+        {
+            var before = JsonUtility.FromJson<Report>(File.ReadAllText(beforePath));
+            var after = JsonUtility.FromJson<Report>(File.ReadAllText(afterPath));
+            if (before.aggregate != null && after.aggregate != null)
+            {
+                using var writer = new StreamWriter(RestaurantRoot + "comparison.csv");
+                writer.WriteLine("metric,before,after,delta");
+                WriteComparison(writer, "steady_frames", before.aggregate.frames, after.aggregate.frames);
+                WriteComparison(writer, "steady_seconds", before.aggregate.seconds, after.aggregate.seconds);
+                WriteComparison(writer, "steady_average_ms", before.aggregate.average, after.aggregate.average);
+                WriteComparison(writer, "steady_p95_ms", before.aggregate.p95, after.aggregate.p95);
+                WriteComparison(writer, "steady_p99_ms", before.aggregate.p99, after.aggregate.p99);
+                WriteComparison(writer, "steady_max_ms", before.aggregate.max, after.aggregate.max);
+                WriteComparison(writer, "steady_over_33.33_ms", before.aggregate.over33, after.aggregate.over33);
+                WriteComparison(writer, "steady_over_50_ms", before.aggregate.over50, after.aggregate.over50);
+                WriteComparison(writer, "steady_over_100_ms", before.aggregate.over100, after.aggregate.over100);
+                WriteComparison(writer, "managed_growth_bytes", before.aggregate.managedGrowthBytes, after.aggregate.managedGrowthBytes);
+                WriteComparison(writer, "allocated_growth_bytes", before.aggregate.allocatedGrowthBytes, after.aggregate.allocatedGrowthBytes);
+                WriteComparison(writer, "object_growth", before.aggregate.objectGrowth, after.aggregate.objectGrowth);
+                WriteComparison(writer, "tween_component_growth", before.aggregate.tweenComponentGrowth, after.aggregate.tweenComponentGrowth);
+                WriteComparison(writer, "guided_growth", before.aggregate.guidedGrowth, after.aggregate.guidedGrowth);
+                WriteComparison(writer, "visit_growth", before.aggregate.visitGrowth, after.aggregate.visitGrowth);
+            }
+        }
+    }
+
+    private static void WriteComparison(StreamWriter writer, string name, double before, double after)
+    {
+        writer.WriteLine(FormattableString.Invariant($"{name},{before:F5},{after:F5},{after - before:F5}"));
     }
 
     private static IEnumerator Drive(IEnumerator steps, bool root = false)
@@ -363,21 +530,70 @@ internal static class PerformanceVerification
 
     private static Snapshot SnapshotNow()
     {
-        var active = Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None);
+        bool detailed = RestaurantMode;
+        double started = detailed ? Time.realtimeSinceStartupAsDouble : 0;
+        long allocatedAtStart = detailed
+            ? UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()
+            : 0;
+        var allObjects = detailed
+            ? Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            : Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None);
+        var activeObjectCount = allObjects.Count(x => x.activeInHierarchy);
         var tweens = Object.FindObjectsByType<TweenData>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var tweenWaits = detailed
+            ? Object.FindObjectsByType<TweenWait>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            : Array.Empty<TweenWait>();
+        var customers = detailed
+            ? Object.FindObjectsByType<NormalCustomer>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            : Object.FindObjectsByType<NormalCustomer>(FindObjectsSortMode.None);
+        var staff = detailed
+            ? Object.FindObjectsByType<Staff>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            : Object.FindObjectsByType<Staff>(FindObjectsSortMode.None);
+        var particles = detailed
+            ? Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            : Array.Empty<ParticleSystem>();
+        var uiRenderers = detailed
+            ? Object.FindObjectsByType<CanvasRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            : Array.Empty<CanvasRenderer>();
         var snapshot = new Snapshot {
-            objects = active.Length, tweens = tweens.Count(x => x.isActiveAndEnabled), tweenComponents = tweens.Length,
-            customers = Object.FindObjectsByType<NormalCustomer>(FindObjectsSortMode.None).Length,
-            staff = Object.FindObjectsByType<Staff>(FindObjectsSortMode.None).Count(x => x.isActiveAndEnabled && x.StaffData != null),
+            objects = detailed ? allObjects.Length : activeObjectCount, activeObjects = activeObjectCount,
+            tweens = tweens.Count(x => x.isActiveAndEnabled), tweenComponents = tweens.Length,
+            customers = detailed ? customers.Length : customers.Count(x => x.isActiveAndEnabled),
+            activeCustomers = customers.Count(x => x.isActiveAndEnabled),
+            staff = staff.Count(x => x.isActiveAndEnabled && x.StaffData != null),
+            staffFloor1 = staff.Count(x => x.isActiveAndEnabled && x.StaffData != null && x.EquipFloorType == ERestaurantFloorType.Floor1),
+            staffFloor2 = staff.Count(x => x.isActiveAndEnabled && x.StaffData != null && x.EquipFloorType == ERestaurantFloorType.Floor2),
             teams = _customers.Count, waiting = _customers.WaitingPersonCount, callsCreated = _created, guides = _guided,
+            visits = UserInfo.TotalCumulativeCustomerCount,
             fairies = _fairies ? _fairies.ActiveCount : 0, fairyPool = _fairies ? _fairies.PooledObjectCount : 0,
             births = _fairies ? _fairies.ActiveBirthCount : 0, customerPool = Size("_normalCustomerPool"),
             coins = Size("_coinPool"), garbage = Size("_garbagePool"),
             smokePool = ((ICollection)Field(_pool, "_smokeParitclePool")).Count,
             uiPool = ((Queue<UIParticleEffect>[])Field(_pool, "_uiEffectPool")).Sum(q => q.Count),
-            managedBytes = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong(),
-            totalAllocatedBytes = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()
+            tweenWaitComponents = tweenWaits.Length,
+            activeTweenWaits = tweenWaits.Count(x => x.isActiveAndEnabled),
+            particleObjects = particles.Length, activeParticleObjects = particles.Count(x => x.gameObject.activeInHierarchy),
+            uiObjects = uiRenderers.Length, activeUiObjects = uiRenderers.Count(x => x.gameObject.activeInHierarchy),
+            gc0 = GC.CollectionCount(0), gc1 = GC.CollectionCount(1), gc2 = GC.CollectionCount(2)
         };
+
+        if (RestaurantMode)
+        {
+            CollectTweenStats(tweens, tweenWaits, snapshot);
+            CollectPoolStats(allObjects, staff, customers, snapshot);
+            CountDelegateSubscriptions(out snapshot.delegateSubscriptions, out snapshot.duplicateSubscriptions);
+        }
+
+        snapshot.managedBytes = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+        if (detailed)
+        {
+            snapshot.managedReservedBytes = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong();
+            snapshot.totalReservedBytes = UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong();
+            snapshot.totalUsedBytes = snapshot.totalReservedBytes
+                - UnityEngine.Profiling.Profiler.GetTotalUnusedReservedMemoryLong();
+        }
+        snapshot.totalAllocatedBytes = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+
         if (BookMode)
         {
             int Count<T>(Component tab) where T : Component
@@ -395,7 +611,180 @@ internal static class PerformanceVerification
             snapshot.statusSlots = ((ICollection)Field(status, "_slots")).Count;
             snapshot.previewSlots = ((ICollection)Field(preview, "_slots")).Count;
         }
+
+        if (detailed)
+        {
+            snapshot.measurementMs = (Time.realtimeSinceStartupAsDouble - started) * 1000;
+            snapshot.measurementAllocatedBytes =
+                UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() - allocatedAtStart;
+        }
         return snapshot;
+    }
+
+    private static void CollectTweenStats(TweenData[] tweens, TweenWait[] tweenWaits, Snapshot snapshot)
+    {
+        FieldInfo dataSequences = typeof(TweenData).GetField("_dataSequences", BindingFlags.NonPublic | BindingFlags.Instance);
+        FieldInfo started = typeof(TweenData).GetField("_onStarted", BindingFlags.NonPublic | BindingFlags.Instance);
+        FieldInfo completed = typeof(TweenData).GetField("_onCompleted", BindingFlags.NonPublic | BindingFlags.Instance);
+        FieldInfo updated = typeof(TweenData).GetField("_onUpdated", BindingFlags.NonPublic | BindingFlags.Instance);
+        FieldInfo startedDic = typeof(TweenData).GetField("_onStartedDic", BindingFlags.NonPublic | BindingFlags.Instance);
+        FieldInfo completedDic = typeof(TweenData).GetField("_onCompletedDic", BindingFlags.NonPublic | BindingFlags.Instance);
+        FieldInfo updatedDic = typeof(TweenData).GetField("_onUpdatedDic", BindingFlags.NonPublic | BindingFlags.Instance);
+        PropertyInfo ownedProperty = typeof(TweenData).GetProperty(
+            "IsOwned", BindingFlags.NonPublic | BindingFlags.Instance);
+        FieldInfo waitCallback = typeof(TweenWait).GetField("_onCompleted",
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        FieldInfo waitPool = typeof(Tween).GetField("_tweenWaitQueue",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        FieldInfo sequenceList = typeof(Tween).GetField("_sequenceUpdateList",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        var types = new Dictionary<string, TweenTypeStat>();
+        var owners = new Dictionary<string, TweenOwnerStat>();
+        foreach (var tween in tweens)
+        {
+            string typeName = tween.GetType().Name;
+            if (!types.TryGetValue(typeName, out var type))
+                types[typeName] = type = new TweenTypeStat { type = typeName };
+
+            bool active = tween.isActiveAndEnabled;
+            int callbacks = CallbackCount(started, tween) + CallbackCount(completed, tween) + CallbackCount(updated, tween)
+                + ((ICollection)startedDic.GetValue(tween)).Count
+                + ((ICollection)completedDic.GetValue(tween)).Count
+                + ((ICollection)updatedDic.GetValue(tween)).Count;
+            int queued = ((ICollection)dataSequences.GetValue(tween)).Count;
+            bool owned = (bool)ownedProperty.GetValue(tween);
+            type.total++;
+            type.active += active ? 1 : 0;
+            type.owned += owned ? 1 : 0;
+            type.callbacks += callbacks;
+            type.queuedSequences += queued;
+            snapshot.ownedTweens += owned ? 1 : 0;
+            snapshot.tweenCallbacks += callbacks;
+            snapshot.tweenQueuedSequences += queued;
+
+            GameObject owner = tween.gameObject;
+            string key = typeName + ":" + owner.GetInstanceID();
+            if (!owners.TryGetValue(key, out var ownerStat))
+            {
+                owners[key] = ownerStat = new TweenOwnerStat {
+                    type = typeName, owner = owner.name, instanceId = owner.GetInstanceID()
+                };
+            }
+            ownerStat.total++;
+            ownerStat.active += active ? 1 : 0;
+        }
+
+        var waitStat = new TweenTypeStat { type = nameof(TweenWait) };
+        var waitOwners = new Dictionary<int, TweenOwnerStat>();
+        foreach (var wait in tweenWaits)
+        {
+            bool active = wait.isActiveAndEnabled;
+            int callbacks = CallbackCount(waitCallback, wait);
+            waitStat.total++;
+            waitStat.active += active ? 1 : 0;
+            waitStat.callbacks += callbacks;
+            if (!waitOwners.TryGetValue(wait.gameObject.GetInstanceID(), out var owner))
+            {
+                waitOwners[wait.gameObject.GetInstanceID()] = owner = new TweenOwnerStat {
+                    type = nameof(TweenWait), owner = wait.gameObject.name,
+                    instanceId = wait.gameObject.GetInstanceID()
+                };
+            }
+            owner.total++;
+            owner.active += active ? 1 : 0;
+            snapshot.tweenCallbacks += callbacks;
+        }
+        if (waitStat.total > 0)
+            types[waitStat.type] = waitStat;
+
+        snapshot.tweenWaitPool = ((ICollection)waitPool.GetValue(null)).Count;
+        snapshot.tweenSequences = ((ICollection)sequenceList.GetValue(null)).Count;
+        snapshot.tweenTypes.AddRange(types.Values.OrderByDescending(x => x.total).ThenBy(x => x.type, StringComparer.Ordinal));
+        foreach (var owner in waitOwners.Values)
+            owners[owner.type + ":" + owner.instanceId] = owner;
+        snapshot.tweenOwners.AddRange(owners.Values.OrderByDescending(x => x.total).ThenByDescending(x => x.active)
+            .ThenBy(x => x.owner, StringComparer.Ordinal).Take(20));
+    }
+
+    private static int CallbackCount(FieldInfo field, object tween)
+    {
+        return field.GetValue(tween) == null ? 0 : 1;
+    }
+
+    private static void CollectPoolStats(GameObject[] objects, Staff[] staff, NormalCustomer[] customers, Snapshot snapshot)
+    {
+        var staffPools = (Queue<Staff>[])Field(null, "_staffPools");
+        var specialCustomers = Object.FindObjectsByType<SpecialCustomer>(
+            FindObjectsInactive.Include, FindObjectsSortMode.None);
+        var gatecrashers = Object.FindObjectsByType<GatecrasherCustomer>(
+            FindObjectsInactive.Include, FindObjectsSortMode.None);
+
+        AddPool(snapshot, "staff", staff.Length, staffPools.Sum(x => x.Count));
+        AddPool(snapshot, "normal-customer", customers.Length, Size("_normalCustomerPool"));
+        AddPool(snapshot, "special-customer", specialCustomers.Length, Size("_specialCustomerPool"));
+        AddPool(snapshot, "gatecrasher-customer", gatecrashers.Length, Size("_gatecrasherCustomerPool"));
+        AddPoolByName(snapshot, objects, "world-coin", "Coin", Size("_coinPool"));
+        AddPoolByName(snapshot, objects, "world-garbage", "Garbage", Size("_garbagePool"));
+        AddPoolByName(snapshot, objects, "touch-effect", "TouchEffect", Size("_touchEffectPool"));
+        AddPoolByName(snapshot, objects, "tmp", "TMP", Size("_tmpPool"));
+        AddPoolByName(snapshot, objects, "ui-coin", "UICoin", Size("_uiCoinPool"));
+        AddPoolByName(snapshot, objects, "ui-diamond", "UIDia", Size("_uiDiaPool"));
+        AddPoolByName(snapshot, objects, "ui-score", "UIScore", Size("_uiScorePool"));
+
+        int smokeTotal = objects.Count(x => x.name.StartsWith("SmokeParticle", StringComparison.Ordinal));
+        AddPool(snapshot, "smoke-particle", smokeTotal, ((ICollection)Field(_pool, "_smokeParitclePool")).Count);
+        int effectTotal = Object.FindObjectsByType<UIParticleEffect>(
+            FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+        int effectWaiting = ((Queue<UIParticleEffect>[])Field(_pool, "_uiEffectPool")).Sum(x => x.Count);
+        AddPool(snapshot, "ui-effect", effectTotal, effectWaiting);
+    }
+
+    private static void AddPoolByName(Snapshot snapshot, GameObject[] objects, string name,
+        string prefix, int waiting)
+    {
+        int total = objects.Count(x =>
+            x.name.StartsWith(prefix, StringComparison.Ordinal)
+            && !x.name.EndsWith("Parent", StringComparison.Ordinal));
+        AddPool(snapshot, name, total, waiting);
+    }
+
+    private static void AddPool(Snapshot snapshot, string name, int total, int waiting)
+    {
+        int active = Math.Max(0, total - waiting);
+        snapshot.pools.Add(new PoolStat { name = name, total = total, active = active, waiting = waiting });
+        snapshot.poolTotal += total;
+        snapshot.poolActive += active;
+        snapshot.poolWaiting += waiting;
+    }
+
+    private static void CountDelegateSubscriptions(out int total, out int duplicates)
+    {
+        total = 0;
+        duplicates = 0;
+        CountDelegateFields(typeof(UserInfo), null, BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static,
+            ref total, ref duplicates);
+        foreach (var owner in new object[] {
+            _customers, GameManager.TryGetExistingInstance(out var game) ? game : null,
+            _canvas, _nav, Find<UIRestaurantAdmin>()
+        })
+        {
+            if (owner == null)
+                continue;
+            CountDelegateFields(owner.GetType(), owner,
+                BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance, ref total, ref duplicates);
+        }
+    }
+
+    private static void CountDelegateFields(Type type, object owner, BindingFlags flags, ref int total, ref int duplicates)
+    {
+        foreach (var field in type.GetFields(flags))
+        {
+            if (!typeof(Delegate).IsAssignableFrom(field.FieldType))
+                continue;
+            var handlers = (field.GetValue(owner) as Delegate)?.GetInvocationList() ?? Array.Empty<Delegate>();
+            total += handlers.Length;
+            duplicates += handlers.Length - handlers.Distinct().Count();
+        }
     }
 
     private static void Discover()
@@ -407,11 +796,15 @@ internal static class PerformanceVerification
         {
             var d = ProfilerRecorderHandle.GetDescription(handle);
             string n = d.Name;
+            bool prefixMatch = Prefixes.Any(prefix => n.StartsWith(prefix, StringComparison.Ordinal))
+                && (!RestaurantMode || (!n.StartsWith("EnhancementFairy.", StringComparison.Ordinal)
+                    && !n.StartsWith("PopupStore.", StringComparison.Ordinal)));
             if (!Requested.Contains(n) && !(bookMode && (n == "Layout" || n == "UGUI.Rendering.UpdateBatches"
                 || n == "CanvasUpdateRegistry.PerformUpdate" || n == "Graphic_Rebuild"))
-                && !Prefixes.Any(prefix => n.StartsWith(prefix, StringComparison.Ordinal))) continue;
+                && !prefixMatch) continue;
             if (Counters.Any(c => c.name == n)) continue;
-            var recorder = new ProfilerRecorder(handle, Capacity, ProfilerRecorderOptions.SumAllSamplesInFrame);
+            var recorder = new ProfilerRecorder(handle, ProfilerRecorderCapacity,
+                ProfilerRecorderOptions.SumAllSamplesInFrame);
             if (!recorder.Valid) { recorder.Dispose(); continue; }
             Counters.Add(new Counter { name = n, recorder = recorder });
             _report.available.Add(n + " (" + d.UnitType + ")");
@@ -420,14 +813,40 @@ internal static class PerformanceVerification
 
     private static IEnumerator Begin(string name)
     {
+        long managedBefore = RestaurantMode
+            ? UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong()
+            : 0;
+        long allocatedBefore = RestaurantMode
+            ? UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()
+            : 0;
+        int recorderCount = Counters.Count;
         _report.phase = name;
         Discover();
         Save();
-        _row = new Row { name = name, before = SnapshotNow(), minTeams = int.MaxValue, minFairies = int.MaxValue };
+        long instrumentationManagedBytes = RestaurantMode
+            ? UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() - managedBefore
+            : 0;
+        long instrumentationAllocatedBytes = RestaurantMode
+            ? UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() - allocatedBefore
+            : 0;
+        Snapshot before = SnapshotNow();
+        _row = new Row {
+            name = name,
+            before = before,
+            minTeams = int.MaxValue,
+            minFairies = int.MaxValue,
+            recorders = Counters.Count,
+            newRecorders = Counters.Count - recorderCount,
+            instrumentationManagedBytes = instrumentationManagedBytes,
+            instrumentationAllocatedBytes = instrumentationAllocatedBytes
+        };
+        if (RestaurantMode && _report.timeline.Count == 0)
+            RecordTimeline("Prepared", _row.before);
         yield return null;
         yield return null;
         _frameCount = 0;
         _gc = GC.CollectionCount(0);
+        _lastGc0 = _gc;
         foreach (var c in Counters) { c.recorder.Reset(); c.recorder.Start(); }
         _last = _start = Time.realtimeSinceStartupAsDouble;
     }
@@ -442,6 +861,18 @@ internal static class PerformanceVerification
         if (ms > 16.67) _row.over16++;
         if (ms > 33.33) _row.over33++;
         if (ms > 50) _row.over50++;
+        if (ms > 100) _row.over100++;
+        if (RestaurantMode && _row.name.StartsWith("Minute", StringComparison.Ordinal))
+        {
+            if (_restaurantFrameCount == RestaurantFrameCapacity)
+                throw new InvalidOperationException("Restaurant steady-state frame buffer full");
+            RestaurantFrames[_restaurantFrameCount++] = ms;
+        }
+        int gc0 = GC.CollectionCount(0);
+        int gcCollections = gc0 - _lastGc0;
+        _lastGc0 = gc0;
+        if (RestaurantMode && ms > 33.33)
+            RecordFrameSpike(ms, gcCollections);
         _row.minTeams = Math.Min(_row.minTeams, _customers.Count);
         _row.maxTeams = Math.Max(_row.maxTeams, _customers.Count);
         int count = _fairies ? _fairies.ActiveCount : 0;
@@ -464,7 +895,7 @@ internal static class PerformanceVerification
         foreach (var c in Counters)
         {
             int count = c.recorder.Count;
-            if (count <= 0 || count >= Capacity) continue;
+            if (count <= 0 || count >= ProfilerRecorderCapacity) continue;
             double total = 0, max = 0;
             bool time = c.recorder.UnitType == ProfilerMarkerDataUnit.TimeNanoseconds;
             for (int i = 0; i < count; i++)
@@ -477,8 +908,89 @@ internal static class PerformanceVerification
                 avg = total / count, peak = max, samples = count });
         }
         _report.rows.Add(_row);
+        if (RestaurantMode)
+            RecordTimeline(_row.name, _row.after);
         _row = null;
         Save();
+    }
+
+    private static void RecordFrameSpike(float frameMs, int gcCollections)
+    {
+        if (_report.frameSpikes.Count >= RestaurantSpikeCapacity)
+        {
+            if (!_report.limitations.Contains("Frame spike details were capped at " + RestaurantSpikeCapacity))
+                _report.limitations.Add("Frame spike details were capped at " + RestaurantSpikeCapacity);
+            return;
+        }
+
+        double gcAllocated = RecorderLastValue("GC Allocated In Frame");
+        _report.frameSpikes.Add(new FrameSpike {
+            phase = _report.phase,
+            frame = Time.frameCount,
+            elapsedSeconds = _last - _start,
+            frameMs = frameMs,
+            gcCollections = gcCollections,
+            allocatedDeltaBytes = (long)gcAllocated,
+            gcAllocatedBytes = gcAllocated,
+            gcCollectMs = RecorderLastValue("GC.Collect"),
+            canvasBuildBatchMs = RecorderLastValue("Canvas.BuildBatch"),
+            uiLayoutMs = RecorderLastValue("UI.Layout"),
+            behaviourUpdateMs = RecorderLastValue("Update.ScriptRunBehaviourUpdate"),
+            particleUpdateMs = RecorderLastValue("ParticleSystem.Update")
+        });
+    }
+
+    private static double RecorderLastValue(string name)
+    {
+        var counter = Counters.FirstOrDefault(x => x.name == name);
+        if (counter == null || counter.recorder.Count == 0)
+            return 0;
+        var recorder = counter.recorder;
+        var sample = recorder.GetSample(recorder.Count - 1);
+        return sample.Value / (recorder.UnitType == ProfilerMarkerDataUnit.TimeNanoseconds ? 1e6 : 1);
+    }
+
+    private static void RecordTimeline(string phase, Snapshot snapshot = null)
+    {
+        snapshot = snapshot ?? SnapshotNow();
+        double elapsed = DateTime.UtcNow.Subtract(DateTime.Parse(
+            _report.startedUtc, null, System.Globalization.DateTimeStyles.RoundtripKind)).TotalSeconds;
+        _report.timeline.Add(new TimelinePoint {
+            phase = phase, utc = DateTime.UtcNow.ToString("O"), elapsedSeconds = elapsed, snapshot = snapshot
+        });
+    }
+
+    private static void FinalizeRestaurantMetrics()
+    {
+        if (_report.aggregate != null)
+            return;
+
+        if (_restaurantFrameCount == 0)
+            throw new InvalidOperationException("No steady-state restaurant frames were measured.");
+        Array.Sort(RestaurantFrames, 0, _restaurantFrameCount);
+        Row first = _report.rows.First(x => x.name.StartsWith("Minute", StringComparison.Ordinal));
+        Row last = _report.rows.Last(x => x.name.StartsWith("Minute", StringComparison.Ordinal));
+        double sumMs = 0;
+        for (int i = 0; i < _restaurantFrameCount; i++)
+            sumMs += RestaurantFrames[i];
+        _report.aggregate = new Aggregate {
+            frames = _restaurantFrameCount,
+            seconds = sumMs / 1000,
+            average = sumMs / _restaurantFrameCount,
+            p95 = RestaurantFrames[(int)Math.Ceiling(_restaurantFrameCount * .95) - 1],
+            p99 = RestaurantFrames[(int)Math.Ceiling(_restaurantFrameCount * .99) - 1],
+            max = RestaurantFrames[_restaurantFrameCount - 1],
+            over33 = _report.rows.Where(x => x.name.StartsWith("Minute", StringComparison.Ordinal)).Sum(x => x.over33),
+            over50 = _report.rows.Where(x => x.name.StartsWith("Minute", StringComparison.Ordinal)).Sum(x => x.over50),
+            over100 = _report.rows.Where(x => x.name.StartsWith("Minute", StringComparison.Ordinal)).Sum(x => x.over100),
+            gcCollections = _report.rows.Where(x => x.name.StartsWith("Minute", StringComparison.Ordinal)).Sum(x => x.collections),
+            managedGrowthBytes = last.after.managedBytes - first.before.managedBytes,
+            allocatedGrowthBytes = last.after.totalAllocatedBytes - first.before.totalAllocatedBytes,
+            objectGrowth = last.after.objects - first.before.objects,
+            tweenComponentGrowth = last.after.tweenComponents - first.before.tweenComponents,
+            guidedGrowth = last.after.guides - first.before.guides,
+            visitGrowth = last.after.visits - first.before.visits
+        };
     }
 
     private static IEnumerator Window(string name, double duration, Action tick = null, int operations = 0)
@@ -508,7 +1020,7 @@ internal static class PerformanceVerification
         _camera = Find<CameraController>();
         _canvas = Find<UIMainCanvas>();
         _nav = _canvas.GetComponent<MobileUINavigation>();
-        _fairies = Find<EnhancementFairyHabitat>();
+        _fairies = RestaurantMode ? null : Find<EnhancementFairyHabitat>();
         _customers.OnAddCustomerHandler += Created;
         _customers.OnGuideCustomerHandler += Guided;
         _report.targetFps = Application.targetFrameRate;
@@ -526,6 +1038,11 @@ internal static class PerformanceVerification
             yield break;
         }
         ValidateEffects();
+        if (RestaurantMode)
+        {
+            yield return Drive(RestaurantMemoryRun());
+            yield break;
+        }
         if (Mode != "run")
         {
             yield return Drive(Fairy());
@@ -563,6 +1080,80 @@ internal static class PerformanceVerification
         yield return Wait(() => _nav.Count == 0 && _nav.ViewsVisibleStateCheck());
         for (int i = 1; i <= 10; i++) yield return Window("Minute" + i, 60);
     }
+
+    private static IEnumerator RestaurantMemoryRun()
+    {
+        double shortWindow = RestaurantSmoke ? 15 : 31;
+        foreach (var pair in CustomerPartyOwnedMemory.StaffAiStaffIds)
+            for (int floor = 0; floor < 2; floor++)
+                UserInfo.SetEquipStaff(UserInfo.CurrentStage, (ERestaurantFloorType)floor,
+                    pair.Key, pair.Value[floor]);
+
+        _report.phase = "Restaurant staff activation";
+        yield return Wait(() => SnapshotStaffFloor1() == 6 && SnapshotStaffFloor2() == 6, 45);
+        yield return Window("RestaurantWarmup", shortWindow);
+
+        var bell = Find<UIAddCutomerController>();
+        double nextCall = 0;
+        yield return Window("RestaurantTraffic", shortWindow, () =>
+        {
+            if (_last < nextCall)
+                return;
+            nextCall = _last + .2;
+            bell.OnAddCustomerButtonClicked(true);
+            _row.operations++;
+        });
+        _report.phase = "Restaurant service";
+        yield return Wait(() => _guided > 0, 60);
+        yield return Window("RestaurantService", shortWindow, () => TickRestaurantCustomerCall(bell, .6));
+        yield return Drive(TraceCpu("RestaurantService"));
+        yield return Drive(CameraMoves(false));
+        yield return Drive(CameraMoves(true));
+        yield return Drive(Views("RestaurantAdminUI"));
+        yield return Wait(() => _nav.Count == 0 && _nav.ViewsVisibleStateCheck());
+
+        int minutes = RestaurantSmoke ? 1 : 10;
+        double minuteDuration = RestaurantSmoke ? 20 : 60;
+        for (int minute = 1; minute <= minutes; minute++)
+            yield return Window("Minute" + minute, minuteDuration,
+                () => TickRestaurantCustomerCall(bell, RestaurantSmoke ? .6 : 1.2));
+
+        yield return Drive(CameraMoves(false));
+        yield return Drive(CameraMoves(true));
+        _camera.MoveCamera(ERestaurantFloorType.Floor1, RestaurantType.Hall);
+        yield return Wait(() => !_camera.IsCameraMoving && _camera.CurrentFloor == ERestaurantFloorType.Floor1
+            && _camera.CurrentRestaurant == RestaurantType.Hall);
+        yield return Window("ReturnState", shortWindow, () => TickRestaurantCustomerCall(bell, 1.2));
+
+        Snapshot before = _report.timeline[0].snapshot;
+        Snapshot after = _report.timeline[_report.timeline.Count - 1].snapshot;
+        if (after.staffFloor1 != 6 || after.staffFloor2 != 6)
+            throw new InvalidOperationException("Restaurant staff floor assignment changed: "
+                + after.staffFloor1 + "/" + after.staffFloor2);
+        if (after.guides <= before.guides || after.visits <= before.visits)
+            throw new InvalidOperationException("Restaurant service did not complete: guides="
+                + (after.guides - before.guides) + ", visits=" + (after.visits - before.visits));
+        if (_camera.CurrentFloor == ERestaurantFloorType.Floor3
+            || _nav.Count != 0 || !_nav.ViewsVisibleStateCheck())
+            throw new InvalidOperationException("Restaurant scenario did not return to the initial state.");
+    }
+
+    private static void TickRestaurantCustomerCall(UIAddCutomerController bell, double interval)
+    {
+        if (_last < _nextRestaurantCall)
+            return;
+        _nextRestaurantCall = _last + interval;
+        bell.OnAddCustomerButtonClicked(true);
+        _row.operations++;
+    }
+
+    private static int SnapshotStaffFloor1() => Object.FindObjectsByType<Staff>(
+        FindObjectsInactive.Include, FindObjectsSortMode.None).Count(x =>
+        x.isActiveAndEnabled && x.StaffData != null && x.EquipFloorType == ERestaurantFloorType.Floor1);
+
+    private static int SnapshotStaffFloor2() => Object.FindObjectsByType<Staff>(
+        FindObjectsInactive.Include, FindObjectsSortMode.None).Count(x =>
+        x.isActiveAndEnabled && x.StaffData != null && x.EquipFloorType == ERestaurantFloorType.Floor2);
 
     private static IEnumerator QueueLoad()
     {
@@ -609,7 +1200,7 @@ internal static class PerformanceVerification
         var hide = DataBind.GetUnityActionValue("Hide" + key);
         if (!_nav.TryGetRegisteredView(name, out var view) || show == null || hide == null)
             throw new InvalidOperationException("Missing navigation: " + name);
-        int passes = Mode == "book-first" ? 1 : 2;
+        int passes = Mode == "book-first" || RestaurantSmoke ? 1 : 2;
         for (int pass = 0; pass < passes; pass++)
         {
             yield return Begin(name + (pass == 0 ? "First" : "Repeat"));
@@ -625,7 +1216,8 @@ internal static class PerformanceVerification
                     Action[] tabs = { admin.ShowStaffTab, admin.ShowFurnitureTab, admin.ShowKitchenTab, admin.ShowRecipeTab };
                     var roots = (UIRestaurantAdminTab[])Field(admin, "_tabs");
                     int[] indices = { 1, 0, 3, 2 };
-                    for (int cycle = 0; cycle < 2; cycle++)
+                    int cycles = RestaurantSmoke ? 1 : 2;
+                    for (int cycle = 0; cycle < cycles; cycle++)
                     {
                         yield return Begin(cycle == 0 ? "TabsFirst" : "TabsRepeat");
                         for (int j = 0; j < (cycle == 0 ? 4 : 80); j++)
