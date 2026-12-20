@@ -6,7 +6,6 @@ using System.Reflection;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 using static CustomerTableUseRegressionTests;
 using Flow = CustomerTableUseRegressionTests.Flow;
 
@@ -40,9 +39,6 @@ public sealed class CustomerUnlockRegressionTests
         Set(GameManager.Instance, "_addFurnitureScore", 0);
         Set(GameManager.Instance, "_addKitchenUtensilScore", 0);
         Set(GameManager.Instance, "_addGiveGachaItemScore", 0);
-        // Each existing CSV ends with a blank-ID row; keep its diagnostic explicit, not ignored.
-        for (int catalog = 0; catalog < 3; catalog++)
-            LogAssert.Expect(LogType.Error, "Id값이 이상합니다: ");
         typeof(CustomerDataManager).GetMethod("Init", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
         foreach (var data in CustomerDataManager.Instance.GetCustomerDataList()) flow.Track(data);
         return now;

@@ -27,7 +27,7 @@ using Object = UnityEngine.Object;
 [InitializeOnLoad]
 public static class GachaReviewTestRunner
 {
-    private static string OutputDirectory => _group == "kitchen-apk" ? "Logs/KitchenApkOptimization" : _group.StartsWith("ui-sprite", StringComparison.Ordinal) ? "Logs/UiSpriteOptimization" : _customerUse ? CustomerUseOutputDirectory : _fairyBirthInput ? FairyBirthInputOutputDirectory : _exchangeInspector ? ExchangeInspectorOutputDirectory : _phase5 ? "Logs/Phase5Sound_20261002" : _fireworks ? "Logs/Phase4Fireworks_20261002" : _phase4 ? "Logs/Phase4_20261002" : _textStamp ? "Logs/GachaUiTextStamp20261002" : _exchangeFinal ? "Logs/GachaExchangeFinal20261002" : _polish ? "Logs/GachaUiPolish20261002" : _phase3 ? "Logs/GachaUiPhase3" : _phase2 ? "Logs/FairyStage1Phase2" : _batch || _group == "phase1" ? "Logs/FairyStage1Phase1" : "Logs/GachaReview20260917-2213";
+    private static string OutputDirectory => _group == "gacha-errors" ? "Logs/GachaRuntimeErrors" : _group == "kitchen-apk" ? "Logs/KitchenApkOptimization" : _group.StartsWith("ui-sprite", StringComparison.Ordinal) ? "Logs/UiSpriteOptimization" : _customerUse ? CustomerUseOutputDirectory : _fairyBirthInput ? FairyBirthInputOutputDirectory : _exchangeInspector ? ExchangeInspectorOutputDirectory : _phase5 ? "Logs/Phase5Sound_20261002" : _fireworks ? "Logs/Phase4Fireworks_20261002" : _phase4 ? "Logs/Phase4_20261002" : _textStamp ? "Logs/GachaUiTextStamp20261002" : _exchangeFinal ? "Logs/GachaExchangeFinal20261002" : _polish ? "Logs/GachaUiPolish20261002" : _phase3 ? "Logs/GachaUiPhase3" : _phase2 ? "Logs/FairyStage1Phase2" : _batch || _group == "phase1" ? "Logs/FairyStage1Phase1" : "Logs/GachaReview20260917-2213";
     [MenuItem("Tools/Panda Restaurant/Kitchen Assets/Run Sprite Regression Checks")]
     public static void RunKitchenSpriteChecks()
     {
@@ -263,6 +263,7 @@ public static class GachaReviewTestRunner
                 _customerUse = true;
                 Begin(command);
             }
+            else if (command == "gacha-errors") Begin(command);
             else if (command == "ui-sprite-audit") UiSpriteOptimizationAudit.Capture();
             else if (command == "ui-sprite-inventory") UiSpriteOptimizationAudit.CaptureTextureInventory();
             else if (command == "ui-sprite-regression") Begin(command);
@@ -285,7 +286,7 @@ public static class GachaReviewTestRunner
             else if (command == "known-fever") CheckKnownFeverAssertion();
             else if (command == "run") Begin("all");
             else if (command == "economy" || command == "fairy" || command == "ui" || command == "tokens") Begin(command);
-            else throw new InvalidOperationException("Use inspect, economy, fairy, ui, tokens, run, staff-ai, party-movement, customer-unlock, ui-book, ui-refresh, ui-deferred-refresh, kitchen-apk, or known-fever for the related review tests.");
+            else throw new InvalidOperationException("Use inspect, economy, fairy, ui, tokens, gacha-errors, run, staff-ai, party-movement, customer-unlock, ui-book, ui-refresh, ui-deferred-refresh, kitchen-apk, or known-fever for the related review tests.");
         }
         catch (Exception error)
         {
@@ -378,6 +379,12 @@ public static class GachaReviewTestRunner
         if (_group == "ui-sprite") fixtures = new[] { "FurnitureKitchenRefreshTests", "UIRefreshRegressionTests", "QuestShortcutRoutingTests", "DiamondConsumerRegressionTests" };
         if (_group == "ui-sprite-regression") fixtures = new[] { "PopupStoreApprovedUiTests", "DefaultTableRenderingTests", "UiPerformanceLogicTests" };
         if (_group == "kitchen-apk") fixtures = new[] { "KitchenSpriteAssetTests" };
+        if (_group == "gacha-errors") fixtures = new[] {
+            "ItemGachaCapsulePresentationTests", "ItemGachaTutorialConnectionTests",
+            "StaffGachaAcquisitionCardTests",
+            "StaffGachaPaidActivationTests", "StaffGachaOfflineSessionTests",
+            "CustomerUnlockRegressionTests"
+        };
         if (_group == "tokens") fixtures = new[] { "StaffStageMigrationCollectionTests", "GachaCollectionUiTests",
             "DiamondConsumerRegressionTests", "UserGachaCountRestoreTests", "GameDataEntrySafetyTests" };
         if (_group == "ui-deferred-refresh") fixtures = new[] { "UIDeferredRefreshRegressionTests", "StaffStageMigrationCollectionTests" };

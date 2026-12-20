@@ -621425,28 +621425,6 @@ RectTransform:
   m_AnchoredPosition: {x: 230, y: -85}
   m_SizeDelta: {x: 700, y: 700}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!95 &554805102330058022
-Animator:
-  serializedVersion: 7
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 976142946732092376}
-  m_Enabled: 1
-  m_Avatar: {fileID: 0}
-  m_Controller: {fileID: 9100000, guid: 320bc3156f0e74f45bb4217335233a33, type: 2}
-  m_CullingMode: 0
-  m_UpdateMode: 0
-  m_ApplyRootMotion: 0
-  m_LinearVelocityBlending: 0
-  m_StabilizeFeet: 0
-  m_AnimatePhysics: 0
-  m_WarningMessage: 
-  m_HasTransformHierarchy: 1
-  m_AllowConstantClipSamplingOptimization: 1
-  m_KeepAnimatorStateOnDisable: 0
-  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &603316199505572775
 GameObject:
   m_ObjectHideFlags: 0
@@ -621936,7 +621914,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 5873130111258447398}
-  - component: {fileID: 554805102330058022}
   - component: {fileID: 771534404328290643}
   - component: {fileID: 3363374212889587582}
   - component: {fileID: 5873130111258447399}

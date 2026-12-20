@@ -401,18 +401,22 @@ public class CustomerDataManager : MonoBehaviour
         {
             string[] row = Utility.SplitCsvLine(data[i]);
 
+            if (Utility.IsCsvDataEndRow(row))
+                break;
+
+            string id = row.Length == 0 ? string.Empty : row[0].Trim();
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                Debug.LogError("Id값이 이상합니다: " + id);
+                break;
+            }
+
             if (row.Length < 18)
             {
                 DebugLog.LogWarning($"NormalCustomerData row {i}: 컬럼 수 부족 ({row.Length}/18)");
                 continue;
             }
 
-            string id = row[0].Trim();
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                Debug.LogError("Id값이 이상합니다: " + id);
-                break;
-            }
             DebugLog.Log("CSV 데이터:" + id);
             string name = row[1].Trim();
             string attribute = row[2].Trim(); //사용하지 않음
@@ -476,18 +480,22 @@ public class CustomerDataManager : MonoBehaviour
         {
             string[] row = data[i].Split(',');
 
+            if (Utility.IsCsvDataEndRow(row))
+                break;
+
+            string id = row.Length == 0 ? string.Empty : row[0].Trim();
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                Debug.LogError("Id값이 이상합니다: " + id);
+                break;
+            }
+
             if (row.Length < 13)
             {
                 DebugLog.LogWarning($"SpecialCustomerData row {i}: 컬럼 수 부족 ({row.Length}/13)");
                 continue;
             }
 
-            string id = row[0].Trim();
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                Debug.LogError("Id값이 이상합니다: " + id);
-                break;
-            }
             DebugLog.Log("CSV 데이터:" + id);
             string name = row[1].Trim();
             string attribute = row[2].Trim(); //사용하지 않음
@@ -549,18 +557,22 @@ public class CustomerDataManager : MonoBehaviour
         {
             string[] row = data[i].Split(',');
 
+            if (Utility.IsCsvDataEndRow(row))
+                break;
+
+            string id = row.Length == 0 ? string.Empty : row[0].Trim();
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                Debug.LogError("Id값이 이상합니다: " + id);
+                break;
+            }
+
             if (row.Length < 12)
             {
                 DebugLog.LogWarning($"GatecrasherCustomerData row {i}: 컬럼 수 부족 ({row.Length}/12)");
                 continue;
             }
 
-            string id = row[0].Trim();
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                Debug.LogError("Id값이 이상합니다: " + id);
-                break;
-            }
             DebugLog.Log("CSV 데이터:" + id);
             string name = row[1].Trim();
             string attribute = row[2].Trim();
