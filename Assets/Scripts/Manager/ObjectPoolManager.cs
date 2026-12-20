@@ -24,6 +24,8 @@ public class ObjectPoolManager : MonoBehaviour
     }
 
     private static ObjectPoolManager _instance;
+    public static ObjectPoolManager ExistingInstance =>
+        _instance && !_instance._isQuitting && _uiCanvas ? _instance : null;
 
 
     private static int _staffCount = (int)ERestaurantFloorType.Length;
@@ -64,9 +66,9 @@ public class ObjectPoolManager : MonoBehaviour
     private static List<TextMeshProUGUI> _enabledTmpPool = new List<TextMeshProUGUI>();
 
     private static int _smokeParitcleCount = 10;
-    private static GameObject _particleParent;
+    private GameObject _particleParent;
     private static SmokeParticle _smokeParticlePrefab;
-    private static Queue<SmokeParticle> _smokeParitclePool = new Queue<SmokeParticle>();
+    private readonly Queue<SmokeParticle> _smokeParitclePool = new Queue<SmokeParticle>();
 
     private static int _uiCoinCount = 50;
     private static RectTransform _uiCoinPrefab;
@@ -82,7 +84,11 @@ public class ObjectPoolManager : MonoBehaviour
 
     private static int _uiEffectCount = 10;
     private static UIParticleEffect[] _uiEffectPrefabs = new UIParticleEffect[(int)UIEffectType.Length];
-    private static Queue<UIParticleEffect>[] _uiEffectPool;
+    private Queue<UIParticleEffect>[] _uiEffectPool;
+    private Transform _uiEffectParent;
+    private readonly List<UIParticleEffect> _disabledUIEffects = new List<UIParticleEffect>();
+    private readonly List<SmokeParticle> _disabledSmokeParticles = new List<SmokeParticle>();
+    private bool _isQuitting;
 
 
     private static int _touchEffectCount = 10;
@@ -110,6 +116,7 @@ public class ObjectPoolManager : MonoBehaviour
         _uiCanvas.transform.parent = _instance.transform;
         _uiCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
         _uiCanvas.sortingOrder = 10;
+        _uiEffectParent = _uiCanvas.transform;
 
         CanvasScaler scaler = _uiCanvas.gameObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -304,7 +311,51 @@ public class ObjectPoolManager : MonoBehaviour
         }
     }
 
-    private static void UIEffectPooling()
+    private void OnApplicationQuit()
+    {
+        _isQuitting = true;
+    }
+
+    private void OnDestroy()
+    {
+        if (!ReferenceEquals(_instance, this))
+            return;
+
+        _instance = null;
+        _touchEffectPool.Clear();
+    }
+
+    private void LateUpdate()
+    {
+        FlushDisabledEffects();
+    }
+
+    private void FlushDisabledEffects()
+    {
+        // SetActive must run outside a parent's disable or scene teardown callback.
+        FlushDisabledUIEffects();
+        FlushDisabledSmokeParticles();
+    }
+
+    private void FlushDisabledUIEffects()
+    {
+        for (int i = 0; i < _disabledUIEffects.Count; i++)
+        {
+            UIParticleEffect effect = _disabledUIEffects[i];
+            if (effect)
+                StoreEffect(_uiEffectPool[(int)effect.Type], effect);
+        }
+        _disabledUIEffects.Clear();
+    }
+
+    private void FlushDisabledSmokeParticles()
+    {
+        for (int i = 0; i < _disabledSmokeParticles.Count; i++)
+            StoreEffect(_smokeParitclePool, _disabledSmokeParticles[i]);
+        _disabledSmokeParticles.Clear();
+    }
+
+    private void UIEffectPooling()
     {
         _uiEffectPool = new Queue<UIParticleEffect>[(int)UIEffectType.Length];
         UIParticleEffect[] uIParticleEffects = Resources.LoadAll<UIParticleEffect>("ObjectPool/Effect/");
@@ -332,30 +383,41 @@ public class ObjectPoolManager : MonoBehaviour
 
             for (int j = 0, count = _uiEffectCount; j < count; j++)
             {
-                UIParticleEffect effect = Instantiate(_uiEffectPrefabs[i], _uiCanvas.transform);
-                _uiEffectPool[i].Enqueue(effect);
-                effect.gameObject.SetActive(false);
+                _uiEffectPool[i].Enqueue(CreateUIEffect(i));
             }
 
         }
     }
 
 
-    private static void SmokeParticlePooling()
+    private UIParticleEffect CreateUIEffect(int index)
+    {
+        UIParticleEffect effect = Instantiate(_uiEffectPrefabs[index], _uiEffectParent);
+        effect.gameObject.SetActive(false);
+        effect.Init(this);
+        return effect;
+    }
+
+    private void SmokeParticlePooling()
     {
         _particleParent = new GameObject("ParticleParent");
-        _particleParent.transform.parent = _instance.transform;
+        _particleParent.transform.parent = transform;
 
         if (_smokeParticlePrefab == null)
             _smokeParticlePrefab = Resources.Load<SmokeParticle>("ObjectPool/SmokeParticle");
 
         for (int i = 0, count = _smokeParitcleCount; i < count; i++)
         {
-            SmokeParticle particle = Instantiate(_smokeParticlePrefab, _particleParent.transform);
-            particle.Init();
-            _smokeParitclePool.Enqueue(particle);
-            particle.gameObject.SetActive(false);
+            _smokeParitclePool.Enqueue(CreateSmokeParticle());
         }
+    }
+
+    private SmokeParticle CreateSmokeParticle()
+    {
+        SmokeParticle particle = Instantiate(_smokeParticlePrefab, _particleParent.transform);
+        particle.gameObject.SetActive(false);
+        particle.Init(this);
+        return particle;
     }
 
 
@@ -695,69 +757,93 @@ public class ObjectPoolManager : MonoBehaviour
 
     public UIParticleEffect SpawnUIEffect(UIEffectType type, Vector3 pos, Quaternion rot)
     {
-        UIParticleEffect effect;
+        if (_disabledUIEffects.Count > 0 && _uiEffectParent.gameObject.activeInHierarchy)
+            FlushDisabledUIEffects();
+
         int index = (int)type;
+        UIParticleEffect effect = TakeLiveEffect(_uiEffectPool[index]);
+        if (!effect)
+            effect = CreateUIEffect(index);
 
-
-        if (_uiEffectPool[index].Count == 0)
-        {
-            effect = Instantiate(_uiEffectPrefabs[index], pos, rot, _uiCanvas.transform);
-            return effect;
-        }
-
-        effect = _uiEffectPool[index].Dequeue();
-        effect.gameObject.SetActive(false);
-        effect.gameObject.SetActive(true);
-        effect.transform.position = pos;
-        effect.transform.rotation = rot;
+        effect.Rent(pos, rot);
         return effect;
     }
 
 
     public void DespawnUIEffect(UIEffectType type, UIParticleEffect effect)
     {
-        int index = (int)type;
-
-        if (_uiEffectPool[index].Contains(effect))
+        if (!effect || type != effect.Type || !effect.TryReturn(this) || _isQuitting)
             return;
 
-        effect.gameObject.SetActive(false);
-        _uiEffectPool[index].Enqueue(effect);
+        StoreEffect(_uiEffectPool[(int)type], effect);
     }
 
+    internal void OnUIEffectDisabled(UIParticleEffect effect)
+    {
+        if (!effect.TryReturn(this) || _isQuitting)
+            return;
+
+        if (effect.gameObject.activeSelf)
+            _disabledUIEffects.Add(effect);
+        else
+            _uiEffectPool[(int)effect.Type].Enqueue(effect);
+    }
 
     public SmokeParticle SpawnSmokeParticle(Vector3 pos, Quaternion rot, float scale = 1)
     {
-        SmokeParticle particle;
+        if (_disabledSmokeParticles.Count > 0 && _particleParent.activeInHierarchy)
+            FlushDisabledSmokeParticles();
 
-        if (_smokeParitclePool.Count == 0)
-        {
-            particle = Instantiate(_smokeParticlePrefab, _particleParent.transform);
-            particle.Init();
-        }
-        else
-        {
-            particle = _smokeParitclePool.Dequeue();
-            particle.gameObject.SetActive(false);
-            particle.gameObject.SetActive(true);
-        }
+        SmokeParticle particle = TakeLiveEffect(_smokeParitclePool);
+        if (!particle)
+            particle = CreateSmokeParticle();
 
-        particle.transform.SetPositionAndRotation(pos, rot);
-        particle.SetScale(scale);
+        particle.Rent(pos, rot, scale);
         return particle;
     }
 
 
     public void DespawnSmokeParticle(SmokeParticle smokeParticle)
     {
-        if (_smokeParitclePool.Contains(smokeParticle))
+        if (!smokeParticle || !smokeParticle.TryReturn(this) || _isQuitting)
             return;
 
-        smokeParticle.Stop();
-        smokeParticle.gameObject.SetActive(false);
-        _smokeParitclePool.Enqueue(smokeParticle);
+        StoreEffect(_smokeParitclePool, smokeParticle);
     }
 
+    internal void OnSmokeParticleDisabled(SmokeParticle particle)
+    {
+        if (!particle.TryReturn(this) || _isQuitting)
+            return;
+
+        if (particle.gameObject.activeSelf)
+            _disabledSmokeParticles.Add(particle);
+        else
+            _smokeParitclePool.Enqueue(particle);
+    }
+
+    private static void StoreEffect<T>(Queue<T> pool, T effect) where T : Component
+    {
+        if (!effect)
+            return;
+
+        if (effect.gameObject.activeSelf)
+            effect.gameObject.SetActive(false);
+        if (effect)
+            pool.Enqueue(effect);
+    }
+
+    private static T TakeLiveEffect<T>(Queue<T> pool) where T : Component
+    {
+        while (pool.Count > 0)
+        {
+            T effect = pool.Dequeue();
+            if (effect)
+                return effect;
+        }
+
+        return null;
+    }
 
     private static void TouchEffectPooling()
     {
@@ -779,27 +865,24 @@ public class ObjectPoolManager : MonoBehaviour
 
     public static TouchEffect SpawnTouchEffect(Transform parent, Vector2 pos)
     {
-        TouchEffect touchEffect;
-
-        if (_touchEffectPool.Count == 0)
+        TouchEffect touchEffect = TakeLiveEffect(_touchEffectPool);
+        if (!touchEffect)
         {
             touchEffect = Instantiate(_touchEffectPrefab, parent);
             touchEffect.Init(DespawnTouchEffect);
-            touchEffect.StartEffect(pos);
-            return touchEffect;
         }
-
-        touchEffect = _touchEffectPool.Dequeue();
-        touchEffect.gameObject.SetActive(false);
+        else
+        {
+            touchEffect.transform.SetParent(parent);
+        }
         touchEffect.gameObject.SetActive(true);
-        touchEffect.transform.SetParent(parent);
         touchEffect.StartEffect(pos);
         return touchEffect;
     }
 
     public static void DespawnTouchEffect(TouchEffect touchEffect)
     {
-        if (touchEffect == null || _touchEffectPool.Contains(touchEffect))
+        if (touchEffect == null || !ExistingInstance || !_touchEffectParent || _touchEffectPool.Contains(touchEffect))
             return;
 
         _touchEffectPool.Enqueue(touchEffect);

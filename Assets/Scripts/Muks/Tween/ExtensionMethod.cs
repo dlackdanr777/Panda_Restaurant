@@ -7,6 +7,64 @@ namespace Muks.Tween
 
     public static class ExtensionMethod
     {
+        private static T GetSharedTween<T>(Component target) where T : TweenData
+        {
+            if (!target.TryGetComponent(out T tween))
+                return target.gameObject.AddComponent<T>();
+            if (!tween.IsOwned)
+                return tween;
+
+            foreach (T candidate in target.GetComponents<T>())
+            {
+                if (!candidate.IsOwned)
+                    return candidate;
+            }
+
+            return target.gameObject.AddComponent<T>();
+        }
+
+        private static T GetOwnedTween<T>(Component target, T tween) where T : TweenData
+        {
+            if (tween && tween.IsOwned && tween.gameObject == target.gameObject)
+                return tween;
+
+            T owned = target.gameObject.AddComponent<T>();
+            owned.IsOwned = true;
+            return owned;
+        }
+
+        private static T QueueTween<T>(T tween, TweenDataSequence data) where T : TweenData
+        {
+            tween.IsLoop = false;
+            tween.AddDataSequence(data);
+            if (!tween.enabled)
+            {
+                tween.ElapsedDuration = 0;
+                tween.TotalDuration = 0;
+                tween.enabled = true;
+            }
+
+            return tween;
+        }
+
+        public static TweenTransformScale TweenOwnedScale(this Transform target, TweenTransformScale tween,
+            Vector3 value, float duration, Ease ease)
+        {
+            return QueueTween(GetOwnedTween(target, tween), new TweenDataSequence(value, duration, ease, null));
+        }
+
+        public static TweenImageFillAmount TweenOwnedFillAmount(this Image target, TweenImageFillAmount tween,
+            float value, float duration, Ease ease)
+        {
+            return QueueTween(GetOwnedTween(target, tween), new TweenDataSequence(value, duration, ease, target));
+        }
+
+        public static TweenRectTransformAnchoredPosition TweenOwnedAnchoredPosition(this RectTransform target,
+            TweenRectTransformAnchoredPosition tween, Vector2 value, float duration, Ease ease)
+        {
+            return QueueTween(GetOwnedTween(target, tween), new TweenDataSequence(value, duration, ease, target));
+        }
+
         /// <summary>일시정지된 모든 Tween 클래스 시작</summary>
         public static void TweenRestart(this Component target)
         {
@@ -230,22 +288,8 @@ namespace Muks.Tween
         /// <summary>목표 값으로 지속 시간동안 오브젝트의 크기를 조절하는 함수</summary>
         public static TweenData TweenScale(this Component target, Vector3 targetScale, float duration, Ease ease = Ease.Constant)
         {
-            if (!target.TryGetComponent(out TweenTransformScale tweenData))
-                tweenData = target.gameObject.AddComponent<TweenTransformScale>();
-
-            TweenDataSequence tmpData = new TweenDataSequence(targetScale, duration, ease, null);
-
-            tweenData.IsLoop = false;
-            tweenData.AddDataSequence(tmpData);
-
-            if (!tweenData.enabled)
-            {
-                tweenData.ElapsedDuration = 0;
-                tweenData.TotalDuration = 0;
-                tweenData.enabled = true;
-            }
-
-            return tweenData;
+            return QueueTween(GetSharedTween<TweenTransformScale>(target),
+                new TweenDataSequence(targetScale, duration, ease, null));
         }
 
         /// <summary>목표 값으로 지속 시간동안 오브젝트의 크기를 조절하는 함수</summary>
@@ -308,22 +352,8 @@ namespace Muks.Tween
         /// <summary>목표 값으로 지속 시간동안 UI의 위치를 이동시키는 함수</summary>
         public static TweenData TweenAnchoredPosition(this RectTransform target, Vector2 targetAnchoredPosition, float duration, Ease ease = Ease.Constant)
         {
-            if (!target.TryGetComponent(out TweenRectTransformAnchoredPosition tweenData))
-                tweenData = target.gameObject.AddComponent<TweenRectTransformAnchoredPosition>();
-
-            TweenDataSequence tmpData = new TweenDataSequence(targetAnchoredPosition, duration, ease, target);
-
-            tweenData.IsLoop = false;
-            tweenData.AddDataSequence(tmpData);
-
-            if (!tweenData.enabled)
-            {
-                tweenData.ElapsedDuration = 0;
-                tweenData.TotalDuration = 0;
-                tweenData.enabled = true;
-            }
-
-            return tweenData;
+            return QueueTween(GetSharedTween<TweenRectTransformAnchoredPosition>(target),
+                new TweenDataSequence(targetAnchoredPosition, duration, ease, target));
         }
 
 
@@ -510,22 +540,8 @@ namespace Muks.Tween
         /// <summary>목표 값으로 지속 시간동안 FillAmount 값을 변경하는 함수</summary>
         public static TweenData TweenFillAmount(this Image target, float targetFill, float duration, Ease ease = Ease.Constant)
         {
-            if (!target.TryGetComponent(out TweenImageFillAmount tweenData))
-                tweenData = target.gameObject.AddComponent<TweenImageFillAmount>();
-
-            TweenDataSequence tmpData = new TweenDataSequence(targetFill, duration, ease, target);
-
-            tweenData.IsLoop = false;
-            tweenData.AddDataSequence(tmpData);
-
-            if (!tweenData.enabled)
-            {
-                tweenData.ElapsedDuration = 0;
-                tweenData.TotalDuration = 0;
-                tweenData.enabled = true;
-            }
-
-            return tweenData;
+            return QueueTween(GetSharedTween<TweenImageFillAmount>(target),
+                new TweenDataSequence(targetFill, duration, ease, target));
         }
 
 

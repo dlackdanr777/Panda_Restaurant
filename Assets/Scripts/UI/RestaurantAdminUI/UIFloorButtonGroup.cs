@@ -1,4 +1,3 @@
-using System;
 using Muks.DataBind;
 using TMPro;
 using UnityEngine;
@@ -24,6 +23,8 @@ public class UIFloorButtonGroup : MonoBehaviour
     private UnityAction _floor2ButtonClicked;
     private ERestaurantFloorType _currentFloor = ERestaurantFloorType.Floor1;
     private bool _isVIPUnlocked = false;
+    private bool _initialized;
+    private bool _subscribed;
 
 
     public void Init(UnityAction floor1ButtonClicked, UnityAction floor2ButtonClicked, UnityAction floor3ButtonClicked)
@@ -31,11 +32,14 @@ public class UIFloorButtonGroup : MonoBehaviour
         _floor1ButtonClicked = floor1ButtonClicked;
         _floor2ButtonClicked = floor2ButtonClicked;
         
-        _toggleButton.onClick.AddListener(OnToggleButtonClicked);
+        if (!_initialized)
+        {
+            _initialized = true;
+            _toggleButton.onClick.AddListener(OnToggleButtonClicked);
+        }
 
-        UserInfo.OnChangeFloorHandler += OnChangeUnlockFloorEvent;
-        OnChangeUnlockFloorEvent();
-        UpdateButtonGroupVisibility();
+        if (isActiveAndEnabled)
+            SubscribeAndRefresh();
     }
 
 
@@ -53,6 +57,9 @@ public class UIFloorButtonGroup : MonoBehaviour
     
     private void OnToggleButtonClicked()
     {
+        if (!isActiveAndEnabled)
+            return;
+
         DataBind.GetUnityActionValue("ButtonClickSound")?.Invoke();
         
         if (!_isVIPUnlocked)
@@ -116,6 +123,9 @@ public class UIFloorButtonGroup : MonoBehaviour
 
     private void OnChangeUnlockFloorEvent()
     {
+        if (!this || !_subscribed)
+            return;
+
         ERestaurantFloorType unlockedFloor = UserInfo.GetUnlockFloor(UserInfo.CurrentStage);
         
         // VIP룸(2층 이상) 해금 여부 확인
@@ -128,6 +138,36 @@ public class UIFloorButtonGroup : MonoBehaviour
 
     private void OnEnable()
     {
+        if (_initialized)
+            SubscribeAndRefresh();
+    }
+
+    private void SubscribeAndRefresh()
+    {
+        if (!_subscribed)
+        {
+            _subscribed = true;
+            UserInfo.OnChangeFloorHandler += OnChangeUnlockFloorEvent;
+        }
+
         OnChangeUnlockFloorEvent();
+    }
+
+    private void OnDisable()
+    {
+        if (!_subscribed)
+            return;
+
+        _subscribed = false;
+        UserInfo.OnChangeFloorHandler -= OnChangeUnlockFloorEvent;
+    }
+
+    private void OnDestroy()
+    {
+        if (_initialized && _toggleButton)
+            _toggleButton.onClick.RemoveListener(OnToggleButtonClicked);
+
+        _floor1ButtonClicked = null;
+        _floor2ButtonClicked = null;
     }
 }

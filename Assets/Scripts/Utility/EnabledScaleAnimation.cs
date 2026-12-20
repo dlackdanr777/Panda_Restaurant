@@ -14,7 +14,8 @@ public class EnabledScaleAnimation : MonoBehaviour
     [SerializeField] private float _duration;
     [SerializeField] private Ease _ease;
 
-    private TweenData _tweenData;
+    private TweenTransformScale _tweenData;
+    private int _playVersion;
 
     private Action _onStarted;
     private Action _onUpdated;
@@ -29,12 +30,40 @@ public class EnabledScaleAnimation : MonoBehaviour
 
     public void OnEnable()
     {
-        _tweenData?.Clear();
+        if (!_target)
+            return;
 
-        _target.transform.localScale = _startScale;
-        _tweenData = _target.TweenScale(_targetScale, _duration, _ease);
-        _tweenData.OnStart(_onStarted);
-        _tweenData.OnUpdate(_onUpdated);
-        _tweenData.OnComplete(_onCompleted);
+        Transform target = _target.transform;
+        target.localScale = _startScale;
+        _tweenData = target.TweenOwnedScale(_tweenData, _targetScale, _duration, _ease);
+        int playVersion = _playVersion;
+        _tweenData.OnStart(GuardCallback(_onStarted, playVersion));
+        _tweenData.OnUpdate(GuardCallback(_onUpdated, playVersion));
+        _tweenData.OnComplete(GuardCallback(_onCompleted, playVersion));
+    }
+
+    private Action GuardCallback(Action callback, int playVersion)
+    {
+        if (callback == null)
+            return null;
+
+        return () =>
+        {
+            if (this && isActiveAndEnabled && _target && playVersion == _playVersion)
+                callback();
+        };
+    }
+
+    private void OnDisable()
+    {
+        ++_playVersion;
+        if (_tweenData)
+            _tweenData.Clear();
+    }
+
+    private void OnDestroy()
+    {
+        if (_tweenData)
+            Destroy(_tweenData);
     }
 }

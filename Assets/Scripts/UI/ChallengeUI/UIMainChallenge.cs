@@ -54,14 +54,15 @@ public class UIMainChallenge : MobileUIView
 
     public override void Init()
     {
+        _rewardButton.onClick.RemoveListener(OnRewardButtonClicked);
         _rewardButton.onClick.AddListener(OnRewardButtonClicked);
+        _shortCutButton.onClick.RemoveListener(OnShortcutButtonClicked);
         _shortCutButton.onClick.AddListener(OnShortcutButtonClicked);
 
+        Unsubscribe();
         UpdateData();
         _subscribedChallengeManager = ChallengeManager.Instance;
         _subscribedChallengeManager.OnMainChallengeUpdateHandler += UpdateData;
-        LoadingSceneManager.OnLoadSceneHandler += DespawnCoin;
-        LoadingSceneManager.OnLoadSceneHandler += DespawnDia;
         LoadingSceneManager.OnLoadSceneHandler += OnChangeSceneEvent;
 
         gameObject.SetActive(false);
@@ -282,9 +283,19 @@ public class UIMainChallenge : MobileUIView
 
     private void OnDestroy()
     {
+        Unsubscribe();
+        if (_rewardButton)
+            _rewardButton.onClick.RemoveListener(OnRewardButtonClicked);
+        if (_shortCutButton)
+            _shortCutButton.onClick.RemoveListener(OnShortcutButtonClicked);
+    }
+
+    private void Unsubscribe()
+    {
         if (_subscribedChallengeManager != null)
             _subscribedChallengeManager.OnMainChallengeUpdateHandler -= UpdateData;
         _subscribedChallengeManager = null;
+        LoadingSceneManager.OnLoadSceneHandler -= OnChangeSceneEvent;
     }
 
 
@@ -297,23 +308,24 @@ public class UIMainChallenge : MobileUIView
 
     private void OnChangeSceneEvent()
     {
-        DespawnCoin();
-        DespawnDia();
-        if (_subscribedChallengeManager != null)
-            _subscribedChallengeManager.OnMainChallengeUpdateHandler -= UpdateData;
-        _subscribedChallengeManager = null;
-        LoadingSceneManager.OnLoadSceneHandler -= OnChangeSceneEvent;
+        if (this)
+        {
+            DespawnCoin();
+            DespawnDia();
+        }
+        Unsubscribe();
     }
 
 
     private void DespawnCoin()
     {
+        ObjectPoolManager pool = ObjectPoolManager.ExistingInstance;
         foreach (RectTransform coin in _coinDic.Values)
         {
-            if (coin == null)
+            if (coin == null || pool == null)
                 continue;
 
-            ObjectPoolManager.Instance.DespawnUICoin(coin);
+            pool.DespawnUICoin(coin);
         }
         _coinDic.Clear();
     }
@@ -321,12 +333,13 @@ public class UIMainChallenge : MobileUIView
 
     private void DespawnDia()
     {
+        ObjectPoolManager pool = ObjectPoolManager.ExistingInstance;
         foreach (RectTransform dia in _diaDic.Values)
         {
-            if (dia == null)
+            if (dia == null || pool == null)
                 continue;
 
-            ObjectPoolManager.Instance.DespawnUIDia(dia);
+            pool.DespawnUIDia(dia);
         }
         _diaDic.Clear();
     }

@@ -11,11 +11,16 @@ public class TouchEffect : MonoBehaviour
 
     private Action<TouchEffect> _onEndHandler;
     private Coroutine _hideCoroutine;
+    private bool _subscribed;
 
     public void Init(Action<TouchEffect> onHideHandler)
     {
+        if (!_subscribed)
+        {
+            LoadingSceneManager.OnLoadSceneHandler += OnLoadingScene;
+            _subscribed = true;
+        }
         _onEndHandler = onHideHandler;
-        LoadingSceneManager.OnLoadSceneHandler += OnLoadingScene;
     }
 
     public void StartEffect(Vector2 pos)
@@ -23,6 +28,11 @@ public class TouchEffect : MonoBehaviour
         if (_effectTransform == null || _animator == null)
         {
             Debug.LogWarning("Effect Transform or Animator is not set.");
+            return;
+        }
+        if (!isActiveAndEnabled)
+        {
+            EndEffect();
             return;
         }
         _effectTransform.SetAsFirstSibling();
@@ -45,7 +55,14 @@ public class TouchEffect : MonoBehaviour
 
     private void OnLoadingScene()
     {
-        _onEndHandler?.Invoke(this);
+        if (this && gameObject.activeSelf)
+            EndEffect();
+    }
+
+    private void OnDestroy()
+    {
+        LoadingSceneManager.OnLoadSceneHandler -= OnLoadingScene;
+        _onEndHandler = null;
     }
 
     private void OnDisable()
