@@ -24,6 +24,9 @@ public class IAPManager : MonoBehaviour
 
     private void Awake()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.BlockExternalStartup) { enabled = false; return; }
+#endif
         if (Instance != null) { Destroy(gameObject); return; }
         Instance = this;
         DontDestroyOnLoad(gameObject);

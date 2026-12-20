@@ -194,10 +194,20 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
         else if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) == null) reason = "원본 Stage1 자산이 없습니다.";
         return reason == null;
     }
-    internal static void StartManual(ERestaurantFloorType selectedFloor, bool missingMenu,
-        bool prepareEncounter, string encounterCustomerId, int encounterVisitCount, bool prepareFairies = false)
+    internal static void StartLifecycle(string runId)
     {
-        if (!CanStart(out string reason)) { status = reason; Debug.LogWarning(reason); return; }
+        if (!CanStart(out string reason)) throw new InvalidOperationException(reason);
+        var scene = AssetDatabase.LoadAssetAtPath<SceneAsset>(CustomerPartyManualPlayBootstrap.LoadingPath);
+        if (!scene || !Guid.TryParseExact(runId, "N", out _)) throw new InvalidOperationException("Invalid lifecycle request.");
+        CaptureManualWorkspace();
+        SessionState.SetString(CustomerPartyManualPlayBootstrap.LifecycleKey, runId);
+        SessionState.SetBool(CustomerPartyManualPlayBootstrap.SessionKey, true);
+        EditorSceneManager.playModeStartScene = scene;
+        EditorApplication.EnterPlaymode();
+    }
+
+    private static void CaptureManualWorkspace()
+    {
         GachaReviewTestRunner.ReleaseCreationTargetBeforeManualPlay();
         SessionState.SetInt("Panda.PartyManual.Selection", Selection.activeObject == null ? 0 : Selection.activeObject.GetInstanceID());
         SessionState.SetIntArray("Panda.PartyManual.SelectionAll", Selection.instanceIDs);
@@ -205,6 +215,12 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
         SessionState.SetString("Panda.PartyManual.Workspace", JsonUtility.ToJson(ReadWorkspace()));
         SessionState.SetString(ManagerWitnessKey, ReadManagerWitness());
         SessionState.SetString(PreviousStart, AssetDatabase.GetAssetPath(EditorSceneManager.playModeStartScene));
+    }
+    internal static void StartManual(ERestaurantFloorType selectedFloor, bool missingMenu,
+        bool prepareEncounter, string encounterCustomerId, int encounterVisitCount, bool prepareFairies = false)
+    {
+        if (!CanStart(out string reason)) { status = reason; Debug.LogWarning(reason); return; }
+        CaptureManualWorkspace();
         SessionState.SetBool(ModeKey, missingMenu); SessionState.SetInt(FloorKey, (int)selectedFloor);
         SessionState.SetBool(StaffAiKey, staffAi); SessionState.SetBool(NaturalAiKey, staffAi && naturalAi);
         SessionState.SetBool(EncounterPrepKey, prepareEncounter);
@@ -223,6 +239,16 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
         EditorApplication.LockReloadAssemblies(); reloadLocked = true;
         var roots = CustomerPartyManualPlayBootstrap.Roots;
         MainScene.SuppressEditorDebugGrantsForTesting = true;
+        if (CustomerPartyManualPlayBootstrap.Lifecycle)
+        {
+            LifecycleRegressionTests.BeforeAwake();
+            memory = new CustomerPartyOwnedMemory();
+            memory.Initialize(true);
+            Require(ReferenceEquals(BackendManager.ExistingInstance, memory.Owner) && memory.LoggedIn
+                && memory.Owner.IsEditorOfflineOwner, "Lifecycle memory owner not installed");
+            UserInfo.SetGamerId("ORIGINAL-MANUAL-MEMORY");
+            return;
+        }
         foreach (var alarm in roots.SelectMany(r => r.GetComponentsInChildren<UIMailAlarm>(true))) alarm.enabled = false;
         foreach (var type in new[] { typeof(SoundManager), typeof(GameManager), typeof(FurnitureDataManager), typeof(SkinDataManager), typeof(ItemManager), typeof(AttendanceDataManager) })
         {
@@ -239,6 +265,16 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
         if (SessionState.GetBool(ModeKey, false)) ((Dictionary<string, int>)Field(typeof(UserInfo), "_giveRecipeLevelDic").GetValue(null)).Remove("FOOD04");
         Debug.Log("PARTY_MANUAL_MEMORY_BEFORE_AWAKE: SDK initialized=" + BackEnd.Backend.IsInitialized);
     }
+    public static void FenceLoadingScene()
+    {
+        Require(CustomerPartyManualPlayBootstrap.BlockExternalStartup && CustomerPartyManualPlayBootstrap.Active
+            && SceneManager.GetActiveScene().path == CustomerPartyManualPlayBootstrap.LoadingPath
+            && !BackEnd.Backend.IsInitialized && !BackEnd.Backend.IsLogin, "FirstLoadingScene fence missing");
+        foreach (var root in SceneManager.GetActiveScene().GetRootGameObjects())
+            if (IsExternalRoot(root) || root.GetComponentInChildren<AdManager>(true))
+                root.SetActive(false);
+    }
+
     public static void InitializeManualSession()
     {
         Require(memory != null && ReferenceEquals(BackendManager.ExistingInstance, memory.Owner) && memory.LoggedIn, "Memory owner not installed before Awake");
@@ -468,11 +504,14 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
             Selection.SetActiveObjectWithContext(EditorUtility.InstanceIDToObject(SessionState.GetInt("Panda.PartyManual.Selection", 0)),
                 EditorUtility.InstanceIDToObject(SessionState.GetInt("Panda.PartyManual.SelectionContext", 0)));
             SessionState.EraseBool(CustomerPartyManualPlayBootstrap.SessionKey); CustomerPartyManualPlayBootstrap.Clear();
-            SessionState.EraseBool(FairyPrepKey);
+            if (!CustomerPartyManualPlayBootstrap.Lifecycle) SessionState.EraseBool(FairyPrepKey);
             if (reloadLocked) { reloadLocked = false; EditorApplication.UnlockReloadAssemblies(); }
             status = "테스트 종료. 메모리 계정은 폐기되었고 원래 편집 Scene으로 돌아왔습니다.";
             Debug.Log("PARTY_MANUAL_STOPPED: memory released; SDK initialized=" + BackEnd.Backend.IsInitialized);
             string managerAfter = ReadManagerWitness();
+            if (CustomerPartyManualPlayBootstrap.Lifecycle)
+                LifecycleRegressionTests.Restored(managerAfter == SessionState.GetString(ManagerWitnessKey, "")
+                    && JsonUtility.ToJson(ReadWorkspace()) == SessionState.GetString("Panda.PartyManual.Workspace", ""));
             Debug.Log("PARTY_MANUAL_MANAGER_RESTORE: matches=" + (managerAfter == SessionState.GetString(ManagerWitnessKey, ""))
                 + "; before=" + SessionState.GetString(ManagerWitnessKey, "") + "; after=" + managerAfter);
             SessionState.EraseString(ManagerWitnessKey);

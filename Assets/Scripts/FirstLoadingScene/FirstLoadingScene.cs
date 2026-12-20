@@ -11,6 +11,7 @@ public class FirstLoadingScene : MonoBehaviour
     private void Start()
     {
 #if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.BlockExternalStartup) return;
         if (!EditorAccountSafety.RequireFreshAuthentication()) return;
 #endif
         _uiFirstLoadingScene.Init();

@@ -112,6 +112,9 @@ public class AdManager : MonoBehaviour
 
     private void Awake()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.BlockExternalStartup) { enabled = false; return; }
+#endif
         if (_instance != null && _instance != this)
         {
             Destroy(gameObject);
