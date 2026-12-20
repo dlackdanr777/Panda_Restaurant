@@ -962,7 +962,7 @@ internal static class PerformanceVerification
 
     private static void FinalizeRestaurantMetrics()
     {
-        if (_report.aggregate != null)
+        if (_report.aggregate != null && _report.aggregate.frames > 0)
             return;
 
         if (_restaurantFrameCount == 0)
