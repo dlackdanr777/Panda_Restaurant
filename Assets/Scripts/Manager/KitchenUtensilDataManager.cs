@@ -158,11 +158,12 @@ public class KitchenUtensilDataManager : MonoBehaviour
 
         for (int i = 1; i < data.Length; i++)
         {
+            if (string.IsNullOrWhiteSpace(data[i])) continue;
             string[] row = Utility.SplitCsvLine(data[i]);
             string id = row[0].Trim();
             if (string.IsNullOrWhiteSpace(id))
             {
-                DebugLog.LogError("Id값이 이상합니다: " + id);
+                DebugLog.LogError($"{loadPath}:{i + 1} ID가 비어 있습니다.");
                 continue;
             }
 
@@ -247,11 +248,12 @@ public class KitchenUtensilDataManager : MonoBehaviour
         KitchenUtensilType type = KitchenUtensilType.Sink;
         for (int i = 1; i < data.Length; i++)
         {
+            if (string.IsNullOrWhiteSpace(data[i])) continue;
             string[] row = data[i].Split(',');
             string id = row[0].Trim();
             if (string.IsNullOrWhiteSpace(id))
             {
-                Debug.LogError("Id값이 이상합니다: " + id);
+                Debug.LogError($"{loadPath}:{i + 1} ID가 비어 있습니다.");
                 continue;
             }
 
@@ -336,11 +338,12 @@ public class KitchenUtensilDataManager : MonoBehaviour
 
         for (int i = 1; i < data.Length; i++)
         {
+            if (string.IsNullOrWhiteSpace(data[i])) continue;
             string[] row = data[i].Split(',');
             string id = row[0].Trim();
             if (string.IsNullOrWhiteSpace(id))
             {
-                Debug.LogError("Id값이 이상합니다: " + id);
+                Debug.LogError($"{loadPath}:{i + 1} ID가 비어 있습니다.");
                 continue;
             }
 

@@ -239,6 +239,7 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
         EditorApplication.LockReloadAssemblies(); reloadLocked = true;
         var roots = CustomerPartyManualPlayBootstrap.Roots;
         MainScene.SuppressEditorDebugGrantsForTesting = true;
+        if (CustomerPartyManualPlayBootstrap.Performance) PerformanceVerification.BeforeAwake();
         if (CustomerPartyManualPlayBootstrap.Lifecycle)
         {
             LifecycleRegressionTests.BeforeAwake();
@@ -509,6 +510,9 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
             status = "테스트 종료. 메모리 계정은 폐기되었고 원래 편집 Scene으로 돌아왔습니다.";
             Debug.Log("PARTY_MANUAL_STOPPED: memory released; SDK initialized=" + BackEnd.Backend.IsInitialized);
             string managerAfter = ReadManagerWitness();
+            if (CustomerPartyManualPlayBootstrap.Performance)
+                PerformanceVerification.Restored(managerAfter == SessionState.GetString(ManagerWitnessKey, "")
+                    && JsonUtility.ToJson(ReadWorkspace()) == SessionState.GetString("Panda.PartyManual.Workspace", ""));
             if (CustomerPartyManualPlayBootstrap.Lifecycle)
                 LifecycleRegressionTests.Restored(managerAfter == SessionState.GetString(ManagerWitnessKey, "")
                     && JsonUtility.ToJson(ReadWorkspace()) == SessionState.GetString("Panda.PartyManual.Workspace", ""));

@@ -313,16 +313,8 @@ internal static class LifecycleRegressionTests
         {
             string text = type + ": " + message;
             if (!_result.loggedErrors.Contains(text)) _result.loggedErrors.Add(text);
-            // 기존 카탈로그의 빈 행과 미등록 이펙트는 수명주기 오류와 구분하되 원문은 남긴다.
-            bool catalog = message.Trim() == "Id값이 이상합니다:"
-                && (stackTrace.Contains("FurnitureDataManager") || stackTrace.Contains("KitchenUtensilDataManager"));
-            bool missingType = stackTrace.Contains("UIEffectPooling")
-                && Enumerable.Range(3, 3).Any(i => message.EndsWith("ObjectPool/Effect/Type" + i, StringComparison.Ordinal));
-            if (type != LogType.Error || !(catalog || missingType))
-            {
-                if (string.IsNullOrEmpty(_result.error)) _result.error = text + "\n" + stackTrace;
-                if (!_result.failed.Contains(_result.stage)) _result.failed.Add(_result.stage);
-            }
+            if (string.IsNullOrEmpty(_result.error)) _result.error = text + "\n" + stackTrace;
+            if (!_result.failed.Contains(_result.stage)) _result.failed.Add(_result.stage);
         }
     }
 

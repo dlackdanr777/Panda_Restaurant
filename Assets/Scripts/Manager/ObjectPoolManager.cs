@@ -358,26 +358,24 @@ public class ObjectPoolManager : MonoBehaviour
     private void UIEffectPooling()
     {
         _uiEffectPool = new Queue<UIParticleEffect>[(int)UIEffectType.Length];
-        UIParticleEffect[] uIParticleEffects = Resources.LoadAll<UIParticleEffect>("ObjectPool/Effect/");
+        System.Array.Clear(_uiEffectPrefabs, 0, _uiEffectPrefabs.Length);
+        foreach (var prefab in Resources.LoadAll<UIParticleEffect>("ObjectPool/Effect/"))
+        {
+            int index = (int)prefab.Type;
+            if (index < 0 || index >= _uiEffectPrefabs.Length || _uiEffectPrefabs[index])
+            {
+                DebugLog.LogError($"Invalid or duplicate UI effect: {prefab.name} ({prefab.Type})");
+                continue;
+            }
+            _uiEffectPrefabs[index] = prefab;
+        }
         for (int i = 0, cnt = (int)UIEffectType.Length; i < cnt; i++)
         {
             _uiEffectPool[i] = new Queue<UIParticleEffect>();
             if (_uiEffectPrefabs[i] == null)
             {
-                UIEffectType targetType = (UIEffectType)i;
-                for (int k = 0; k < uIParticleEffects.Length; k++)
-                {
-                    if (uIParticleEffects[k].Type == targetType)
-                    {
-                        _uiEffectPrefabs[i] = uIParticleEffects[k];
-                        break;
-                    }
-                }
-            }
-
-            if (_uiEffectPrefabs[i] == null)
-            {
-                DebugLog.LogError("해당 위치에 프리팹이 존재하지 않습니다: " + "ObjectPool/Effect/" + (UIEffectType)i);
+                if (i != (int)UIEffectType.Type4 && i != (int)UIEffectType.Type5)
+                    DebugLog.LogError("해당 위치에 프리팹이 존재하지 않습니다: " + "ObjectPool/Effect/" + (UIEffectType)i);
                 continue;
             }
 
@@ -757,10 +755,16 @@ public class ObjectPoolManager : MonoBehaviour
 
     public UIParticleEffect SpawnUIEffect(UIEffectType type, Vector3 pos, Quaternion rot)
     {
+        int index = (int)type;
+        if (index < 0 || index >= _uiEffectPrefabs.Length || !_uiEffectPrefabs[index])
+        {
+            DebugLog.LogError($"Unregistered UI effect: {type}");
+            return null;
+        }
+
         if (_disabledUIEffects.Count > 0 && _uiEffectParent.gameObject.activeInHierarchy)
             FlushDisabledUIEffects();
 
-        int index = (int)type;
         UIParticleEffect effect = TakeLiveEffect(_uiEffectPool[index]);
         if (!effect)
             effect = CreateUIEffect(index);

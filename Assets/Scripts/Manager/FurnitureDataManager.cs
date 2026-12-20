@@ -288,11 +288,12 @@ public class FurnitureDataManager : MonoBehaviour
 
         for (int i = 1; i < data.Length; i++) // 첫 번째 줄은 헤더라서 건너뜀
         {
+            if (string.IsNullOrWhiteSpace(data[i])) continue;
             string[] row = data[i].Split(',');
             string id = row[0].Trim();
             if (string.IsNullOrWhiteSpace(id))
             {
-                Debug.LogError("Id값이 이상합니다: " + id);
+                Debug.LogError($"{loadPath}:{i + 1} ID가 비어 있습니다.");
                 continue;
             }
 
@@ -406,16 +407,17 @@ public class FurnitureDataManager : MonoBehaviour
 
         for (int i = 1; i < data.Length; i++)
         {
+            if (string.IsNullOrWhiteSpace(data[i])) continue;
             string[] row = data[i].Split(',');
             string id = row[0].Trim();
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                Debug.LogError($"{loadPath}:{i + 1} ID가 비어 있습니다.");
+                continue;
+            }
 #if UNITY_EDITOR
             if (owned != null && !owned.Selects(id)) continue;
 #endif
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                Debug.LogError("Id값이 이상합니다: " + id);
-                continue;
-            }
 
             string name = row[1].Trim();
             string attribute = row[2].Trim();

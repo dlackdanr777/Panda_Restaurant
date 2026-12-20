@@ -14,7 +14,9 @@ public static class CustomerPartyManualPlayBootstrap
     public const string LifecycleKey = "Panda.LifecycleVerification.RunId";
     public const string LoadingPath = "Assets/Scenes/FirstLoadingScene.unity";
     public static bool Lifecycle => Guid.TryParseExact(SessionState.GetString(LifecycleKey, ""), "N", out _);
-    public static bool BlockExternalStartup => SessionState.GetBool(SessionKey, false) && Lifecycle;
+    public const string PerformanceKey = "Panda.PerformanceVerification.RunId";
+    public static bool Performance => Guid.TryParseExact(SessionState.GetString(PerformanceKey, ""), "N", out _);
+    public static bool BlockExternalStartup => SessionState.GetBool(SessionKey, false) && (Lifecycle || Performance);
     public static bool Active { get; private set; }
     public static GameObject[] Roots { get; private set; }
     public static HashSet<GameObject> ActiveRoots { get; private set; }

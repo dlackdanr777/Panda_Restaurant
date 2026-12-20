@@ -39,6 +39,9 @@ public class WatchAdButton : MonoBehaviour
 
     private void Awake()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.BlockExternalStartup) return;
+#endif
         if (_adButton == null)
         {
             Debug.LogError($"[WatchAdButton] _adButton 미할당 (adUnitId: {_adUnitId})");
