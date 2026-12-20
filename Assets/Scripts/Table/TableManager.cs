@@ -4,6 +4,7 @@ using Muks.WeightedRandom;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -23,6 +24,9 @@ public struct ManagerCustomerGuideDiagnostic
 
 public partial class TableManager : MonoBehaviour
 {
+    private static readonly ProfilerMarker UpdateTableMarker =
+        new ProfilerMarker("Restaurant.TableManager.UpdateTable");
+
     public event Action OnTableUpdateHandler;
 
     private object _executionIdentity;
@@ -998,6 +1002,7 @@ public partial class TableManager : MonoBehaviour
 
     public void UpdateTable()
     {
+        using var marker = UpdateTableMarker.Auto();
         OnTableUpdateHandler?.Invoke();
         if (_customerController.IsEmpty())
         {

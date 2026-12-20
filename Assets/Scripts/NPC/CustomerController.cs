@@ -136,6 +136,9 @@ public partial class CustomerController : MonoBehaviour
 
 
     //// UI관련 변수
+    private static readonly ProfilerMarker UpdateMarker =
+        new ProfilerMarker("Restaurant.CustomerController.Update");
+
     public event Action OnAddCustomerHandler;
     public event Action OnAddTabCountHandler;
     public event Action OnMaxCustomerHandler;
@@ -302,9 +305,12 @@ public partial class CustomerController : MonoBehaviour
 
     private void Update()
     {
-        bool visitsCurrent = RefreshVisitParties();
-        TickPartyClocksCore(Time.timeAsDouble, visitsCurrent);
-        CheckGatecrasherCustomer();
+        using (UpdateMarker.Auto())
+        {
+            bool visitsCurrent = RefreshVisitParties();
+            TickPartyClocksCore(Time.timeAsDouble, visitsCurrent);
+            CheckGatecrasherCustomer();
+        }
     }
 
 

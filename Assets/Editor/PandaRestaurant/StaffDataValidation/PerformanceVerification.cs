@@ -52,10 +52,14 @@ internal static class PerformanceVerification
     private const int ProfilerRecorderCapacity = 16384;
     private const int RestaurantFrameCapacity = 120000;
     private const int RestaurantSpikeCapacity = 8000;
+    private const int RestaurantFrameMetricCapacity = 64;
+    private const int TriggeredTraceFrames = 8;
+    private const int TriggeredTraceLimit = 8;
     private static readonly List<Counter> Counters = new List<Counter>();
     private static readonly float[] Frames = new float[Capacity];
     private static readonly float[] RestaurantFrames = new float[RestaurantFrameCapacity];
-    private static readonly string[] Prefixes = { "CustomerController.", "StaffGroup.", "CleanerAction.", "EnhancementFairy.",
+    private static readonly FrameMetric[] RestaurantFrameMetrics = new FrameMetric[RestaurantFrameMetricCapacity];
+    private static readonly string[] Prefixes = { "Restaurant.", "CustomerController.", "StaffGroup.", "CleanerAction.", "EnhancementFairy.",
         "PopupStore.", "Panda.", "TokenExchangeView.", "UIGacha." };
     private static readonly string[] Requested = {
         "Main Thread", "Render Thread", "PlayerLoop", "EditorLoop", "GC Allocated In Frame",
@@ -84,6 +88,12 @@ internal static class PerformanceVerification
     private static int _restaurantFrameCount;
     private static double _last, _start;
     private static int _lastGc0;
+    private static long _lastAllocatedBytes;
+    private static int _frameMetricWrite, _frameMetricCount;
+    private static int _pendingSpikeIndex, _triggeredTraceRemaining, _triggeredTraceCount, _triggeredTraceStart;
+    private static int _postTraceFrames;
+    private static string _triggeredTracePhase;
+    private static int _triggeredTraceFrame;
 
     [Serializable]
     private class Progress
@@ -123,6 +133,7 @@ internal static class PerformanceVerification
         public string name;
         public int frames, over16, over33, over50, over100, collections, operations, minTeams, maxTeams, minFairies, maxFairies;
         public int recorders, newRecorders;
+        public int diagnosticFrames;
         public long instrumentationManagedBytes, instrumentationAllocatedBytes;
         public double seconds, average, p95, p99, max;
         public Snapshot before, after;
@@ -185,12 +196,30 @@ internal static class PerformanceVerification
         public double frameMs, elapsedSeconds, gcAllocatedBytes, gcCollectMs, canvasBuildBatchMs, uiLayoutMs,
             behaviourUpdateMs, particleUpdateMs;
         public long allocatedDeltaBytes;
+        public bool gcAllocatedValid, gcCollectValid, canvasBuildBatchValid, uiLayoutValid,
+            behaviourUpdateValid, particleUpdateValid;
+        public FrameMetric previous, trigger, following;
+    }
+
+    [Serializable]
+    private struct FrameMetric
+    {
+        public int frame;
+        public bool mainThreadValid, playerLoopValid, gcAllocatedValid, gcCollectValid, canvasBuildBatchValid,
+            uiLayoutValid, behaviourUpdateValid, particleUpdateValid, mainDispatcherValid, kitchenUpdateValid,
+            tweenUpdateValid, customerUpdateValid, cookEventValid, customerEventValid, cleanEventValid,
+            moneyEventValid, tableUpdateValid;
+        public double frameMs, gcAllocatedBytes, gcCollectMs, canvasBuildBatchMs,
+            uiLayoutMs, behaviourUpdateMs, particleUpdateMs, mainThreadMs, playerLoopMs,
+            mainDispatcherMs, kitchenUpdateMs, tweenUpdateMs, customerUpdateMs,
+            cookEventMs, customerEventMs, cleanEventMs, moneyEventMs, tableUpdateMs;
+        public long allocatedDeltaBytes;
     }
 
     [Serializable]
     private sealed class Aggregate
     {
-        public int frames, over33, over50, over100, gcCollections;
+        public int frames, diagnosticFrames, over16, over33, over50, over100, gcCollections;
         public double seconds, average, p95, p99, max;
         public long managedGrowthBytes, allocatedGrowthBytes;
         public int objectGrowth, tweenComponentGrowth, guidedGrowth, visitGrowth;
@@ -208,6 +237,8 @@ internal static class PerformanceVerification
     {
         internal string name;
         internal ProfilerRecorder recorder;
+        internal int sampleCount;
+        internal bool saturated;
     }
 
     [Serializable]
@@ -285,6 +316,13 @@ internal static class PerformanceVerification
         };
         _restaurantFrameCount = 0;
         _created = _guided = 0;
+        _pendingSpikeIndex = -1;
+        _triggeredTraceRemaining = _triggeredTraceCount = 0;
+        _postTraceFrames = 0;
+        _triggeredTraceStart = 0;
+        _triggeredTracePhase = string.Empty;
+        _frameMetricWrite = _frameMetricCount = 0;
+        Array.Clear(RestaurantFrameMetrics, 0, RestaurantFrameMetrics.Length);
         _nextRestaurantCall = 0;
         if (RestaurantMode)
             _report.limitations.Add("Unity public APIs do not expose a global active coroutine count; targeted lifecycle regressions cover coroutine cancellation.");
@@ -342,7 +380,11 @@ internal static class PerformanceVerification
     {
         if (_stopping) return;
         if (RestaurantMode && status == "FINISHING")
+        {
+            if (_triggeredTraceRemaining > 0)
+                FinishTriggeredTrace();
             FinalizeRestaurantMetrics();
+        }
         _stopping = true;
         _report.status = status;
         if (_report.id == SessionState.GetString(Key, "")) CustomerPartyStage1Preview.StopManual();
@@ -387,6 +429,7 @@ internal static class PerformanceVerification
             {
                 File.Copy(Dir + "result.json", Dir + RestaurantPhase + ".json", true);
                 WriteRestaurantArtifacts();
+                ArchiveRestaurantRun();
             }
         }
         finally
@@ -408,12 +451,12 @@ internal static class PerformanceVerification
         }));
         File.WriteAllText(Dir + "result.json", JsonUtility.ToJson(_report, true));
         using var writer = new StreamWriter(Dir + "summary.csv");
-        writer.WriteLine("scenario,frames,seconds,avgMs,p95Ms,p99Ms,maxMs,over16.67,over33.33,over50,over100,collections,recorders,newRecorders,instrumentationManagedBytes,instrumentationAllocatedBytes,customers,staff,fairies,teams,objects,activeObjects,tweens,tweenComponents,managedBytes,managedReservedBytes,totalUsedBytes,totalReservedBytes,totalAllocatedBytes,"
+        writer.WriteLine("scenario,frames,diagnosticFrames,seconds,avgMs,p95Ms,p99Ms,maxMs,over16.67,over33.33,over50,over100,collections,recorders,newRecorders,instrumentationManagedBytes,instrumentationAllocatedBytes,customers,staff,fairies,teams,objects,activeObjects,tweens,tweenComponents,managedBytes,managedReservedBytes,totalUsedBytes,totalReservedBytes,totalAllocatedBytes,"
             + string.Join(",", Requested.Select(n => n + " avg," + n + " max")));
         foreach (var row in _report.rows)
         {
             var a = row.after;
-            writer.Write(FormattableString.Invariant($"{row.name},{row.frames},{row.seconds:F3},{row.average:F3},{row.p95:F3},{row.p99:F3},{row.max:F3},{row.over16},{row.over33},{row.over50},{row.over100},{row.collections},{row.recorders},{row.newRecorders},{row.instrumentationManagedBytes},{row.instrumentationAllocatedBytes},{a.customers},{a.staff},{a.fairies},{a.teams},{a.objects},{a.activeObjects},{a.tweens},{a.tweenComponents},{a.managedBytes},{a.managedReservedBytes},{a.totalUsedBytes},{a.totalReservedBytes},{a.totalAllocatedBytes}"));
+            writer.Write(FormattableString.Invariant($"{row.name},{row.frames},{row.diagnosticFrames},{row.seconds:F3},{row.average:F3},{row.p95:F3},{row.p99:F3},{row.max:F3},{row.over16},{row.over33},{row.over50},{row.over100},{row.collections},{row.recorders},{row.newRecorders},{row.instrumentationManagedBytes},{row.instrumentationAllocatedBytes},{a.customers},{a.staff},{a.fairies},{a.teams},{a.objects},{a.activeObjects},{a.tweens},{a.tweenComponents},{a.managedBytes},{a.managedReservedBytes},{a.totalUsedBytes},{a.totalReservedBytes},{a.totalAllocatedBytes}"));
             foreach (string n in Requested)
             {
                 var m = row.counters.Find(x => x.name == n);
@@ -439,6 +482,7 @@ internal static class PerformanceVerification
                 Snapshot s = point.snapshot;
                 writer.WriteLine(FormattableString.Invariant($"{point.utc},{point.phase},{point.elapsedSeconds:F3},{s.managedBytes},{s.managedReservedBytes},{s.totalUsedBytes},{s.totalReservedBytes},{s.totalAllocatedBytes},{s.gc0},{s.gc1},{s.gc2},{s.objects},{s.activeObjects},{s.customers},{s.activeCustomers},{s.staff},{s.staffFloor1},{s.staffFloor2},{s.teams},{s.waiting},{s.tweenComponents},{s.tweens},{s.ownedTweens},{s.tweenCallbacks},{s.tweenQueuedSequences},{s.tweenWaitComponents},{s.activeTweenWaits},{s.tweenWaitPool},{s.tweenSequences},{s.particleObjects},{s.activeParticleObjects},{s.uiObjects},{s.activeUiObjects},{s.poolTotal},{s.poolActive},{s.poolWaiting},{s.delegateSubscriptions},{s.duplicateSubscriptions},{s.measurementMs:F3},{s.measurementAllocatedBytes},{s.visits},{s.guides}"));
             }
+
         }
 
         using (var writer = new StreamWriter(RestaurantRoot + "tween-summary.csv"))
@@ -455,9 +499,9 @@ internal static class PerformanceVerification
 
         using (var writer = new StreamWriter(RestaurantRoot + "frame-spikes.csv"))
         {
-            writer.WriteLine("phase,frame,elapsedSeconds,frameMs,gcCollections,allocatedDeltaBytes,gcAllocatedBytes,gcCollectMs,canvasBuildBatchMs,uiLayoutMs,behaviourUpdateMs,particleUpdateMs");
+            writer.WriteLine("phase,frame,elapsedSeconds,frameMs,gcCollections,allocatedDeltaBytes,gcAllocatedBytes,gcCollectMs,canvasBuildBatchMs,uiLayoutMs,behaviourUpdateMs,particleUpdateMs,previousFrameMs,previousBehaviourMs,triggerMainThreadMs,triggerPlayerLoopMs,triggerDispatcherMs,triggerKitchenMs,triggerTweenMs,triggerCustomerMs,triggerTableUpdateMs,triggerCookEventMs,triggerCustomerEventMs,triggerCleanEventMs,triggerMoneyEventMs,followingFrameMs,followingBehaviourMs,metricValidity");
             foreach (var spike in _report.frameSpikes)
-                writer.WriteLine(FormattableString.Invariant($"{spike.phase},{spike.frame},{spike.elapsedSeconds:F3},{spike.frameMs:F3},{spike.gcCollections},{spike.allocatedDeltaBytes},{spike.gcAllocatedBytes:F3},{spike.gcCollectMs:F3},{spike.canvasBuildBatchMs:F3},{spike.uiLayoutMs:F3},{spike.behaviourUpdateMs:F3},{spike.particleUpdateMs:F3}"));
+                writer.WriteLine(FormattableString.Invariant($"{spike.phase},{spike.frame},{spike.elapsedSeconds:F3},{spike.frameMs:F3},{spike.gcCollections},{spike.allocatedDeltaBytes},{spike.gcAllocatedBytes:F3},{spike.gcCollectMs:F3},{spike.canvasBuildBatchMs:F3},{spike.uiLayoutMs:F3},{spike.behaviourUpdateMs:F3},{spike.particleUpdateMs:F3},{spike.previous.frameMs:F3},{spike.previous.behaviourUpdateMs:F3},{spike.trigger.mainThreadMs:F3},{spike.trigger.playerLoopMs:F3},{spike.trigger.mainDispatcherMs:F3},{spike.trigger.kitchenUpdateMs:F3},{spike.trigger.tweenUpdateMs:F3},{spike.trigger.customerUpdateMs:F3},{spike.trigger.tableUpdateMs:F3},{spike.trigger.cookEventMs:F3},{spike.trigger.customerEventMs:F3},{spike.trigger.cleanEventMs:F3},{spike.trigger.moneyEventMs:F3},{spike.following.frameMs:F3},{spike.following.behaviourUpdateMs:F3},gc:{spike.gcAllocatedValid};collect:{spike.gcCollectValid};batch:{spike.canvasBuildBatchValid};ui:{spike.uiLayoutValid};behaviour:{spike.behaviourUpdateValid};particle:{spike.particleUpdateValid}"));
         }
 
         string beforePath = RestaurantRoot + "before.json";
@@ -486,6 +530,22 @@ internal static class PerformanceVerification
                 WriteComparison(writer, "guided_growth", before.aggregate.guidedGrowth, after.aggregate.guidedGrowth);
                 WriteComparison(writer, "visit_growth", before.aggregate.visitGrowth, after.aggregate.visitGrowth);
             }
+        }
+    }
+
+    private static void ArchiveRestaurantRun()
+    {
+        string directory = Path.Combine(RestaurantRoot, "runs",
+            RestaurantPhase + "-" + _report.id);
+        Directory.CreateDirectory(directory);
+        foreach (string name in new[] {
+            "result.json", RestaurantPhase + ".json", "progress.json", "summary.csv",
+            "memory-timeline.csv", "tween-summary.csv", "frame-spikes.csv"
+        })
+        {
+            string source = Path.Combine(RestaurantRoot, name);
+            if (File.Exists(source))
+                File.Copy(source, Path.Combine(directory, name), true);
         }
     }
 
@@ -813,6 +873,12 @@ internal static class PerformanceVerification
 
     private static IEnumerator Begin(string name)
     {
+        _pendingSpikeIndex = -1;
+        _triggeredTraceRemaining = 0;
+        _postTraceFrames = 0;
+        _frameMetricWrite = 0;
+        _frameMetricCount = 0;
+        Array.Clear(RestaurantFrameMetrics, 0, RestaurantFrameMetrics.Length);
         long managedBefore = RestaurantMode
             ? UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong()
             : 0;
@@ -847,7 +913,15 @@ internal static class PerformanceVerification
         _frameCount = 0;
         _gc = GC.CollectionCount(0);
         _lastGc0 = _gc;
-        foreach (var c in Counters) { c.recorder.Reset(); c.recorder.Start(); }
+        _lastAllocatedBytes = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+        _row.diagnosticFrames = 0;
+        foreach (var c in Counters)
+        {
+            c.recorder.Reset();
+            c.recorder.Start();
+            c.sampleCount = 0;
+            c.saturated = false;
+        }
         _last = _start = Time.realtimeSinceStartupAsDouble;
     }
 
@@ -856,23 +930,58 @@ internal static class PerformanceVerification
         double now = Time.realtimeSinceStartupAsDouble;
         float ms = (float)((now - _last) * 1000);
         _last = now;
-        if (_frameCount == Capacity) throw new InvalidOperationException("Frame buffer full");
-        Frames[_frameCount++] = ms;
-        if (ms > 16.67) _row.over16++;
-        if (ms > 33.33) _row.over33++;
-        if (ms > 50) _row.over50++;
-        if (ms > 100) _row.over100++;
+        bool diagnostic = _triggeredTraceRemaining > 0 || _postTraceFrames > 0;
+        FrameMetric metric = RestaurantMode ? CaptureFrameMetric(ms) : default;
+        if (RestaurantMode)
+            PushFrameMetric(metric);
+
+        if (RestaurantMode && _pendingSpikeIndex >= 0
+            && _pendingSpikeIndex < _report.frameSpikes.Count
+            && _report.frameSpikes[_pendingSpikeIndex].following.frame == 0)
+        {
+            var pending = _report.frameSpikes[_pendingSpikeIndex];
+            if (metric.frame > pending.frame)
+            {
+                pending.following = metric;
+                _pendingSpikeIndex = -1;
+            }
+        }
+
+        if (!diagnostic)
+        {
+            if (_frameCount == Capacity) throw new InvalidOperationException("Frame buffer full");
+            Frames[_frameCount++] = ms;
+            if (ms > 16.67) _row.over16++;
+            if (ms > 33.33) _row.over33++;
+            if (ms > 50) _row.over50++;
+            if (ms > 100) _row.over100++;
+        }
+        else
+        {
+            _row.diagnosticFrames++;
+        }
         if (RestaurantMode && _row.name.StartsWith("Minute", StringComparison.Ordinal))
         {
             if (_restaurantFrameCount == RestaurantFrameCapacity)
                 throw new InvalidOperationException("Restaurant steady-state frame buffer full");
-            RestaurantFrames[_restaurantFrameCount++] = ms;
+            if (!diagnostic)
+                RestaurantFrames[_restaurantFrameCount++] = ms;
         }
         int gc0 = GC.CollectionCount(0);
         int gcCollections = gc0 - _lastGc0;
         _lastGc0 = gc0;
-        if (RestaurantMode && ms > 33.33)
-            RecordFrameSpike(ms, gcCollections);
+        if (RestaurantMode && !diagnostic && ms > 33.33)
+            RecordFrameSpike(metric, gcCollections);
+        if (_triggeredTraceRemaining > 0)
+        {
+            _triggeredTraceRemaining--;
+            if (_triggeredTraceRemaining == 0)
+                FinishTriggeredTrace();
+        }
+        else if (_postTraceFrames > 0)
+        {
+            _postTraceFrames--;
+        }
         _row.minTeams = Math.Min(_row.minTeams, _customers.Count);
         _row.maxTeams = Math.Max(_row.maxTeams, _customers.Count);
         int count = _fairies ? _fairies.ActiveCount : 0;
@@ -882,20 +991,31 @@ internal static class PerformanceVerification
 
     private static void End()
     {
+        if (_triggeredTraceRemaining > 0)
+            FinishTriggeredTrace();
         foreach (var c in Counters) c.recorder.Stop();
         _row.collections = GC.CollectionCount(0) - _gc;
-        _row.seconds = _last - _start;
         _row.frames = _frameCount;
         _row.after = SnapshotNow();
+        double performanceMs = 0;
+        for (int i = 0; i < _frameCount; i++)
+            performanceMs += Frames[i];
+        _row.seconds = performanceMs / 1000;
         Array.Sort(Frames, 0, _frameCount);
-        _row.average = _row.seconds * 1000 / _frameCount;
+        _row.average = _frameCount > 0 ? performanceMs / _frameCount : 0;
         _row.p95 = Frames[(int)Math.Ceiling(_frameCount * .95) - 1];
         _row.p99 = Frames[(int)Math.Ceiling(_frameCount * .99) - 1];
         _row.max = Frames[_frameCount - 1];
         foreach (var c in Counters)
         {
             int count = c.recorder.Count;
-            if (count <= 0 || count >= ProfilerRecorderCapacity) continue;
+            if (count <= 0 || count >= ProfilerRecorderCapacity)
+            {
+                c.saturated |= count >= ProfilerRecorderCapacity;
+                if (c.saturated && !_report.limitations.Contains("ProfilerRecorder capacity reached: " + c.name))
+                    _report.limitations.Add("ProfilerRecorder capacity reached: " + c.name);
+                continue;
+            }
             double total = 0, max = 0;
             bool time = c.recorder.UnitType == ProfilerMarkerDataUnit.TimeNanoseconds;
             for (int i = 0; i < count; i++)
@@ -914,7 +1034,89 @@ internal static class PerformanceVerification
         Save();
     }
 
-    private static void RecordFrameSpike(float frameMs, int gcCollections)
+    private static FrameMetric CaptureFrameMetric(double frameMs)
+    {
+        long allocated = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+        var metric = new FrameMetric {
+            frame = Time.frameCount,
+            frameMs = frameMs,
+            allocatedDeltaBytes = allocated - _lastAllocatedBytes
+        };
+        _lastAllocatedBytes = allocated;
+
+        metric.gcAllocatedBytes = ReadCounterDelta("GC Allocated In Frame", out metric.gcAllocatedValid);
+        metric.gcCollectMs = ReadCounterDelta("GC.Collect", out metric.gcCollectValid);
+        metric.canvasBuildBatchMs = ReadCounterDelta("Canvas.BuildBatch", out metric.canvasBuildBatchValid);
+        metric.uiLayoutMs = ReadCounterDelta("UI.Layout", out metric.uiLayoutValid);
+        metric.behaviourUpdateMs = ReadCounterDelta("Update.ScriptRunBehaviourUpdate",
+            out metric.behaviourUpdateValid);
+        metric.particleUpdateMs = ReadCounterDelta("ParticleSystem.Update", out metric.particleUpdateValid);
+        metric.mainThreadMs = ReadCounterDelta("Main Thread", out metric.mainThreadValid);
+        metric.playerLoopMs = ReadCounterDelta("PlayerLoop", out metric.playerLoopValid);
+        metric.mainDispatcherMs = ReadCounterDelta("Restaurant.MainThreadDispatcher.Action",
+            out metric.mainDispatcherValid);
+        metric.kitchenUpdateMs = ReadCounterDelta("Restaurant.KitchenUtensilGroup.Update",
+            out metric.kitchenUpdateValid);
+        metric.tweenUpdateMs = ReadCounterDelta("Restaurant.Tween.Update", out metric.tweenUpdateValid);
+        metric.customerUpdateMs = ReadCounterDelta("Restaurant.CustomerController.Update",
+            out metric.customerUpdateValid);
+        metric.cookEventMs = ReadCounterDelta("Restaurant.UserInfo.CookEvent", out metric.cookEventValid);
+        metric.customerEventMs = ReadCounterDelta("Restaurant.UserInfo.CustomerEvent",
+            out metric.customerEventValid);
+        metric.cleanEventMs = ReadCounterDelta("Restaurant.UserInfo.CleanEvent", out metric.cleanEventValid);
+        metric.moneyEventMs = ReadCounterDelta("Restaurant.UserInfo.MoneyEvent", out metric.moneyEventValid);
+        metric.tableUpdateMs = ReadCounterDelta("Restaurant.TableManager.UpdateTable",
+            out metric.tableUpdateValid);
+        return metric;
+    }
+
+    private static double ReadCounterDelta(string name, out bool valid)
+    {
+        valid = false;
+        for (int i = 0; i < Counters.Count; i++)
+        {
+            Counter counter = Counters[i];
+            if (counter.name != name)
+                continue;
+
+            int count = counter.recorder.Count;
+            int start = counter.sampleCount;
+            if (start > count || count >= ProfilerRecorderCapacity)
+            {
+                counter.sampleCount = count;
+                counter.saturated |= count >= ProfilerRecorderCapacity;
+                return 0;
+            }
+            counter.sampleCount = count;
+            if (count <= start)
+                return 0;
+
+            double total = 0;
+            bool time = counter.recorder.UnitType == ProfilerMarkerDataUnit.TimeNanoseconds;
+            for (int sample = start; sample < count; sample++)
+                total += counter.recorder.GetSample(sample).Value / (time ? 1e6 : 1);
+            valid = true;
+            return total;
+        }
+        return 0;
+    }
+
+    private static void PushFrameMetric(FrameMetric metric)
+    {
+        RestaurantFrameMetrics[_frameMetricWrite] = metric;
+        _frameMetricWrite = (_frameMetricWrite + 1) % RestaurantFrameMetricCapacity;
+        _frameMetricCount = Math.Min(RestaurantFrameMetricCapacity, _frameMetricCount + 1);
+    }
+
+    private static FrameMetric PreviousFrameMetric()
+    {
+        if (_frameMetricCount < 2)
+            return default;
+        int index = (_frameMetricWrite - 2 + RestaurantFrameMetricCapacity) % RestaurantFrameMetricCapacity;
+        return RestaurantFrameMetrics[index];
+    }
+
+    private static void RecordFrameSpike(FrameMetric metric, int gcCollections)
     {
         if (_report.frameSpikes.Count >= RestaurantSpikeCapacity)
         {
@@ -923,31 +1125,67 @@ internal static class PerformanceVerification
             return;
         }
 
-        double gcAllocated = RecorderLastValue("GC Allocated In Frame");
         _report.frameSpikes.Add(new FrameSpike {
             phase = _report.phase,
-            frame = Time.frameCount,
+            frame = metric.frame,
             elapsedSeconds = _last - _start,
-            frameMs = frameMs,
+            frameMs = metric.frameMs,
             gcCollections = gcCollections,
-            allocatedDeltaBytes = (long)gcAllocated,
-            gcAllocatedBytes = gcAllocated,
-            gcCollectMs = RecorderLastValue("GC.Collect"),
-            canvasBuildBatchMs = RecorderLastValue("Canvas.BuildBatch"),
-            uiLayoutMs = RecorderLastValue("UI.Layout"),
-            behaviourUpdateMs = RecorderLastValue("Update.ScriptRunBehaviourUpdate"),
-            particleUpdateMs = RecorderLastValue("ParticleSystem.Update")
+            allocatedDeltaBytes = metric.allocatedDeltaBytes,
+            gcAllocatedBytes = metric.gcAllocatedBytes,
+            gcCollectMs = metric.gcCollectMs,
+            canvasBuildBatchMs = metric.canvasBuildBatchMs,
+            uiLayoutMs = metric.uiLayoutMs,
+            behaviourUpdateMs = metric.behaviourUpdateMs,
+            particleUpdateMs = metric.particleUpdateMs,
+            gcAllocatedValid = metric.gcAllocatedValid,
+            gcCollectValid = metric.gcCollectValid,
+            canvasBuildBatchValid = metric.canvasBuildBatchValid,
+            uiLayoutValid = metric.uiLayoutValid,
+            behaviourUpdateValid = metric.behaviourUpdateValid,
+            particleUpdateValid = metric.particleUpdateValid,
+            previous = PreviousFrameMetric(),
+            trigger = metric
         });
+        _pendingSpikeIndex = _report.frameSpikes.Count - 1;
+        StartTriggeredTrace();
     }
 
-    private static double RecorderLastValue(string name)
+    private static void StartTriggeredTrace()
     {
-        var counter = Counters.FirstOrDefault(x => x.name == name);
-        if (counter == null || counter.recorder.Count == 0)
-            return 0;
-        var recorder = counter.recorder;
-        var sample = recorder.GetSample(recorder.Count - 1);
-        return sample.Value / (recorder.UnitType == ProfilerMarkerDataUnit.TimeNanoseconds ? 1e6 : 1);
+        if (_profiling || _triggeredTraceCount >= TriggeredTraceLimit || !RestaurantMode
+            || !_row.name.StartsWith("Minute", StringComparison.Ordinal)
+            || ProfilerDriver.enabled || ProfilerDriver.profileEditor)
+            return;
+        _profiling = true;
+        _triggeredTraceCount++;
+        _triggeredTraceRemaining = TriggeredTraceFrames;
+        _triggeredTraceStart = ProfilerDriver.lastFrameIndex;
+        _triggeredTracePhase = _report.phase;
+        _triggeredTraceFrame = Time.frameCount;
+        foreach (var counter in Counters)
+            counter.recorder.Stop();
+        ProfilerDriver.enabled = true;
+    }
+
+    private static void FinishTriggeredTrace()
+    {
+        if (!_profiling)
+            return;
+        int end = ProfilerDriver.lastFrameIndex;
+        ProfilerDriver.enabled = false;
+        try
+        {
+            CaptureTrace(_triggeredTracePhase + " #Spike " + _triggeredTraceFrame,
+                _triggeredTraceStart + 1, end, false);
+        }
+        finally
+        {
+            _profiling = false;
+            _postTraceFrames = 1;
+            foreach (var counter in Counters)
+                counter.recorder.Start();
+        }
     }
 
     private static void RecordTimeline(string phase, Snapshot snapshot = null)
@@ -975,11 +1213,14 @@ internal static class PerformanceVerification
             sumMs += RestaurantFrames[i];
         _report.aggregate = new Aggregate {
             frames = _restaurantFrameCount,
+            diagnosticFrames = _report.rows.Where(x => x.name.StartsWith("Minute", StringComparison.Ordinal))
+                .Sum(x => x.diagnosticFrames),
             seconds = sumMs / 1000,
             average = sumMs / _restaurantFrameCount,
             p95 = RestaurantFrames[(int)Math.Ceiling(_restaurantFrameCount * .95) - 1],
             p99 = RestaurantFrames[(int)Math.Ceiling(_restaurantFrameCount * .99) - 1],
             max = RestaurantFrames[_restaurantFrameCount - 1],
+            over16 = _report.rows.Where(x => x.name.StartsWith("Minute", StringComparison.Ordinal)).Sum(x => x.over16),
             over33 = _report.rows.Where(x => x.name.StartsWith("Minute", StringComparison.Ordinal)).Sum(x => x.over33),
             over50 = _report.rows.Where(x => x.name.StartsWith("Minute", StringComparison.Ordinal)).Sum(x => x.over50),
             over100 = _report.rows.Where(x => x.name.StartsWith("Minute", StringComparison.Ordinal)).Sum(x => x.over100),
@@ -1458,8 +1699,6 @@ internal static class PerformanceVerification
             _report.unavailable.Add("Profiler already in use: " + phase);
             yield break;
         }
-        var trace = new Trace { phase = phase };
-        var costs = new Dictionary<string, Cost>();
         int first = ProfilerDriver.lastFrameIndex;
         try
         {
@@ -1473,7 +1712,16 @@ internal static class PerformanceVerification
         }
         finally { ProfilerDriver.enabled = false; _profiling = false; }
         int last = ProfilerDriver.lastFrameIndex;
-        for (int frame = Math.Max(first + 1, last - 30); frame <= last; frame++)
+        CaptureTrace(phase, Math.Max(first + 1, last - 30), last, true);
+    }
+
+    private static void CaptureTrace(string phase, int firstFrame, int lastFrame, bool save)
+    {
+        if (lastFrame < firstFrame)
+            return;
+        var trace = new Trace { phase = phase };
+        var costs = new Dictionary<string, Cost>();
+        for (int frame = firstFrame; frame <= lastFrame; frame++)
         {
             using var data = ProfilerDriver.GetRawFrameDataView(frame, 0);
             if (!data.valid || data.threadName != "Main Thread") continue;
@@ -1503,6 +1751,7 @@ internal static class PerformanceVerification
         trace.markers = costs.Values.OrderByDescending(c => c.selfMs).Take(60)
             .Union(costs.Values.Where(c => c.allocations > 0)).ToList();
         _report.traces.Add(trace);
-        Save();
+        if (save)
+            Save();
     }
 }

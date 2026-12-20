@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace Muks.Tween
@@ -10,6 +11,8 @@ namespace Muks.Tween
         private static Queue<TweenWait> _tweenWaitQueue = new Queue<TweenWait>();
 
         private static GameObject _waitQueueParent;
+        private static readonly ProfilerMarker UpdateMarker =
+            new ProfilerMarker("Restaurant.Tween.Update");
 
         /// <summary> Tween Sequence 생성을 위한 Sequence Class를 반환하는 함수 </summary>
         public static Sequence Sequence()
@@ -70,6 +73,7 @@ namespace Muks.Tween
 
         private void Update()
         {
+            using var marker = UpdateMarker.Auto();
             float deltaTime = Time.deltaTime;
             for (int i = 0, count = _sequenceUpdateList.Count; i < count; i++)
             {

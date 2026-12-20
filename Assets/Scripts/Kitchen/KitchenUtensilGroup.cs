@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 
 
 public partial class KitchenUtensilGroup: MonoBehaviour
 {
     private const float MaximumAssignedCookingBonusPercent = 1000f;
+    private static readonly ProfilerMarker UpdateMarker =
+        new ProfilerMarker("Restaurant.KitchenUtensilGroup.Update");
 
     [Header("Option")]
     [SerializeField] private ERestaurantFloorType _floorType;
@@ -305,6 +308,7 @@ public partial class KitchenUtensilGroup: MonoBehaviour
 
     void Update()
     {
+        using var marker = UpdateMarker.Auto();
         if (!UserInfo.IsFloorValid(UserInfo.CurrentStage, _floorType))
             return;
 

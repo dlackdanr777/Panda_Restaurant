@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace Muks.PathFinding
@@ -8,6 +9,8 @@ namespace Muks.PathFinding
     public class MainThreadDispatcher : MonoBehaviour
     {
         private static readonly Queue<Action> _executionQueue = new Queue<Action>();
+        private static readonly ProfilerMarker ActionMarker =
+            new ProfilerMarker("Restaurant.MainThreadDispatcher.Action");
 
         public static MainThreadDispatcher Instance => _instance;
         private static MainThreadDispatcher _instance;
@@ -45,7 +48,10 @@ namespace Muks.PathFinding
                     if (elapsedMs >= _maxExecutionTimeMs)
                         break;
                     
-                    _executionQueue.Dequeue().Invoke();
+                    using (ActionMarker.Auto())
+                    {
+                        _executionQueue.Dequeue().Invoke();
+                    }
                     processedCount++;
                 }
             }

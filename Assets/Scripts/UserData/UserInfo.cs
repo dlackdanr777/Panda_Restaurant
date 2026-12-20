@@ -5,10 +5,44 @@ using Muks.DataBind;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Unity.Profiling;
 using UnityEngine;
 
 public static partial class UserInfo
 {
+    private static readonly ProfilerMarker CookEventMarker =
+        new ProfilerMarker("Restaurant.UserInfo.CookEvent");
+    private static readonly ProfilerMarker CustomerEventMarker =
+        new ProfilerMarker("Restaurant.UserInfo.CustomerEvent");
+    private static readonly ProfilerMarker CleanEventMarker =
+        new ProfilerMarker("Restaurant.UserInfo.CleanEvent");
+    private static readonly ProfilerMarker MoneyEventMarker =
+        new ProfilerMarker("Restaurant.UserInfo.MoneyEvent");
+
+    private static void PublishCookEvent()
+    {
+        using var marker = CookEventMarker.Auto();
+        OnAddCookCountHandler?.Invoke();
+    }
+
+    private static void PublishCustomerEvent()
+    {
+        using var marker = CustomerEventMarker.Auto();
+        OnAddCustomerCountHandler?.Invoke();
+    }
+
+    private static void PublishCleanEvent()
+    {
+        using var marker = CleanEventMarker.Auto();
+        OnAddCleanCountHandler?.Invoke();
+    }
+
+    private static void PublishMoneyEvent()
+    {
+        using var marker = MoneyEventMarker.Auto();
+        OnChangeMoneyHandler?.Invoke();
+    }
+
     public static event Action OnChangeFloorHandler;
     public static event Action OnChangeDiaHandler;
     public static event Action OnChangeMoneyHandler;
@@ -1159,7 +1193,7 @@ public static partial class UserInfo
         if (_staffCostCommitDepth == 0)
         {
             DataBindMoney();
-            OnChangeMoneyHandler?.Invoke();
+            PublishMoneyEvent();
         }
     }
 
@@ -1247,7 +1281,7 @@ public static partial class UserInfo
         _totalCumulativeCustomerCount += 1;
         _dailyCumulativeCustomerCount += 1;
         _weeklyCumulativeCustomerCount += 1;
-        OnAddCustomerCountHandler?.Invoke();
+        PublishCustomerEvent();
     }
 
     public static void AddCustomerCount(int count)
@@ -1257,7 +1291,7 @@ public static partial class UserInfo
         _totalCumulativeCustomerCount += count;
         _dailyCumulativeCustomerCount += count;
         _weeklyCumulativeCustomerCount += count;
-        OnAddCustomerCountHandler?.Invoke();
+        PublishCustomerEvent();
     }
 
     public static void AddPromotionCount()
@@ -1280,7 +1314,7 @@ public static partial class UserInfo
         _totalCleanCount += 1;
         _dailyCleanCount += 1;
         _weeklyCleanCount += 1;
-        OnAddCleanCountHandler?.Invoke();
+        PublishCleanEvent();
     }
 
     public static void AddCleanCount(int count)
@@ -1288,7 +1322,7 @@ public static partial class UserInfo
         _totalCleanCount += count;
         _dailyCleanCount += count;
         _weeklyCleanCount += count;
-        OnAddCleanCountHandler?.Invoke();
+        PublishCleanEvent();
     }
 
     public static void AddVisitSpecialCustomerCount()
@@ -2086,7 +2120,7 @@ public static partial class UserInfo
             _dailyCookCount += 1;
             _totalCookCount += 1;
             _weeklyCookCount += 1;
-            OnAddCookCountHandler?.Invoke();
+            PublishCookEvent();
         }
         else
         {
@@ -2094,7 +2128,7 @@ public static partial class UserInfo
             _dailyCookCount += 1;
             _totalCookCount += 1;
             _weeklyCookCount += 1;
-            OnAddCookCountHandler?.Invoke();
+            PublishCookEvent();
         }
     }
 
@@ -2106,7 +2140,7 @@ public static partial class UserInfo
             _dailyCookCount += count;
             _totalCookCount += count;
             _weeklyCookCount += count;
-            OnAddCookCountHandler?.Invoke();
+            PublishCookEvent();
         }
         else
         {
@@ -2114,7 +2148,7 @@ public static partial class UserInfo
             _dailyCookCount += count;
             _totalCookCount += count;
             _weeklyCookCount += count;
-            OnAddCookCountHandler?.Invoke();
+            PublishCookEvent();
         }
     }
 
@@ -2798,9 +2832,12 @@ public static partial class UserInfo
         bool encounterChanged = _customerEncounterStateWritable
             && _customerEncounterProgress.RecordCompletedVisit(customer.Id, previousVisitCount, currentVisitCount);
         if (encounterChanged) RequestCustomerEncounterSave();
-        OnVisitedCustomerHandler?.Invoke();
-        try { OnCustomerVisitCompletedHandler?.Invoke(customer, previousVisitCount, currentVisitCount); }
-        catch (Exception error) { Debug.LogException(error); }
+        using (CustomerEventMarker.Auto())
+        {
+            OnVisitedCustomerHandler?.Invoke();
+            try { OnCustomerVisitCompletedHandler?.Invoke(customer, previousVisitCount, currentVisitCount); }
+            catch (Exception error) { Debug.LogException(error); }
+        }
     }
 
     public static void CustomerVisits(CustomerData customer, int visitCount)
@@ -2815,7 +2852,10 @@ public static partial class UserInfo
             return;
 
         _enabledCustomerDic[customer.Id].AddVisitCount(visitCount);
-        OnVisitedCustomerHandler?.Invoke();
+        using (CustomerEventMarker.Auto())
+        {
+            OnVisitedCustomerHandler?.Invoke();
+        }
     }
 
     public static bool IsCustomerEncounterStateWritable => _customerEncounterStateWritable;
