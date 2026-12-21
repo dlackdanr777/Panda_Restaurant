@@ -23,11 +23,28 @@ namespace Muks.Tween
 
         protected override void Update()
         {
+#if UNITY_EDITOR
+            int apTweenScope = 0;
+            if (EditorApBound && !APTweenEditorBridge.TryEnterUpdate(this, out apTweenScope)) return;
+            try
+            {
+#endif
+
             base.Update();
 
             float percent = _percentHandler[_tweenMode](ElapsedDuration, TotalDuration);
 
             _rectTransform.anchoredPosition = Vector2.LerpUnclamped(_startAnchoredPosition, _targetAnchoredPosition, percent);
+        
+#if UNITY_EDITOR
+            }
+            catch
+            {
+                if (apTweenScope != 0) APTweenEditorBridge.FailUpdate(apTweenScope);
+                throw;
+            }
+            finally { if (apTweenScope != 0) APTweenEditorBridge.ExitUpdate(apTweenScope); }
+#endif
         }
 
 

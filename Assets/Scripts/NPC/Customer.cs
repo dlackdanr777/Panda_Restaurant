@@ -61,6 +61,36 @@ public class Customer : MonoBehaviour
 
 
 
+    // A delayed callback is bound to its AP lease at scheduling time. Outside
+    // AP this leaves the existing game callback unchanged.
+    protected Action GuardApScheduledCallback(Action callback)
+    {
+#if UNITY_EDITOR
+        return ObjectPoolManager.CaptureApActorCallback(this, callback);
+#else
+        return callback;
+#endif
+    }
+
+    protected TweenWait ScheduleCustomerWait(float duration, Action callback)
+    {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            return ObjectPoolManager.ScheduleApCustomerWait(this, duration, callback);
+#endif
+        return Tween.Wait(duration, GuardApScheduledCallback(callback));
+    }
+
+    protected void ReturnExceptionalCustomer()
+    {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+        { ObjectPoolManager.ReturnApExceptionalCustomerAtValidatedBoundary(this); return; }
+#endif
+        if (this is SpecialCustomer special) ObjectPoolManager.Instance.DespawnSpecialCustomer(special);
+        else if (this is GatecrasherCustomer gatecrasher) ObjectPoolManager.Instance.DespawnGatecrasherCustomer(gatecrasher);
+    }
+
     public virtual void Init()
     {
 

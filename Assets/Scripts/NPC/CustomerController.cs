@@ -36,6 +36,20 @@ public partial class CustomerController : MonoBehaviour
 
 
     private GatecrasherCustomer[] _gatecrasherCustomers = new global::GatecrasherCustomer[(int)ERestaurantFloorType.Length];
+#if UNITY_EDITOR
+    private readonly Action[] _apGatecrasherReturns = new Action[(int)ERestaurantFloorType.Length];
+#endif
+
+    private void AssignGatecrasherCustomer(int floorIndex)
+    {
+        var customer = ObjectPoolManager.Instance.SpawnGatecrasherCustomer(GameManager.Instance.OutDoorPos, Quaternion.identity);
+#if UNITY_EDITOR
+        // Bind controller-side removal to the lease issued for this spawn.
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            _apGatecrasherReturns[floorIndex] = ObjectPoolManager.CaptureApExceptionalCustomerReturn(customer);
+#endif
+        _gatecrasherCustomers[floorIndex] = customer;
+    }
     private bool _breakCustomerEnabled = true;
 
 
@@ -109,6 +123,11 @@ public partial class CustomerController : MonoBehaviour
     {
         _visitExecution = null;
         EndVisitParties();
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            for (int i = 0; i < _gatecrasherCustomers.Length; ++i)
+            { _gatecrasherCustomers[i] = null; _apGatecrasherReturns[i] = null; }
+#endif
     }
 
     private void OnDisable()
@@ -237,7 +256,7 @@ public partial class CustomerController : MonoBehaviour
                     _breakCustomerEnabled = false;
 
                     int floorIndex = (int)visitFloor;
-                    _gatecrasherCustomers[floorIndex] = ObjectPoolManager.Instance.SpawnGatecrasherCustomer(GameManager.Instance.OutDoorPos, Quaternion.identity);
+                    AssignGatecrasherCustomer(floorIndex);
                     _gatecrasherCustomers[floorIndex].transform.position = GameManager.Instance.OutDoorPos;
                     _gatecrasherCustomers[floorIndex].SetData(getData, this, _tableManager);
                     _gatecrasherCustomers[floorIndex].SetVisitFloor(visitFloor);
@@ -300,7 +319,17 @@ public partial class CustomerController : MonoBehaviour
             if (_gatecrasherCustomers[i] == null)
                 continue;
 
-            ObjectPoolManager.Instance.DespawnGatecrasherCustomer(_gatecrasherCustomers[i]);
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            {
+                var returnForSpawn = _apGatecrasherReturns[i];
+                if (returnForSpawn == null) throw new InvalidOperationException("AP gatecrasher return lease is unavailable.");
+                returnForSpawn();
+                _apGatecrasherReturns[i] = null;
+            }
+            else
+#endif
+                ObjectPoolManager.Instance.DespawnGatecrasherCustomer(_gatecrasherCustomers[i]);
             _gatecrasherCustomers[i] = null;
         }
 
@@ -317,6 +346,9 @@ public partial class CustomerController : MonoBehaviour
                 continue;
 
             _gatecrasherCustomers[i] = null;
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) _apGatecrasherReturns[i] = null;
+#endif
             return;
         }
 
@@ -334,14 +366,14 @@ public partial class CustomerController : MonoBehaviour
         int floorIndex = (int)visitFloor;
         if (data is GatecrasherCustomer1Data)
         {
-            _gatecrasherCustomers[floorIndex] = ObjectPoolManager.Instance.SpawnGatecrasherCustomer(GameManager.Instance.OutDoorPos, Quaternion.identity);
+            AssignGatecrasherCustomer(floorIndex);
             _gatecrasherCustomers[floorIndex].SetData(data, this, _tableManager);
             _gatecrasherCustomers[floorIndex].SetVisitFloor(visitFloor);
             _gatecrasherCustomers[floorIndex].StartGatecreasherCustomer1Event(_tableManager.GetDropCoinAreaList(visitFloor), _specialCustomerTargetPosList, OnCustomerEvent);
         }
         else if (data is GatecrasherCustomer2Data)
         {
-            _gatecrasherCustomers[floorIndex] = ObjectPoolManager.Instance.SpawnGatecrasherCustomer(GameManager.Instance.OutDoorPos, Quaternion.identity);
+            AssignGatecrasherCustomer(floorIndex);
             _gatecrasherCustomers[floorIndex].SetData(data, this, _tableManager);
             _gatecrasherCustomers[floorIndex].SetVisitFloor(visitFloor);
             _gatecrasherCustomers[floorIndex].StartGatecreasherCustomer2Event(_gatecrasherCustomer2TargetPos[(int)visitFloor].position, _tableManager, OnCustomerEvent);

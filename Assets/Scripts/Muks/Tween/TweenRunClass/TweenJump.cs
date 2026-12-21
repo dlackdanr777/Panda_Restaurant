@@ -26,6 +26,13 @@ namespace Muks.Tween
 
         protected override void Update()
         {
+#if UNITY_EDITOR
+            int apTweenScope = 0;
+            if (EditorApBound && !APTweenEditorBridge.TryEnterUpdate(this, out apTweenScope)) return;
+            try
+            {
+#endif
+
             base.Update();
             float percent = _percentHandler[_tweenMode](ElapsedDuration, TotalDuration);
             Vector3 currentPosition = Vector3.LerpUnclamped(_startPosition, _targetPosition, percent);
@@ -34,6 +41,16 @@ namespace Muks.Tween
             currentPosition.y = Mathf.LerpUnclamped(_startPosition.y, _targetPosition.y, percent) + parabola;
 
             transform.position = currentPosition;
+        
+#if UNITY_EDITOR
+            }
+            catch
+            {
+                if (apTweenScope != 0) APTweenEditorBridge.FailUpdate(apTweenScope);
+                throw;
+            }
+            finally { if (apTweenScope != 0) APTweenEditorBridge.ExitUpdate(apTweenScope); }
+#endif
         }
 
 

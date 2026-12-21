@@ -30,6 +30,31 @@ public class SpecialCustomer : Customer
     private FeverSystem _feverSystem;
 
 
+#if UNITY_EDITOR
+    internal void StopApExceptionalCallbacks()
+    {
+        string owner = ObjectPoolManager.CaptureApExceptionalCleanupOwner(this);
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        StopMove();
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        StopAllCoroutines();
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        if (_spriteRenderer != null) _spriteRenderer.TweenStop();
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        if (_spritePressEffect != null)
+        {
+            _spritePressEffect.Interactable = false;
+            ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+            _spritePressEffect.RemoveAllListeners();
+        }
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        _onCompleted = null;
+        // Tween.Wait uses a shared global queue: its object is not ours to
+        // stop or reclaim without a separate ownership contract. Its action
+        // is generation-checked and becomes inert after a return or Stop.
+    }
+#endif
+
     public override void SetData(CustomerData data, CustomerController customerController, TableManager tableManager)
     {
         if(!(data is SpecialCustomerData))
@@ -49,7 +74,7 @@ public class SpecialCustomer : Customer
         _isEndEvent = false;
         _spritePressEffect.Interactable = true;
         _spritePressEffect.RemoveAllListeners();
-        _spritePressEffect.AddListener(OnTouchEvent);
+        _spritePressEffect.AddListener(GuardApScheduledCallback(OnTouchEvent));
         UserInfo.CustomerVisits(data);
         SoundManager.Instance.PlayEffectAudio(EffectType.None, _visitSound, 0.15f);
 
@@ -87,7 +112,7 @@ public class SpecialCustomer : Customer
         while (currentIndex == randInt)
             randInt = UnityEngine.Random.Range(0, posList.Count);
 
-        Move(posList[randInt], 0, () => Tween.Wait(UnityEngine.Random.Range(0.02f, 2f), () => LoopEvent(randInt, posList)));
+        Move(posList[randInt], 0, () => ScheduleCustomerWait(UnityEngine.Random.Range(0.02f, 2f), () => LoopEvent(randInt, posList)));
     }
 
 
@@ -119,10 +144,10 @@ public class SpecialCustomer : Customer
                 StopCoroutine(_coroutine);
 
             StopMove();
-            _spriteRenderer.TweenAlpha(0, 1f).OnComplete(() =>
+            _spriteRenderer.TweenAlpha(0, 1f).OnComplete(GuardApScheduledCallback(() =>
             {
-                _spriteRenderer.TweenAlpha(0, 0.5f).OnComplete(() => ObjectPoolManager.Instance.DespawnSpecialCustomer(this));
-            });
+                _spriteRenderer.TweenAlpha(0, 0.5f).OnComplete(GuardApScheduledCallback(ReturnExceptionalCustomer));
+            }));
 
             _onCompleted?.Invoke(this);
             return;
@@ -193,10 +218,10 @@ public class SpecialCustomer : Customer
             StopCoroutine(_touchCoroutine);
 
         StopMove();
-        _spriteRenderer.TweenAlpha(0, 1f).OnComplete(() =>
+        _spriteRenderer.TweenAlpha(0, 1f).OnComplete(GuardApScheduledCallback(() =>
         {
-            _spriteRenderer.TweenAlpha(0, 0.5f).OnComplete(() => ObjectPoolManager.Instance.DespawnSpecialCustomer(this));
-        });
+            _spriteRenderer.TweenAlpha(0, 0.5f).OnComplete(GuardApScheduledCallback(ReturnExceptionalCustomer));
+        }));
         _onCompleted?.Invoke(this);
     }
 

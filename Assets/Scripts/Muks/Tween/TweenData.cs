@@ -9,6 +9,12 @@ namespace Muks.Tween
 
     public class TweenData : MonoBehaviour
     {
+#if UNITY_EDITOR
+        // Marked only after the AP manager has checked the exact tracked
+        // component and original lease. Player builds contain no AP marker.
+        internal bool EditorApBound { get; private set; }
+        public void EditorApMarkBound() { EditorApBound = true; }
+#endif
 
         internal float ElapsedDuration; // 현재 경과 시간
         internal float TotalDuration; //총 시간

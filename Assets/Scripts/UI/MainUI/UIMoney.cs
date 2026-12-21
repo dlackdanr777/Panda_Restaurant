@@ -106,6 +106,12 @@ public class UIMoney : MonoBehaviour
         string sign = addMoney < 0 ? "" : "+";
         Vector3 spawnPos = _animeParent.transform.position;
         TextMeshProUGUI tmp = ObjectPoolManager.Instance.SpawnTMP(spawnPos, Quaternion.identity, _animeParent);
+#if UNITY_EDITOR
+        bool apTmp = CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+        ObjectPoolManager.ApLeaseToken apTmpLease = default;
+        if (apTmp && !ObjectPoolManager.TryCaptureApLease(tmp, out apTmpLease))
+            throw new System.InvalidOperationException("AP TMP callback requires the original lease.");
+#endif
 
         tmp.SetText(sign + Utility.ConvertToMoney(addMoney));
         tmp.fontSize = _moneyText.fontSize;
@@ -114,7 +120,20 @@ public class UIMoney : MonoBehaviour
         tmp.alignment = TextAlignmentOptions.Midline;
         tmp.color = _startColor;
 
+#if UNITY_EDITOR
+        if (apTmp && !ObjectPoolManager.TryPrepareApTween<TweenTMPColor>(tmp, tmp, apTmpLease))
+            throw new System.InvalidOperationException("AP TMP color tween ownership was not established.");
+#endif
         tmp.TweenAlpha(0, _moveDuration, _moveEase);
+#if UNITY_EDITOR
+        if (apTmp && !ObjectPoolManager.TryPrepareApTween<TweenTransformMoveY>(tmp, tmp, apTmpLease))
+            throw new System.InvalidOperationException("AP TMP movement tween ownership was not established.");
+#endif
+#if UNITY_EDITOR
+        if (apTmp)
+            tmp.TweenMoveY(spawnPos.y + _moveY, _moveDuration, _moveEase).OnComplete(() => { ObjectPoolManager.TryReturnApTmp(tmp, apTmpLease); });
+        else
+#endif
         tmp.TweenMoveY(spawnPos.y + _moveY, _moveDuration, _moveEase).OnComplete(() => ObjectPoolManager.Instance.DespawnTmp(tmp));
         tmp.rectTransform.SetAsLastSibling();
     }

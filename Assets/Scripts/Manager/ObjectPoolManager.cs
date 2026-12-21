@@ -121,13 +121,14 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     private void Awake()
     {
+        // In AP protection, reject a duplicate before ordinary destruction.
+        GuardApPoolAllocation();
         if (_instance != null && _instance != this)
         {
             Destroy(gameObject);
             return;
         }
 
-        GuardApPoolAllocation();
         _instance = this;
         DontDestroyOnLoad(gameObject);
 
@@ -259,12 +260,21 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     private static void UICoinPooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired && (!ApVisualCurrencyAssetSupported(ApUiCoinKey) || !IsApPrefabApprovedBeforeCreation(ApUiCoinKey)))
+            throw new System.InvalidOperationException("AP UI currency asset is not approved before load.");
+#endif
         if (_uiCoinPrefab == null)
             _uiCoinPrefab = Resources.Load<RectTransform>("ObjectPool/UICoin");
 
         for (int i = 0, count = _uiCoinCount; i < count; i++)
         {
-            RectTransform coin = Instantiate(_uiCoinPrefab, _uiCanvas.transform);
+            RectTransform coin;
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) coin = CreateApVisualCurrency(ApUiCoinKey, _uiCoinPrefab);
+            else
+#endif
+            coin = Instantiate(_uiCoinPrefab, _uiCanvas.transform);
             _uiCoinPool.Enqueue(coin);
             coin.gameObject.SetActive(false);
         }
@@ -272,12 +282,21 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     private static void UIDiaPooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired && (!ApVisualCurrencyAssetSupported(ApUiDiaKey) || !IsApPrefabApprovedBeforeCreation(ApUiDiaKey)))
+            throw new System.InvalidOperationException("AP UI currency asset is not approved before load.");
+#endif
         if (_uiDiaPrefab == null)
             _uiDiaPrefab = Resources.Load<RectTransform>("ObjectPool/UIDia");
 
         for (int i = 0, count = _uiDiaCount; i < count; i++)
         {
-            RectTransform dia = Instantiate(_uiDiaPrefab, _uiCanvas.transform);
+            RectTransform dia;
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) dia = CreateApVisualCurrency(ApUiDiaKey, _uiDiaPrefab);
+            else
+#endif
+            dia = Instantiate(_uiDiaPrefab, _uiCanvas.transform);
             _uiDiaPool.Enqueue(dia);
             dia.gameObject.SetActive(false);
         }
@@ -285,12 +304,21 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     private static void UIScorePooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired && (!ApVisualCurrencyAssetSupported(ApUiScoreKey) || !IsApPrefabApprovedBeforeCreation(ApUiScoreKey)))
+            throw new System.InvalidOperationException("AP UI currency asset is not approved before load.");
+#endif
         if (_uiScorePrefab == null)
             _uiScorePrefab = Resources.Load<RectTransform>("ObjectPool/UIScore");
 
         for (int i = 0, count = _uiScoreCount; i < count; i++)
         {
-            RectTransform score = Instantiate(_uiScorePrefab, _uiCanvas.transform);
+            RectTransform score;
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) score = CreateApVisualCurrency(ApUiScoreKey, _uiScorePrefab);
+            else
+#endif
+            score = Instantiate(_uiScorePrefab, _uiCanvas.transform);
             _uiScorePool.Enqueue(score);
             score.gameObject.SetActive(false);
         }
@@ -324,14 +352,46 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     private static void TmpPooling()
     {
-        _tmpParent = new GameObject("TmpParent");
-        _tmpParent.transform.parent = _instance.transform;
-
-        if (_tmpPrefab == null)
-            _tmpPrefab = Resources.Load<TextMeshProUGUI>("ObjectPool/TMP");
+#if UNITY_EDITOR
+        bool apTmpPrewarm = CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+        if (apTmpPrewarm)
+        {
+            // Refuse before creating a parent or loading a TMP asset.
+            if (!ApTmpPrewarmApproved())
+                throw new System.InvalidOperationException("AP TMP prewarm asset is not approved before load.");
+            CreateApTmpPoolParent();
+            try
+            {
+                if (!ApTmpPrewarmApproved()) throw new System.InvalidOperationException("AP TMP prewarm approval changed.");
+                if (_tmpPrefab == null) _tmpPrefab = Resources.Load<TextMeshProUGUI>("ObjectPool/TMP");
+                if (!ApTmpPrewarmApproved()) throw new System.InvalidOperationException("AP TMP prewarm owner changed during load.");
+            }
+            catch { apTmpUncertain = true; throw; }
+        }
+        else
+#endif
+        {
+            _tmpParent = new GameObject("TmpParent");
+            _tmpParent.transform.parent = _instance.transform;
+            if (_tmpPrefab == null)
+                _tmpPrefab = Resources.Load<TextMeshProUGUI>("ObjectPool/TMP");
+        }
 
         for (int i = 0, count = _tmpCount; i < count; i++)
         {
+#if UNITY_EDITOR
+            if (apTmpPrewarm)
+            {
+                var ownedTmp = CreateApTmp();
+                if (!ApTmpPrewarmApproved())
+                {
+                    apTmpUncertain = true;
+                    throw new System.InvalidOperationException("AP TMP prewarm owner changed before queueing.");
+                }
+                _tmpPool.Enqueue(ownedTmp);
+                continue;
+            }
+#endif
             TextMeshProUGUI tmp = Instantiate(_tmpPrefab, _tmpParent.transform);
             _tmpPool.Enqueue(tmp);
             tmp.gameObject.SetActive(false);
@@ -340,6 +400,10 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     private static void UIEffectPooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP effect prewarm and asset loading are not approved.");
+#endif
         _uiEffectPool = new Queue<UIParticleEffect>[(int)UIEffectType.Length];
         UIParticleEffect[] uIParticleEffects = Resources.LoadAll<UIParticleEffect>("ObjectPool/Effect/");
         for (int i = 0, cnt = (int)UIEffectType.Length; i < cnt; i++)
@@ -377,6 +441,10 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     private static void SmokeParticlePooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP effect prewarm and asset loading are not approved.");
+#endif
         _particleParent = new GameObject("ParticleParent");
         _particleParent.transform.parent = _instance.transform;
 
@@ -481,6 +549,9 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public SpecialCustomer SpawnSpecialCustomer(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApSpecialCustomer(pos, rot);
+#endif
         GuardApPoolAllocation();
         SpecialCustomer customer;
 
@@ -501,6 +572,9 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public GatecrasherCustomer SpawnGatecrasherCustomer(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApGatecrasherCustomer(pos, rot);
+#endif
         GuardApPoolAllocation();
         GatecrasherCustomer customer;
 
@@ -596,6 +670,10 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public RectTransform SpawnUICoin(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            return SpawnApVisualCurrency(ApUiCoinKey, _uiCoinPrefab, _uiCoinPool, pos, rot);
+#endif
         GuardApPoolAllocation();
         RectTransform coin;
 
@@ -625,6 +703,10 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public RectTransform SpawnUIDia(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            return SpawnApVisualCurrency(ApUiDiaKey, _uiDiaPrefab, _uiDiaPool, pos, rot);
+#endif
         GuardApPoolAllocation();
         RectTransform dia;
 
@@ -653,6 +735,10 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public RectTransform SpawnUIScore(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            return SpawnApVisualCurrency(ApUiScoreKey, _uiScorePrefab, _uiScorePool, pos, rot);
+#endif
         GuardApPoolAllocation();
         RectTransform score;
 
@@ -728,6 +814,9 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public TextMeshProUGUI SpawnTMP(Vector3 pos, Quaternion rot, RectTransform parent)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApTmp(pos, rot, parent);
+#endif
         GuardApPoolAllocation();
         TextMeshProUGUI tmp;
 
@@ -771,6 +860,9 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public UIParticleEffect SpawnUIEffect(UIEffectType type, Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApUiEffect(type, pos, rot);
+#endif
         GuardApPoolAllocation();
         UIParticleEffect effect;
         int index = (int)type;
@@ -806,6 +898,9 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public SmokeParticle SpawnSmokeParticle(Vector3 pos, Quaternion rot, float scale = 1)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApSmokeEffect(pos, rot, scale);
+#endif
         GuardApPoolAllocation();
         SmokeParticle particle;
 
@@ -841,6 +936,10 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     private static void TouchEffectPooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP effect prewarm and asset loading are not approved.");
+#endif
         _touchEffectParent = new GameObject("TouchEffectParent");
         _touchEffectParent.transform.parent = _instance.transform;
 
@@ -859,6 +958,9 @@ public partial class ObjectPoolManager : MonoBehaviour
 
     public static TouchEffect SpawnTouchEffect(Transform parent, Vector2 pos)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApTouchEffect(parent, pos);
+#endif
         GuardApPoolAllocation();
         TouchEffect touchEffect;
 

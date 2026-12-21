@@ -69,6 +69,48 @@ public class GatecrasherCustomer : Customer
     private object _serviceEventIdentity = new object();
     internal object ServiceEventIdentity => _serviceEventIdentity;
 
+#if UNITY_EDITOR
+    internal void StopApExceptionalCallbacks()
+    {
+        string owner = ObjectPoolManager.CaptureApExceptionalCleanupOwner(this);
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        StopMove();
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        StopAllCoroutines();
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        if (_spriteRenderer != null) _spriteRenderer.TweenStop();
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        if (_spriteGroup != null) _spriteGroup.SetAlpha(0);
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        if (_spriteFillAmount != null) _spriteFillAmount.StopAllCoroutines();
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        if (_spritePressEffect != null)
+        {
+            _spritePressEffect.Interactable = false;
+            ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+            _spritePressEffect.RemoveAllListeners();
+        }
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        if (_guitarSource != null) _guitarSource.Stop();
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        if (_touchParticle != null) _touchParticle.Stop();
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        if (_soundParticle != null) _soundParticle.Stop();
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        if (_stealParticle != null) _stealParticle.Stop();
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        if (_disguiseOffParticle != null) _disguiseOffParticle.Stop();
+        ObjectPoolManager.EnsureApExceptionalCleanupOwner(this, owner);
+        _onCompleted = null;
+        _gatecrasher1OnChangeShape = null;
+        // OnDisable must not touch an unowned shared TweenWait reference.
+        _tween = null;
+        _serviceEventIdentity = new object();
+        // The globally pooled TweenWait is deliberately not stopped or
+        // reclaimed here: its ownership has not been verified.
+    }
+#endif
+
     public override void SetData(CustomerData data, CustomerController customerController, TableManager tableManager)
     {
         if (!(data is GatecrasherCustomerData))
@@ -95,7 +137,7 @@ public class GatecrasherCustomer : Customer
         _disguiseOffParticle.Stop();
         _guitarSource.Stop();
         _spritePressEffect.RemoveAllListeners();
-        _spritePressEffect.AddListener(OnTouchEvent);
+        _spritePressEffect.AddListener(GuardApScheduledCallback(OnTouchEvent));
         _spriteFillAmount.SetFillAmount(0);
         _isStealing = false;
         _pendingDeparture = false;
@@ -128,7 +170,7 @@ public class GatecrasherCustomer : Customer
         {
             _spriteRenderer.color = Color.white;
             _spriteRenderer.sprite = _customerData.Sprite;
-            _tween = Tween.Wait(1f, () =>
+            _tween = ScheduleCustomerWait(1f, () =>
             {
                 _spritePressEffect.Interactable = true;
                 _touchEnabled = true;
@@ -202,7 +244,7 @@ public class GatecrasherCustomer : Customer
             int randInt = UnityEngine.Random.Range(0, noCoinTargetPosList.Count);
             Move(noCoinTargetPosList[randInt], 0, () =>
             {
-                _tween = Tween.Wait(UnityEngine.Random.Range(0f, 2f), () => LoopGatecreasherCustomer1Event(dropCoinAreaList, noCoinTargetPosList));
+                _tween = ScheduleCustomerWait(UnityEngine.Random.Range(0f, 2f), () => LoopGatecreasherCustomer1Event(dropCoinAreaList, noCoinTargetPosList));
             });
         }
 
@@ -211,7 +253,7 @@ public class GatecrasherCustomer : Customer
             Move(targetArea.transform.position, 0, () =>
             {
                 _spriteRenderer.color = Color.white;
-                _tween = Tween.Wait(1, () =>
+                _tween = ScheduleCustomerWait(1, () =>
                 {
                     if (targetArea.Count <= 0)
                     {
@@ -236,7 +278,7 @@ public class GatecrasherCustomer : Customer
                         ChangeState(CustomerState.Idle);
                         _stealParticle.Play();
                         _isStealing = true;
-                        _tween = Tween.Wait(2, () =>
+                        _tween = ScheduleCustomerWait(2, () =>
                         {
                             _isStealing = false;
 
@@ -254,7 +296,7 @@ public class GatecrasherCustomer : Customer
                                 return;
                             }
 
-                            _tween = Tween.Wait(1.5f, () => LoopGatecreasherCustomer1Event(dropCoinAreaList, noCoinTargetPosList));
+                            _tween = ScheduleCustomerWait(1.5f, () => LoopGatecreasherCustomer1Event(dropCoinAreaList, noCoinTargetPosList));
                         });
                     }
 
@@ -321,7 +363,7 @@ public class GatecrasherCustomer : Customer
             _spritePressEffect.Interactable = false;
             _spriteGroup.SetAlpha(1);
             _spriteGroup.TweenSetAlpha(0, 0.7f);
-            _spriteRenderer.TweenAlpha(0, 0.7f).OnComplete(() => ObjectPoolManager.Instance.DespawnGatecrasherCustomer(this));
+            _spriteRenderer.TweenAlpha(0, 0.7f).OnComplete(GuardApScheduledCallback(ReturnExceptionalCustomer));
             _guitarSource.Stop();
             UserInfo.AddExterminationGatecrasherCustomerCount(_customerData);
             UserInfo.AddSatisfaction(UserInfo.CurrentStage, 5);
@@ -540,7 +582,7 @@ public class GatecrasherCustomer : Customer
         StopMove();
         _spritePressEffect.Interactable = false;
         _spriteGroup.TweenSetAlpha(0, 0.7f);
-        _spriteRenderer.TweenAlpha(0, 0.7f).OnComplete(() => ObjectPoolManager.Instance.DespawnGatecrasherCustomer(this));
+        _spriteRenderer.TweenAlpha(0, 0.7f).OnComplete(GuardApScheduledCallback(ReturnExceptionalCustomer));
         _guitarSource.Stop();
         _onCompleted?.Invoke(this);
     }

@@ -32,7 +32,7 @@ public partial class ObjectPoolManager
 
     private static T CreateApActor<T>(string key, T prefab, Transform poolParent, Action<T> cancel) where T : Component
     {
-        if (string.IsNullOrEmpty(key) || prefab == null || poolParent == null || cancel == null
+        if (ApActorCreationUncertain || string.IsNullOrEmpty(key) || prefab == null || poolParent == null || cancel == null
             || _instance == null || !IsApPrefabApprovedBeforeCreation(key))
             throw new InvalidOperationException("AP actor prefab or owner is not verified before creation.");
         bool complete = false;
@@ -62,52 +62,70 @@ public partial class ObjectPoolManager
     private NormalCustomer SpawnApNormalCustomer(Vector3 pos, Quaternion rot)
     {
         // Even an already queued object requires the same explicit approval.
-        if (!IsApPrefabApprovedBeforeCreation(ApNormalCustomerKey) || _customerParent == null)
+        if (ApActorCreationUncertain || !IsApPrefabApprovedBeforeCreation(ApNormalCustomerKey) || _customerParent == null)
             throw new InvalidOperationException("AP normal customer is not yet approved.");
-        NormalCustomer customer;
-        if (_normalCustomerPool.Count == 0)
+        try
         {
-            customer = CreateApActor(ApNormalCustomerKey, _normalCustomerPrefab, _customerParent.transform,
-                c => { c.StopMove(); c.StopAllCoroutines(); });
-            customer.Init();
+            bool queued = _normalCustomerPool.Count != 0;
+            NormalCustomer customer;
+            if (!queued)
+            {
+                customer = CreateApActor(ApNormalCustomerKey, _normalCustomerPrefab, _customerParent.transform,
+                    c => { c.StopMove(); c.StopAllCoroutines(); });
+                customer.Init();
+            }
+            else customer = _normalCustomerPool.Peek();
+
+            // A failed lease must not remove the object from the queue. A
+            // newly created object remains tracked if a later step fails.
+            if (customer == null || customer.gameObject.activeSelf || !apOwnedActors.Contains(customer)
+                || !TryBorrowApObject(customer, out var lease))
+                throw new InvalidOperationException("AP customer lease unavailable or queue entry is foreign.");
+            if (queued) _normalCustomerPool.Dequeue();
+            customer.gameObject.SetActive(true);
+            if (!IsApLeaseCurrent(customer, lease))
+                throw new InvalidOperationException("AP customer lease changed during activation.");
+            customer.transform.SetPositionAndRotation(pos, rot);
+            if (!IsApLeaseCurrent(customer, lease))
+                throw new InvalidOperationException("AP customer lease changed during positioning.");
+            return customer;
         }
-        else
-        {
-            customer = _normalCustomerPool.Peek();
-            if (!apOwnedActors.Contains(customer)) throw new InvalidOperationException("Foreign customer in AP pool.");
-            _normalCustomerPool.Dequeue();
-        }
-        if (!TryBorrowApObject(customer, out _)) throw new InvalidOperationException("AP customer lease unavailable.");
-        customer.gameObject.SetActive(true);
-        customer.transform.SetPositionAndRotation(pos, rot);
-        return customer;
+        catch (Exception) { apActorCreationUncertain = true; throw; }
     }
 
     private Staff SpawnApStaff(EquipStaffType type, Vector3 pos, Transform parent)
     {
         string key = ApStaffKey(type); int index = (int)type;
-        if (key == null || !IsApPrefabApprovedBeforeCreation(key) || parent == null
+        if (ApActorCreationUncertain || key == null || !IsApPrefabApprovedBeforeCreation(key) || parent == null
             || index < 0 || index >= _staffPools.Length || _staffPools[index] == null
             || _staffParents[index] == null)
             throw new InvalidOperationException("AP staff prefab or owner is not yet approved.");
-        Staff staff;
-        if (_staffPools[index].Count == 0)
-            staff = CreateApActor(key, _staffPrefabs[index], _staffParents[index].transform,
-                s => { s.StopMove(); s.StopAllCoroutines(); s.ObjectPoolDespawnEvent(); });
-        else
+        try
         {
-            staff = _staffPools[index].Peek();
-            if (!apOwnedActors.Contains(staff)) throw new InvalidOperationException("Foreign staff in AP pool.");
-            _staffPools[index].Dequeue();
+            bool queued = _staffPools[index].Count != 0;
+            Staff staff = queued ? _staffPools[index].Peek()
+                : CreateApActor(key, _staffPrefabs[index], _staffParents[index].transform,
+                    s => { s.StopMove(); s.StopAllCoroutines(); s.ObjectPoolDespawnEvent(); });
+            if (staff == null || staff.gameObject.activeSelf || !apOwnedActors.Contains(staff)
+                || (apStaffTypes.TryGetValue(staff, out var ownedType) && ownedType != type))
+                throw new InvalidOperationException("AP staff pool entry is foreign, active or has the wrong type.");
+            if (!TryBorrowApObject(staff, out var lease))
+                throw new InvalidOperationException("AP staff lease unavailable.");
+            if (queued) _staffPools[index].Dequeue();
+            apStaffTypes[staff] = type;
+            staff.gameObject.SetActive(true);
+            if (!IsApLeaseCurrent(staff, lease))
+                throw new InvalidOperationException("AP staff lease changed during activation.");
+            staff.transform.position = pos; staff.transform.rotation = Quaternion.identity;
+            staff.transform.SetParent(parent);
+            if (!IsApLeaseCurrent(staff, lease))
+                throw new InvalidOperationException("AP staff lease changed during positioning.");
+            staff.ObjectPoolSpawnEvent(type);
+            if (!IsApLeaseCurrent(staff, lease))
+                throw new InvalidOperationException("AP staff lease changed during spawn event.");
+            return staff;
         }
-        if (apStaffTypes.TryGetValue(staff, out var ownedType) && ownedType != type)
-            throw new InvalidOperationException("AP staff pool type mismatch.");
-        apStaffTypes[staff] = type;
-        if (!TryBorrowApObject(staff, out _)) throw new InvalidOperationException("AP staff lease unavailable.");
-        staff.gameObject.SetActive(true);
-        staff.transform.position = pos; staff.transform.rotation = Quaternion.identity;
-        staff.transform.SetParent(parent); staff.ObjectPoolSpawnEvent(type);
-        return staff;
+        catch (Exception) { apActorCreationUncertain = true; throw; }
     }
 
     public static bool TryReturnApNormalCustomer(NormalCustomer customer, ApLeaseToken lease)
@@ -120,9 +138,13 @@ public partial class ObjectPoolManager
             // The path service may still hold a completion from this lease.
             // Advance its movement sequence before the actor is reused.
             customer.StopMove();
+            EnsureApReturnedOwnerActive(lease);
             customer.StopAllCoroutines();
+            EnsureApReturnedOwnerActive(lease);
             customer.gameObject.SetActive(false);
+            EnsureApReturnedOwnerActive(lease);
             customer.transform.SetParent(_customerParent.transform);
+            EnsureApReturnedOwnerActive(lease);
             _normalCustomerPool.Enqueue(customer);
             return true;
         }
@@ -142,14 +164,27 @@ public partial class ObjectPoolManager
             // Invalidate movement generations before this instance can be
             // returned and rented to the next owner of the same lease slot.
             staff.StopMove();
+            EnsureApReturnedOwnerActive(lease);
             staff.StopAllCoroutines();
+            EnsureApReturnedOwnerActive(lease);
             staff.gameObject.SetActive(false);
+            EnsureApReturnedOwnerActive(lease);
             staff.ObjectPoolDespawnEvent();
+            EnsureApReturnedOwnerActive(lease);
             staff.transform.SetParent(_staffParents[index].transform);
+            EnsureApReturnedOwnerActive(lease);
             _staffPools[index].Enqueue(staff);
             return true;
         }
         catch (Exception) { apActorReturnUncertain = true; return false; }
+    }
+
+    // The object lease has been returned, but its exact run must remain active
+    // after each callback-capable step and before changing a shared queue.
+    private static void EnsureApReturnedOwnerActive(ApLeaseToken lease)
+    {
+        if (!IsApLeaseOwnerActive(lease))
+            throw new InvalidOperationException("AP owner changed while returning a pooled object.");
     }
 
     // All ordinary return methods are tokenless. Until every caller is wired to

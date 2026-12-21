@@ -10,9 +10,61 @@ namespace Muks.Tween
         private float _elapsedDuration;
         private Action _onCompleted;
         private bool _isCompleting;
+#if UNITY_EDITOR
+        // AP waits are created separately and are never placed into the
+        // process-wide game queue. The ownership registry is authoritative.
+        private bool _apOwnedWait;
+        private object _apWaitKey;
+        public void EditorApBind(object key)
+        {
+            if (key == null || _apOwnedWait || gameObject.activeInHierarchy || enabled)
+                throw new InvalidOperationException("AP wait must be inactive and unbound.");
+            _apWaitKey = key;
+            _apOwnedWait = true;
+        }
+        private void EditorApRequireKey(object key)
+        {
+            if (!_apOwnedWait || key == null || !ReferenceEquals(_apWaitKey, key))
+                throw new InvalidOperationException("AP wait ownership key mismatch.");
+        }
+        public void EditorApSetData(object key, float duration, Action callback)
+        {
+            EditorApRequireKey(key);
+            if (gameObject.activeInHierarchy || enabled || _isCompleting)
+                throw new InvalidOperationException("AP wait must be inactive during setup.");
+            SetData(duration, callback);
+        }
+        public void EditorApCancelWithoutCallback(object key)
+        {
+            EditorApRequireKey(key);
+            StopAllCoroutines();
+            enabled = false;
+            Clear();
+        }
+        public Action EditorApTakeCallback(object key)
+        {
+            EditorApRequireKey(key);
+            var callback = _onCompleted;
+            _onCompleted = null;
+            return callback;
+        }
+        public void EditorApFinishCompletion(object key)
+        {
+            EditorApRequireKey(key);
+            enabled = false;
+            Clear();
+        }
+#endif
 
         public void Stop()
         {
+#if UNITY_EDITOR
+            if (_apOwnedWait)
+            {
+                APTweenEditorBridge.StopOwnedWait(this);
+                return;
+            }
+#endif
             CompleteTween();
         }
 
@@ -51,6 +103,13 @@ namespace Muks.Tween
         {
             // 한 프레임 대기 (타이밍 문제 방지)
             yield return null;
+#if UNITY_EDITOR
+            if (_apOwnedWait)
+            {
+                APTweenEditorBridge.CompleteOwnedWait(this);
+                yield break;
+            }
+#endif
             _onCompleted?.Invoke();
             CompleteTween();
         }

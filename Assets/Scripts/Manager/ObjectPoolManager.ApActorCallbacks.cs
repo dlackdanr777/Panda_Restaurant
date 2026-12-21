@@ -55,6 +55,16 @@ public partial class ObjectPoolManager
             return callback;
         if (actor == null || !TryCaptureApLease(actor, out var lease))
             throw new InvalidOperationException("AP actor callback requires a current owned lease.");
+        return CaptureApActorCallbackWithLease(actor, lease, callback);
+    }
+
+    // For a callback nested inside an already captured callback: never replace
+    // the original generation by looking up the actor's current generation.
+    internal static Action CaptureApActorCallbackWithLease(UnityEngine.Object actor, ApLeaseToken lease, Action callback)
+    {
+        if (callback == null) return null;
+        if (actor == null || !IsApLeaseCurrent(actor, lease))
+            throw new InvalidOperationException("AP actor callback lease is stale.");
         return () =>
         {
             if (!IsApLeaseCurrent(actor, lease)) return;

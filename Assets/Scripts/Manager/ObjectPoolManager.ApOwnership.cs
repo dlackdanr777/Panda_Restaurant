@@ -109,6 +109,12 @@ public partial class ObjectPoolManager
         if (apOwnership != null || _instance != null) return;
         var owner = SessionState.GetString("Panda.AP01.OwnedSessionId", "");
         if (!ApOwnerIsRunning(owner)) return;
+        if (!APTweenEditorBridge.TryInstall(TryEnterApTweenUpdate, ExitApLeaseCallback,
+            MarkApTweenUpdateFailed, StopApWaitFromReference, CompleteApWait))
+        {
+            apTweenUncertain = true;
+            throw new InvalidOperationException("AP Tween bridge is unavailable or owned by a different handler.");
+        }
         apOwnershipOwner = owner;
         apOwnership = new AP01PoolOwnership(owner, ApOwnerIsIntact, ApApprovedPrefabs);
     }
@@ -117,9 +123,12 @@ public partial class ObjectPoolManager
     // allocator is currently blocked unconditionally; there is no bypass.
     internal static bool IsApPrefabApprovedBeforeCreation(string prefabKey)
         => apOwnership != null && ApOwnerIsRunning(apOwnershipOwner)
+            // This validator currently inspects multiple assets. Never call it
+            // for a non-coin key merely because the ownership allow-list was
+            // expanded; each future candidate needs its own reviewed pre-load gate.
+            && string.Equals(prefabKey, ApCoinPrefabKey, StringComparison.Ordinal)
             && apOwnership.MayCreate(apOwnershipOwner, prefabKey)
             && AP01PoolAssetValidator.IsPrefabCreationApproved(prefabKey)
-            && string.Equals(prefabKey, ApCoinPrefabKey, StringComparison.Ordinal)
             && ApCoinPrefabMatches();
 
     private static bool ApHashMatches(string path, string expected)
@@ -271,10 +280,12 @@ public partial class ObjectPoolManager
     {
         if (coin == null || _coinParent == null || !apOwnedCoins.Contains(coin)
             || !_enabledCoinPool.Contains(coin) || !IsApLeaseCurrent(coin, token)
-            || !TryReturnApObject(coin, token)) return false;
+            || !TryConfirmApTweenStop(coin, coin, token) || !TryReturnApObject(coin, token)) return false;
         try
         {
             coin.gameObject.SetActive(false);
+            if (!TryConfirmApTweenStop(coin, coin, token, true))
+                throw new InvalidOperationException("AP coin Tween ownership changed during deactivation.");
             coin.TweenStop();
             coin.RemoveAllEvent();
             coin.transform.SetParent(_coinParent.transform);
@@ -322,6 +333,7 @@ public partial class ObjectPoolManager
     {
         token = default;
         if (obj == null || apOwnership == null || !ApOwnerIsRunning(apOwnershipOwner)
+            || ApTweenUpdateInProgress(obj)
             || !apOwnership.TryBorrow(apOwnershipOwner, obj.GetInstanceID(), out var lease)) return false;
         token = new ApLeaseToken(lease);
         return true;

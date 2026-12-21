@@ -17,6 +17,7 @@ public partial class ObjectPoolManager
         internal Action CancelCallbacks;
         internal readonly Dictionary<int, GameObject> GameObjects = new Dictionary<int, GameObject>();
         internal readonly HashSet<int> ComponentIds = new HashSet<int>();
+        internal readonly Dictionary<int, Component> Components = new Dictionary<int, Component>();
     }
 
     private static readonly Dictionary<int, ApCleanupEntry> apCleanupEntries = new Dictionary<int, ApCleanupEntry>();
@@ -47,6 +48,7 @@ public partial class ObjectPoolManager
             {
                 if (part == null || !entry.ComponentIds.Add(part.GetInstanceID()))
                 { apCleanupUncertain = true; return false; }
+                entry.Components.Add(part.GetInstanceID(), part);
             }
             if (!entry.ComponentIds.Contains(componentId) || !entry.GameObjects.ContainsKey(target.GetInstanceID()))
             { apCleanupUncertain = true; return false; }
@@ -66,14 +68,54 @@ public partial class ObjectPoolManager
         if (target == null) return true;
         try
         {
-            var objectIds = new HashSet<int>(apCleanupEntries.Values.SelectMany(e => e.GameObjects.Keys));
-            var componentIds = new HashSet<int>(apCleanupEntries.Values.SelectMany(e => e.ComponentIds));
             foreach (var child in target.GetComponentsInChildren<Transform>(true))
-                if (child == null || child.gameObject == null || !objectIds.Contains(child.gameObject.GetInstanceID()))
+                if (child == null || child.gameObject == null || !apCleanupEntries.Values.Any(e =>
+                    e.GameObjects.TryGetValue(child.gameObject.GetInstanceID(), out var recorded)
+                    && ReferenceEquals(recorded, child.gameObject)))
                     return false;
             foreach (var component in target.GetComponentsInChildren<Component>(true))
-                if (component == null || !componentIds.Contains(component.GetInstanceID())) return false;
+                if (component == null || !apCleanupEntries.Values.Any(e =>
+                    e.Components.TryGetValue(component.GetInstanceID(), out var recorded)
+                    && ReferenceEquals(recorded, component))) return false;
             return true;
+        }
+        catch (Exception) { return false; }
+    }
+
+    // Stop has invalidated the leases before this is called. Only references
+    // belonging to this registry are detached; unrelated pool entries remain
+    // in order. This does not clear scene-owned lists or prove destruction.
+    private static bool TryDetachApActorAndGarbagePoolReferences(string owner)
+    {
+        if (!ApOwnerIsIntact(owner) || !string.Equals(owner, apOwnershipOwner, StringComparison.Ordinal)) return false;
+        try
+        {
+            // Do not infer ownership merely from a queue or parent. Each live
+            // candidate must have the exact cleanup record captured at creation.
+            foreach (var actor in apOwnedActors)
+                if (actor == null || !apCleanupEntries.TryGetValue(actor.GetInstanceID(), out var entry)
+                    || !ReferenceEquals(entry.Component, actor)) return false;
+            foreach (var garbage in apOwnedGarbage)
+                if (garbage == null || !apCleanupEntries.TryGetValue(garbage.GetInstanceID(), out var entry)
+                    || !ReferenceEquals(entry.Component, garbage)) return false;
+
+            var normal = new Queue<NormalCustomer>(_normalCustomerPool.Where(item => !apOwnedActors.Contains(item)));
+            var special = new Queue<SpecialCustomer>(_specialCustomerPool.Where(item => !apOwnedActors.Contains(item)));
+            var gatecrasher = new Queue<GatecrasherCustomer>(_gatecrasherCustomerPool.Where(item => !apOwnedActors.Contains(item)));
+            var staff = new Queue<Staff>[_staffPools.Length];
+            for (int i = 0; i < _staffPools.Length; ++i)
+                if (_staffPools[i] != null)
+                    staff[i] = new Queue<Staff>(_staffPools[i].Where(item => !apOwnedActors.Contains(item)));
+            var garbageQueue = new Queue<PointerDownSpriteRenderer>(_garbagePool.Where(item => !apOwnedGarbage.Contains(item)));
+            var garbageEnabled = _enabledGarbagePool.Where(item => !apOwnedGarbage.Contains(item)).ToList();
+            if (!ApOwnerIsIntact(owner)) return false;
+            _normalCustomerPool = normal;
+            _specialCustomerPool = special;
+            _gatecrasherCustomerPool = gatecrasher;
+            for (int i = 0; i < staff.Length; ++i) if (staff[i] != null) _staffPools[i] = staff[i];
+            _garbagePool = garbageQueue;
+            _enabledGarbagePool = garbageEnabled;
+            return ApOwnerIsIntact(owner);
         }
         catch (Exception) { return false; }
     }
@@ -91,6 +133,15 @@ public partial class ObjectPoolManager
         apTrackedCleanupRequested = true;
         try
         {
+            // Waits live in a shared global pool; cancel only requests bound
+            // to this exact stopped owner before destroying tracked objects.
+            if (!TryCancelAllApWaits(owner) || ApTweenUncertain || ApTweenHasActiveUpdates)
+            { apCleanupUncertain = true; return false; }
+            if (!TryDetachApActorAndGarbagePoolReferences(owner)
+                || !TryDetachApVisualCurrencyQueues(owner)
+                || !TryDetachApTmpPoolReferences(owner)
+                || !TryDetachApEffectQueues(owner))
+            { apCleanupUncertain = true; return false; }
             var destructionAttempted = new HashSet<int>();
             foreach (var entry in apCleanupEntries.Values.ToArray())
             {
@@ -134,7 +185,9 @@ public partial class ObjectPoolManager
         if (apOwnership == null || !ApOwnerIsIntact(owner)
             || !string.Equals(owner, apOwnershipOwner, StringComparison.Ordinal)
             || !apTrackedCleanupRequested || !apTrackedCleanupRequestCompleted || apCleanupUncertain || apCoinCreationUncertain
-            || apCoinCleanupFailed || ApActorCreationUncertain || ApGarbageUncertain || apCleanupEntries.Count == 0) return false;
+            || apCoinCleanupFailed || ApActorCreationUncertain || ApGarbageUncertain || ApVisualCurrencyUncertain || ApTmpUncertain
+            || ApTweenUncertain || ApEffectsUncertain || ApTweenHasActiveUpdates || !TryConfirmApWaitsQuiescent(owner)
+            || apCleanupEntries.Count == 0) return false;
         try
         {
             var componentIds = new HashSet<int>(apCleanupEntries.Values.SelectMany(e => e.ComponentIds));
@@ -173,8 +226,11 @@ public partial class ObjectPoolManager
         if (apOwnership == null) return "ownership-registry-unavailable";
         if (!ApOwnerIsIntact(owner) || !string.Equals(owner, apOwnershipOwner, StringComparison.Ordinal))
             return "owner-mismatch-or-lost";
-        if (apCleanupUncertain || apCoinCreationUncertain || apCoinCleanupFailed || ApActorCreationUncertain || ApGarbageUncertain)
+        if (apCleanupUncertain || apCoinCreationUncertain || apCoinCleanupFailed || ApActorCreationUncertain
+            || ApGarbageUncertain || ApVisualCurrencyUncertain || ApTmpUncertain || ApTweenUncertain || ApEffectsUncertain)
             return "creation-or-cleanup-uncertain";
+        if (ApTweenHasActiveUpdates || !TryConfirmApWaitsQuiescent(owner))
+            return "owned-callback-or-wait-not-quiescent";
         if (!apTrackedCleanupRequested) return "cleanup-not-requested";
         if (!apTrackedCleanupRequestCompleted) return "request-in-progress-or-incomplete";
         if (!TryObserveApTrackedObjectsGone(owner)) return "tracked-destruction-not-observed";

@@ -62,6 +62,13 @@ internal sealed class AP01PoolOwnership
         && objects.TryGetValue(lease.ObjectId, out var entry) && entry.Borrowed
         && entry.Generation == lease.Generation && lease.Generation != 0;
 
+    // Rechecks the same generation after return and before further callbacks.
+    // Merely retaining the run owner does not establish that the object was
+    // not synchronously borrowed again during a Unity lifecycle callback.
+    internal bool IsReturnedGeneration(Lease lease) => !stopped && HasOwner(lease.Owner)
+        && objects.TryGetValue(lease.ObjectId, out var entry) && !entry.Borrowed
+        && entry.Generation == lease.Generation && lease.Generation != 0;
+
     internal bool IsOwnerActive(string requested) => !stopped && HasOwner(requested);
 
     internal bool TryCapture(string requested, int objectId, out Lease lease)

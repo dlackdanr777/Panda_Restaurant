@@ -197,16 +197,35 @@ public class UIPayment : MobileUIView
         {
             int index = i;
             RectTransform coin = ObjectPoolManager.Instance.SpawnUICoin(_centerPos.position, Quaternion.identity);
+#if UNITY_EDITOR
+            bool apVisual = CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+            ObjectPoolManager.ApLeaseToken apVisualLease = default;
+            if (apVisual && !ObjectPoolManager.TryCaptureApVisualCurrencyLease(coin, out apVisualLease))
+                throw new System.InvalidOperationException("AP UI currency callback lease is unavailable.");
+#endif
             Vector2 targetCoinPos = UnityEngine.Random.insideUnitCircle * 100;
             coin.TweenAnchoredPosition(coin.anchoredPosition + targetCoinPos, 0.3f, Ease.InQuad).OnComplete(() =>
             {
+#if UNITY_EDITOR
+                if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(coin, apVisualLease)) return;
+#endif
                 float height = 100;
                 if (coin.anchoredPosition.y < 0)
                     height *= -1;
 
                 coin.TweenJump(_uiMoney.EffectSpawnPos.position, height, _coinDuration + time, _coinEase).OnComplete(() =>
                 {
+#if UNITY_EDITOR
+                    if (apVisual)
+                    {
+                        if (!ObjectPoolManager.TryReturnApVisualCurrency(coin, apVisualLease)) return;
+                    }
+                    else
+#endif
                     ObjectPoolManager.Instance.DespawnUICoin(coin);
+#if UNITY_EDITOR
+                    if (apVisual && !ObjectPoolManager.IsApLeaseOwnerActive(apVisualLease)) return;
+#endif
                     _uiMoney.StartAnime();
                 });
                 time += 0.03f;
@@ -226,16 +245,35 @@ public class UIPayment : MobileUIView
         {
             int index = i;
             RectTransform dia = ObjectPoolManager.Instance.SpawnUIDia(_centerPos.position, Quaternion.identity);
+#if UNITY_EDITOR
+            bool apVisual = CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+            ObjectPoolManager.ApLeaseToken apVisualLease = default;
+            if (apVisual && !ObjectPoolManager.TryCaptureApVisualCurrencyLease(dia, out apVisualLease))
+                throw new System.InvalidOperationException("AP UI currency callback lease is unavailable.");
+#endif
             Vector2 targetCoinPos = UnityEngine.Random.insideUnitCircle * 100;
             dia.TweenAnchoredPosition(dia.anchoredPosition + targetCoinPos, 0.3f, Ease.InQuad).OnComplete(() =>
             {
+#if UNITY_EDITOR
+                if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(dia, apVisualLease)) return;
+#endif
                 float height = 100;
                 if (dia.anchoredPosition.y < 0)
                     height *= -1;
 
                 dia.TweenJump(_uiDia.EffectSpawnPos.position, height, _coinDuration + time, _coinEase).OnComplete(() =>
                 {
+#if UNITY_EDITOR
+                    if (apVisual)
+                    {
+                        if (!ObjectPoolManager.TryReturnApVisualCurrency(dia, apVisualLease)) return;
+                    }
+                    else
+#endif
                     ObjectPoolManager.Instance.DespawnUIDia(dia);
+#if UNITY_EDITOR
+                    if (apVisual && !ObjectPoolManager.IsApLeaseOwnerActive(apVisualLease)) return;
+#endif
                     _uiDia.StartAnime();
                 });
                 time += 0.03f;
