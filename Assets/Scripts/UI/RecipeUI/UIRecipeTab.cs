@@ -1,3 +1,4 @@
+#if PANDA_QA_PLAYER
 using Muks.MobileUI;
 using System;
 using System.Collections.Generic;
@@ -161,7 +162,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
         UpdateUIOptimized();
     }
 
-    // ´ëÆø ÃÖÀûÈ­µÈ UpdateUI (Á¤·Ä ¾øÀÌ ±âÁ¸ ¼ø¼­´ë·Î)
+    // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½È­ï¿½ï¿½ UpdateUI (ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½)
     private void UpdateUIOptimized()
     {
         if (_foodDataList == null || _foodDataList.Count == 0)
@@ -172,7 +173,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
 
         int dataCount = _foodDataList.Count;
         
-        // ±âÁ¸ ¸®½ºÆ® ¼ø¼­´ë·Î ½½·Ô Ã³¸®
+        // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Æ® ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½
         for (int i = 0; i < dataCount; i++)
         {
             var data = _foodDataList[i];
@@ -194,14 +195,14 @@ public class UIRecipeTab : UIRestaurantAdminTab
 
     private void ProcessBuyableSlot(FoodData data, UIRestaurantAdminFoodTypeSlot slot)
     {
-        // ÆòÆÇ Ã¼Å©
+        // ï¿½ï¿½ï¿½ï¿½ Ã¼Å©
         if (!UserInfo.IsScoreValid(data))
         {
             slot.SetLowReputation(data.ThumbnailSprite, data.Name, data.BuyScore.ToString());
             return;
         }
 
-        // ÇÊ¿ä ¾ÆÀÌÅÛ Ã¼Å©
+        // ï¿½Ê¿ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Ã¼Å©
         if (!string.IsNullOrWhiteSpace(data.NeedItem))
         {
             if (!UserInfo.IsGiveGachaItem(data.NeedItem))
@@ -215,8 +216,8 @@ public class UIRecipeTab : UIRestaurantAdminTab
             return;
         }
 
-        // °¡°Ý Ã¼Å© ¹× ½½·Ô ¼³Á¤
-        string priceText = data.BuyPrice <= 0 ? "¹«·á" : Utility.ConvertToMoney(data.BuyPrice);
+        // ï¿½ï¿½ï¿½ï¿½ Ã¼Å© ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+        string priceText = data.BuyPrice <= 0 ? "ï¿½ï¿½ï¿½ï¿½" : Utility.ConvertToMoney(data.BuyPrice);
 
         switch (data.MoneyType)
         {
@@ -242,7 +243,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
 
     public override void SetNotAttention()
     {
-        // ÇÊ¿ä½Ã ±¸Çö
+        // ï¿½Ê¿ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
     }
 
     private bool _buyInProgress;
@@ -262,30 +263,39 @@ public class UIRecipeTab : UIRestaurantAdminTab
             || !FoodDataManager.Instance.GetFoodDataList().Contains(data)) return;
         if (UserInfo.IsGiveRecipe(data.Id))
         {
-            ShowPurchaseRejected("´Ù½Ã ½ÃµµÇØ ÁÖ¼¼¿ä.");
+            ShowPurchaseRejected("ï¿½Ù½ï¿½ ï¿½Ãµï¿½ï¿½ï¿½ ï¿½Ö¼ï¿½ï¿½ï¿½.");
             return;
         }
 
         if (!UserInfo.IsScoreValid(data))
         {
-            ShowPurchaseRejected("ÆòÁ¡ÀÌ ºÎÁ·ÇÕ´Ï´Ù...");
+            ShowPurchaseRejected("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½...");
             return;
         }
 
         if (data.MoneyType == MoneyType.Gold && !UserInfo.IsMoneyValid(data))
         {
-            ShowPurchaseRejected("°ñµå°¡ ºÎÁ·ÇÕ´Ï´Ù...");
+            ShowPurchaseRejected("ï¿½ï¿½å°¡ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½...");
             return;
         }
 
         if (data.MoneyType == MoneyType.Dia && !UserInfo.IsDiaValid(data))
         {
-            ShowPurchaseRejected("´ÙÀÌ¾Æ°¡ ºÎÁ·ÇÕ´Ï´Ù...");
+            ShowPurchaseRejected("ï¿½ï¿½ï¿½Ì¾Æ°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½...");
             return;
         }
 
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        string qaRecipeTransaction = data.MoneyType == MoneyType.Gold ? AP01PlayerTransactionEvidence.NewId() : null;
+#endif
         if (data.MoneyType == MoneyType.Gold)
+        {
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            AP01PlayerGoldLedger.AddObservedMoney(-data.BuyPrice, "RECIPE_PURCHASE", data.Id, qaRecipeTransaction);
+#else
             UserInfo.AddMoney(-data.BuyPrice);
+#endif
+        }
         else if (data.MoneyType == MoneyType.Dia)
         {
             if (!UserInfo.TrySpendDia(data.BuyPrice, out string error))
@@ -296,6 +306,10 @@ public class UIRecipeTab : UIRestaurantAdminTab
         }
 
         UserInfo.GiveRecipe(data);
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        try { if (qaRecipeTransaction != null) AP01PlayerTransactionEvidence.Confirmation(qaRecipeTransaction, "RECIPE_OWNERSHIP", data.Id, data.BuyPrice, UserInfo.IsGiveRecipe(data.Id)); }
+        catch (Exception) { AP01PlayerTransactionEvidence.MarkIncomplete(); }
+#endif
         CompletePurchasePresentation();
     }
 
@@ -303,7 +317,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
 
     protected virtual void CompletePurchasePresentation()
     {
-        PopupManager.Instance.ShowDisplayText("»õ·Î¿î ·¹½ÃÇÇ¸¦ ¹è¿ü¾î¿ä!");
+        PopupManager.Instance.ShowDisplayText("ï¿½ï¿½ï¿½Î¿ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ç¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½!");
         OnBuyEvent?.Invoke();
     }
 
@@ -334,3 +348,343 @@ public class UIRecipeTab : UIRestaurantAdminTab
         _subscribedGameManager = null;
     }
 }
+
+#else
+using Muks.MobileUI;
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class UIRecipeTab : UIRestaurantAdminTab
+{
+    private GameManager _subscribedGameManager;
+
+    public event Action OnShowEvent;
+    public event Action OnBuyEvent;
+
+    [Header("Components")]
+    [SerializeField] private MobileUINavigation _uiNav;
+    [SerializeField] private UIRecipeUpgrade _uiUpgrade;
+    [SerializeField] private UIRecipePreview _uiRecipePreview;
+
+    [Space]
+    [Header("Slot Option")]
+    [SerializeField] private Transform _slotParnet;
+    [SerializeField] private UIRestaurantAdminFoodTypeSlot _slotPrefab;
+
+    private UIRestaurantAdminFoodTypeSlot[] _slots;
+    private List<FoodData> _foodDataList;
+    private bool _isInitialized = false;
+    private bool _isDirty;
+
+    public FoodData SelectedData => _uiRecipePreview != null ? _uiRecipePreview.SelectedData : null;
+    public RectTransform BuyButtonRect => _uiRecipePreview != null ? _uiRecipePreview.BuyButtonRect : null;
+    public RectTransform MiniGameButtonRect => _uiRecipePreview != null ? _uiRecipePreview.MiniGameButtonRect : null;
+    public event Action BeforeMiniGameNavigation
+    {
+        add { if (_uiRecipePreview != null) _uiRecipePreview.BeforeMiniGameNavigation += value; }
+        remove { if (_uiRecipePreview != null) _uiRecipePreview.BeforeMiniGameNavigation -= value; }
+    }
+
+    public bool TrySelectRecipe(string id)
+    {
+        if (!_isInitialized || string.IsNullOrEmpty(id) || _foodDataList == null) return false;
+        var data = _foodDataList.Find(item => item.Id == id);
+        if (data == null) return false;
+        OnSlotClicked(data);
+        return true;
+    }
+
+
+    /// <summary>Focuses a recipe in the native list without purchasing it.</summary>
+    public bool FocusRecipe(string id)
+    {
+        if (!_isInitialized || string.IsNullOrEmpty(id) || _foodDataList == null) return false;
+        int index = _foodDataList.FindIndex(item => item.Id == id);
+        if (index < 0) return false;
+        if (!TrySelectRecipe(id)) return false;
+        if (_slots != null && index < _slots.Length && _slots[index] != null)
+        {
+            var scroll = _slots[index].GetComponentInParent<ScrollRect>(true);
+            if (scroll != null)
+            {
+                Canvas.ForceUpdateCanvases();
+                scroll.StopMovement();
+                var viewport = scroll.viewport != null ? scroll.viewport : scroll.transform as RectTransform;
+                var target = _slots[index].transform as RectTransform;
+                if (viewport != null && target != null && scroll.content != null && scroll.vertical)
+                {
+                    // Recipes use a grid. Item index is not a vertical row, so
+                    // resolve the actual laid-out slot bounds in viewport space.
+                    var contentBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(viewport, scroll.content);
+                    var targetBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(viewport, target);
+                    float scrollableHeight = contentBounds.size.y - viewport.rect.height;
+                    if (scrollableHeight > 0.01f)
+                        scroll.verticalNormalizedPosition = Mathf.Clamp01(scroll.verticalNormalizedPosition
+                            + (targetBounds.center.y - viewport.rect.center.y) / scrollableHeight);
+                }
+            }
+        }
+        return true;
+    }
+
+    public override void Init()
+    {
+        if (_isInitialized) return;
+
+        _foodDataList = FoodDataManager.Instance.GetSortFoodDataList();
+        _uiRecipePreview.Init(OnBuyButtonClicked, OnUpgradeButtonClicked);
+        
+        if (_foodDataList.Count > 0)
+        {
+            _uiRecipePreview.SetData(_foodDataList[0]);
+            _uiUpgrade.SetData(_foodDataList[0]);
+        }
+
+        InitializeSlots();
+        SubscribeEvents();
+        UpdateUIOptimized();
+
+        _isInitialized = true;
+    }
+
+    private void InitializeSlots()
+    {
+        int foodCount = _foodDataList.Count;
+        _slots = new UIRestaurantAdminFoodTypeSlot[foodCount];
+
+        for (int i = 0; i < foodCount; ++i)
+        {
+            UIRestaurantAdminFoodTypeSlot slot = Instantiate(_slotPrefab, _slotParnet);
+            int index = i;
+            FoodData data = _foodDataList[index];
+            slot.Init(() => OnSlotClicked(data));
+            _slots[i] = slot;
+        }
+    }
+
+    private void SubscribeEvents()
+    {
+        UserInfo.OnUpgradeRecipeHandler += OnDataChanged;
+        UserInfo.OnGiveRecipeHandler += OnDataChanged;
+        UserInfo.OnChangeMoneyHandler += OnDataChanged;
+        UserInfo.OnChangeScoreHandler += OnDataChanged;
+        _subscribedGameManager = GameManager.Instance;
+        _subscribedGameManager.OnChangeScoreHandler += OnDataChanged;
+    }
+
+    // Money/score change often during play; only refresh the recipe list while it is actually shown.
+    private void OnDataChanged()
+    {
+        if (!gameObject.activeInHierarchy || !IsContentVisible())
+        {
+            _isDirty = true;
+            return;
+        }
+
+        UpdateUIOptimized();
+    }
+
+    private void OnEnable()
+    {
+        if (_isDirty && IsContentVisible())
+            UpdateUIOptimized();
+    }
+
+    // Walks activeSelf up to the tab so the result is valid even mid-activation.
+    private bool IsContentVisible()
+    {
+        for (Transform t = _slotParnet; t != null && t != transform; t = t.parent)
+        {
+            if (!t.gameObject.activeSelf)
+                return false;
+        }
+        return true;
+    }
+
+    public void SetView(FoodData data)
+    {
+        if (data != null) TrySelectRecipe(data.Id);
+    }
+
+    public override void UpdateUI()
+    {
+        UpdateUIOptimized();
+    }
+
+    // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½È­ï¿½ï¿½ UpdateUI (ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½)
+    private void UpdateUIOptimized()
+    {
+        if (_foodDataList == null || _foodDataList.Count == 0)
+            return;
+
+        _isDirty = false;
+        _uiRecipePreview.UpdateUI();
+
+        int dataCount = _foodDataList.Count;
+        
+        // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Æ® ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½
+        for (int i = 0; i < dataCount; i++)
+        {
+            var data = _foodDataList[i];
+            var slot = _slots[i];
+            
+            slot.SetFoodType(data.FoodType);
+            slot.transform.SetSiblingIndex(i);
+
+            if (UserInfo.IsGiveRecipe(data.Id))
+            {
+                slot.SetNone(data.ThumbnailSprite, data.Name);
+            }
+            else
+            {
+                ProcessBuyableSlot(data, slot);
+            }
+        }
+    }
+
+    private void ProcessBuyableSlot(FoodData data, UIRestaurantAdminFoodTypeSlot slot)
+    {
+        // ï¿½ï¿½ï¿½ï¿½ Ã¼Å©
+        if (!UserInfo.IsScoreValid(data))
+        {
+            slot.SetLowReputation(data.ThumbnailSprite, data.Name, data.BuyScore.ToString());
+            return;
+        }
+
+        // ï¿½Ê¿ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Ã¼Å©
+        if (!string.IsNullOrWhiteSpace(data.NeedItem))
+        {
+            if (!UserInfo.IsGiveGachaItem(data.NeedItem))
+            {
+                slot.SetNeedItem(data.ThumbnailSprite, data.Name, data.NeedItem);
+            }
+            else
+            {
+                slot.SetMiniGame(data.ThumbnailSprite, data.Name, data.NeedItem);
+            }
+            return;
+        }
+
+        // ï¿½ï¿½ï¿½ï¿½ Ã¼Å© ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+        string priceText = data.BuyPrice <= 0 ? "ï¿½ï¿½ï¿½ï¿½" : Utility.ConvertToMoney(data.BuyPrice);
+
+        switch (data.MoneyType)
+        {
+            case MoneyType.Gold when !UserInfo.IsMoneyValid(data):
+                slot.SetNotEnoughMoneyPrice(data.ThumbnailSprite, data.Name, priceText);
+                break;
+            
+            case MoneyType.Dia when !UserInfo.IsDiaValid(data):
+                slot.SetNotEnoughDiaPrice(data.ThumbnailSprite, data.Name, priceText);
+                break;
+            
+            default:
+                slot.SetEnoughPrice(data.ThumbnailSprite, data.Name, priceText, data.MoneyType);
+                break;
+        }
+    }
+
+    public override void SetAttention()
+    {
+        UpdateUI();
+        OnShowEvent?.Invoke();
+    }
+
+    public override void SetNotAttention()
+    {
+        // ï¿½Ê¿ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+    }
+
+    private bool _buyInProgress;
+
+    private void OnBuyButtonClicked(FoodData data)
+    {
+        if (_buyInProgress) return;
+        _buyInProgress = true;
+        try { BuyRecipe(data); }
+        finally { _buyInProgress = false; }
+    }
+
+    private void BuyRecipe(FoodData data)
+    {
+        if (data == null || string.IsNullOrWhiteSpace(data.Id) || data.BuyPrice < 0
+            || (data.MoneyType != MoneyType.Gold && data.MoneyType != MoneyType.Dia)
+            || !FoodDataManager.Instance.GetFoodDataList().Contains(data)) return;
+        if (UserInfo.IsGiveRecipe(data.Id))
+        {
+            ShowPurchaseRejected("ï¿½Ù½ï¿½ ï¿½Ãµï¿½ï¿½ï¿½ ï¿½Ö¼ï¿½ï¿½ï¿½.");
+            return;
+        }
+
+        if (!UserInfo.IsScoreValid(data))
+        {
+            ShowPurchaseRejected("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½...");
+            return;
+        }
+
+        if (data.MoneyType == MoneyType.Gold && !UserInfo.IsMoneyValid(data))
+        {
+            ShowPurchaseRejected("ï¿½ï¿½å°¡ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½...");
+            return;
+        }
+
+        if (data.MoneyType == MoneyType.Dia && !UserInfo.IsDiaValid(data))
+        {
+            ShowPurchaseRejected("ï¿½ï¿½ï¿½Ì¾Æ°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½...");
+            return;
+        }
+
+        if (data.MoneyType == MoneyType.Gold)
+            UserInfo.AddMoney(-data.BuyPrice);
+        else if (data.MoneyType == MoneyType.Dia)
+        {
+            if (!UserInfo.TrySpendDia(data.BuyPrice, out string error))
+            {
+                ShowPurchaseRejected(error);
+                return;
+            }
+        }
+
+        UserInfo.GiveRecipe(data);
+        CompletePurchasePresentation();
+    }
+
+    protected virtual void ShowPurchaseRejected(string error) => PopupManager.Instance.ShowDisplayText(error);
+
+    protected virtual void CompletePurchasePresentation()
+    {
+        PopupManager.Instance.ShowDisplayText("ï¿½ï¿½ï¿½Î¿ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ç¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½!");
+        OnBuyEvent?.Invoke();
+    }
+
+    private void OnUpgradeButtonClicked(FoodData data)
+    {
+        _uiNav.Push("UIRecipeUpgrade");
+    }
+
+    private void OnSlotClicked(FoodData data)
+    {
+        _uiUpgrade.SetData(data);
+        _uiRecipePreview.SetData(data);
+    }
+    
+    public override void ChangeFloorType(ERestaurantFloorType floorType)
+    {
+        UpdateTabBackground(floorType);
+    }
+
+    private void OnDestroy()
+    {
+        UserInfo.OnUpgradeRecipeHandler -= OnDataChanged;
+        UserInfo.OnGiveRecipeHandler -= OnDataChanged;
+        UserInfo.OnChangeMoneyHandler -= OnDataChanged;
+        UserInfo.OnChangeScoreHandler -= OnDataChanged;
+        if (_subscribedGameManager != null)
+            _subscribedGameManager.OnChangeScoreHandler -= OnDataChanged;
+        _subscribedGameManager = null;
+    }
+}
+
+#endif

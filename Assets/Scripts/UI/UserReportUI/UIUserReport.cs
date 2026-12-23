@@ -42,9 +42,13 @@ public class UIUserReport : MobileUIView
         _canvasGroup.blocksRaycasts = false;
         _animeUI.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
         transform.SetAsLastSibling();
+#if PANDA_QA_PLAYER
+        _userIdText.text = string.IsNullOrEmpty(UserInfo.GamerId) ? "QA" : UserInfo.GamerId;
+#else
         _userIdText.text = BackendManager.Instance.IsLogin
             ? (string.IsNullOrEmpty(UserInfo.GamerId) ? Backend.UserNickName : UserInfo.GamerId)
             : "·Î±×ÀÎ¾ÈµÊ";
+#endif
         _emailField.text = string.Empty;
         _descriptionField.text = string.Empty;
         _sendButton.interactable = true;

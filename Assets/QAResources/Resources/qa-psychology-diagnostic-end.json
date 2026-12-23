@@ -1,0 +1,95 @@
+{
+  "modelVersion": "1.0-planning-hypothesis",
+  "description": "DIAGNOSTIC: model threshold stop using real observed ledger events; not a default or player-retention estimate.",
+  "baseline": {
+    "fun": 60,
+    "achievement": 40,
+    "expectation": 70,
+    "attachment": 10,
+    "frustration": 10,
+    "fatigue": 0,
+    "boredom": 0
+  },
+  "player": {
+    "collection": 50,
+    "patience": 50,
+    "spending": 0,
+    "virtualBudget": 0,
+    "freeOnly": true
+  },
+  "modes": {
+    "conservative": 0.65,
+    "base": 1,
+    "positive": 1.35
+  },
+  "eventEffects": {
+    "tutorialReward": {
+      "fun": 2,
+      "achievement": 2,
+      "expectation": 1
+    },
+    "coinCollection": {
+      "fun": 0.6,
+      "achievement": 0.4,
+      "attachment": 0.15
+    },
+    "furnitureSpend": {
+      "fun": 1,
+      "expectation": 1
+    },
+    "recipeSpend": {
+      "fun": 1,
+      "expectation": 1
+    }
+  },
+  "repeatDiminishing": 0.12,
+  "minutes": {
+    "fatigueGrowth": 0.1,
+    "boredomGrowth": 0.12,
+    "frustrationGrowth": 0.03,
+    "recoveryPerObservedReward": 0.5
+  },
+  "collection": {
+    "linkEnabled": true,
+    "middleTrait": 50,
+    "low": {
+      "base": 5,
+      "increase": 25
+    },
+    "balanced": {
+      "base": 15,
+      "increase": 55
+    },
+    "high": {
+      "base": 25,
+      "increase": 70
+    }
+  },
+  "dropout": {
+    "threshold": 0,
+    "sustainSeconds": 1,
+    "maxEvidenceGapSeconds": 90
+  },
+  "dropoutModel": {
+    "bias": 50,
+    "frustration": 0.25,
+    "fatigue": 0.2,
+    "boredom": 0.2,
+    "fun": -0.15,
+    "achievement": -0.1,
+    "expectation": -0.1,
+    "attachment": -0.05,
+    "collection": -0.05,
+    "patience": -0.1
+  },
+  "paymentModel": {
+    "funWeight": 0.5,
+    "attachmentWeight": 0.5,
+    "waitScaleMinutes": 120,
+    "collectionBase": 0.35,
+    "collectionAffinityWeight": 0.65,
+    "convenienceFrustrationWeight": 0.5,
+    "convenienceWaitWeight": 0.5
+  },
+  "offer": null
+}

@@ -1,3 +1,24 @@
+#if PANDA_QA_PLAYER
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+// QA-copy-only fail-closed payment surface. There is no store connection,
+// receipt processing, successful callback, or synthetic currency grant here.
+// The original .meta is retained to preserve serialized references.
+public sealed class IAPManager : MonoBehaviour
+{
+    public static IAPManager Instance => null;
+    public static readonly Dictionary<string, int> ProductDiaMap = new Dictionary<string, int>();
+    public bool IsInitialized => false;
+
+    public void BuyProduct(string productId, Action<int> onSuccess)
+    {
+        Debug.LogWarning("[QA] Real-money purchases are disabled.");
+    }
+}
+
+#else
 using BackEnd;
 using Muks.BackEnd;
 using System;
@@ -310,3 +331,5 @@ public class IAPManager : MonoBehaviour
 
     #endregion
 }
+
+#endif

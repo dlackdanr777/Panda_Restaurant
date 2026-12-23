@@ -703,13 +703,20 @@ public class UIFurniture : MobileUIView
             return;
         }
 
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        string qaPurchaseTransaction = data.MoneyType == MoneyType.Gold ? AP01PlayerTransactionEvidence.NewId() : null;
+#endif
         if (data.MoneyType == MoneyType.Gold)
         {
 #if UNITY_EDITOR
             if (_editorPurchaseOwner != null) { RequireEditorPurchase(); _editorPurchaseGold.AddMoney(-data.BuyPrice); }
             else
 #endif
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+                AP01PlayerGoldLedger.AddObservedMoney(-data.BuyPrice, "FURNITURE_PURCHASE", data.Id, qaPurchaseTransaction);
+#else
                 UserInfo.AddMoney(-data.BuyPrice);
+#endif
         }
         else if (data.MoneyType == MoneyType.Dia)
         {
@@ -725,6 +732,10 @@ public class UIFurniture : MobileUIView
         else
 #endif
             UserInfo.GiveFurniture(stage, data);
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        try { if (qaPurchaseTransaction != null) AP01PlayerTransactionEvidence.Confirmation(qaPurchaseTransaction, "FURNITURE_OWNERSHIP", data.Id, data.BuyPrice, PurchaseOwned(stage, data)); }
+        catch (Exception) { AP01PlayerTransactionEvidence.MarkIncomplete(); }
+#endif
         FlushDirty();
         CompletePurchasePresentation();
     }

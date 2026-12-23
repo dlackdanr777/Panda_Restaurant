@@ -196,6 +196,13 @@ namespace Muks.BackEnd
 
         public bool TryPrepareFirstTutorial(out FirstTutorialExecution operation, out FirstTutorialPreparationStatus status, out string error)
         {
+#if PANDA_QA_PLAYER
+            if (!_qaOfflineOwner || _qaOwnerCurrent == null || !_qaOwnerCurrent()
+                || !(_firstTutorialState is UserFirstTutorialState)
+                || !(_firstTutorialStageTransport is AP01PlayerTutorialStageTransport))
+            { operation = null; status = FirstTutorialPreparationStatus.Blocked;
+                error = "QA tutorial memory owner is not current."; return false; }
+#endif
             operation = null; error = null; status = FirstTutorialPreparationStatus.Waiting;
             if (_startingFirstTutorial) return false;
             var query = GameDataRestore.LegacyQuery;
@@ -281,6 +288,12 @@ namespace Muks.BackEnd
 
         public bool TryCompleteFirstTutorial(FirstTutorialExecution start, bool skipped, out FirstTutorialExecution completion, out string error)
         {
+#if PANDA_QA_PLAYER
+            if (!_qaOfflineOwner || _qaOwnerCurrent == null || !_qaOwnerCurrent()
+                || !(_firstTutorialState is UserFirstTutorialState)
+                || !(_firstTutorialStageTransport is AP01PlayerTutorialStageTransport))
+            { completion = null; error = "QA tutorial memory owner is not current."; return false; }
+#endif
             completion = null; error = null;
             if (start == null || !ReferenceEquals(start, _firstTutorialStart) || !start.IsPrepared || !start.IsCurrent || !start.HasPresenter)
             { error = "현재 명시적으로 시작한 튜토리얼이 아닙니다."; return false; }
@@ -331,6 +344,11 @@ namespace Muks.BackEnd
 
         internal void SendFirstTutorialPlacement(FirstTutorialExecution operation, GameDataSaveTarget stageTarget, Param values, Action<GameDataRawResponse> reply)
         {
+#if PANDA_QA_PLAYER
+            if (!_qaOfflineOwner || _qaOwnerCurrent == null || !_qaOwnerCurrent()
+                || !(_firstTutorialStageTransport is AP01PlayerTutorialStageTransport))
+                throw new InvalidOperationException("QA tutorial memory owner is not current.");
+#endif
             if (!IsCurrentFirstTutorial(operation) || !ReferenceEquals(_gameDataSaveCoordinator?.ActiveFirstTutorial, operation)
                 || _gameDataSaveCoordinator.State != GameDataSaveCoordinatorState.WaitingForTutorialStage || _gameDataInitializationPolicy?.IsSupported != true)
                 throw new InvalidOperationException("튜토리얼 배치의 현재 보호·초기화 근거가 없습니다.");
@@ -403,17 +421,25 @@ namespace Muks.BackEnd
         {
             public void InsertInitial(EStage stage, Param values, Action<BackendReturnObject> response)
             {
+#if PANDA_QA_PLAYER
+                throw new InvalidOperationException("QA Player cannot use the live tutorial insert transport.");
+#else
 #if UNITY_EDITOR
                 CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Tutorial.Stage.Insert");
 #endif
                 Backend.GameData.Insert(stage + "Data", values, bro => response(bro));
+#endif // PANDA_QA_PLAYER
             }
             public void UpdatePlacement(GameDataSaveTarget target, Param values, Action<BackendReturnObject> response)
             {
+#if PANDA_QA_PLAYER
+                throw new InvalidOperationException("QA Player cannot use the live tutorial placement transport.");
+#else
 #if UNITY_EDITOR
                 CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Tutorial.Stage.Update");
 #endif
                 Backend.GameData.UpdateV2("Stage1Data", target.RowInDate, target.AccountInDate, values, bro => response(bro));
+#endif // PANDA_QA_PLAYER
             }
         }
 
@@ -421,6 +447,15 @@ namespace Muks.BackEnd
         // This is not the Legacy migration fallback, and a retry cannot repeat an attempted Insert.
         private bool TryInitializeNewTutorialStage(StaffStageMigrationCollection collection, EStage stage, BackendReturnObject response, Action<BackendReturnObject> receive)
         {
+#if PANDA_QA_PLAYER
+            if (response == null) return false;
+            if (receive == null) throw new InvalidOperationException("QA Stage failure callback is missing.");
+            // Existing owned memory rows may proceed through the normal Stage
+            // restoration path. Unknown rows are rejected; no SDK insert or
+            // ordinary account fallback is attempted.
+            try { AP01PlayerMemoryResponses.Active.Rows(response, true); return false; }
+            catch (InvalidOperationException) { receive(null); return true; }
+#else
             if (!GameDataRestore.HasConfirmedInitialCreation(collection.Query) || TutorialState.Read().RewardGranted != false
                 || TutorialState.Read().Clear || response == null || !response.IsSuccess()) return false;
             JObject raw;
@@ -445,6 +480,7 @@ namespace Muks.BackEnd
             }
             catch { _tutorialStageInitialSends[key] = "Indeterminate"; RecordInitialStageError(collection.Query.AccountInDate, "신규 Stage 생성 전송 결과가 미확정입니다."); }
             return true;
+#endif // PANDA_QA_PLAYER
         }
     }
 }

@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "recordClass": "DIAGNOSTIC",
+  "changeKind": "BRIDGE_V1",
+  "description": "Use the diagnostic IAPOwnedGameBridge wrapper with the actual inner state, dispatch, result, transient-input and asynchronous-cleanup paths."
+}

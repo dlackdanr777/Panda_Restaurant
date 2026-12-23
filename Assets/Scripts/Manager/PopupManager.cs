@@ -33,9 +33,73 @@ public class PopupManager : MonoBehaviour
     public static bool IsCustomerEncounterPresentationBlocked => _isShowPopup
         || (_uiPopup != null && _uiPopup.gameObject.activeInHierarchy);
 
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+    internal sealed class QaCustomerIntroduction
+    {
+        internal readonly string CustomerId, Target;
+        internal readonly long ContextGeneration;
+        internal readonly UIPopup Popup;
+        internal readonly UIButtonAndText ConfirmWidget;
+        internal readonly Action BoundCallback;
+        internal readonly int InvocationSerial;
+        internal QaCustomerIntroduction(string id, int kind, int milestone, long context, long serial, UIPopup popup)
+        {
+            CustomerId = id; ContextGeneration = context; Popup = popup;
+            Target = (kind == (int)CustomerEncounterEventKind.FirstAppearance ? "CustomerIntroduction/" + id : "CustomerVisitMilestone/" + id + "/" + milestone.ToString(System.Globalization.CultureInfo.InvariantCulture)) + "/" + context.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + serial.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            ConfirmWidget = popup.QaConfirmWidget; BoundCallback = popup.QaConfirmCallback;
+            InvocationSerial = popup.QaConfirmInvocationSerial;
+        }
+    }
+    private static QaCustomerIntroduction qaIntroduction;
+    private static long qaIntroductionSerial;
+    private static string qaPresentationSource = "not-observed";
+    private static Newtonsoft.Json.Linq.JObject qaEncounterEvidence;
+    internal static Newtonsoft.Json.Linq.JObject QaPresentationEvidence()
+        => new Newtonsoft.Json.Linq.JObject {
+            ["managerInstance"] = _instance == null ? 0 : _instance.GetInstanceID(),
+            ["canvasInstance"] = _canvas == null ? 0 : _canvas.GetInstanceID(),
+            ["isShowPopup"] = _isShowPopup, ["blocked"] = IsCustomerEncounterPresentationBlocked,
+            ["source"] = qaPresentationSource, ["registration"] = qaEncounterEvidence == null ? null : qaEncounterEvidence.DeepClone(),
+            ["registeredExact"] = QaSameCustomerIntroduction(qaIntroduction),
+            ["popup"] = _uiPopup == null ? null : _uiPopup.QaPresentationEvidence()
+        };
+    // Called only immediately after the production customer-encounter presenter.
+    // No button, Hide, MarkSeen, account mutation or game command is invoked here.
+    internal static void QaObserveCustomerIntroduction(string customerId, int kind, int milestone, long context)
+    {
+        qaIntroduction = null;
+        string rejection = null;
+        if (_instance == null || !_isShowPopup || _uiPopup == null) rejection = "presentation_not_active";
+        else if (!CustomerEncounterCatalog.IsActiveEventKey(customerId, kind, milestone)) rejection = "unsupported_or_inactive_encounter_event";
+        else if (context != UserInfo.CustomerEncounterContextGeneration) rejection = "context_mismatch";
+        else if (!CustomerEncounterCatalog.IsSupportedCustomer(customerId)) rejection = "unsupported_customer";
+        else if (!UserInfo.TryGetPendingCustomerEncounter(customerId, out var pending, out _) || pending == null || pending.EventKind != kind || pending.VisitMilestone != milestone) rejection = "pending_encounter_mismatch";
+        else if (_uiPopup.QaConfirmWidget == null || !_uiPopup.QaMatchesCustomerEncounter(_uiPopup.QaConfirmWidget, _uiPopup.QaConfirmCallback)) rejection = "button_callback_mismatch";
+        qaEncounterEvidence = new Newtonsoft.Json.Linq.JObject {
+            ["customerId"] = customerId, ["kind"] = kind, ["milestone"] = milestone,
+            ["context"] = context, ["registration"] = rejection ?? "registered",
+            ["presenterPath"] = "CustomerEncounterPresentation.TryPresentPending -> PopupManager.ShowCustomerEncounter",
+            ["confirmedGameCallback"] = "UserInfo.MarkCustomerEncounterSeen" };
+        if (rejection != null) return;
+        qaIntroduction = new QaCustomerIntroduction(customerId, kind, milestone, context, ++qaIntroductionSerial, _uiPopup);
+    }
+    internal static bool QaSameCustomerIntroduction(QaCustomerIntroduction value)
+        => value != null && ReferenceEquals(qaIntroduction, value) && ReferenceEquals(_uiPopup, value.Popup) && value.Popup != null &&
+           value.ContextGeneration == UserInfo.CustomerEncounterContextGeneration &&
+           value.Popup.QaMatchesCustomerEncounter(value.ConfirmWidget, value.BoundCallback);
+    internal static bool QaTryGetCustomerIntroduction(out QaCustomerIntroduction value)
+    {
+        value = qaIntroduction;
+        return _isShowPopup && QaSameCustomerIntroduction(value) && value.Popup.gameObject.activeInHierarchy;
+    }
+#endif
+
     public void ShowPopup(string title, string description)
     {
         if (_sessionExpiryPopup) return;
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        qaPresentationSource = "PopupManager.ShowPopup"; qaEncounterEvidence = null;
+#endif
         _isShowPopup = true;
         _uiPopup.Show(title, description);
     }
@@ -43,6 +107,9 @@ public class PopupManager : MonoBehaviour
     public void ShowCustomerEncounter(string customerName, string message, Sprite portrait, Action onConfirmed)
     {
         if (_sessionExpiryPopup) return;
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        qaPresentationSource = "PopupManager.ShowCustomerEncounter"; qaEncounterEvidence = null;
+#endif
         _isShowPopup = true;
         _uiPopup.ShowCustomerEncounter(customerName, message, portrait);
         _uiPopup.SetButton1("\uD655\uC778", () =>

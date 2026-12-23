@@ -636,6 +636,9 @@ public partial class ObjectPoolManager : MonoBehaviour
         {
             coin = Instantiate(_coinPrefab, pos, rot, _coinParent.transform);
             _enabledCoinPool.Add(coin);
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            AP01PlayerCoinObservation.Spawned(coin);
+#endif
             return coin;
         }
 
@@ -644,6 +647,9 @@ public partial class ObjectPoolManager : MonoBehaviour
         coin.transform.position = pos;
         coin.transform.rotation = rot;
         _enabledCoinPool.Add(coin);
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        AP01PlayerCoinObservation.Spawned(coin);
+#endif
         return coin;
     }
 
@@ -665,6 +671,9 @@ public partial class ObjectPoolManager : MonoBehaviour
         coin.RemoveAllEvent();
         _coinPool.Enqueue(coin);
         _enabledCoinPool.Remove(coin);
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        AP01PlayerCoinObservation.Returned(coin);
+#endif
     }
 
 

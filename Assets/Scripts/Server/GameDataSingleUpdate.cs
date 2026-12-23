@@ -320,6 +320,12 @@ namespace Muks.BackEnd
 
         public Param CreateParamCopy()
         {
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            var local = new Param();
+            foreach (JProperty field in ReadObject(Json).Properties()) UserInfo.PlayerApAdd(local, field.Name, PlainValue(field.Value));
+            UserInfo.PlayerApParamObject(local);
+            return local;
+#else
 #if UNITY_EDITOR
             if (UserInfo.EditorHasAnyApMarker())
             {
@@ -335,6 +341,7 @@ namespace Muks.BackEnd
             var result = new Param();
             foreach (JProperty field in ReadObject(Json).Properties()) result.Add(field.Name, PlainValue(field.Value));
             return result;
+#endif
         }
 
         private static JObject ReadObject(string json)

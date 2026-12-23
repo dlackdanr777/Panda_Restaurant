@@ -84,6 +84,7 @@ namespace Muks.BackEnd
         }
     }
 
+#if !PANDA_QA_PLAYER || UNITY_EDITOR
     /// <summary>Atomic local intent scoped to the original GameData owner and row. Contains no credentials.</summary>
     public sealed class PopupStoreAccountFileJournal : IPopupStoreAccountJournalStore
     {
@@ -170,4 +171,5 @@ namespace Muks.BackEnd
             { error = "확정된 복구 기록 정리가 지연됐습니다."; return false; }
         }
     }
+#endif
 }

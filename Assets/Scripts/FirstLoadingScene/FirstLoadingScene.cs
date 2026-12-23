@@ -10,6 +10,10 @@ public class FirstLoadingScene : MonoBehaviour
 
     private void Start()
     {
+#if PANDA_QA_PLAYER
+        // QA starts from its dedicated empty launch scene, never this online scene.
+        enabled = false;
+#else
 #if UNITY_EDITOR
         if (!EditorAccountSafety.RequireFreshAuthentication()) return;
 #endif
@@ -22,19 +26,25 @@ public class FirstLoadingScene : MonoBehaviour
 #endif
 
         Tween.Wait(0.2f, StartLoadDataAsync);
+#endif
     }
 
     private void OnDestroy()
     {
-#if UNITY_ANDROID
+#if UNITY_ANDROID && !PANDA_QA_PLAYER
         GoogleLoginManager.OnGoogleLoginSuccessHandler -= OnLoginCompleted;
         GoogleLoginManager.OnGoogleAutoLoginSuccessHandler -= OnLoginCompleted;
         GoogleLoginManager.OnGoogleLoginFailedHandler -= OnGoogleLoginFailed;
 #endif
     }
 
+#if !PANDA_QA_PLAYER
+    // Online loading and login callback graph is excluded from QA Players.
     private void StartLoadDataAsync()
     {
+#if PANDA_QA_PLAYER
+        throw new System.InvalidOperationException("Online loading is unavailable in a QA Player.");
+#endif
         _uiFirstLoadingScene.ShowTitle(() =>
         {
             Backend.Utils.GetServerStatus((callback) =>
@@ -226,6 +236,9 @@ public class FirstLoadingScene : MonoBehaviour
 
     private void TryCreateRandomNickname(System.Func<bool> isCurrent, System.Action onComplete, int retriesLeft)
     {
+#if PANDA_QA_PLAYER
+        throw new System.InvalidOperationException("Online nickname creation is unavailable in a QA Player.");
+#endif
         if (!isCurrent()) return;
         if (retriesLeft <= 0)
         {
@@ -271,4 +284,5 @@ public class FirstLoadingScene : MonoBehaviour
         // 남아 있는 이전 진입점도 검증된 동일 비동기 흐름을 사용한다.
         StartLoadDataAsync();
     }
+#endif
 }

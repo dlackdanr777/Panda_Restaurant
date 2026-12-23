@@ -1,3 +1,16 @@
+#if PANDA_QA_PLAYER
+using UnityEngine;
+
+// This entire project is a QA-only copy. Advertising initialization is absent;
+// the existing .meta GUID is retained so serialized scene references resolve.
+// This stub does not establish that other SDK/plugin entry points are safe.
+public sealed class LevelPlayBoot : MonoBehaviour
+{
+    public static LevelPlayBoot Instance => null;
+    public void EnsureInitialized() { }
+}
+
+#else
 using System.Collections;
 using Unity.Services.LevelPlay;
 using UnityEngine;
@@ -201,3 +214,5 @@ public sealed class LevelPlayBoot : MonoBehaviour
         Instance = null;
     }
 }
+
+#endif

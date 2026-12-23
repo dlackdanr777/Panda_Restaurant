@@ -418,6 +418,9 @@ public class DropCoinArea : MonoBehaviour
             bool collected = false;
             var imageLease = new object();
             collectionOwners[coin] = imageLease;
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            var qaCoinAttempt = AP01PlayerCoinObservation.Begin(coin);
+#endif
 #if UNITY_EDITOR
             ObjectPoolManager.ApLeaseToken apLease = apCollect ? apLeases[coinIndex] : default;
 #endif
@@ -438,6 +441,9 @@ public class DropCoinArea : MonoBehaviour
 #endif
                     if (collected) return;
                     collected = true;
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+                    AP01PlayerCoinObservation.Callback(qaCoinAttempt);
+#endif
                     if (collectionOwners.TryGetValue(coin, out var owner) && ReferenceEquals(owner, imageLease))
                     {
                         collectionOwners.Remove(coin);
@@ -487,7 +493,14 @@ public class DropCoinArea : MonoBehaviour
                         return;
                     }
 #endif
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+                    AP01PlayerCoinObservation.CreditStart(qaCoinAttempt, collectedAmount);
+                    AP01PlayerGoldLedger.AddObservedMoney(collectedAmount, "COIN_COLLECTION", AP01PlayerCoinObservation.Reference(qaCoinAttempt), AP01PlayerCoinObservation.Reference(qaCoinAttempt));
+                    AP01PlayerCoinObservation.CreditReturned(qaCoinAttempt);
+                    AP01PlayerTransactionEvidence.Confirmation(AP01PlayerCoinObservation.Reference(qaCoinAttempt), "COIN_CREDIT_CALL_RETURNED", null, collectedAmount, true);
+#else
                     UserInfo.AddMoney(collectedAmount);
+#endif
                 });
 
             endTime -= _coinAnimeInterval;

@@ -57,7 +57,11 @@ public class SoundManager : MonoBehaviour
     }
     private static SoundManager _instance;
 
-#if UNITY_EDITOR
+#if PANDA_QA_PLAYER
+    // QA builds never use the normal user's persistent sound settings.
+    private readonly Dictionary<string, float> _qaSoundFloats = new Dictionary<string, float>();
+    private int _qaVibration;
+#elif UNITY_EDITOR
     // AP is marked before Play; latch isolation so lost markers cannot fall
     // back to the real user's settings while this SoundManager still exists.
     private bool _apIsolatedSoundData;
@@ -76,34 +80,50 @@ public class SoundManager : MonoBehaviour
 
     private float ReadSoundFloat(string key, float defaultValue)
     {
+#if PANDA_QA_PLAYER
+        return _qaSoundFloats.TryGetValue(key, out float value) ? value : defaultValue;
+#else
 #if UNITY_EDITOR
         if (UseApSoundData) return _apSoundFloats.TryGetValue(key, out float value) ? value : defaultValue;
 #endif
         return PlayerPrefs.HasKey(key) ? PlayerPrefs.GetFloat(key) : defaultValue;
+#endif
     }
 
     private int ReadSoundVibration()
     {
+#if PANDA_QA_PLAYER
+        return _qaVibration;
+#else
 #if UNITY_EDITOR
         if (UseApSoundData) return _apVibration;
 #endif
         return PlayerPrefs.GetInt("IsVibration", 0);
+#endif
     }
 
     private void WriteSoundFloat(string key, float value)
     {
+#if PANDA_QA_PLAYER
+        _qaSoundFloats[key] = value;
+#else
 #if UNITY_EDITOR
         if (UseApSoundData) { _apSoundFloats[key] = value; return; }
 #endif
         PlayerPrefs.SetFloat(key, value);
+#endif
     }
 
     private void WriteSoundVibration(int value)
     {
+#if PANDA_QA_PLAYER
+        _qaVibration = value;
+#else
 #if UNITY_EDITOR
         if (UseApSoundData) { _apVibration = value; return; }
 #endif
         PlayerPrefs.SetInt("IsVibration", value);
+#endif
     }
 
     // Presentation adapters must not create a persistent manager during teardown or previews.

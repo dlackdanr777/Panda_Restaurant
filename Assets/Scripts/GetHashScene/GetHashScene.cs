@@ -27,7 +27,10 @@ public class GetHashScene : MonoBehaviour
 
     private void OnButtonClicked()
     {
-
+#if PANDA_QA_PLAYER
+        throw new System.InvalidOperationException("Account diagnostics are unavailable in a QA Player.");
+#else
         _inputField.text = Backend.Utils.GetGoogleHash();
+#endif
     }
 }

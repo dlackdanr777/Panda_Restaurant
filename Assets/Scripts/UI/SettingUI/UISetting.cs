@@ -39,9 +39,13 @@ public class UIsetting : MobileUIView
         _alramButton.Init(() => OnVibrationButtonClicked(false), () => OnVibrationButtonClicked(true), SoundManager.Instance.IsVibration);
         _musicButton.Init(() => SoundManager.Instance.SetVolume(0, AudioType.BackgroundAudio), () => SoundManager.Instance.SetVolume(1, AudioType.BackgroundAudio), 0 < SoundManager.Instance.GetVolume(AudioType.BackgroundAudio));
         _soundEffectButton.Init(() => SoundManager.Instance.SetVolume(0, AudioType.EffectAudio), () => SoundManager.Instance.SetVolume(1, AudioType.EffectAudio), 0 < SoundManager.Instance.GetVolume(AudioType.EffectAudio));
+#if PANDA_QA_PLAYER
+        _userId.Init(string.IsNullOrEmpty(UserInfo.GamerId) ? "QA" : UserInfo.GamerId);
+#else
         _userId.Init(BackendManager.Instance.IsLogin
             ? (string.IsNullOrEmpty(UserInfo.GamerId) ? Backend.UserNickName : UserInfo.GamerId)
             : "로그인안됨");
+#endif
         _homePageButton.onClick.AddListener(OnHomepageButtonClicked);
         _privacyButton.onClick.AddListener(() => PopupManager.Instance.ShowDisplayText("현재 지원하지 않는 버튼입니다."));
         if (_googleLinkButton != null)
@@ -100,6 +104,12 @@ public class UIsetting : MobileUIView
 
     private void UpdateGoogleLinkUI()
     {
+#if PANDA_QA_PLAYER
+        if (_googleLinkButton != null) _googleLinkButton.gameObject.SetActive(false);
+        if (_googleLinkText != null) _googleLinkText.gameObject.SetActive(false);
+        if (_userId != null) _userId.gameObject.SetActive(true);
+        return;
+#endif
         bool isLinked = GoogleLoginManager.IsGoogleLinkedForDisplay();
         if (_googleLinkButton != null)
             _googleLinkButton.gameObject.SetActive(!isLinked);
@@ -121,7 +131,11 @@ public class UIsetting : MobileUIView
 
     private void OnHomepageButtonClicked()
     {
+#if !PANDA_QA_PLAYER
         Application.OpenURL("https://cafe.naver.com/everyonesrestaurant");
+#else
+        Debug.LogWarning("External URL opening is disabled in the QA Player.");
+#endif
     }
 
 #if UNITY_ANDROID

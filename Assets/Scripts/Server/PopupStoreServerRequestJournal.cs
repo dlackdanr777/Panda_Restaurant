@@ -31,6 +31,7 @@ namespace Muks.BackEnd
         void Complete(string accountId, PopupStorePendingServerRequest expected);
     }
 
+#if !PANDA_QA_PLAYER || UNITY_EDITOR
     /// <summary>Explicitly constructed durable retry journal. A checksum detects torn/corrupt local
     /// state, NOT malicious modification. Server QUERY and authentication remain authoritative even
     /// if this file is deleted. No credentials are accepted by the typed command adapter.</summary>
@@ -134,4 +135,5 @@ namespace Muks.BackEnd
                 return BitConverter.ToString(sha.ComputeHash(Utf8.GetBytes(account))).Replace("-", "").ToLowerInvariant();
         }
     }
+#endif
 }

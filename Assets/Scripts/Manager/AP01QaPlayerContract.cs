@@ -69,7 +69,7 @@ internal sealed class AP01QaPlayerContract
             || id == Guid.Empty || !string.Equals(id.ToString("N"), config.RunId, StringComparison.Ordinal)
             || !IsHash(config.BuildSha256) || !IsHash(config.ContentSha256)
             || !IsSimpleKey(config.GoalId) || double.IsNaN(config.DurationSeconds)
-            || double.IsInfinity(config.DurationSeconds) || config.DurationSeconds <= 0 || config.DurationSeconds > 1800)
+            || double.IsInfinity(config.DurationSeconds) || config.DurationSeconds <= 0 || config.DurationSeconds > 3600)
             return Decision.InvalidConfiguration;
         lock (usedIdsLock)
         {
@@ -103,6 +103,12 @@ internal sealed class AP01QaPlayerContract
         if (!string.Equals(Config.RunId, runId, StringComparison.Ordinal)) return Decision.RunMismatch;
         if (!ReferenceEquals(Profile, profile) || !string.Equals(Profile.RunId, runId, StringComparison.Ordinal)) return Decision.ProfileMismatch;
         return Decision.Allowed;
+    }
+
+    // A liveness query only; it does not approve Player initialization.
+    internal bool IsCurrentOwner(OwnerToken candidate, string runId, SyntheticProfile profile)
+    {
+        lock (sync) return Check(candidate, runId, profile) == Decision.Allowed;
     }
 
     // This is an isolated byte store, not the game's existing backend adapter.
@@ -155,8 +161,40 @@ internal sealed class AP01QaPlayerContract
     internal Decision RequestExternalService() => Decision.ServiceForbidden;
     internal Decision RequestOrdinaryGameFallback() => Decision.FallbackForbidden;
 
-    // There is deliberately no setter, boolean evidence, or approval path.
-    // Account, SDK, local file and native/plugin fences are not implemented.
+    // The build check detects accidental output/configuration mismatches; its
+    // local manifest is not signed and is not a malicious-tampering boundary.
+#if !UNITY_EDITOR
+    private bool verifiedBuild;
+    private AP01PlayerMemorySession readySession;
+
+    // Historical observation only; it does not assert current file integrity or authenticity.
+    internal bool BuildEvidenceMatchedAtStartup => verifiedBuild;
+
+    internal Decision VerifyBuildPreconditions()
+    {
+        if (stopped || verifiedBuild) return Decision.PlayerProtectionUnverified;
+        if (!AP01QaBuildEvidence.Verify(Config)) return Decision.PlayerProtectionUnverified;
+        verifiedBuild = true;
+        return Decision.Allowed;
+    }
+
+    internal Decision BuildPreconditionsDecision()
+        => !stopped && verifiedBuild ? Decision.Allowed : Decision.PlayerProtectionUnverified;
+
+    internal Decision BindReadyMemorySession(AP01PlayerMemorySession session)
+    {
+        if (BuildPreconditionsDecision() != Decision.Allowed || readySession != null ||
+            session == null || !session.IsPreparedFor(this)) return Decision.PlayerProtectionUnverified;
+        readySession = session;
+        return Decision.Allowed;
+    }
+
+    internal Decision GameInitializationDecision()
+        => BuildPreconditionsDecision() == Decision.Allowed && readySession != null && readySession.IsPreparedFor(this)
+            ? Decision.Allowed : Decision.PlayerProtectionUnverified;
+#else
+    internal Decision BuildPreconditionsDecision() => Decision.PlayerProtectionUnverified;
     internal Decision GameInitializationDecision() => Decision.PlayerProtectionUnverified;
+#endif
 }
 #endif

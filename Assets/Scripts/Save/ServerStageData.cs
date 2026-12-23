@@ -35,6 +35,9 @@ public class ServerStageData
 
     public Param GetParam(bool existingRowUpdate = false)
     {
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        return PlayerApGetParam(existingRowUpdate);
+#endif
 #if UNITY_EDITOR
         if (UserInfo.EditorHasAnyApMarker()) return EditorApGetParam(existingRowUpdate);
 #endif
@@ -72,6 +75,48 @@ public class ServerStageData
 
         return param;
     }
+
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+    private Param PlayerApGetParam(bool existingRowUpdate)
+    {
+        // Legacy conversion uses global JsonConvert settings; AP must not invoke it.
+        var waiting = WaitingParties ?? throw new System.InvalidOperationException("AP waiting queue must be explicitly prepared");
+        if (!waiting.CanSave && !existingRowUpdate) throw new System.InvalidOperationException("Waiting fields require an existing-row partial update: " + waiting.Reason);
+        Param param = new Param();
+        UserInfo.PlayerApParamObject(param);
+
+        UserInfo.PlayerApAdd(param, "UnlockFloor", (int)UnlockFloor);
+        UserInfo.PlayerApAdd(param, "Score", Score);
+        UserInfo.PlayerApAdd(param, "Tip", Tip);
+        UserInfo.PlayerApAdd(param, "Satisfaction", Satisfaction);
+        UserInfo.PlayerApAdd(param, "FeverGauge", FeverGauge);
+        // Legacy output is derived, never a second source. Multi-member teams are not
+        // split for old clients; alternating old/new application writes is unsupported.
+        if (waiting.CanSave)
+        {
+            UserInfo.PlayerApAdd(param, "WaitingCustomerIdList", waiting.Teams.All(t => t.Count == 1)
+                ? waiting.Teams.Select(t => t[0]).ToList() : new List<string>());
+            UserInfo.PlayerApAdd(param, WaitingPartySaveData.FieldName, waiting.Serialize());
+        }
+        // A partial Update leaves BOTH original columns untouched, including their
+        // unknown JSON/SDK types. Never use this payload to insert a replacement row.
+
+        UserInfo.PlayerApAdd(param, "GiveStaffList", GiveStaffList);
+        UserInfo.PlayerApAdd(param, "EquipStaffDataDic", EquipStaffDataDic);
+        UserInfo.PlayerApAdd(param, "GiveStaffSkinList", GiveStaffSkinList);
+        UserInfo.PlayerApAdd(param, "GiveFurnitureList", GiveFurnitureList);
+        UserInfo.PlayerApAdd(param, "EquipFurnitureList", EquipFurnitureList);
+        UserInfo.PlayerApAdd(param, "GiveKitchenUtensilList", GiveKitchenUtensilList);
+        UserInfo.PlayerApAdd(param, "EquipKitchenUtensilList", EquipKitchenUtensilList);
+        UserInfo.PlayerApAdd(param, "DropCoinAreaDataList", CoinAreaDataList);
+        UserInfo.PlayerApAdd(param, "DropGarbageAreaDataList", GarbageAreaDataList);
+        UserInfo.PlayerApAdd(param, "SaveTableDataList", SaveTableDataList);
+        UserInfo.PlayerApAdd(param, "SaveKitchenDataList", SaveKitchenDataList);
+
+        UserInfo.PlayerApParamObject(param);
+        return param;
+    }
+#endif
 
 #if UNITY_EDITOR
     // Only AP-owned fixtures use raw local fields: SDK Add/Parse is not invoked.

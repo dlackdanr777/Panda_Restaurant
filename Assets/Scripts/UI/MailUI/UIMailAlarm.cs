@@ -21,6 +21,12 @@ public class UIMailAlarm : MonoBehaviour
 
     private void Start()
     {
+#if PANDA_QA_PLAYER
+        // Online mailbox polling is not part of the synthetic profile. Hide
+        // the badge without claiming the real account's mailbox is empty.
+        SetAlarm(false);
+        Debug.Log("AP01_QA_MAIL_ALARM_UNAVAILABLE online mailbox disabled");
+#else
 #if UNITY_EDITOR
         if (CustomerPartyManualPlayBootstrap.Active) return;
 #endif
@@ -32,6 +38,7 @@ public class UIMailAlarm : MonoBehaviour
 
         if (_enablePolling)
             _pollingCoroutine = StartCoroutine(PollingRoutine());
+#endif
     }
 
     private void OnDestroy()
@@ -52,6 +59,7 @@ public class UIMailAlarm : MonoBehaviour
     }
 
     /// <summary>주기적으로 서버에서 메일 목록 갱신 요청</summary>
+#if !PANDA_QA_PLAYER
     private IEnumerator PollingRoutine()
     {
         while (true)
@@ -60,4 +68,5 @@ public class UIMailAlarm : MonoBehaviour
             MailManager.Instance.LoadMailListAsync();
         }
     }
+#endif
 }

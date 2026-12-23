@@ -1,3 +1,11 @@
+#if PANDA_QA_PLAYER
+using UnityEngine;
+
+// QA-copy-only. The source component directly loaded rewarded ads in Awake.
+// Retain its script GUID but provide no SDK access or rewards in this copy.
+public sealed class TestAdButton : MonoBehaviour { }
+
+#else
 using UnityEngine;
 using UnityEngine.UI;
 using Unity.Services.LevelPlay;
@@ -158,3 +166,5 @@ public class TestAdButton : MonoBehaviour
         // GiveDailyCoin((int)reward.Amount);
     }
 }
+
+#endif

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "recordClass": "DIAGNOSTIC",
+  "changeKind": "UNSUPPORTED_V1",
+  "description": "Declare a deliberately unsupported game action; retain all existing supported behavior.",
+  "declaredActions": [
+    "DiagnosticNewActionV1"
+  ]
+}

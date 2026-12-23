@@ -218,6 +218,38 @@ public class UITutorialDescriptionNPC : MobileUIView
         _tutorialSkip.ShowSkipUI(_onSkipOkButtonClicked);
     }
 
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+    // Observe only this existing first-tutorial description view. A cursor is
+    // shown by the original routine after the current text finishes revealing.
+    internal bool QaDescriptionReady(out int page)
+    {
+        page = _textLifetime;
+        if (!isActiveAndEnabled || VisibleState != VisibleState.Appeared ||
+            _screenButton == null || !_screenButton.gameObject.activeInHierarchy || !_screenButton.interactable ||
+            _cursorObjs == null) return false;
+        foreach (var cursor in _cursorObjs)
+            if (cursor != null && cursor.activeInHierarchy) return true;
+        return false;
+    }
+    internal bool QaAdvanceDescription(int expectedPage)
+    {
+        if (!QaDescriptionReady(out int current) || current != expectedPage) return false;
+        _screenButton.onClick.Invoke();
+        return true;
+    }
+
+    // QA invokes the existing button event only when the real view is ready.
+    // This is the player's Skip choice, not completion or reward injection.
+    internal bool QaTryOpenSkip()
+    {
+        if (!isActiveAndEnabled || VisibleState != VisibleState.Appeared || _onSkipOkButtonClicked == null
+            || _skipButton == null || !_skipButton.gameObject.activeInHierarchy || !_skipButton.interactable)
+            return false;
+        _skipButton.onClick.Invoke();
+        return true;
+    }
+#endif
+
 
     private IEnumerator ShowDescriptionTextRoutine(UIImageAndText text, string str, float duration)
     {

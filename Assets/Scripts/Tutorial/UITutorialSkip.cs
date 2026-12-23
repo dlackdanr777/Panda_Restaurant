@@ -103,4 +103,16 @@ public class UITutorialSkip : MobileUIView
         confirmed?.Invoke();
     }
 
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+    internal bool QaTryConfirmSkip()
+    {
+        if (!isActiveAndEnabled || VisibleState != VisibleState.Appeared || _onOkButtonClicked == null
+            || _canvasGroup == null || !_canvasGroup.blocksRaycasts || _okButton == null
+            || !_okButton.gameObject.activeInHierarchy || !_okButton.interactable)
+            return false;
+        _okButton.onClick.Invoke();
+        return true;
+    }
+#endif
+
 }
