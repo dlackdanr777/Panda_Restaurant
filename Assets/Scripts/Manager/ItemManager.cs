@@ -160,63 +160,49 @@ public class ItemManager : MonoBehaviour
             return null;
         }
 
-        // 랭크별로 아이템 분류 (존재하는 랭크만 저장)
-        Dictionary<Rank, List<GachaData>> rankItemDict = new Dictionary<Rank, List<GachaData>>();
-        List<Rank> availableRanks = new List<Rank>();
+        return new DrawPool(gachaDataList).Select(rankRoll, itemIndex);
+    }
 
-        foreach (var item in gachaDataList)
+    // Snapshot only for one transaction. Fallback order is first occurrence, not enum order.
+    public sealed class DrawPool
+    {
+        private readonly List<GachaData>[] _groups = new List<GachaData>[(int)Rank.Length];
+        private readonly List<Rank> _available = new List<Rank>((int)Rank.Length);
+
+        public DrawPool(IReadOnlyList<GachaData> candidates)
         {
-            if (!rankItemDict.ContainsKey(item.Rank))
+            if (candidates == null || candidates.Count == 0) throw new ArgumentException(nameof(candidates));
+            for (int i = 0; i < candidates.Count; i++)
             {
-                rankItemDict[item.Rank] = new List<GachaData>();
-                availableRanks.Add(item.Rank);
-            }
-            rankItemDict[item.Rank].Add(item);
-        }
-
-        // 랭크 선택 시도
-        int maxAttempts = 5; // 최대 시도 횟수 제한
-        for (int attempt = 0; attempt < maxAttempts; attempt++)
-        {
-            float randF = rankRoll();
-            float tmp = 0;
-            Rank currentRank = Rank.Normal1;
-
-            // 랭크 선택
-            for (int i = 0, cnt = (int)Rank.Length; i < cnt; ++i)
-            {
-                tmp += Utility.GetGachaItemRankRange((Rank)i);
-                if (randF < tmp)
+                var item = candidates[i];
+                int rank = (int)item.Rank;
+                if (_groups[rank] == null)
                 {
-                    currentRank = (Rank)i;
-                    break;
+                    _groups[rank] = new List<GachaData>();
+                    _available.Add(item.Rank);
                 }
+                _groups[rank].Add(item);
             }
-
-            // 선택된 랭크에 아이템이 있는지 확인
-            if (rankItemDict.ContainsKey(currentRank) && rankItemDict[currentRank].Count > 0)
-            {
-                // 해당 랭크의 아이템 중 하나를 랜덤 선택
-                List<GachaData> itemsOfRank = rankItemDict[currentRank];
-                return itemsOfRank[itemIndex(itemsOfRank.Count)];
-            }
-
-            // 해당 랭크에 아이템이 없으면 로그 출력
-            DebugLog.Log($"랭크 {currentRank}에 아이템이 없어 다시 시도합니다. (시도 {attempt + 1}/{maxAttempts})");
         }
 
-        // 여러 번 시도 후에도 실패했다면 사용 가능한 랭크에서 무작위로 선택
-        if (availableRanks.Count > 0)
+        public GachaData Select(Func<float> rankRoll, Func<int, int> itemIndex)
         {
-            Rank fallbackRank = availableRanks[itemIndex(availableRanks.Count)];
-            DebugLog.Log($"랭크 선택 실패, 대체 랭크 {fallbackRank} 사용");
-            List<GachaData> fallbackItems = rankItemDict[fallbackRank];
-            return fallbackItems[itemIndex(fallbackItems.Count)];
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                float roll = rankRoll();
+                float cumulative = 0f;
+                int rank = 0;
+                for (int i = 0; i < _groups.Length; i++)
+                {
+                    cumulative += Utility.GetGachaItemRankRange((Rank)i);
+                    if (roll < cumulative) { rank = i; break; }
+                }
+                var group = _groups[rank];
+                if (group != null) return group[itemIndex(group.Count)];
+            }
+            var fallback = _groups[(int)_available[itemIndex(_available.Count)]];
+            return fallback[itemIndex(fallback.Count)];
         }
-
-        // 여기까지 오면 심각한 문제가 있음
-        DebugLog.LogError("사용 가능한 가챠 아이템이 없습니다.");
-        return null;
     }
 
 

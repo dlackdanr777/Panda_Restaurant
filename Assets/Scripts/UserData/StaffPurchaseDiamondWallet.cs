@@ -180,6 +180,9 @@ public sealed class StaffPurchaseDiamondWallet : IStaffPurchaseWallet
     }
 
     public bool TrySpend(int cost, out string error)
+        => TrySpend(cost, out error, null);
+
+    internal bool TrySpend(int cost, out string error, Func<bool> applyGoldWithoutNotification)
     {
         error = null;
         long generation = _readGeneration();
@@ -190,6 +193,11 @@ public sealed class StaffPurchaseDiamondWallet : IStaffPurchaseWallet
             error = HasReservation ? "직원 뽑기 결과를 확인 중입니다. 잠시 후 다시 시도해 주세요."
                 : _notificationDepth != 0 ? "다이아 사용을 처리 중입니다. 잠시 후 다시 시도해 주세요."
                 : "다이아가 부족하거나 사용량이 올바르지 않습니다.";
+            return false;
+        }
+        if (applyGoldWithoutNotification != null && !applyGoldWithoutNotification())
+        {
+            error = "골드 구매 금액이 허용 범위를 벗어났습니다.";
             return false;
         }
         _write(checked(current - cost));

@@ -121,12 +121,11 @@ public class UIPayment : MobileUIView
             }
             else
             {
-                if (!UserInfo.TrySpendDia(price, out string error))
+                if (!UserInfo.TryBuyGold(price, value, out string error))
                 {
                     ShowPurchaseRejected(error);
                     return;
                 }
-                UserInfo.AddMoney(value);
             }
         }
         CompleteGoldPurchasePresentationAndSave(moneyType, value, price);

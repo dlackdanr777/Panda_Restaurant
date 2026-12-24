@@ -30,7 +30,8 @@ public class GameManager : MonoBehaviour
     }
     private static GameManager _instance;
     private Coroutine _stageAutosaveRoutine;
-    private bool _stageAutosavePending;
+    private Func<bool> _pendingStageSave;
+    private int _autosaveGeneration;
     public static bool HasInstance => _instance != null;
 
     public static bool TryGetExistingInstance(out GameManager instance)
@@ -449,12 +450,20 @@ public class GameManager : MonoBehaviour
     {
         using (SaveDataPreparationMarker.Auto())
         {
-            if (!BackendManager.Instance.CanSaveLegacyGameData) return;
+            var owner = BackendManager.Instance;
+            if (!isActiveAndEnabled || !owner.CanSaveLegacyGameData) return;
             if (!UserInfo.IsFirstTutorialClear || UserInfo.IsTutorialStart)
                 return;
 
-            BackendManager.Instance.RequestGameDataAutosave((bro) =>{
-                QueueStageAutosave();
+            var query = owner.CurrentMailReceiveQuery;
+            int generation = _autosaveGeneration;
+            bool Current() => this != null && generation == _autosaveGeneration && isActiveAndEnabled
+                && ReferenceEquals(this, _instance) && owner != null && ReferenceEquals(owner, BackendManager.ExistingInstance)
+                && ReferenceEquals(query, owner.CurrentMailReceiveQuery) && owner.IsCurrentGameDataQuery(query)
+                && owner.CanSaveLegacyGameData && UserInfo.IsFirstTutorialClear && !UserInfo.IsTutorialStart;
+            owner.RequestGameDataAutosave((bro) =>{
+                if (!Current()) return;
+                QueueStageAutosave(Current);
                 DebugLog.Log("[GameManager] GameData 저장 성공. StageData 비동기 저장을 요청했습니다.");
             }, (state) =>
             {
@@ -463,25 +472,46 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    private void QueueStageAutosave()
+    private void QueueStageAutosave(Func<bool> current)
     {
-        _stageAutosavePending = true;
+        _pendingStageSave = current;
         if (_stageAutosaveRoutine == null)
-            _stageAutosaveRoutine = StartCoroutine(SaveStagesForAutosave());
+            _stageAutosaveRoutine = StartCoroutine(SaveStagesForAutosave((stage, guard) =>
+            {
+                var request = UserInfo.SaveStageDataAsync(stage, guard);
+                if (request.Status == StageSaveStatus.Held)
+                    Debug.LogWarning($"[GameManager] {stage} autosave held: {request.Reason}");
+            }));
     }
 
-    private IEnumerator SaveStagesForAutosave()
+    private IEnumerator SaveStagesForAutosave(Action<EStage, Func<bool>> save)
     {
-        yield return null;
-        do
+        int generation = _autosaveGeneration;
+        try
         {
-            _stageAutosavePending = false;
-            for (int i = 0; i < (int)EStage.Length; i++)
+            yield return null;
+            while (_pendingStageSave != null)
             {
-                UserInfo.SaveStageDataAsync((EStage)i);
-                yield return null;
+                var current = _pendingStageSave;
+                _pendingStageSave = null;
+                for (int i = 0; i < (int)EStage.Length && current(); i++)
+                {
+                    save((EStage)i, current);
+                    yield return null;
+                }
             }
-        } while (_stageAutosavePending);
+        }
+        finally
+        {
+            if (generation == _autosaveGeneration) _stageAutosaveRoutine = null;
+        }
+    }
+
+    private void OnDisable()
+    {
+        _autosaveGeneration++;
+        _pendingStageSave = null;
+        if (_stageAutosaveRoutine != null) StopCoroutine(_stageAutosaveRoutine);
         _stageAutosaveRoutine = null;
     }
 

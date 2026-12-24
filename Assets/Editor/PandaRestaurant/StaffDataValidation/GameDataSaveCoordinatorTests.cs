@@ -81,6 +81,7 @@ public class GameDataSaveCoordinatorTests
         var nested = new List<int> { 2, 4 };
         Param purchaseValues = Values(plan.DiamondsAfter, plan.AccountResult.UpdatedAccount);
         purchaseValues.Add("TestNested", nested);
+        purchaseValues.Add("NestedMap", new Dictionary<string, object> { ["rows"] = new object[] { nested } });
         GameDataSaveCoordinator coordinator = null;
         coordinator = new GameDataSaveCoordinator(target, Sender(target, transport), () =>
         {
@@ -108,6 +109,10 @@ public class GameDataSaveCoordinatorTests
         Assert.That(coordinator.CurrentPayload.Json, Is.EqualTo(frozen));
         Assert.That(Capture(transport.Calls[0].Values).Json, Is.EqualTo(frozen));
         Param independentCopy = coordinator.CurrentPayload.CreateParamCopy();
+        var map = (Dictionary<string, object>)independentCopy.GetValue()["NestedMap"];
+        ((object[])((object[])map["rows"])[0])[0] = -1;
+        map.Clear();
+        Assert.That(Capture(coordinator.CurrentPayload.CreateParamCopy()).Json, Is.EqualTo(frozen));
         independentCopy.Add("OnlyInCopy", true);
         Assert.That(JObject.Parse(Capture(coordinator.CurrentPayload.CreateParamCopy()).Json)["OnlyInCopy"], Is.Null);
         CollectionAssert.AreEqual(new[] { 2, 4 }, JObject.Parse(frozen)["TestNested"].Values<int>());

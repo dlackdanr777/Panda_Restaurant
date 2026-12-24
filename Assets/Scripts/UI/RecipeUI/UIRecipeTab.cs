@@ -285,7 +285,9 @@ public class UIRecipeTab : UIRestaurantAdminTab
         }
 
         if (data.MoneyType == MoneyType.Gold)
-            UserInfo.AddMoney(-data.BuyPrice);
+        {
+            if (!UserInfo.TrySpendGold(data.BuyPrice)) { ShowPurchaseRejected("골드가 부족하거나 가격이 올바르지 않습니다."); return; }
+        }
         else if (data.MoneyType == MoneyType.Dia)
         {
             if (!UserInfo.TrySpendDia(data.BuyPrice, out string error))

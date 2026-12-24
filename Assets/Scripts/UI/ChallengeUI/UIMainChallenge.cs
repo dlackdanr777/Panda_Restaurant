@@ -152,7 +152,17 @@ public class UIMainChallenge : MobileUIView
     }
 
 
+    private bool _grantingReward;
+
     private void OnRewardButtonClicked()
+    {
+        if (_grantingReward) return;
+        _grantingReward = true;
+        try { GrantReward(); }
+        finally { _grantingReward = false; }
+    }
+
+    private void GrantReward()
     {
         if (_currentData == null)
         {
@@ -169,13 +179,13 @@ public class UIMainChallenge : MobileUIView
 
         if(_currentData.MoneyType == MoneyType.Gold)
         {
-            UserInfo.AddMoney(_currentData.RewardMoney);
+            if (!UserInfo.TryGrantCurrency(MoneyType.Gold, _currentData.RewardMoney)) return;
             ChallengeClaerMoneyAnime();
         }
 
         else if(_currentData.MoneyType == MoneyType.Dia)
         {
-            UserInfo.AddDia((int)_currentData.RewardMoney);
+            if (!UserInfo.TryGrantCurrency(MoneyType.Dia, _currentData.RewardMoney)) return;
             ChallengeClaerDiaAnime();
         }
 

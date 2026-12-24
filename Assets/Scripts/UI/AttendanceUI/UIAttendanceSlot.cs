@@ -116,12 +116,12 @@ public class UIAttendanceSlot : MonoBehaviour
         switch (_data.MoneyType)
         {
             case MoneyType.Gold:
-                UserInfo.AddMoney(isAd ? _data.RewardValue * 2 : _data.RewardValue);
+                UserInfo.TryGrantCurrency(MoneyType.Gold, _data.RewardValue * (isAd ? 2L : 1L));
                 break;
 
 
             case MoneyType.Dia:
-                UserInfo.AddDia(isAd ? _data.RewardValue * 2 : _data.RewardValue);
+                UserInfo.TryGrantCurrency(MoneyType.Dia, _data.RewardValue * (isAd ? 2L : 1L));
                 break;
         }
 

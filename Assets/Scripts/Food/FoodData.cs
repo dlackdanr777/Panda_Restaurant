@@ -79,15 +79,33 @@ public class FoodData : BasicData, ShopData
 
     public int GetUpgradePrice(int level)
     {
-        level = Mathf.Clamp(level, 0, MAX_LEVEL);
+        if (TryGetUpgradePrice(level, out int price)) return price;
+        throw new InvalidOperationException("Invalid recipe upgrade price.");
+    }
+
+    public bool TryGetUpgradePrice(int level, out int price)
+    {
+        price = 0;
+        if (_buyPrice < 0 || level < 0 || level > UPGRADE_PRICE_RATIO.Length)
+        {
+            Debug.LogError("Invalid recipe price or upgrade level.");
+            return false;
+        }
 
         int buyPrice = _buyPrice;
         for(int i = 0; i < level; i++)
         {
-            buyPrice = (int)(buyPrice * UPGRADE_PRICE_RATIO[i]);
+            float next = buyPrice * UPGRADE_PRICE_RATIO[i];
+            if (!(next >= 0f && next < 2147483648f))
+            {
+                Debug.LogError("Recipe upgrade price exceeds the supported range.");
+                return false;
+            }
+            buyPrice = (int)next;
         }
 
-        return buyPrice <= 100 ? 100 : buyPrice;
+        price = Math.Max(100, buyPrice);
+        return true;
     }
 
     public string GetNeedItem()

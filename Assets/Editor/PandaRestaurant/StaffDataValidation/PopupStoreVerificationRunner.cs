@@ -1493,7 +1493,8 @@ public static partial class PopupStoreVerificationRunner
         Application.logMessageReceived += CaptureLog;
         try
         {
-            if (request != "run" && request != "run-server" && request != "run-server-economy"
+            if (request != "run-economy-audit" && request != "run-reentry-first"
+                && request != "run" && request != "run-server" && request != "run-server-economy"
                 && request != "run-server-fairy" && request != "run-server-all" && request != "run-server01b"
                 && request != "run-server01c" && request != "run-server01c-all"
                 && request != "run-server01e" && request != "run-server01e-all" && request != "run-final01b"
@@ -1577,9 +1578,10 @@ public static partial class PopupStoreVerificationRunner
     {
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
-        bool targeted = request == SizeHotpaths || request == SaveWatchSingle || request == SaveWatchResponse || request == ServerStability
+        bool targeted = request == "run-reentry-first" || request == SizeHotpaths || request == SaveWatchSingle || request == SaveWatchResponse || request == ServerStability
             || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == AdSessionExpiry || request == InquirySession || request == GoogleDisplay;
-        string[] expectedMethods = request == SizeHotpaths ? SizeHotpathMethods
+        string[] expectedMethods = request == "run-reentry-first" ? new[] { "PopupStoreAccountPhaseConnectionTests.AbandonedAccountGamePersistsNoRewardAndClosesWithoutBox" }
+            : request == SizeHotpaths ? SizeHotpathMethods
             : request == SaveWatchSingle ? new[] { ReentryTest }
             : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
             : request == SaveWatchAccount ? new[] { SaveWatchMethods[3] }
@@ -1587,7 +1589,9 @@ public static partial class PopupStoreVerificationRunner
             : request == ServerStability ? StabilityMethods
             : request == MailWatch ? MailWatchMethods : request == ErrorHandling ? ErrorHandlingMethods
             : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : request == AdSessionExpiry ? AdSessionExpiryMethods : request == InquirySession ? InquirySessionMethods : request == GoogleDisplay ? GoogleDisplayMethods : null;
-        var selected = request == FullHotpathRegression ? new[] { "PopupStoreMaterialTests", "PopupStoreSalesCounterTests",
+        var selected = request == "run-economy-audit" ? new[] { "EconomyBoundaryAuditTests" }
+            : request == "run-reentry-first" ? new[] { "PopupStoreAccountPhaseConnectionTests" }
+            : request == FullHotpathRegression ? new[] { "PopupStoreMaterialTests", "PopupStoreSalesCounterTests",
                 "PopupStoreExactOrderMatchTests", "PopupStoreOrderMatchTests", "PopupStoreUnorderedPackingTests", "PopupStorePackingTests" }
             : request == SizeHotpaths ? new[] { "ThirdFloorApprovedArtTests", "PopupStoreMaterialTests", "PopupStoreSalesCounterTests",
                 "PopupStoreExactOrderMatchTests", "PopupStoreOrderMatchTests", "PopupStoreUnorderedPackingTests", "PopupStorePackingTests" }

@@ -1189,22 +1189,61 @@ public static partial class UserInfo
 
     public static void AddMoney(long value)
     {
-        ApplyMoneyDelta(ref _money, ref _totalAddMoney, ref _dailyAddMoney, ref _weeklyAddMoney, value);
+        if (!TryAddMoney(value)) Debug.LogError("골드 잔액 또는 누적 금액의 허용 범위를 벗어났습니다.");
+    }
+
+    public static bool TrySpendGold(long cost)
+    {
+        if (cost >= 0 && TryAddMoney(-cost)) return true;
+        Debug.LogWarning("골드가 부족하거나 가격이 올바르지 않습니다.");
+        return false;
+    }
+
+    public static bool TryBuyGold(int cost, int amount, out string error)
+    {
+        if (cost <= 0 || amount <= 0 || !CanApplyMoneyDelta(_money, _totalAddMoney, _dailyAddMoney, _weeklyAddMoney, amount))
+        {
+            error = "골드 구매 금액 또는 누적 금액이 허용 범위를 벗어났습니다.";
+            return false;
+        }
+        if (!DiamondWallet.TrySpend(cost, out error, () =>
+            ApplyMoneyDelta(ref _money, ref _totalAddMoney, ref _dailyAddMoney, ref _weeklyAddMoney, amount))) return false;
+        DataBindMoney();
+        PublishMoneyEvent();
+        return true;
+    }
+
+    public static bool TryAddMoney(long value)
+    {
+        if (!ApplyMoneyDelta(ref _money, ref _totalAddMoney, ref _dailyAddMoney, ref _weeklyAddMoney, value)) return false;
         if (_staffCostCommitDepth == 0)
         {
             DataBindMoney();
             PublishMoneyEvent();
         }
+        return true;
+    }
+
+    private static bool CanApplyMoneyDelta(long money, long total, long daily, long weekly, long value)
+    {
+        if (money < 0 || value < -money) return false;
+        if (value <= 0) return true;
+        long limit = long.MaxValue - value;
+        return money <= limit && total <= limit && daily <= limit && weekly <= limit;
     }
 
     // The default profile and Editor-owned dependency use the same money mutation.
-    private static void ApplyMoneyDelta(ref long money, ref long total, ref long daily, ref long weekly, long value)
+    private static bool ApplyMoneyDelta(ref long money, ref long total, ref long daily, ref long weekly, long value)
     {
+        if (!CanApplyMoneyDelta(money, total, daily, weekly, value)) return false;
         money += value;
-        if (value < 0) value = 0;
-        total += value;
-        daily += value;
-        weekly += value;
+        if (value > 0)
+        {
+            total += value;
+            daily += value;
+            weekly += value;
+        }
+        return true;
     }
 
 #if UNITY_EDITOR
@@ -1225,18 +1264,42 @@ public static partial class UserInfo
         }
         public void AddMoney(long value)
         {
+            if (!TryAddMoney(value)) Debug.LogWarning("Invalid owned gold delta.");
+        }
+        public bool TryAddMoney(long value)
+        {
             if (!IsCurrent) throw new InvalidOperationException("Owned Gold state is closed; no live-profile fallback.");
-            ApplyMoneyDelta(ref money, ref total, ref daily, ref weekly, value);
+            if (!ApplyMoneyDelta(ref money, ref total, ref daily, ref weekly, value)) return false;
             ChangeCount++;
             Changed?.Invoke();
+            return true;
         }
         public void Close() { IsCurrent = false; Changed = null; }
     }
 #endif
 
+    public static bool CanAddScore(long score)
+    {
+        return score >= 0 && score <= int.MaxValue && _score >= 0 && _score <= int.MaxValue - score
+            && (long)_score + score + GameManager.Instance.AddScore <= int.MaxValue;
+    }
+
+    public static bool TryGrantCurrency(MoneyType type, long amount)
+    {
+        if (amount >= 0 && (type == MoneyType.Gold ? TryAddMoney(amount)
+            : type == MoneyType.Dia && amount <= int.MaxValue && DiamondWallet.TryAddReward((int)amount, out _))) return true;
+        Debug.LogError("재화 보상을 지급할 수 없습니다. 보상 값과 잔액을 확인해주세요.");
+        return false;
+    }
+
     public static void AddScore(int score)
     {
         if (score <= 0) return;
+        if (!CanAddScore(score))
+        {
+            Debug.LogError("평점이 허용 범위를 벗어났습니다.");
+            return;
+        }
         _score += score;
         GameManager.Instance.OnChangeScoreEvent();
         OnChangeScoreHandler?.Invoke();
@@ -1528,7 +1591,7 @@ public static partial class UserInfo
             _staffCostCommitDepth++;
             try
             {
-                if (cost.MoneyType == MoneyType.Gold) AddMoney(-cost.Price);
+                if (cost.MoneyType == MoneyType.Gold) return TrySpendGold(cost.Price);
                 else if (!TrySpendDia(cost.Price, out _)) return false;
                 return true;
             }

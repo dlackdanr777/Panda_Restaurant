@@ -40,7 +40,7 @@ public sealed partial class PopupStoreResultPanel
     // invokes RewardBox.Present/Reveal, decides a reward, or consumes a receipt.
     private bool EditorTickPhasePreview(float delta)
     {
-        if (!_phasePreviewResolved)
+        if (!_phasePreviewResolved || (!ReferenceEquals(_phasePreview, null) && _phasePreview == null))
         {
             TryGetComponent(out _phasePreview);
             _phasePreviewResolved = true;

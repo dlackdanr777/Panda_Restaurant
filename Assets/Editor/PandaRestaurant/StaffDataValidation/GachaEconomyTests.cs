@@ -61,6 +61,34 @@ public sealed class GachaEconomyTests
         => new GachaEconomyService(store,_catalog,_settings,draw ?? ((m,p,g) => p[0]));
     private GachaStaffData Staff(Rank rank) => _catalog.OfType<GachaStaffData>().First(x => x.Rank == rank);
 
+    [Test]
+    public void DrawRoles_OnlyPaidDrawsAdvanceTheSelectedMachine()
+    {
+        foreach (var machine in new[] { GachaMachineKind.Item, GachaMachineKind.Staff })
+        foreach (int start in new[] { 0, 89, 90, 98, 99 })
+        foreach (GachaPaymentKind payment in Enum.GetValues(typeof(GachaPaymentKind)))
+        {
+            bool eleven = payment == GachaPaymentKind.DiamondsEleven || payment == GachaPaymentKind.TicketEleven;
+            bool ticket = payment == GachaPaymentKind.TicketSingle || payment == GachaPaymentKind.TicketEleven;
+            int paid = eleven ? 10 : 1;
+            var service = Service(new GachaEconomyMemoryStore(Initial(itemCounter:start, staffCounter:start,
+                itemTickets:10, staffTickets:10)), (m, pool, guaranteed) => pool.First(x => x.Rank == Rank.Special));
+            Assert.IsTrue(service.TryDraw(machine, payment, null, out string error), error);
+            var results = service.LastTransaction.Results;
+            Assert.AreEqual(eleven ? 11 : 1, results.Count);
+            for (int i = 0; i < results.Count; i++)
+            {
+                Assert.AreEqual(i < paid && start + i == 99, results[i].IsGuaranteedSpecial);
+                Assert.AreEqual((start + Math.Min(paid, i + 1)) % 100, results[i].CounterAfter);
+            }
+            var economy = service.Snapshot.Account.GachaEconomy;
+            Assert.AreEqual((start + paid) % 100, economy.Counter(machine));
+            Assert.AreEqual(start, machine == GachaMachineKind.Item ? economy.StaffCounter : economy.ItemCounter);
+            Assert.AreEqual(10 - (ticket ? paid : 0), economy.Tickets(machine));
+            Assert.AreEqual(1000 - (ticket ? 0 : paid * 10), service.Snapshot.Diamonds);
+        }
+    }
+
     [TestCase(Rank.Normal2,40)] [TestCase(Rank.Rare,100)]
     public void StaffExchange_UsesOfficialRankPrice_OnceOnly_NoRefund(Rank rank,int cost)
     {
