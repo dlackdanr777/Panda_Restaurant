@@ -309,8 +309,8 @@ internal static class AP01QaPlayerLaunchController
     private static bool BatchOwnedManagerReady() => false;
     private static bool sharedSingleActive, sharedReviewedBatchActive;
     private const string SharedSingleEntryHash = "57ea970468841f619afe5c40e4e6c7712a54d4010043589741406d3b3a44eacb";
-    private const string SharedRunnerV2Hash = "864f4e77c0b84def90bc0338cdf51387a484a3e4b390686c286cb05087fb85b2";
-    private const string SharedCoreV2Hash = "fc5a9fd6e9a1a9fe59d0f95ddba08167c3659de9a5af94489e00b23404261896";
+    private const string SharedRunnerV2Hash = "cae3c504a2c1cfee5bc040f97052d601bcbe8844fde17b5cb81001671328c9f5";
+    private const string SharedCoreV2Hash = "421c5abe72e1e2d70a3248bb59279f75958a9e74773f0fb87cb34e80c7c849a0";
     private const string SharedGateHash = "fd73695e225f74e7290ff3fc387f3cd7a6076c4cc8b462a592a54e393810e167";
     private const string SharedOwnerHash = "d63d1c15e0dd44c1bc8af147e1098717641d53558de6ed449dd4744fb75a55b0";
     private const string SharedUiPlanHash = "5b310ac464e0f291f40d7dba69df85e7c31f53131255f55f22212a3653c20bbd";
@@ -508,6 +508,28 @@ internal static class AP01QaPlayerLaunchController
         catch { return false; }
     }
 
+    internal static bool HasIntroSkipCapability(string buildId)
+    {
+        if (!HasTerminationCapability(buildId)) return false;
+        try
+        {
+            string path = Path.Combine(QaProject, "QABuilds", buildId, Data, "Managed", "Assembly-CSharp.dll");
+            NoReparse(path);
+            using (var assembly = AssemblyDefinition.ReadAssembly(path))
+            {
+                var types = assembly.MainModule.Types;
+                var boot = types.FirstOrDefault(t => t.Name == "AP01PlayerBootstrap");
+                var emit = types.FirstOrDefault(t => t.Name == "AP01PlayerRunReport")?.Methods.FirstOrDefault(m => m.Name == "Emit" && m.HasBody);
+                return boot != null && emit != null &&
+                    boot.Methods.Where(m => m.HasBody).SelectMany(m => m.Body.Instructions).Any(i =>
+                        i.OpCode.Code == Mono.Cecil.Cil.Code.Ldstr && (string)i.Operand == "-qaSkipIntro") &&
+                    new[] { "actualSettings", "skipIntro" }.All(name => emit.Body.Instructions.Any(i =>
+                        i.OpCode.Code == Mono.Cecil.Cil.Code.Ldstr && (string)i.Operand == name));
+            }
+        }
+        catch { return false; }
+    }
+
     internal static string CurrentSharedRequestId => batchId ?? retainedSharedDisplayId;
     internal static JObject CurrentSharedRequestForDisplay =>
         (batchRequest ?? retainedSharedDisplayRequest)?.DeepClone() as JObject;
@@ -610,10 +632,22 @@ internal static class AP01QaPlayerLaunchController
             (JObject)termination.DeepClone(), soundEnabled, randomConfigurationSeed ?? "");
     }
 
+    internal static bool StartConfigured(string buildId, int seed, string goal, string policy, int loadSlot, int saveSlot,
+        string tutorialMode, int count, string seedMode, string psychologyMode, string psychologyScenario, string psychologyRiskMode,
+        JObject termination, bool soundEnabled, string randomConfigurationSeed, out string reason, bool skipIntro)
+    {
+        if (!ValidateTerminationConditions(termination, out reason)) return false;
+        if (!HasIntroSkipCapability(buildId))
+        { reason = "선택한 빌드는 인트로 건너뛰기 설정을 지원하지 않습니다. ‘현재 원본으로 QA Player 준비’로 새 빌드를 준비하세요."; return false; }
+        return StartSharedRequest(buildId, seed, (int)termination["maxObservationSeconds"], goal, policy, loadSlot, saveSlot,
+            tutorialMode, count, seedMode, out reason, psychologyMode, psychologyScenario, psychologyRiskMode,
+            (JObject)termination.DeepClone(), soundEnabled, randomConfigurationSeed ?? "", skipIntro);
+    }
+
     private static bool StartSharedRequest(string buildId, int seed, double seconds, string goal, string policy,
         int loadSlot, int saveSlot, string tutorialMode, int count, string seedMode, out string reason,
         string psychologyMode = "off", string psychologyScenario = "base", string psychologyRiskMode = "continue",
-        JObject terminationConditions = null, bool soundEnabled = true, string randomConfigurationSeed = "")
+        JObject terminationConditions = null, bool soundEnabled = true, string randomConfigurationSeed = "", bool? skipIntro = null)
     {
         reason = null;
         string managerDeathBuild = managerDeathSmokeNextBuild;
@@ -622,6 +656,8 @@ internal static class AP01QaPlayerLaunchController
         try
         {
             bool configured = terminationConditions != null;
+            if (skipIntro.HasValue && (!configured || !HasIntroSkipCapability(buildId)))
+                throw new ArgumentException("인트로 설정 또는 선택 빌드의 지원 계약이 일치하지 않습니다.");
             if (configured && (!ValidateTerminationConditions(terminationConditions, out string invalidTermination) ||
                 (int)terminationConditions["maxObservationSeconds"] != seconds || !HasTerminationCapability(buildId)))
                 throw new ArgumentException("종료 조건 또는 선택 빌드의 지원 계약이 일치하지 않습니다.");
@@ -737,6 +773,7 @@ internal static class AP01QaPlayerLaunchController
                 request["terminationConditions"] = terminationConditions.DeepClone();
                 request["soundEnabled"] = soundEnabled;
                 request["randomConfigurationSeed"] = randomConfigurationSeed;
+                if (skipIntro.HasValue) request["skipIntro"] = skipIntro.Value;
             }
             if (!AP01SharedUiReservation.MatchesCurrentRequest(request, id)) throw new InvalidOperationException("검토한 예약 계획과 일치하지 않습니다.");
             string marker = Path.Combine(runs, "active-batch.json");
@@ -769,6 +806,7 @@ internal static class AP01QaPlayerLaunchController
                     " -ChipDiagnosticInput " + Quote(chipInput) + " -ChipDiagnosticSha256 " + Quote(chipSha) +
                     (configured ? " -TerminationJson " + Quote(terminationConditions.ToString(Newtonsoft.Json.Formatting.None)) +
                         " -SoundEnabled " + Quote(soundEnabled ? "true" : "false") + " -RandomConfigurationSeed " + Quote(randomConfigurationSeed) : "") +
+                    (skipIntro.HasValue ? " -SkipIntro " + Quote(skipIntro.Value ? "true" : "false") : "") +
                     " -ExecutionManager " + (DevelopmentValidationReady ? "development-v4" : "observe-job-v3") };
             start.EnvironmentVariables["PANDA_QA_OBSERVE_ARMED"] = "1";
             start.EnvironmentVariables["PANDA_QA_UI_INTEGRATION"] = "1";
@@ -942,10 +980,26 @@ internal static class AP01QaPlayerLaunchController
             return false;
         if ((string)report["end"] == "UserStop" && (string)report["runnerEnd"] == "UserStop") return true;
         var observation = report["tutorialObservation"] as JObject;
-        return allowBeforeStage && (string)step["tutorialMode"] == "observe-complete" &&
+        if (allowBeforeStage && (string)step["tutorialMode"] == "observe-complete" &&
             (string)report["end"] == "USER_STOP_BEFORE_STAGE" && (string)report["runnerEnd"] == "NOT_STARTED" &&
             (string)report["status"] == "INCONCLUSIVE" && (string)observation?["mode"] == "observe-complete" &&
-            (string)observation?["phase"] == "PREPARING";
+            (string)observation?["phase"] == "PREPARING") return true;
+        var intro = report["introObservation"] as JObject;
+        var termination = report["termination"] as JObject;
+        return allowBeforeStage && step["skipIntro"]?.Type == JTokenType.Boolean &&
+            report["actualSettings"]?["skipIntro"]?.Type == JTokenType.Boolean &&
+            JToken.DeepEquals(report["actualSettings"]["skipIntro"], step["skipIntro"]) &&
+            step["loadSlot"]?.Type == JTokenType.Integer && (long)step["loadSlot"] == 0 &&
+            step["saveSlot"]?.Type == JTokenType.Integer && (long)step["saveSlot"] == 0 &&
+            (string)report["slotLoadStatus"] == "NOT_REQUESTED" && (string)report["slotSaveStatus"] == "NOT_REQUESTED" &&
+            (string)report["end"] == "USER_STOP_BEFORE_STAGE" && (string)report["runnerEnd"] == "NOT_STARTED" &&
+            (string)report["status"] == "INCONCLUSIVE" && intro?["requested"]?.Type == JTokenType.Boolean &&
+            JToken.DeepEquals(intro["requested"], step["skipIntro"]) && intro["introSceneEntered"]?.Type == JTokenType.Boolean &&
+            (bool)intro["introSceneEntered"] && (string)intro["status"] == "PENDING" &&
+            intro["skipInvocationCount"]?.Type == JTokenType.Integer && (long)intro["skipInvocationCount"] == 0 &&
+            intro["transitionObserved"]?.Type == JTokenType.Boolean && !(bool)intro["transitionObserved"] &&
+            (string)termination?["outcome"] == "USER_STOP" &&
+            new[] { "startSnapshot", "targetSnapshot", "finalSnapshot" }.All(name => termination[name]?.Type == JTokenType.Null);
     }
 
     // Model intent is metadata attached to the existing UserStop path. It cannot
@@ -1445,6 +1499,9 @@ internal static class AP01QaPlayerLaunchController
         try
         {
         if (report == null || request == null) return "보고서 또는 요청 기록 없음";
+        if (request["skipIntro"] != null && (request["skipIntro"].Type != JTokenType.Boolean ||
+            !JToken.DeepEquals(report["actualSettings"]?["skipIntro"], request["skipIntro"])))
+            return "인트로 건너뛰기의 요청·실제 적용 결과 불일치";
         if (request["terminationConditions"] != null &&
             (!JToken.DeepEquals(report["termination"]?["conditions"], request["terminationConditions"]) ||
              !JToken.DeepEquals(report["soundEnabled"], request["soundEnabled"]) ||
@@ -2266,6 +2323,7 @@ internal static class AP01QaPlayerLaunchController
                     expected["terminationConditions"] = step["terminationConditions"].DeepClone();
                     expected["soundEnabled"] = step["soundEnabled"]?.DeepClone();
                     expected["randomConfigurationSeed"] = step["randomConfigurationSeed"]?.DeepClone();
+                    if (step["skipIntro"] != null) expected["skipIntro"] = step["skipIntro"].DeepClone();
                 }
                 bool modelStopped = userStopped && IsConfirmedModelStop(report, expected);
                 if ((string)metadata["runId"] != id || !SameExistingFile((string)metadata["sourceLog"], log) ||

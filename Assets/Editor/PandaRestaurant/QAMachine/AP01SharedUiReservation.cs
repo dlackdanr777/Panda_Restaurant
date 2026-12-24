@@ -49,12 +49,13 @@ internal static class AP01SharedUiReservation
     }
     private static bool TerminationOptionsValid(JObject record)
     {
-        bool any = record["terminationConditions"] != null || record["soundEnabled"] != null || record["randomConfigurationSeed"] != null;
+        bool any = record["terminationConditions"] != null || record["soundEnabled"] != null || record["randomConfigurationSeed"] != null || record["skipIntro"] != null;
         if (!any) return true; // Preserve the exact meaning of older retained requests.
         if (!(record["terminationConditions"] is JObject conditions) ||
             !AP01QaPlayerLaunchController.ValidateTerminationConditions(conditions, out _) ||
             !JToken.DeepEquals(conditions["maxObservationSeconds"], record["seconds"]) ||
-            record["soundEnabled"]?.Type != JTokenType.Boolean || record["randomConfigurationSeed"]?.Type != JTokenType.String) return false;
+            record["soundEnabled"]?.Type != JTokenType.Boolean || record["randomConfigurationSeed"]?.Type != JTokenType.String ||
+            (record["skipIntro"] != null && record["skipIntro"].Type != JTokenType.Boolean)) return false;
         string seed = (string)record["randomConfigurationSeed"];
         return seed.Length == 0 || (int.TryParse(seed, out int parsed) && parsed > 0 && parsed.ToString(System.Globalization.CultureInfo.InvariantCulture) == seed);
     }
@@ -88,7 +89,7 @@ internal static class AP01SharedUiReservation
         for (int i = 0; i < steps.Count; i++)
         {
             if (!(steps[i] is JObject step) || !CanonicalId((string)step["runId"]) || !seen.Add((string)step["runId"])) return false;
-            foreach (string field in new[] { "buildId", "goalId", "policyId", "tutorialMode", "buildHash", "manifestHash", "loadSlot", "saveSlot", "recordKind", "runtimeDiagnostic", "verificationSlotScope", "chipDiagnosticInput", "chipDiagnosticSha256", "psychologyConfigSha256", "terminationConditions", "soundEnabled", "randomConfigurationSeed" })
+            foreach (string field in new[] { "buildId", "goalId", "policyId", "tutorialMode", "buildHash", "manifestHash", "loadSlot", "saveSlot", "recordKind", "runtimeDiagnostic", "verificationSlotScope", "chipDiagnosticInput", "chipDiagnosticSha256", "psychologyConfigSha256", "terminationConditions", "soundEnabled", "randomConfigurationSeed", "skipIntro" })
                 if (!JToken.DeepEquals(step[field], reservation[field])) return false;
             if (!ModelOptionsValid(step) ||
                 ModelOption(step, "psychologyMode", "off") != ModelOption(reservation, "psychologyMode", "off") ||

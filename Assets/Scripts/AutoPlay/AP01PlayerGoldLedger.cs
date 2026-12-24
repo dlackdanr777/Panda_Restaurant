@@ -445,6 +445,8 @@ internal sealed class AP01TerminationConditions
         {
             Outcome = reached.Count > 0 ? "TARGET_REACHED" : "MAX_OBSERVATION_REACHED";
             matched = reached; targetSnapshot = snapshot;
+            snapshot["outcome"] = Outcome;
+            snapshot["matchedConditions"] = reached.DeepClone();
             ProgressObserved?.Invoke((JObject)snapshot.DeepClone());
             return true;
         }
@@ -455,6 +457,8 @@ internal sealed class AP01TerminationConditions
     {
         long gold = UserInfo.Money;
         return new JObject { ["utc"] = DateTime.UtcNow.ToString("O"), ["playSeconds"] = play, ["processingSeconds"] = processing,
+            ["growthRealtimeSeconds"] = processing,
+            ["clockBasis"] = "UNITY_TIME_GAME_VS_REALTIME_SAME_STAGE_BRIDGE_ORIGIN", ["outcome"] = Outcome,
             ["gold"] = gold, ["businessIncome"] = businessIncome, ["completedCustomers"] = settledVisits.Count,
             ["businessIncomeUnknownSourceCount"] = unknownGrowthCredits,
             ["lastCustomerCompletion"] = lastCustomerCompletion?.DeepClone(),

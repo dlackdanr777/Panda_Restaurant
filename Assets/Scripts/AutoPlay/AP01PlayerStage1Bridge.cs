@@ -51,6 +51,8 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         internal bool RuleObservationFailed { get; private set; }
         internal double CurrentPlaySeconds => Time.timeAsDouble - startedPlay;
         internal double CurrentProcessingSeconds => Time.realtimeSinceStartupAsDouble - startedProcessing;
+        internal double GrowthStartedRealtime => startedProcessing;
+        internal double GrowthStartedGameClock => startedPlay;
         private double nextRuleState;
         private int ruleStateSequence;
         private string introductionOpportunityId;

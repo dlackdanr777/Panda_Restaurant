@@ -27,6 +27,11 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     private AP01PlayerGoldLedger ledger;
     private AP01TerminationConditions termination;
     private bool soundEnabled = true;
+    private bool? skipIntro;
+    private IntroScene observedIntro;
+    private JObject introObservation;
+    private double preparationStarted = -1, cleanupStarted = -1, cleanupEnded = -1, finishStarted = -1;
+    private bool growthConditionPhaseRecorded;
     private string randomConfigurationSeed;
     private double nextTerminationProgress;
     private AP01RuntimePsychology psychology;
@@ -139,6 +144,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             var configuredTermination = AP01TerminationConditions.Parse(OptionalArgument(args, "-qaTerminationJson"), config.DurationSeconds);
             string soundArgument = OptionalArgument(args, "-qaSoundEnabled");
             if (soundArgument != null && soundArgument != "true" && soundArgument != "false") throw new ArgumentException("QA sound must be true or false.");
+            string introArgument = OptionalArgument(args, "-qaSkipIntro");
+            if (introArgument != null && introArgument != "true" && introArgument != "false") throw new ArgumentException("QA intro skip must be true or false.");
             string configurationSeed = OptionalArgument(args, "-qaRandomConfigurationSeed") ?? "";
             if (configurationSeed.Length > 64) throw new ArgumentException("Random configuration seed is too long.");
             string selectedPolicy = OptionalArgument(args, "-qaPolicy") ?? "goal";
@@ -212,6 +219,9 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             bootstrap.contract = owner;
             bootstrap.termination = configuredTermination;
             bootstrap.soundEnabled = soundArgument != "false";
+            bootstrap.skipIntro = introArgument == null ? (bool?)null : introArgument == "true";
+            bootstrap.introObservation = new JObject { ["requested"] = bootstrap.skipIntro.HasValue ? (JToken)new JValue(bootstrap.skipIntro.Value) : JValue.CreateNull(),
+                ["status"] = "PENDING", ["introSceneEntered"] = false, ["skipInvocationCount"] = 0, ["transitionObserved"] = false };
             bootstrap.randomConfigurationSeed = configurationSeed;
             // A process-local mixer gain only. No UserInfo/PlayerPrefs setting is written.
             if (soundArgument != null) AudioListener.volume = bootstrap.soundEnabled ? 1f : 0f;
@@ -292,6 +302,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 ["goalId"] = config.GoalId, ["durationSeconds"] = config.DurationSeconds,
                 ["initialState"] = initial == null ? "TEMPORARY_NOT_YET_OBSERVED" : "SLOT_NOT_YET_RESTORED",
                 ["tutorialMode"] = tutorialMode,
+                ["skipIntro"] = bootstrap.skipIntro.HasValue ? (JToken)new JValue(bootstrap.skipIntro.Value) : JValue.CreateNull(),
+                ["actualSettings"] = new JObject { ["skipIntro"] = bootstrap.skipIntro.HasValue ? (JToken)new JValue(bootstrap.skipIntro.Value) : JValue.CreateNull() },
                 ["appliedTermination"] = configuredTermination?.Configuration,
                 ["soundEnabled"] = bootstrap.soundEnabled, ["randomConfigurationSeed"] = configurationSeed,
                 ["psychologyMode"] = psychologyMode, ["psychologyScenario"] = psychologyScenario,
@@ -373,7 +385,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
         string[] allowed = { "-qaRunId", "-qaBuildSha256", "-qaContentSha256", "-qaSeed", "-qaSeconds",
             "-qaGoalId", "-qaStopRunId", "-qaStopAfterSeconds", "-qaPolicy", "-qaLoadSlot", "-qaSaveSlot", "-qaTutorialMode",
             "-qaPsychologyMode", "-qaPsychologyScenario", "-qaPsychologyRiskMode",
-            "-qaTerminationJson", "-qaSoundEnabled", "-qaRandomConfigurationSeed"
+            "-qaTerminationJson", "-qaSoundEnabled", "-qaRandomConfigurationSeed", "-qaSkipIntro"
 #if PANDA_QA_WATCHDOG_FIXTURE
             , "-qaWatchdogFixtureRunId"
 #endif
@@ -431,6 +443,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
 
     private IEnumerator Prepare()
     {
+        preparationStarted = Time.realtimeSinceStartupAsDouble;
         // Include synchronous preparation in the budget. A blocked main thread
         // cannot observe this deadline until control returns to the coroutine.
         double deadline = Time.realtimeSinceStartupAsDouble + (tutorialObservation != null && tutorialObservation.mode == "observe-complete" ? 300 : PreparationTimeoutSeconds);
@@ -523,6 +536,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             unityRandomSeedApplied = true;
             Debug.Log("AP01_QA_RANDOM_SEED_APPLIED before_intro " + contract.Config.Seed);
             bool loadStageDirectly = UserInfo.IsFirstTutorialClear;
+            if (loadStageDirectly) introObservation["status"] = "NOT_APPLICABLE";
             TracePhase(loadStageDirectly ? "prepare_stage_load_enter" : "prepare_intro_load_enter");
             SceneManager.LoadScene(loadStageDirectly ? "Stage1" : "IntroScene");
             TracePhase(loadStageDirectly ? "prepare_stage_load_return" : "prepare_intro_load_return");
@@ -561,6 +575,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                     : "AP01_BOOT_BLOCKED First tutorial observation did not reach its stopping point before the preparation deadline.");
                 Finish("PREPARATION_TIMEOUT", 1); yield break;
             }
+            try { ObserveIntro(); }
+            catch (Exception error) { Fail("INTRO_OBSERVATION", error); yield break; }
             var stage = SceneManager.GetSceneByPath(StagePath);
             preparationState.Observe(stage.IsValid(), stage.IsValid() && stage.isLoaded, UserInfo.IsFirstTutorialClear, UserInfo.IsTutorialStart);
             if (tutorialObservation != null && stage.IsValid() && stage.isLoaded && UserInfo.IsFirstTutorialClear)
@@ -666,6 +682,10 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             bridge = new AP01PlayerStage1Bridge(contract, contract.Owner, contract.Profile,
                 contract.Config.RunId, Cleanup, contract.Config.GoalId);
             ruleBridge = bridge;
+            WriteSimulation(new JObject { ["type"] = "GROWTH_STARTED", ["growthGameClockOrigin"] = bridge.GrowthStartedGameClock,
+                ["growthRealtimeOrigin"] = bridge.GrowthStartedRealtime, ["preparationSeconds"] = bridge.GrowthStartedRealtime - preparationStarted,
+                ["clockBasis"] = "UNITY_TIME_GAME_VS_REALTIME_SAME_STAGE_BRIDGE_ORIGIN" });
+            TracePhase("growth_clock_started");
             bridge.RuleObserved = RecordRuntimeRuleSafely;
 #if PANDA_QA_REPLAY_DIAGNOSTICS
             bridge.ChipDiagnostic = chipDiagnostic;
@@ -694,7 +714,12 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
 
             if (termination != null)
             {
-                termination.ProgressObserved = snapshot => WriteSimulation(new JObject { ["type"] = "TERMINATION_PROGRESS", ["terminationSnapshot"] = snapshot });
+                termination.ProgressObserved = snapshot => {
+                    WriteSimulation(new JObject { ["type"] = "TERMINATION_PROGRESS", ["terminationSnapshot"] = snapshot });
+                    string outcome = (string)snapshot["outcome"];
+                    if (!growthConditionPhaseRecorded && (outcome == "TARGET_REACHED" || outcome == "MAX_OBSERVATION_REACHED"))
+                    { growthConditionPhaseRecorded = true; TracePhase("growth_condition_reached"); }
+                };
                 termination.Begin(bridge);
             }
             IAPOwnedGameBridge runnerBridge = bridge;
@@ -1946,9 +1971,57 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
         applicationPauseSource = source;
     }
 
+    private void ObserveIntro()
+    {
+        if ((string)introObservation["status"] != "PENDING") return;
+        var scene = SceneManager.GetSceneByName("IntroScene");
+        if (!scene.IsValid() || !scene.isLoaded) return;
+        if (observedIntro == null)
+        {
+            var views = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<IntroScene>(false)).ToArray();
+            if (views.Length != 1) throw new InvalidOperationException("Owned intro view count=" + views.Length);
+            observedIntro = views[0];
+            introObservation["introSceneEntered"] = true;
+            introObservation["instanceId"] = observedIntro.GetInstanceID();
+            introObservation["sceneHandle"] = scene.handle;
+            observedIntro.QaTransitionObserved = source => {
+                introObservation["status"] = source == "QA_SKIP" ? "SKIPPED" : source == "NATURAL" ? "NATURAL" : "INPUT_SKIP";
+                introObservation["transitionSource"] = source;
+                introObservation["transitionObserved"] = true;
+                introObservation["skipInvocationCount"] = observedIntro.QaSkipInvocationCount;
+                introObservation["requiredInitializationComplete"] = observedIntro.QaInitializationComplete;
+                WriteSimulation(new JObject { ["type"] = "INTRO_OBSERVATION", ["introObservation"] = introObservation.DeepClone() });
+                TracePhase("intro_transition_" + source.ToLowerInvariant());
+            };
+        }
+        if (skipIntro != true || !observedIntro.QaInitializationComplete) return;
+        if (contract.GameInitializationDecision() != AP01QaPlayerContract.Decision.Allowed || memory == null || !memory.IsPreparedFor(contract))
+            throw new InvalidOperationException("Owned intro initialization is no longer current.");
+        if (!observedIntro.QaTrySkipIntroVideo()) throw new InvalidOperationException("Initialized owned intro did not accept skip.");
+    }
+
+    private JObject TimingSnapshot()
+    {
+        double origin = ruleBridge?.GrowthStartedRealtime ?? -1;
+        JObject target = termination?.Snapshot()?["targetSnapshot"] as JObject;
+        double? targetRealtime = (double?)target?["growthRealtimeSeconds"];
+        return new JObject {
+            ["preparationSeconds"] = origin >= 0 && preparationStarted >= 0 ? (JToken)new JValue(origin - preparationStarted) : JValue.CreateNull(),
+            ["goalToCleanupSeconds"] = origin >= 0 && targetRealtime.HasValue && cleanupEnded >= origin + targetRealtime.Value
+                ? (JToken)new JValue(cleanupEnded - origin - targetRealtime.Value) : JValue.CreateNull(),
+            ["cleanupSeconds"] = cleanupStarted >= 0 && cleanupEnded >= cleanupStarted ? (JToken)new JValue(cleanupEnded - cleanupStarted) : JValue.CreateNull(),
+            ["finishToReportSeconds"] = finishStarted >= 0 ? (JToken)new JValue(Time.realtimeSinceStartupAsDouble - finishStarted) : JValue.CreateNull(),
+            ["growthClockBasis"] = "UNITY_TIME_GAME_VS_REALTIME_SAME_STAGE_BRIDGE_ORIGIN",
+            ["preparationBasis"] = "PREPARE_ENTER_TO_STAGE_BRIDGE_CLOCK_ORIGIN",
+            ["cleanupBasis"] = "CLEANUP_ENTER_TO_CLEANUP_RETURN",
+            ["scope"] = "In-process monotonic boundaries; process start and actual exit require external observation."
+        };
+    }
+
     private void Cleanup()
     {
         if (cleaned) return;
+        cleanupStarted = Time.realtimeSinceStartupAsDouble;
         TracePhase("cleanup_enter");
         termination?.FinishObservation();
         ledger?.Seal();
@@ -1960,6 +2033,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
         if (contract.Stop(contract.Owner, contract.Config.RunId, contract.Profile) != AP01QaPlayerContract.Decision.Allowed)
             throw new InvalidOperationException("Synthetic owner cleanup failed.");
         cleaned = true;
+        cleanupEnded = Time.realtimeSinceStartupAsDouble;
         TracePhase("cleanup_return");
     }
 
@@ -1988,6 +2062,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     {
         if (quitting) return;
         quitting = true;
+        finishStarted = Time.realtimeSinceStartupAsDouble;
         if (termination != null && termination.Outcome == "RUNNING")
             termination.RecordExternalEnd(status.StartsWith("USER_STOP", StringComparison.Ordinal) ? "USER_STOP" : "EXECUTION_ERROR");
         RecordSimulationProgress(true);
@@ -2039,7 +2114,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
         try { AP01PlayerRunReport.Emit(contract, runner, ledger, status, cleaned, failureDetail, stopRequestSource,
             policyId, unityRandomSeedApplied, slotLoadStatus, slotSaveStatus, tutorialObservation, psychology,
             observedPlaySeconds, observedProcessingSeconds, ruleBridge?.RuleObservationFailed ?? false,
-            termination, soundEnabled, randomConfigurationSeed); reportEmitted = true; TracePhase("report_emit_return"); }
+            termination, soundEnabled, randomConfigurationSeed, skipIntro, introObservation, TimingSnapshot()); reportEmitted = true; TracePhase("report_emit_return"); }
         catch (Exception error) { Debug.LogError("AP01_REPORT_FAILED " + error.GetType().Name); exitCode = 1; }
         if (simulationLogWarning) exitCode = 1;
         WriteSimulation(new JObject { ["type"] = exitCode == 0 && cleaned && reportEmitted ? "END" : "ABNORMAL_FINISH",

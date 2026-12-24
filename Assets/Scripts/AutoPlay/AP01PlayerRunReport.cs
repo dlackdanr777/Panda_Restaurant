@@ -54,7 +54,8 @@ internal static class AP01PlayerRunReport
         string policyId, bool unityRandomSeedApplied, string slotLoadStatus, string slotSaveStatus,
         AP01TutorialObservation tutorialObservation, AP01RuntimePsychology psychology = null,
         double observedPlaySeconds = -1, double observedProcessingSeconds = -1, bool ruleObservationFailed = false,
-        AP01TerminationConditions termination = null, bool soundEnabled = true, string randomConfigurationSeed = "")
+        AP01TerminationConditions termination = null, bool soundEnabled = true, string randomConfigurationSeed = "",
+        bool? skipIntro = null, JObject introObservation = null, JObject timing = null)
     {
         if (contract == null) throw new ArgumentNullException(nameof(contract));
         var report = new Report { status = "INCONCLUSIVE", verdictBasis = "OBSERVATION_ONLY_FIXED", runId = contract.Config.RunId,
@@ -99,6 +100,10 @@ internal static class AP01PlayerRunReport
         json["termination"] = termination?.Snapshot();
         json["soundEnabled"] = soundEnabled;
         json["randomConfigurationSeed"] = randomConfigurationSeed;
+        json["skipIntro"] = skipIntro.HasValue ? (JToken)new JValue(skipIntro.Value) : JValue.CreateNull();
+        json["actualSettings"] = new JObject { ["skipIntro"] = skipIntro.HasValue ? (JToken)new JValue(skipIntro.Value) : JValue.CreateNull() };
+        json["introObservation"] = introObservation?.DeepClone();
+        json["timing"] = timing?.DeepClone();
         json["ledgerEntryObserverFailed"] = ledger?.EntryObserverFailed ?? false;
         Debug.Log("AP01_PLAYER_RUN_REPORT " + json.ToString(Newtonsoft.Json.Formatting.None));
     }

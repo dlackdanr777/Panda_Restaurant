@@ -189,11 +189,19 @@ function Get-QaPsychologyOptions($s) {
     return [ordered]@{mode=$mode;scenario=$scenario;riskMode=$risk}
 }
 
+function Get-QaIntroSkipOption($s) {
+    $present=if($s -is [Collections.IDictionary]){$s.Contains('skipIntro')}else{$null -ne $s.psobject.Properties['skipIntro']}
+    if(!$present){return $null} # Legacy requests preserve their original intro behavior and arguments.
+    if($s.skipIntro -isnot [bool]){throw 'Per-run intro skip must be an explicit Boolean.'}
+    return [bool]$s.skipIntro
+}
+
 function Get-QaTerminationConditions($s) {
+    $intro=Get-QaIntroSkipOption $s
     $value=$s.terminationConditions
     if($null -eq $value){
         $partial=if($s -is [Collections.IDictionary]){$s.Contains('soundEnabled') -or $s.Contains('randomConfigurationSeed')}else{$null -ne $s.psobject.Properties['soundEnabled'] -or $null -ne $s.psobject.Properties['randomConfigurationSeed']}
-        if($partial){throw 'Per-run options without termination conditions are not a legacy request.'}
+        if($partial -or $null -ne $intro){throw 'Per-run options without termination conditions are not a legacy request.'}
         return $null
     }
     $names=@('schemaVersion','combination','timeSeconds','purchaseId','customerCount','goldBasis','goldAmount','maxObservationSeconds')
@@ -220,6 +228,8 @@ function Get-QaTerminationConditions($s) {
 
 function Assert-QaTerminationPlanMatches($actual,$expected) {
     $a=Get-QaTerminationConditions $actual;$b=Get-QaTerminationConditions $expected
+    $actualIntro=Get-QaIntroSkipOption $actual;$expectedIntro=Get-QaIntroSkipOption $expected
+    if(($null -eq $actualIntro) -ne ($null -eq $expectedIntro) -or $actualIntro -cne $expectedIntro){throw 'Intro skip differs from immutable request.'}
     if(($null -eq $a) -ne ($null -eq $b)){throw 'Termination conditions missing from one bound plan.'}
     if($null -ne $a -and (($a|ConvertTo-Json -Compress) -cne ($b|ConvertTo-Json -Compress) -or
         $actual.soundEnabled -cne $expected.soundEnabled -or $actual.randomConfigurationSeed -cne $expected.randomConfigurationSeed)){
@@ -239,6 +249,20 @@ function Assert-QaTerminationCapability([string]$assemblyPath) {
         $reportKeys=@($emit[0].Body.Instructions|Where-Object {$_.OpCode.Code -ceq [Mono.Cecil.Cil.Code]::Ldstr}|ForEach-Object {[string]$_.Operand})
         foreach($field in @('termination','soundEnabled','randomConfigurationSeed')){if($field -cnotin $reportKeys){throw 'Build does not emit a configured-run setting.'}}
         if(@($emit[0].Body.Instructions|Where-Object {$_.Operand -is [Mono.Cecil.MethodReference] -and $_.Operand.DeclaringType.Name -ceq 'AP01TerminationConditions' -and $_.Operand.Name -ceq 'Snapshot'}).Count -ne 1){throw 'Report emitter does not capture the actual termination snapshot.'}
+    }finally{$assembly.Dispose()}
+}
+
+function Assert-QaIntroSkipCapability([string]$assemblyPath) {
+    Assert-QaTerminationCapability $assemblyPath
+    $assembly=[Mono.Cecil.AssemblyDefinition]::ReadAssembly($assemblyPath)
+    try{
+        $boot=@($assembly.MainModule.Types|Where-Object Name -ceq 'AP01PlayerBootstrap')
+        $writer=@($assembly.MainModule.Types|Where-Object Name -ceq 'AP01PlayerRunReport')
+        $literals=@($boot[0].Methods|Where-Object HasBody|ForEach-Object {$_.Body.Instructions}|Where-Object {$_.OpCode.Code -ceq [Mono.Cecil.Cil.Code]::Ldstr}|ForEach-Object {[string]$_.Operand})
+        if('-qaSkipIntro' -cnotin $literals){throw 'Build does not parse the independent intro skip setting.'}
+        $emit=@($writer[0].Methods|Where-Object {$_.Name -ceq 'Emit' -and $_.HasBody})
+        $reportKeys=@($emit[0].Body.Instructions|Where-Object {$_.OpCode.Code -ceq [Mono.Cecil.Cil.Code]::Ldstr}|ForEach-Object {[string]$_.Operand})
+        foreach($field in @('actualSettings','skipIntro')){if($field -cnotin $reportKeys){throw 'Build does not emit the applied intro skip setting.'}}
     }finally{$assembly.Dispose()}
 }
 
@@ -276,6 +300,8 @@ function Get-QaPlayerArguments($s) {
         if($boundedControlled -or $s.recordKind -cne 'OBSERVED_QA' -or $s.verificationSlotScope -or $s.runtimeDiagnostic -cne 'none' -or $s.chipDiagnosticInput){throw 'Configured conditions may not broaden a controlled diagnostic.'}
         foreach($v in @('-qaTerminationJson',($termination|ConvertTo-Json -Compress),'-qaSoundEnabled',([string]$s.soundEnabled).ToLowerInvariant())){$argsList.Add([string]$v)}
         if($s.randomConfigurationSeed -ne ''){$argsList.Add('-qaRandomConfigurationSeed');$argsList.Add([string]$s.randomConfigurationSeed)}
+        $intro=Get-QaIntroSkipOption $s
+        if($null -ne $intro){$argsList.Add('-qaSkipIntro');$argsList.Add(([string]$intro).ToLowerInvariant())}
     }
     $model=Get-QaPsychologyOptions $s
     # Default OFF retains arguments understood by previous QA builds. New builds

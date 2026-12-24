@@ -196,7 +196,7 @@ function diagnosticPerformance(dir,runId) {
 function streamEvidence(dir,runId,requestPolicy,requestSeed,observeDefined) {
   const file=workspacePath(path.join(dir,'simulation-events-v1.jsonl'));
   const result={available:false,startObserved:false,endObserved:false,abnormalFinishObserved:false,
-    records:0,malformedLines:0,incomplete:false,acceptedRecords:0,actions:[],progressSamples:0,transactionSamples:0,unclassifiedExceptions:[],observedEffects:[],effectActionRecords:0,effectCapableRecords:0,lastProgress:null,lastValidRecord:null,lastObservedAction:null,purchaseDebitObservations:0,purchaseDebitsWithoutTarget:0,purchaseOwnershipCandidates:[],initialRecordCount:0,initialRowsFingerprint:null,sourceExecutionKind:null,sourceProfileKind:null,sourceStart:null,firstUtc:null,appliedTermination:null,termination:null,soundEnabled:null,randomConfigurationSeed:null,policyComparisonSummary:null,policyComparisonSummaryRecords:0,gameChipDiagnostics:[],policyCounterfactual:{recordsSeen:0,legacyRecords:0,invalidRecords:0,captureLimitReached:false,endRecords:0,endOmittedRegularRecords:null,endHadFailure:null,records:[]}};
+    records:0,malformedLines:0,incomplete:false,acceptedRecords:0,actions:[],progressSamples:0,transactionSamples:0,unclassifiedExceptions:[],observedEffects:[],effectActionRecords:0,effectCapableRecords:0,lastProgress:null,lastValidRecord:null,lastObservedAction:null,purchaseDebitObservations:0,purchaseDebitsWithoutTarget:0,purchaseOwnershipCandidates:[],initialRecordCount:0,initialRowsFingerprint:null,sourceExecutionKind:null,sourceProfileKind:null,sourceStart:null,firstUtc:null,appliedTermination:null,termination:null,soundEnabled:null,actualSettings:null,randomConfigurationSeed:null,policyComparisonSummary:null,policyComparisonSummaryRecords:0,gameChipDiagnostics:[],policyCounterfactual:{recordsSeen:0,legacyRecords:0,invalidRecords:0,captureLimitReached:false,endRecords:0,endOmittedRegularRecords:null,endHadFailure:null,records:[]}};
   if (!fs.existsSync(file)) return result;
   result.available=true;
   const fd=fs.openSync(file,'r'), chunk=Buffer.alloc(16384), pendingPurchases=new Map(); let pending=Buffer.alloc(0), sequence=0;
@@ -220,6 +220,7 @@ function streamEvidence(dir,runId,requestPolicy,requestSeed,observeDefined) {
       result.firstUtc=text(d.utc);
       result.appliedTermination=d.appliedTermination&&typeof d.appliedTermination==='object'&&!Array.isArray(d.appliedTermination)?d.appliedTermination:null;
       result.soundEnabled=typeof d.soundEnabled==='boolean'?d.soundEnabled:null;
+      result.actualSettings=d.actualSettings&&typeof d.actualSettings==='object'&&!Array.isArray(d.actualSettings)?{skipIntro:typeof d.actualSettings.skipIntro==='boolean'?d.actualSettings.skipIntro:null}:null;
       result.randomConfigurationSeed=typeof d.randomConfigurationSeed==='string'?text(d.randomConfigurationSeed):null;
     } else if (!result.startObserved) {result.incomplete=true;return;}
     if (observeDefined) observeDefined(d);
@@ -448,7 +449,7 @@ function analyze(dir) {
     inputs: { gameBuildId: safeId(request.buildId), gameBuildHash: text(request.buildHash), contentHash: text(request.manifestHash),
       policyId: safeId(report?.policyId || request.policyId), policyVersion: text(report?.policyVersion), seed: number(request.seed),
       profile: safeId(request.profile), targetId: safeId(request.goalId), requestedSeconds: number(request.seconds),
-      tutorialMode:safeId(request.tutorialMode), plannedStopAfterSeconds:number(request.plannedStopAfterSeconds),
+      tutorialMode:safeId(request.tutorialMode), skipIntro:typeof request.skipIntro==='boolean'?request.skipIntro:null, plannedStopAfterSeconds:number(request.plannedStopAfterSeconds),
       runtimeDiagnostic:safeId(request.runtimeDiagnostic),verificationSlotScope:safeId(request.verificationSlotScope),
       chipDiagnosticInput:text(request.chipDiagnosticInput),chipDiagnosticSha256:text(request.chipDiagnosticSha256),
       psychologyMode:safeId(request.psychologyMode),psychologyScenario:safeId(request.psychologyScenario),psychologyRiskMode:safeId(request.psychologyRiskMode),
@@ -521,7 +522,7 @@ function analyze(dir) {
   const plan = { schemaVersion: 1, sourceRunId: runId, gameBuildId: safeId(request.buildId), buildHash: text(request.buildHash),
     contentHash: text(request.manifestHash), policyId: safeId(report?.policyId || request.policyId), policyVersion: text(report?.policyVersion),
     seed: number(request.seed), initialProfile: safeId(request.profile), goalId:safeId(request.goalId), tutorialMode:safeId(request.tutorialMode),
-    requestedSeconds:number(request.seconds),
+    requestedSeconds:number(request.seconds),skipIntro:typeof request.skipIntro==='boolean'?request.skipIntro:null,
     sourceExecutionKind:stream.startObserved&&!stream.incomplete&&stream.endObserved?stream.sourceExecutionKind:null,
     sourceProfileKind:stream.startObserved&&!stream.incomplete&&stream.endObserved?stream.sourceProfileKind:null,
     sourceRecordConsistency:replaySourceConsistent?'MATCHED':'INSUFFICIENT',
@@ -818,10 +819,12 @@ function run() {
       }catch(e){reports.push({runId:row.runId,overview:null,reportPath:null,error:'회차 보고서 생성 실패: '+String(e.message).slice(0,200)});}
     }
     result.executionReports=reports.map(x=>({runId:x.runId,reportPath:x.reportPath,error:x.error,overview:x.overview}));
-    lines[0].push('requestId','terminationConditions','terminationOutcome','matchedConditions','growthGameSeconds','growthBusinessIncome','completedCustomers','finalGold','reportPath','reportError');
+    lines[0].push('requestId','terminationConditions','terminationOutcome','matchedConditions','growthGameSeconds','growthBusinessIncome','completedCustomers','finalGold','reportPath','reportError','skipIntroRequested','skipIntroApplied','introObservationStatus','growthIntervalGameSeconds','growthRealtimeSeconds','growthClockBasis','growthPreparationSeconds','goalToCleanupSeconds','cleanupSeconds','finishToReportSeconds');
     reports.forEach((entry,i)=>{const v=entry.overview;lines[i+1].push(v?.requestId??null,v?.configuration.conditionsRequested?JSON.stringify(v.configuration.conditionsRequested):null,
       v?.outcome.code??null,v?.outcome.matchedConditions?.join('|')??null,v?.timing.growthGameSeconds??null,v?.economy.growthBusinessIncome??null,
-      v?.finalSnapshot?.completedCustomers??null,v?.economy.finalBalance??null,entry.reportPath,entry.error);});
+      v?.finalSnapshot?.completedCustomers??null,v?.economy.finalBalance??null,entry.reportPath,entry.error,
+      v?.configuration.rows.find(r=>r.key==='skipIntro')?.requested??null,v?.configuration.rows.find(r=>r.key==='skipIntro')?.applied??null,v?.introObservation?.status??null,
+      v?.timing.growthIntervalGameSeconds??null,v?.timing.growthRealtimeSeconds??null,v?.timing.growthClockBasis??null,v?.timing.growthPreparationSeconds??null,v?.timing.goalToCleanupSeconds??null,v?.timing.cleanupSeconds??null,v?.timing.finishToReportSeconds??null);});
     output(out,{'batch-observation.json':json(result),'batch-observation.csv':csv(lines),'batch-observation.html':doc,
       'overview.html':batchOverviewHtml(result,reports),'overview.json':json({schemaVersion:1,tool:'qa-batch-execution-overview-v1',batchHash:result.batchHash,requestedRuns:result.requestedRuns,recordedRuns:result.recordedRuns,executionReports:result.executionReports}),...childFiles});
     console.log(json({status:'OK',recordedRuns:result.recordedRuns,output:out}));

@@ -23,6 +23,7 @@ param(
  [string]$TerminationJson='',
  [ValidateSet('true','false')][string]$SoundEnabled='true',
  [string]$RandomConfigurationSeed='',
+ [ValidateSet('true','false')][string]$SkipIntro='',
  [switch]$OwnedWorker
 )
 $ErrorActionPreference='Stop'
@@ -33,7 +34,7 @@ $toolchain=[ordered]@{projectRoot=(Get-QaIntegratedProjectRoot);powershell=(Asse
 
 $controlledDiagnostic=$RuntimeDiagnostic -cne 'none' -or ![string]::IsNullOrEmpty($ChipDiagnosticInput)
 $configuredRun=$TerminationJson -ne ''
-if(!$configuredRun -and ($DurationSeconds -lt 30 -or $RandomConfigurationSeed -ne '' -or $SoundEnabled -cne 'true')){throw 'New run options require explicit termination conditions; legacy duration remains at least 30 seconds.'}
+if(!$configuredRun -and ($DurationSeconds -lt 30 -or $RandomConfigurationSeed -ne '' -or $SoundEnabled -cne 'true' -or $SkipIntro -ne '')){throw 'New run options require explicit termination conditions; legacy duration remains at least 30 seconds.'}
 if($configuredRun -and ($controlledDiagnostic -or $VerificationSlotScope -ne '' -or $ExecutionManager -cne 'development-v4' -or $PlannedStopAfterSeconds -ne 0 -or $WatchdogTestAfterStage1Seconds -ne 0 -or $RunCount -gt 10 -or [long]$RunCount*$DurationSeconds -gt 3600)){
  throw 'Configured runs require the existing development route without controlled diagnostic timers or inputs.'
 }
@@ -84,7 +85,7 @@ if($GoalId -ceq 'TABLE01_05'){
  }
 }
 $script:QaPlayerCreationAttempted=$false
-$script:QaReviewedCoreSha256='FC5A9FD6E9A1A9FE59D0F95DDBA08167C3659DE9A5AF94489E00B23404261896'
+$script:QaReviewedCoreSha256='421C5ABE72E1E2D70A3248BB59279F75958A9E74773F0FB87CB34E80C7C849A0'
 $workspace=Get-QaIntegratedProjectRoot
 $evidence=Join-Path $workspace 'QARuns\evidence'
 $qa=$workspace
@@ -116,6 +117,7 @@ if(!$OwnedWorker){
    '-PlannedStopAfterSeconds',$PlannedStopAfterSeconds.ToString([Globalization.CultureInfo]::InvariantCulture),
    '-WatchdogTestAfterStage1Seconds',$WatchdogTestAfterStage1Seconds.ToString([Globalization.CultureInfo]::InvariantCulture),'-RuntimeDiagnostic',$RuntimeDiagnostic,'-VerificationSlotScope',$VerificationSlotScope,'-ChipDiagnosticInput',$ChipDiagnosticInput,'-ChipDiagnosticSha256',$ChipDiagnosticSha256,'-ExecutionManager',$ExecutionManager)){$worker.ArgumentList.Add($value)}
   if($configuredRun){foreach($value in @('-TerminationJson',$TerminationJson,'-SoundEnabled',$SoundEnabled,'-RandomConfigurationSeed',$RandomConfigurationSeed)){$worker.ArgumentList.Add($value)}}
+  if($SkipIntro -ne ''){$worker.ArgumentList.Add('-SkipIntro');$worker.ArgumentList.Add($SkipIntro)}
   $worker.Environment['PANDA_QA_SUPERVISED_MANAGER']='1'
   # Selecting an internal mode is not permission to weaken its prior gate.
   # The development arm must already have been explicitly present in parent.
@@ -152,7 +154,7 @@ if((Get-FileHash -LiteralPath $managerGate -Algorithm SHA256).Hash -cne 'FD73695
 $reviewedHelpers=[ordered]@{
  'qa-direct-memory-v1.ps1'='C289899580A2E9A65EE5922FC79EFBD1E83813B6664BA70BED3B95BB1338904F'
  'qa-shared-ui-plan-v1.ps1'='5B310AC464E0F291F40D7DBA69DF85E7C31F53131255F55F22212A3653C20BBD'
- 'qa-editor-stop-evidence-v1.ps1'='D65B08F77F6472B9976916043AA3633354874ECD3D62020713DE9D9FC849A237'
+ 'qa-editor-stop-evidence-v1.ps1'='9FC2D6DEA04FE185F35136E2B38FB9B9F02959B8456C51D8E079FD5D55F69F41'
  'qa-owned-collector-v1.ps1'='4665DCABD5762A4DCE7593971C3321BA9CD0C21C71668EDBD7FF8ED130259FB9'
 }
 foreach($name in $reviewedHelpers.Keys){
@@ -262,6 +264,7 @@ $steps=@(for($i=0;$i -lt $RunCount;$i++){
   watchdogTestAfterStage1Seconds=$WatchdogTestAfterStage1Seconds;loadSlot=$LoadSlot;saveSlot=$SaveSlot;
   psychologyMode=$PsychologyMode;psychologyScenario=$PsychologyScenario;psychologyRiskMode=$PsychologyRiskMode;requestRunCount=$RunCount;recordKind=$recordKind;runtimeDiagnostic=$RuntimeDiagnostic;verificationSlotScope=$VerificationSlotScope;chipDiagnosticInput=$ChipDiagnosticInput;chipDiagnosticSha256=$ChipDiagnosticSha256;psychologyConfigSha256=$psychologyConfigSha256;toolchain=$toolchain}
  if($configuredRun){$step.terminationConditions=$terminationConditions;$step.soundEnabled=$SoundEnabled -ceq 'true';$step.randomConfigurationSeed=$RandomConfigurationSeed}
+ if($SkipIntro -ne ''){$step.skipIntro=$SkipIntro -ceq 'true'}
  $step
 })
 $uiIntentPath=Join-Path $script:QaUiRequestRoot ($BatchId+'.json')
@@ -288,6 +291,7 @@ $preflight={
  $out=@(& $checker -BuildId $s.buildId -CecilPath ([Environment]::GetEnvironmentVariable('PANDA_QA_CECIL_PATH')) -ValidateOnly)
  if($out.Count -ne 1 -or $out[0] -notmatch '^VALIDATION_ONLY_PASSED build='){throw 'Read-only build validation did not pass.'}
  if($null -ne (Get-QaTerminationConditions $s)){Assert-QaTerminationCapability (Join-Path $build 'PandaRestaurant-Autoplay-QA_Data\Managed\Assembly-CSharp.dll')}
+ if($null -ne (Get-QaIntroSkipOption $s)){Assert-QaIntroSkipCapability (Join-Path $build 'PandaRestaurant-Autoplay-QA_Data\Managed\Assembly-CSharp.dll')}
  if($manifest.paths.Count -ne $manifest.sha256.Count -or $manifest.paths.Count -eq 0){throw 'Manifest entries malformed.'}
  $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
  for($j=0;$j -lt $manifest.paths.Count;$j++){
@@ -320,6 +324,7 @@ $collect={
  if($report.buildHashSupplied -cne $s.buildHash -or $report.contentHashSupplied -cne $s.manifestHash -or !$report.buildManifestMatchedAtStartup){throw 'Collected build evidence mismatch.'}
  if($null -ne $s.terminationConditions){
   $applied=@{terminationConditions=$report.termination.conditions;seconds=$report.durationSeconds;soundEnabled=$report.soundEnabled;randomConfigurationSeed=$report.randomConfigurationSeed}
+  if($null -ne (Get-QaIntroSkipOption $s)){$applied.skipIntro=$report.actualSettings.skipIntro}
   Assert-QaTerminationPlanMatches $applied $s
   if($null -eq $report.termination -or $report.termination.outcome -cnotin @('TARGET_REACHED','MAX_OBSERVATION_REACHED','USER_STOP','MODEL_END','EXECUTION_ERROR')){throw 'Configured termination result missing or not terminal.'}
   if($report.end -ceq 'Complete' -and $report.termination.outcome -cnotin @('TARGET_REACHED','MAX_OBSERVATION_REACHED')){throw 'Normal completion has no normal termination reason.'}
