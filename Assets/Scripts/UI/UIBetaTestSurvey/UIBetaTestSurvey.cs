@@ -33,7 +33,11 @@ public class UIBetaTestSurvey : MonoBehaviour
         DebugLog.Log(UserInfo.TotalCumulativeCustomerCount);
         if(UserInfo.TotalCumulativeCustomerCount >= 200)
         {
+#if !PANDA_QA_PLAYER
             Application.OpenURL("https://form.naver.com/response/oXNuUpre4vaCQgEzQ5J0LQ");
+#else
+            Debug.LogWarning("External URL opening is disabled in the QA Player.");
+#endif
             return;
         }
 

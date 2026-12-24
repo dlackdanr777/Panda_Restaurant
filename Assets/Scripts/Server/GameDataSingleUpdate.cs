@@ -301,7 +301,7 @@ namespace Muks.BackEnd
             if (values == null) { error = "저장 값이 없습니다."; return false; }
             try
             {
-                string json = values.GetJson();
+                string json = UserInfo.ParamJsonForApOrSdk(values);
                 JObject root = ReadObject(json);
                 if (!root.HasValues) { error = "저장할 필드가 없습니다."; return false; }
                 var capturedValues = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -325,10 +325,29 @@ namespace Muks.BackEnd
 
         public Param CreateParamCopy()
         {
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            var local = new Param();
+            foreach (JProperty field in ReadObject(Json).Properties()) UserInfo.PlayerApAdd(local, field.Name, PlainValue(field.Value));
+            UserInfo.PlayerApParamObject(local);
+            return local;
+#else
+#if UNITY_EDITOR
+            if (UserInfo.EditorHasAnyApMarker())
+            {
+                var apResult = new Param();
+                string owner = UnityEditor.SessionState.GetString("Panda.AP01.OwnedSessionId", "");
+                UserInfo.EditorApParamObject(apResult, owner);
+                foreach (JProperty field in ReadObject(Json).Properties())
+                    UserInfo.EditorApAdd(apResult, field.Name, PlainValue(field.Value));
+                UserInfo.EditorApParamObject(apResult, owner);
+                return apResult;
+            }
+#endif
             var result = new Param();
             foreach (KeyValuePair<string, object> field in _capturedValues)
                 result.Add(field.Key, ClonePlainValue(field.Value));
             return result;
+#endif
         }
 
         private static object ClonePlainValue(object value)

@@ -14,6 +14,10 @@ public class UIOpenURLButton : MonoBehaviour
 
     private void OnButtonClicked()
     {
+#if !PANDA_QA_PLAYER
         Application.OpenURL(_url);
+#else
+        Debug.LogWarning("External URL opening is disabled in the QA Player.");
+#endif
     }
 }

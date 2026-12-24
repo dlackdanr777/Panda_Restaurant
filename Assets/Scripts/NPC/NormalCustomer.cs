@@ -296,6 +296,12 @@ public class NormalCustomer : Customer
     // 화가 나서 떠날 때 호출 (대기열에서)
     private void LeaveRestaurant()
     {
+#if UNITY_EDITOR
+        bool apReturnRequired = CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+        ObjectPoolManager.ApLeaseToken apLease = default;
+        if (apReturnRequired && !ObjectPoolManager.TryCaptureApLease(this, out apLease))
+            throw new InvalidOperationException("AP customer return requires a current lease before movement.");
+#endif
         DebugLog.Log("줄서다 나감");
         _customerController.RemoveCustomerFromLineQueue(this);
         object leavingVisit = _visitIdentity;
@@ -303,6 +309,15 @@ public class NormalCustomer : Customer
         Move(GameManager.Instance.OutDoorPos, 0, () =>
         {
             if (!ReferenceEquals(leavingVisit, _visitIdentity)) return;
+#if UNITY_EDITOR
+            if (apReturnRequired)
+            {
+                if (!ObjectPoolManager.IsApLeaseCurrent(this, apLease)) return;
+                if (!ObjectPoolManager.TryReturnApNormalCustomer(this, apLease))
+                    throw new InvalidOperationException("AP customer return rejected or uncertain.");
+            }
+            else
+#endif
             ObjectPoolManager.Instance.DespawnNormalCustomer(this);
         });
     }

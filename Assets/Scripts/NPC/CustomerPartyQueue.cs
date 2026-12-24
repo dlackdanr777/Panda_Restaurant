@@ -142,6 +142,10 @@ public partial class CustomerController
         var entry = new WaitingEntry();
         _waitingTeams.Add(entry); // Reserve before the first pool allocation.
         using var customerLease = ListPool<NormalCustomer>.Get(out var customers);
+#if UNITY_EDITOR
+        bool apCleanupRequired = CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+        var apReturns = new List<Action>();
+#endif
         try
         {
             using var dataLease = ListPool<NormalCustomerData>.Get(out var data);
@@ -156,6 +160,10 @@ public partial class CustomerController
                 var customer = ObjectPoolManager.Instance.SpawnNormalCustomer(GameManager.Instance.OutDoorPos + _memberLineOffset * i, Quaternion.identity);
                 if (customer == null) throw new InvalidOperationException("CustomerPoolAllocationFailed");
                 customers.Add(customer);
+#if UNITY_EDITOR
+                if (apCleanupRequired)
+                    apReturns.Add(ObjectPoolManager.CaptureApCustomerReturn(customer));
+#endif
                 customer.SetData(data[i], this, _tableManager);
             }
             if (!CustomerVisitParty.TryCreate(this, customers, out party, out string reason)) throw new InvalidOperationException(reason);
@@ -183,6 +191,17 @@ public partial class CustomerController
         {
             RemoveWaitingEntry(entry);
             party?.End(); party = null;
+#if UNITY_EDITOR
+            if (apCleanupRequired)
+            {
+                for (int i = 0; i < customers.Count; ++i)
+                {
+                    if (i >= apReturns.Count) throw new InvalidOperationException("AP customer creation cleanup has no captured lease.");
+                    apReturns[i]();
+                }
+            }
+            else
+#endif
             foreach (var customer in customers)
                 if (customer != null && customer.gameObject.activeSelf) ObjectPoolManager.Instance.DespawnNormalCustomer(customer);
             LastVisitDiagnostic = "WaitingPartyCreationFailed: " + error.Message;
@@ -307,7 +326,15 @@ public partial class CustomerController
         foreach (var member in party.Members)
             if (!party.HasDeparted(member) && member.Customer != null && ReferenceEquals(member.Customer.VisitIdentity, member.VisitIdentity))
             {
+#if UNITY_EDITOR
+                Action apReturn = CustomerPartyManualPlayBootstrap.ApProtectionRequired
+                    ? ObjectPoolManager.CaptureApCustomerReturn(member.Customer) : null;
+#endif
                 member.Customer.StopMove(); member.Customer.StopWaiting();
+#if UNITY_EDITOR
+                if (apReturn != null) apReturn();
+                else
+#endif
                 if (member.Customer.gameObject.activeSelf) ObjectPoolManager.Instance.DespawnNormalCustomer(member.Customer);
             }
     }

@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 
-public class ObjectPoolManager : MonoBehaviour
+public partial class ObjectPoolManager : MonoBehaviour
 {
     public static ObjectPoolManager Instance
     {
@@ -14,6 +14,7 @@ public class ObjectPoolManager : MonoBehaviour
         {
             if (_instance == null)
             {
+                GuardApPoolAllocation();
                 GameObject obj = new GameObject("ObjectPoolManager");
                 _instance = obj.AddComponent<ObjectPoolManager>();
                 DontDestroyOnLoad(obj);
@@ -27,7 +28,30 @@ public class ObjectPoolManager : MonoBehaviour
     public static ObjectPoolManager ExistingInstance =>
         _instance && !_instance._isQuitting && _uiCanvas ? _instance : null;
 
+    // Block unverified AP allocation; cleanup can still fail if the instance is missing.
+    [System.Diagnostics.Conditional("UNITY_EDITOR")]
+    private static void GuardApPoolAllocation()
+    {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+        {
+            TryPrepareApOwnershipFromMarkers();
+            throw new System.InvalidOperationException("AP pool creation or borrowing is not validated.");
+        }
+#endif
+    }
 
+
+    // Unsupported pool types have no AP lease/owner return contract yet.
+    // Refuse stale callbacks before they touch objects or shared queues.
+    [System.Diagnostics.Conditional("UNITY_EDITOR")]
+    private static void GuardApUnverifiedPoolReturn()
+    {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP pool return has no verified ownership and lease contract.");
+#endif
+    }
     private static int _staffCount = (int)ERestaurantFloorType.Length;
     private static GameObject _staffParent;
     private static GameObject[] _staffParents = new GameObject[(int)EquipStaffType.Length];
@@ -68,7 +92,7 @@ public class ObjectPoolManager : MonoBehaviour
     private static int _smokeParitcleCount = 10;
     private GameObject _particleParent;
     private static SmokeParticle _smokeParticlePrefab;
-    private readonly Queue<SmokeParticle> _smokeParitclePool = new Queue<SmokeParticle>();
+    private Queue<SmokeParticle> _smokeParitclePool = new Queue<SmokeParticle>();
 
     private static int _uiCoinCount = 50;
     private static RectTransform _uiCoinPrefab;
@@ -103,6 +127,8 @@ public class ObjectPoolManager : MonoBehaviour
 
     private void Awake()
     {
+        // In AP protection, reject a duplicate before ordinary destruction.
+        GuardApPoolAllocation();
         if (_instance != null && _instance != this)
         {
             Destroy(gameObject);
@@ -227,7 +253,12 @@ public class ObjectPoolManager : MonoBehaviour
 
         for (int i = 0, count = _coinCount; i < count; i++)
         {
-            PointerDownSpriteRenderer coin = Instantiate(_coinPrefab, _coinParent.transform);
+            PointerDownSpriteRenderer coin;
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) coin = CreateApCoinBeforeActivation();
+            else
+#endif
+            coin = Instantiate(_coinPrefab, _coinParent.transform);
             coin.name = "Coin";
             _coinPool.Enqueue(coin);
             coin.gameObject.SetActive(false);
@@ -236,12 +267,21 @@ public class ObjectPoolManager : MonoBehaviour
 
     private static void UICoinPooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired && (!ApVisualCurrencyAssetSupported(ApUiCoinKey) || !IsApPrefabApprovedBeforeCreation(ApUiCoinKey)))
+            throw new System.InvalidOperationException("AP UI currency asset is not approved before load.");
+#endif
         if (_uiCoinPrefab == null)
             _uiCoinPrefab = Resources.Load<RectTransform>("ObjectPool/UICoin");
 
         for (int i = 0, count = _uiCoinCount; i < count; i++)
         {
-            RectTransform coin = Instantiate(_uiCoinPrefab, _uiCanvas.transform);
+            RectTransform coin;
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) coin = CreateApVisualCurrency(ApUiCoinKey, _uiCoinPrefab);
+            else
+#endif
+            coin = Instantiate(_uiCoinPrefab, _uiCanvas.transform);
             _uiCoinPool.Enqueue(coin);
             coin.gameObject.SetActive(false);
         }
@@ -249,12 +289,21 @@ public class ObjectPoolManager : MonoBehaviour
 
     private static void UIDiaPooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired && (!ApVisualCurrencyAssetSupported(ApUiDiaKey) || !IsApPrefabApprovedBeforeCreation(ApUiDiaKey)))
+            throw new System.InvalidOperationException("AP UI currency asset is not approved before load.");
+#endif
         if (_uiDiaPrefab == null)
             _uiDiaPrefab = Resources.Load<RectTransform>("ObjectPool/UIDia");
 
         for (int i = 0, count = _uiDiaCount; i < count; i++)
         {
-            RectTransform dia = Instantiate(_uiDiaPrefab, _uiCanvas.transform);
+            RectTransform dia;
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) dia = CreateApVisualCurrency(ApUiDiaKey, _uiDiaPrefab);
+            else
+#endif
+            dia = Instantiate(_uiDiaPrefab, _uiCanvas.transform);
             _uiDiaPool.Enqueue(dia);
             dia.gameObject.SetActive(false);
         }
@@ -262,12 +311,21 @@ public class ObjectPoolManager : MonoBehaviour
 
     private static void UIScorePooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired && (!ApVisualCurrencyAssetSupported(ApUiScoreKey) || !IsApPrefabApprovedBeforeCreation(ApUiScoreKey)))
+            throw new System.InvalidOperationException("AP UI currency asset is not approved before load.");
+#endif
         if (_uiScorePrefab == null)
             _uiScorePrefab = Resources.Load<RectTransform>("ObjectPool/UIScore");
 
         for (int i = 0, count = _uiScoreCount; i < count; i++)
         {
-            RectTransform score = Instantiate(_uiScorePrefab, _uiCanvas.transform);
+            RectTransform score;
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) score = CreateApVisualCurrency(ApUiScoreKey, _uiScorePrefab);
+            else
+#endif
+            score = Instantiate(_uiScorePrefab, _uiCanvas.transform);
             _uiScorePool.Enqueue(score);
             score.gameObject.SetActive(false);
         }
@@ -277,6 +335,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     private static void GarbagePooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP garbage prewarm remains blocked until asset and complete ownership validation.");
+#endif
         _garbageParent = new GameObject("GarbageParent");
         _garbageParent.transform.parent = _instance.transform;
 
@@ -297,14 +359,46 @@ public class ObjectPoolManager : MonoBehaviour
 
     private static void TmpPooling()
     {
-        _tmpParent = new GameObject("TmpParent");
-        _tmpParent.transform.parent = _instance.transform;
-
-        if (_tmpPrefab == null)
-            _tmpPrefab = Resources.Load<TextMeshProUGUI>("ObjectPool/TMP");
+#if UNITY_EDITOR
+        bool apTmpPrewarm = CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+        if (apTmpPrewarm)
+        {
+            // Refuse before creating a parent or loading a TMP asset.
+            if (!ApTmpPrewarmApproved())
+                throw new System.InvalidOperationException("AP TMP prewarm asset is not approved before load.");
+            CreateApTmpPoolParent();
+            try
+            {
+                if (!ApTmpPrewarmApproved()) throw new System.InvalidOperationException("AP TMP prewarm approval changed.");
+                if (_tmpPrefab == null) _tmpPrefab = Resources.Load<TextMeshProUGUI>("ObjectPool/TMP");
+                if (!ApTmpPrewarmApproved()) throw new System.InvalidOperationException("AP TMP prewarm owner changed during load.");
+            }
+            catch { apTmpUncertain = true; throw; }
+        }
+        else
+#endif
+        {
+            _tmpParent = new GameObject("TmpParent");
+            _tmpParent.transform.parent = _instance.transform;
+            if (_tmpPrefab == null)
+                _tmpPrefab = Resources.Load<TextMeshProUGUI>("ObjectPool/TMP");
+        }
 
         for (int i = 0, count = _tmpCount; i < count; i++)
         {
+#if UNITY_EDITOR
+            if (apTmpPrewarm)
+            {
+                var ownedTmp = CreateApTmp();
+                if (!ApTmpPrewarmApproved())
+                {
+                    apTmpUncertain = true;
+                    throw new System.InvalidOperationException("AP TMP prewarm owner changed before queueing.");
+                }
+                _tmpPool.Enqueue(ownedTmp);
+                continue;
+            }
+#endif
             TextMeshProUGUI tmp = Instantiate(_tmpPrefab, _tmpParent.transform);
             _tmpPool.Enqueue(tmp);
             tmp.gameObject.SetActive(false);
@@ -357,6 +451,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     private void UIEffectPooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP effect prewarm and asset loading are not approved.");
+#endif
         _uiEffectPool = new Queue<UIParticleEffect>[(int)UIEffectType.Length];
         System.Array.Clear(_uiEffectPrefabs, 0, _uiEffectPrefabs.Length);
         foreach (var prefab in Resources.LoadAll<UIParticleEffect>("ObjectPool/Effect/"))
@@ -398,6 +496,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     private void SmokeParticlePooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP effect prewarm and asset loading are not approved.");
+#endif
         _particleParent = new GameObject("ParticleParent");
         _particleParent.transform.parent = transform;
 
@@ -421,6 +523,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     public Staff SpawnStaff(EquipStaffType type, Vector3 pos, Transform parent)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApStaff(type, pos, parent);
+#endif
+        GuardApPoolAllocation();
         Staff staff;
         int typeIndex = (int)type;
         if (_staffPools[typeIndex].Count == 0)
@@ -443,6 +549,9 @@ public class ObjectPoolManager : MonoBehaviour
 
     public void DespawnStaff(EquipStaffType type, Staff staff)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) RejectApTokenlessActorReturn();
+#endif
         int typeIndex = (int)type;
         if (staff == null) return;
         if (_staffPools[typeIndex].Contains(staff))
@@ -459,6 +568,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     public NormalCustomer SpawnNormalCustomer(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApNormalCustomer(pos, rot);
+#endif
+        GuardApPoolAllocation();
         NormalCustomer customer;
 
         if (_normalCustomerPool.Count == 0)
@@ -479,6 +592,9 @@ public class ObjectPoolManager : MonoBehaviour
 
     public void DespawnNormalCustomer(NormalCustomer customer)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) RejectApTokenlessActorReturn();
+#endif
         if (customer == null) return;
         if (_normalCustomerPool.Contains(customer))
         {
@@ -493,6 +609,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     public SpecialCustomer SpawnSpecialCustomer(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApSpecialCustomer(pos, rot);
+#endif
+        GuardApPoolAllocation();
         SpecialCustomer customer;
 
         if (_specialCustomerPool.Count == 0)
@@ -512,6 +632,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     public GatecrasherCustomer SpawnGatecrasherCustomer(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApGatecrasherCustomer(pos, rot);
+#endif
+        GuardApPoolAllocation();
         GatecrasherCustomer customer;
 
         if (_gatecrasherCustomerPool.Count == 0)
@@ -533,6 +657,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public void DespawnSpecialCustomer(SpecialCustomer customer)
     {
+        GuardApUnverifiedPoolReturn();
         if (customer == null) return;
         if (_specialCustomerPool.Contains(customer))
         {
@@ -546,6 +671,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public void DespawnGatecrasherCustomer(GatecrasherCustomer customer)
     {
+        GuardApUnverifiedPoolReturn();
         if (customer == null) return;
         if (_gatecrasherCustomerPool.Contains(customer))
         {
@@ -560,12 +686,19 @@ public class ObjectPoolManager : MonoBehaviour
 
     public PointerDownSpriteRenderer SpawnCoin(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApCoin(pos, rot);
+#endif
+        GuardApPoolAllocation();
         PointerDownSpriteRenderer coin;
 
         if (_coinPool.Count == 0)
         {
             coin = Instantiate(_coinPrefab, pos, rot, _coinParent.transform);
             _enabledCoinPool.Add(coin);
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            AP01PlayerCoinObservation.Spawned(coin);
+#endif
             return coin;
         }
 
@@ -574,12 +707,19 @@ public class ObjectPoolManager : MonoBehaviour
         coin.transform.position = pos;
         coin.transform.rotation = rot;
         _enabledCoinPool.Add(coin);
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        AP01PlayerCoinObservation.Spawned(coin);
+#endif
         return coin;
     }
 
 
     public void DespawnCoin(PointerDownSpriteRenderer coin)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP coin return requires its captured lease.");
+#endif
         if (!_enabledCoinPool.Contains(coin))
         {
             DebugLog.LogError("반환하려는 오브젝트가 coin이 아니거나, 활성화된 Coin Pool에 등록되있지 않습니다.");
@@ -591,11 +731,19 @@ public class ObjectPoolManager : MonoBehaviour
         coin.RemoveAllEvent();
         _coinPool.Enqueue(coin);
         _enabledCoinPool.Remove(coin);
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        AP01PlayerCoinObservation.Returned(coin);
+#endif
     }
 
 
     public RectTransform SpawnUICoin(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            return SpawnApVisualCurrency(ApUiCoinKey, _uiCoinPrefab, _uiCoinPool, pos, rot);
+#endif
+        GuardApPoolAllocation();
         RectTransform coin;
 
         if (_uiCoinPool.Count == 0)
@@ -614,6 +762,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public void DespawnUICoin(RectTransform coin)
     {
+        GuardApUnverifiedPoolReturn();
         coin.TweenStop();
         coin.SetParent(_uiCanvas.transform);
         coin.gameObject.SetActive(false);
@@ -623,6 +772,11 @@ public class ObjectPoolManager : MonoBehaviour
 
     public RectTransform SpawnUIDia(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            return SpawnApVisualCurrency(ApUiDiaKey, _uiDiaPrefab, _uiDiaPool, pos, rot);
+#endif
+        GuardApPoolAllocation();
         RectTransform dia;
 
         if (_uiDiaPool.Count == 0)
@@ -641,6 +795,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public void DespawnUIDia(RectTransform dia)
     {
+        GuardApUnverifiedPoolReturn();
         dia.TweenStop();
         dia.SetParent(_uiCanvas.transform);
         dia.gameObject.SetActive(false);
@@ -649,6 +804,11 @@ public class ObjectPoolManager : MonoBehaviour
 
     public RectTransform SpawnUIScore(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            return SpawnApVisualCurrency(ApUiScoreKey, _uiScorePrefab, _uiScorePool, pos, rot);
+#endif
+        GuardApPoolAllocation();
         RectTransform score;
 
         if (_uiScorePool.Count == 0)
@@ -667,6 +827,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public void DespawnUIScore(RectTransform score)
     {
+        GuardApUnverifiedPoolReturn();
         score.TweenStop();
         score.SetParent(_uiCanvas.transform);
         score.gameObject.SetActive(false);
@@ -676,6 +837,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     public PointerDownSpriteRenderer SpawnGarbage(Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApGarbage(pos, rot);
+#endif
+        GuardApPoolAllocation();
         PointerDownSpriteRenderer garbage;
 
         if (_garbagePool.Count == 0)
@@ -698,6 +863,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     public void DespawnGarbage(PointerDownSpriteRenderer garbage)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP garbage return requires the original lease.");
+#endif
         if (!_enabledGarbagePool.Contains(garbage))
         {
             DebugLog.LogError("반환하려는 오브젝트가 garbarge가 아니거나, 활성화된 Garbage Pool에 등록되있지 않습니다.");
@@ -714,6 +883,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     public TextMeshProUGUI SpawnTMP(Vector3 pos, Quaternion rot, RectTransform parent)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApTmp(pos, rot, parent);
+#endif
+        GuardApPoolAllocation();
         TextMeshProUGUI tmp;
 
         if (_tmpPool.Count == 0)
@@ -738,6 +911,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public void DespawnTmp(TextMeshProUGUI tmp)
     {
+        GuardApUnverifiedPoolReturn();
         if (!_enabledTmpPool.Contains(tmp))
         {
             DebugLog.LogError("반환하려는 오브젝트가 tmp가 아니거나, 활성화된 tmp Pool에 등록되있지 않습니다.");
@@ -755,6 +929,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     public UIParticleEffect SpawnUIEffect(UIEffectType type, Vector3 pos, Quaternion rot)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApUiEffect(type, pos, rot);
+#endif
+        GuardApPoolAllocation();
         int index = (int)type;
         if (index < 0 || index >= _uiEffectPrefabs.Length || !_uiEffectPrefabs[index])
         {
@@ -776,6 +954,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public void DespawnUIEffect(UIEffectType type, UIParticleEffect effect)
     {
+        GuardApUnverifiedPoolReturn();
         if (!effect || type != effect.Type || !effect.TryReturn(this) || _isQuitting)
             return;
 
@@ -795,6 +974,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     public SmokeParticle SpawnSmokeParticle(Vector3 pos, Quaternion rot, float scale = 1)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApSmokeEffect(pos, rot, scale);
+#endif
+        GuardApPoolAllocation();
         if (_disabledSmokeParticles.Count > 0 && _particleParent.activeInHierarchy)
             FlushDisabledSmokeParticles();
 
@@ -809,6 +992,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public void DespawnSmokeParticle(SmokeParticle smokeParticle)
     {
+        GuardApUnverifiedPoolReturn();
         if (!smokeParticle || !smokeParticle.TryReturn(this) || _isQuitting)
             return;
 
@@ -851,6 +1035,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     private static void TouchEffectPooling()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new System.InvalidOperationException("AP effect prewarm and asset loading are not approved.");
+#endif
         _touchEffectParent = new GameObject("TouchEffectParent");
         _touchEffectParent.transform.parent = _instance.transform;
 
@@ -869,6 +1057,10 @@ public class ObjectPoolManager : MonoBehaviour
 
     public static TouchEffect SpawnTouchEffect(Transform parent, Vector2 pos)
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return SpawnApTouchEffect(parent, pos);
+#endif
+        GuardApPoolAllocation();
         TouchEffect touchEffect = TakeLiveEffect(_touchEffectPool);
         if (!touchEffect)
         {
@@ -886,6 +1078,7 @@ public class ObjectPoolManager : MonoBehaviour
 
     public static void DespawnTouchEffect(TouchEffect touchEffect)
     {
+        GuardApUnverifiedPoolReturn();
         if (touchEffect == null || !ExistingInstance || !_touchEffectParent || _touchEffectPool.Contains(touchEffect))
             return;
 

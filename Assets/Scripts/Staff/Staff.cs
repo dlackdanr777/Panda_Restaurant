@@ -27,6 +27,10 @@ public class Staff : MonoBehaviour
     private readonly StaffSkillRuntimeContext _skillRuntimeContext =
         new StaffSkillRuntimeContext();
     private GameManager _gameManager;
+#if UNITY_EDITOR
+    // Scene callbacks belong to a borrow, not merely to this Unity object.
+    private Action _apSceneChangeHandler;
+#endif
     private StaffSkillEffectRegistry _skillEffectRegistry;
     private SkillBase _activeRuntimeSkill;
     private StaffSkillSourceToken _activeSkillToken;
@@ -273,6 +277,9 @@ public class Staff : MonoBehaviour
 
     public virtual void TweenAlpha(float alpha, float duration, Ease ease, Action onCompleted = null)
     {
+#if UNITY_EDITOR
+        onCompleted = ObjectPoolManager.CaptureApActorCallback(this, onCompleted);
+#endif
         if (_skillEffect != null)
             _skillEffect.TweenStop();
         
@@ -665,8 +672,17 @@ public class Staff : MonoBehaviour
     protected void RequestCurrentPath(Vector2 start, Vector2 end, Action<List<Vector2>> callback)
     {
         long version = _moveVersion;
+#if UNITY_EDITOR
+        bool apPath = CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+        ObjectPoolManager.ApLeaseToken apLease = default;
+        if (apPath && !ObjectPoolManager.TryCaptureApLease(this, out apLease))
+            throw new InvalidOperationException("AP staff path request requires a current lease.");
+#endif
         AStar.Instance.RequestPath(start, end, nodes =>
         {
+#if UNITY_EDITOR
+            if (apPath && !ObjectPoolManager.IsApLeaseCurrent(this, apLease)) return;
+#endif
             if (!IsMovementCurrent(version)) return;
             if (nodes == null || nodes.Count == 0)
             {
@@ -1006,9 +1022,46 @@ public class Staff : MonoBehaviour
 
     public void ObjectPoolSpawnEvent()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            throw new InvalidOperationException("AP staff spawn requires a captured type and lease.");
+        RemoveApSceneChangeHandler();
+#endif
         LoadingSceneManager.OnLoadSceneHandler -= OnChangeSceneEvent;
         LoadingSceneManager.OnLoadSceneHandler += OnChangeSceneEvent;
+        SubscribeStaffSpawnEvents();
+    }
 
+#if UNITY_EDITOR
+    public void ObjectPoolSpawnEvent(EquipStaffType type)
+    {
+        if (!CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+        {
+            ObjectPoolSpawnEvent();
+            return;
+        }
+        if (!ObjectPoolManager.TryCaptureApLease(this, out var lease))
+            throw new InvalidOperationException("AP staff scene subscription requires a current lease.");
+
+        LoadingSceneManager.OnLoadSceneHandler -= OnChangeSceneEvent;
+        RemoveApSceneChangeHandler();
+        // Capture the type and generation at registration; a later borrow
+        // must not make this callback valid again.
+        _apSceneChangeHandler = () => OnApChangeSceneEvent(type, lease);
+        LoadingSceneManager.OnLoadSceneHandler += _apSceneChangeHandler;
+        SubscribeStaffSpawnEvents();
+    }
+
+    private void RemoveApSceneChangeHandler()
+    {
+        if (_apSceneChangeHandler == null) return;
+        LoadingSceneManager.OnLoadSceneHandler -= _apSceneChangeHandler;
+        _apSceneChangeHandler = null;
+    }
+#endif
+
+    private void SubscribeStaffSpawnEvents()
+    {
         if (_gameManager == null
             && GameManager.TryGetExistingInstance(out GameManager existingGameManager))
         {
@@ -1036,6 +1089,9 @@ public class Staff : MonoBehaviour
         CancelActiveSkill(StaffSkillCancellationReason.ObjectPoolDespawned, true);
 
         LoadingSceneManager.OnLoadSceneHandler -= OnChangeSceneEvent;
+#if UNITY_EDITOR
+        RemoveApSceneChangeHandler();
+#endif
         if (_gameManager != null)
         {
             _gameManager.OnChangeStaffSkillValueHandler -= OnChangeSkillValueEvent;
@@ -1053,6 +1109,26 @@ public class Staff : MonoBehaviour
 
     private void OnChangeSceneEvent()
     {
+#if UNITY_EDITOR
+        // A stale ordinary subscription must never return an AP actor.
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) return;
+#endif
+        PrepareForSceneChange();
+        ObjectPoolManager.Instance.DespawnStaff(_staffType, this);
+    }
+
+#if UNITY_EDITOR
+    private void OnApChangeSceneEvent(EquipStaffType type, ObjectPoolManager.ApLeaseToken lease)
+    {
+        if (!ObjectPoolManager.IsApLeaseCurrent(this, lease)) return;
+        PrepareForSceneChange();
+        if (!ObjectPoolManager.TryReturnApStaff(type, this, lease))
+            throw new InvalidOperationException("AP staff scene return was not confirmed.");
+    }
+#endif
+
+    private void PrepareForSceneChange()
+    {
         InvalidateWaiterWork(true);
         CancelActiveSkill(StaffSkillCancellationReason.SceneChanged, true);
 
@@ -1065,7 +1141,6 @@ public class Staff : MonoBehaviour
         StopIdleAnimation();
         _staffData = null;
         _staffAction = null;
-        ObjectPoolManager.Instance.DespawnStaff(_staffType, this);
     }
 
     private void OnStartFeverEvent()
@@ -1133,6 +1208,9 @@ public class Staff : MonoBehaviour
         CancelActiveSkill(cancellationReason, true);
 
         LoadingSceneManager.OnLoadSceneHandler -= OnChangeSceneEvent;
+#if UNITY_EDITOR
+        RemoveApSceneChangeHandler();
+#endif
         if (_gameManager != null)
         {
             _gameManager.OnChangeStaffSkillValueHandler -= OnChangeSkillValueEvent;

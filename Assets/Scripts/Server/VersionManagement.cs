@@ -24,6 +24,10 @@ namespace Muks.BackEnd
         /// <summary>서버 버전과 클라이언트 버전이 맞는지 확인 하는 함수 </summary>
         public bool UpdateCheck()
         {
+#if PANDA_QA_PLAYER
+        throw new InvalidOperationException("Online service access is unavailable in the QA Player.");
+#else
+
             #if UNITY_EDITOR
 
             return true;
@@ -93,7 +97,9 @@ namespace Muks.BackEnd
 
             // OpenStoreLink();
             // return false;
-        }
+        
+#endif
+}
 
 
 
@@ -104,7 +110,11 @@ namespace Muks.BackEnd
             BackendManager.Instance.ShowPopup(errorName, errorDescription);
             BackendManager.Instance.SetPopupButton1("업데이트", () =>
             {
+#if !PANDA_QA_PLAYER
                 Application.OpenURL(_oneStoreLink);
+#else
+                Debug.LogWarning("External URL opening is disabled in the QA Player.");
+#endif
                 Application.Quit();
             });
         }

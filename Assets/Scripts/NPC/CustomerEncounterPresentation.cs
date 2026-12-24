@@ -98,6 +98,9 @@ public static class CustomerEncounterPresentation
             PopupManager.Instance.ShowCustomerEncounter(data.Name, message, data.ThumbnailSprite,
                 () => UserInfo.MarkCustomerEncounterSeen(data.Id, (CustomerEncounterEventKind)record.EventKind,
                     record.VisitMilestone, contextGeneration));
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            PopupManager.QaObserveCustomerIntroduction(data.Id, record.EventKind, record.VisitMilestone, contextGeneration);
+#endif
         }
         catch (Exception error)
         {

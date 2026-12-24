@@ -8,6 +8,11 @@ using UnityEngine.UI;
 /// </summary>
 public class WatchAdButton : MonoBehaviour
 {
+#if UNITY_EDITOR
+    // Set only by an explicitly owned AP memory Play session before scene Awake.
+    // It is not an offline firewall for any other SDK or network path.
+    internal static bool EditorSuppressAdsForTesting;
+#endif
     private enum ShowType
     {
         Default,
@@ -41,6 +46,7 @@ public class WatchAdButton : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (CustomerPartyManualPlayBootstrap.BlockExternalStartup) return;
+        if (EditorSuppressAdsForTesting || CustomerPartyManualPlayBootstrap.ApProtectionRequired) return;
 #endif
         if (_adButton == null)
         {
@@ -74,6 +80,10 @@ public class WatchAdButton : MonoBehaviour
 
     private void ShowAdPopup()
     {
+#if UNITY_EDITOR
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("WatchAdButton.ShowAdPopup");
+        if (EditorSuppressAdsForTesting) return;
+#endif
         if (_adPopup == null)
         {
             Debug.LogError($"[WatchAdButton] _adPopup 미할당 (adUnitId: {_adUnitId})");
@@ -94,6 +104,10 @@ public class WatchAdButton : MonoBehaviour
     /// <summary>다이아 결제 경로 보상 (광고 시청 없이 다이아 차감 시)</summary>
     public void DiaRewarded()
     {
+#if UNITY_EDITOR
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("WatchAdButton.DiaRewarded");
+        if (EditorSuppressAdsForTesting) return;
+#endif
         OnDiaRewarded?.Invoke();
     }
 
@@ -103,6 +117,10 @@ public class WatchAdButton : MonoBehaviour
     /// </summary>
     public void OnClickAd()
     {
+#if UNITY_EDITOR
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("WatchAdButton.OnClickAd");
+        if (EditorSuppressAdsForTesting) return;
+#endif
         Debug.Log($"[WatchAdButton] 광고 버튼 클릭: {_adUnitId}");
         OnAdButtonClicked?.Invoke();
 

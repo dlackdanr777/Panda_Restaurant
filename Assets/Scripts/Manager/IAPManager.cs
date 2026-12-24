@@ -1,3 +1,24 @@
+#if PANDA_QA_PLAYER
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+// QA-copy-only fail-closed payment surface. There is no store connection,
+// receipt processing, successful callback, or synthetic currency grant here.
+// The original .meta is retained to preserve serialized references.
+public sealed class IAPManager : MonoBehaviour
+{
+    public static IAPManager Instance => null;
+    public static readonly Dictionary<string, int> ProductDiaMap = new Dictionary<string, int>();
+    public bool IsInitialized => false;
+
+    public void BuyProduct(string productId, Action<int> onSuccess)
+    {
+        Debug.LogWarning("[QA] Real-money purchases are disabled.");
+    }
+}
+
+#else
 using BackEnd;
 using Muks.BackEnd;
 using Muks.PathFinding;
@@ -86,6 +107,11 @@ public class IAPManager : MonoBehaviour
 
     public void BuyProduct(string productId, Action<int> onSuccess)
     {
+#if UNITY_EDITOR
+        // AP must neither start a store transaction nor grant the Editor's
+        // simulated purchase reward as if a real payment succeeded.
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("IAPManager.BuyProduct");
+#endif
         if (BackendManager.IsSessionExpired || Instance != this || string.IsNullOrEmpty(productId)
             || !ProductDiaMap.TryGetValue(productId, out int amount)) return;
         if (!IsInitialized)
@@ -358,3 +384,5 @@ internal sealed class IapPurchaseFlow
         catch (Exception) { return false; }
     }
 }
+
+#endif

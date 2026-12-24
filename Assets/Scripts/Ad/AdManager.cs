@@ -1,3 +1,42 @@
+#if PANDA_QA_PLAYER
+using System;
+using UnityEngine;
+
+public enum AdType { Reward, Interstitial }
+
+// QA-copy-only disabled ad surface. Calls never initialize an SDK, load an
+// ad or award a reward. The existing .meta GUID is intentionally retained.
+public sealed class AdManager : MonoBehaviour
+{
+    private static AdManager instance;
+    public static AdManager Instance
+    {
+        get
+        {
+            if (instance == null)
+            {
+                var holder = new GameObject("QA_DisabledAdManager");
+                instance = holder.AddComponent<AdManager>();
+                DontDestroyOnLoad(holder);
+            }
+            return instance;
+        }
+    }
+    public static bool HasInstance => instance != null;
+    public static bool IsAdPlaying => false;
+    private void Awake() { if (instance == null) instance = this; }
+    private void OnDestroy() { if (instance == this) instance = null; }
+    public void SetTestSuiteMode(bool enabled) { }
+    public void PrepareAdUnit(string adUnitId, AdType adType) { }
+    public void ShowAd(string adUnitId, Action onDisplayed, Action onReward, Action onClosed, Action onFailed)
+    {
+        onFailed?.Invoke();
+    }
+    public bool IsAdReady(string adUnitId) => false;
+    public bool IsLoading(string adUnitId) => false;
+}
+
+#else
 using System.Collections;
 using System.Collections.Generic;
 using Unity.Services.LevelPlay;
@@ -29,6 +68,9 @@ public class AdManager : MonoBehaviour
     {
         get
         {
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("AdManager.Instance");
+#endif
             if (_instance == null)
             {
                 var go = new GameObject("AdManager");
@@ -114,6 +156,7 @@ public class AdManager : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (CustomerPartyManualPlayBootstrap.BlockExternalStartup) { enabled = false; return; }
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("AdManager.Awake");
 #endif
         if (_instance != null && _instance != this)
         {
@@ -225,6 +268,9 @@ public class AdManager : MonoBehaviour
     /// </summary>
     public void PrepareAdUnit(string adUnitId, AdType adType)
     {
+#if UNITY_EDITOR
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("AdManager.PrepareAdUnit");
+#endif
         if (_adTypes.ContainsKey(adUnitId)) return; // 이미 등록됨
 
         if (_sdkReady && !_testSuiteMode)
@@ -246,6 +292,9 @@ public class AdManager : MonoBehaviour
         System.Action onClosed,
         System.Action onFailed)
     {
+#if UNITY_EDITOR
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("AdManager.ShowAd");
+#endif
         if (Muks.BackEnd.BackendManager.IsSessionExpired) return;
         if (!_sdkReady)
         {
@@ -619,3 +668,5 @@ public class AdManager : MonoBehaviour
         StopRewardTimeout(session);
     }
 }
+
+#endif

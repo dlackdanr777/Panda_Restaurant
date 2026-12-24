@@ -66,6 +66,29 @@ public class StageInfo
     public void ProtectWaitingParties(string reason) { _waitingParties = _waitingParties.Protect(reason); }
     internal void ProtectWaitingParties(WaitingPartySaveData rejected) { _waitingParties = rejected; }
     private Dictionary<ERestaurantFloorType, Dictionary<EquipStaffType, StaffData>> _equipStaffTypeDic = new Dictionary<ERestaurantFloorType, Dictionary<EquipStaffType, StaffData>>();
+#if PANDA_QA_PLAYER && !UNITY_EDITOR && PANDA_QA_EXPERIMENTAL_ACTIONS
+    // Read the actual underlying slots, not GetEquipStaff's ownership-filtered
+    // view. This method never mutates or normalizes the stored data.
+    internal bool QaRawStaffSlotCanAssign(ERestaurantFloorType floor, EquipStaffType role, StaffData staff)
+    {
+        if (staff == null || _equipStaffTypeDic == null) return false;
+        var snapshot = new Dictionary<int, IReadOnlyDictionary<int, string>>();
+        foreach (var entry in _equipStaffTypeDic)
+        {
+            if (entry.Value == null) return false;
+            var roles = new Dictionary<int, string>();
+            foreach (var cell in entry.Value)
+            {
+                var value = cell.Value;
+                if (!ReferenceEquals(value, null) && (value == null || string.IsNullOrWhiteSpace(value.Id))) return false;
+                roles.Add((int)cell.Key, ReferenceEquals(value, null) ? null : value.Id);
+            }
+            snapshot.Add((int)entry.Key, roles);
+        }
+        return PandaRestaurant.Editor.QAMachine.AutoPlay.APStaffRawSlots.CanAssign(snapshot,
+            (int)ERestaurantFloorType.Length, (int)EquipStaffType.Length, (int)floor, (int)role, staff.Id);
+    }
+#endif
     private Dictionary<string, SaveStaffData> _giveStaffDic = new Dictionary<string, SaveStaffData>();
     private readonly object _staffRuntimeOwnerToken = new object();
     private object _staffRuntimeChangeToken = new object();

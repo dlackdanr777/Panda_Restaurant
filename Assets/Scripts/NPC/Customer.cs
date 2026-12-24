@@ -66,6 +66,36 @@ public class Customer : MonoBehaviour
 
 
 
+    // A delayed callback is bound to its AP lease at scheduling time. Outside
+    // AP this leaves the existing game callback unchanged.
+    protected Action GuardApScheduledCallback(Action callback)
+    {
+#if UNITY_EDITOR
+        return ObjectPoolManager.CaptureApActorCallback(this, callback);
+#else
+        return callback;
+#endif
+    }
+
+    protected TweenWait ScheduleCustomerWait(float duration, Action callback)
+    {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+            return ObjectPoolManager.ScheduleApCustomerWait(this, duration, callback);
+#endif
+        return Tween.Wait(duration, GuardApScheduledCallback(callback));
+    }
+
+    protected void ReturnExceptionalCustomer()
+    {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+        { ObjectPoolManager.ReturnApExceptionalCustomerAtValidatedBoundary(this); return; }
+#endif
+        if (this is SpecialCustomer special) ObjectPoolManager.Instance.DespawnSpecialCustomer(special);
+        else if (this is GatecrasherCustomer gatecrasher) ObjectPoolManager.Instance.DespawnGatecrasherCustomer(gatecrasher);
+    }
+
     public virtual void Init()
     {
 
@@ -146,8 +176,14 @@ public class Customer : MonoBehaviour
             StopCoroutine(_teleportCoroutine);
 
         HasPathFailure = false;
+#if UNITY_EDITOR
+        // Bind both completion and failure at request time, not callback time.
+        _moveCompleted = ObjectPoolManager.CaptureApActorCallback(this, onCompleted);
+        _movePathFailed = ObjectPoolManager.CaptureApActorCallback(this, onPathFailed);
+#else
         _moveCompleted = onCompleted;
         _movePathFailed = onPathFailed;
+#endif
         _hasMoved = true;
 
         Vector3 customerDoorPos = _tableManager.GetDoorPos(RestaurantType.Hall, transform.position);
@@ -409,7 +445,13 @@ public class Customer : MonoBehaviour
     {
         yield return YieldCache.WaitForSeconds(0.6f);
         _spriteRenderer.color = Color.white;
+#if UNITY_EDITOR
+        Action teleportCompleted = () => _moveObj.transform.position = _tableManager.GetDoorPos(RestaurantType.Hall, _targetPos);
+        teleportCompleted = ObjectPoolManager.CaptureApActorCallback(this, teleportCompleted);
+        _spriteRenderer.TweenAlpha(0, 0.4f, Ease.Constant).OnComplete(teleportCompleted);
+#else
         _spriteRenderer.TweenAlpha(0, 0.4f, Ease.Constant).OnComplete(() => _moveObj.transform.position = _tableManager.GetDoorPos(RestaurantType.Hall, _targetPos));
+#endif
         //SetSpriteDir(-1);
         yield return YieldCache.WaitForSeconds(1f);
         _spriteRenderer.TweenAlpha(1, 0.4f, Ease.Constant);

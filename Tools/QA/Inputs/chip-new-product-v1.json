@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "recordClass": "DIAGNOSTIC",
+  "changeKind": "NEW_PRODUCT_V1",
+  "description": "QA-only new TableFurnitureData identity. The actual TABLE01_01 economy, unlock, SET01 and sprite bindings are inherited unchanged. No existing row or production asset is modified; this does not test new artwork import or a second released version.",
+  "newFurniture": [
+    {
+      "id": "TABLE32_01",
+      "name": "QA 통제 우든 클래식 테이블01",
+      "templateId": "TABLE01_01"
+    }
+  ]
+}

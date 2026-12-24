@@ -789,6 +789,11 @@ public partial class TableManager : MonoBehaviour
         UpdateTable();
         exitCustomer.Move(GameManager.Instance.OutDoorPos, 0, GuardExit(use, () =>
         {
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+                ObjectPoolManager.ReturnApCustomerAtValidatedBoundary(exitCustomer);
+            else
+#endif
             ObjectPoolManager.Instance.DespawnNormalCustomer(exitCustomer);
             exitCustomer.StopHappy();
             exitCustomer = null;
@@ -830,6 +835,11 @@ public partial class TableManager : MonoBehaviour
         exitCustomer.Move(GameManager.Instance.OutDoorPos, 0, GuardExit(use, () =>
         {
             exitCustomer.StopAnger();
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+                ObjectPoolManager.ReturnApCustomerAtValidatedBoundary(exitCustomer);
+            else
+#endif
             ObjectPoolManager.Instance.DespawnNormalCustomer(exitCustomer);
             exitCustomer = null;
             UpdateTable();
@@ -878,6 +888,11 @@ public partial class TableManager : MonoBehaviour
         exitCustomer.Move(GameManager.Instance.OutDoorPos, 0, () =>
         {
             if (use == null || !use.IsCustomerContextCurrent) return;
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+                ObjectPoolManager.ReturnApCustomerAtValidatedBoundary(exitCustomer);
+            else
+#endif
             ObjectPoolManager.Instance.DespawnNormalCustomer(exitCustomer);
             exitCustomer = null;
             UpdateTable();
@@ -922,6 +937,10 @@ public partial class TableManager : MonoBehaviour
 
             // Exit ends the use. This already-claimed settlement still owns its captured tip.
             UserInfo.AddTip(paymentStage, finalPaymentTip);
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            try { AP01TerminationConditions.ObserveSettledVisit(use, use.Member, "ACTUAL_SINGLE_END_EAT_SETTLEMENT_AND_TIP_RETURNED"); }
+            catch (System.Exception) { AP01PlayerTransactionEvidence.MarkIncomplete(); }
+#endif
             UpdateTable();
         });
     }

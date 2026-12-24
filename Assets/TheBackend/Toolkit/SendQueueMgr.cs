@@ -1,3 +1,7 @@
+#if PANDA_QA_PLAYER
+// Keep the SDK component identity, without initializing or polling its service queue.
+public sealed class SendQueueMgr : UnityEngine.MonoBehaviour { }
+#else
 ﻿using System;
 using UnityEngine;
 using BackEnd;
@@ -65,3 +69,5 @@ public class SendQueueMgr : MonoBehaviour
         BackEnd.SendQueue.StopSendQueue();
     }
 }
+
+#endif

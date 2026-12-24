@@ -39,6 +39,56 @@ public class UIPopup : MonoBehaviour
     private Vector3 _shownScale = Vector3.one;
 
 
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+    // Read-only identity of this exact presentation and actual button callback.
+    private bool qaCustomerEncounter;
+    private int qaButton1InvocationSerial;
+    internal UIButtonAndText QaConfirmWidget => _button1;
+    internal Action QaConfirmCallback => _onButton1Clicked;
+    internal int QaConfirmInvocationSerial => qaButton1InvocationSerial;
+    internal bool QaConfirmReady => gameObject.activeInHierarchy && isActiveAndEnabled && _canvasGroup != null &&
+        _canvasGroup.blocksRaycasts && _button1 != null && _button1.isActiveAndEnabled && _button1.gameObject.activeInHierarchy;
+    internal bool QaMatchesCustomerEncounter(UIButtonAndText widget, Action callback)
+        => qaCustomerEncounter && callback != null && ReferenceEquals(_button1, widget) && ReferenceEquals(_onButton1Clicked, callback);
+    // Read-only presentation evidence; no UI or callback is invoked.
+    internal Newtonsoft.Json.Linq.JObject QaPresentationEvidence()
+    {
+        return new Newtonsoft.Json.Linq.JObject {
+            ["type"] = GetType().FullName, ["instance"] = GetInstanceID(),
+            ["activeSelf"] = gameObject.activeSelf, ["activeHierarchy"] = gameObject.activeInHierarchy,
+            ["enabled"] = isActiveAndEnabled, ["encounter"] = qaCustomerEncounter,
+            ["blocksRaycasts"] = _canvasGroup != null && _canvasGroup.blocksRaycasts,
+            ["backgroundRaycast"] = _backgroundImage != null && _backgroundImage.isActiveAndEnabled && _backgroundImage.raycastTarget,
+            ["cardRaycast"] = _cardBackgroundImage != null && _cardBackgroundImage.isActiveAndEnabled && _cardBackgroundImage.raycastTarget,
+            ["title"] = QaBounded(_titleText == null ? null : _titleText.text, 160),
+            ["message"] = QaBounded(_descriptionText == null ? null : _descriptionText.text, 600),
+            ["confirmSerial"] = qaButton1InvocationSerial,
+            ["button1"] = QaButtonEvidence(_button1, _onButton1Clicked),
+            ["button2"] = QaButtonEvidence(_button2, _onButton2Clicked)
+        };
+    }
+    private static string QaBounded(string value, int max)
+        => value == null ? "" : value.Length <= max ? value : value.Substring(0, max);
+    private static Newtonsoft.Json.Linq.JObject QaButtonEvidence(UIButtonAndText widget, Action callback)
+    {
+        if (widget == null) return new Newtonsoft.Json.Linq.JObject { ["present"] = false };
+        var field = typeof(UIButtonAndText).GetField("_button", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var button = field == null ? null : field.GetValue(widget) as Button;
+        var label = widget.GetComponentInChildren<TMP_Text>(true);
+        var calls = new Newtonsoft.Json.Linq.JArray();
+        if (button != null) for (int i = 0; i < Math.Min(4, button.onClick.GetPersistentEventCount()); i++)
+            calls.Add(new Newtonsoft.Json.Linq.JObject {
+                ["targetType"] = button.onClick.GetPersistentTarget(i) == null ? "null" : button.onClick.GetPersistentTarget(i).GetType().FullName,
+                ["method"] = button.onClick.GetPersistentMethodName(i) });
+        return new Newtonsoft.Json.Linq.JObject {
+            ["present"] = true, ["instance"] = widget.GetInstanceID(), ["active"] = widget.gameObject.activeInHierarchy,
+            ["enabled"] = widget.isActiveAndEnabled, ["label"] = QaBounded(label == null ? null : label.text, 100),
+            ["interactable"] = button != null && button.IsActive() && button.IsInteractable(),
+            ["persistentCalls"] = calls,
+            ["boundCallback"] = callback == null ? "none" : callback.Method.DeclaringType.FullName + "." + callback.Method.Name
+        };
+    }
+#endif
     public void Init()
     {
         _defaultTitlePosition = _titleText.rectTransform.anchoredPosition;
@@ -70,6 +120,9 @@ public class UIPopup : MonoBehaviour
 
     private void ShowInternal(string title, string description, Sprite portrait, bool isEncounter, bool immediate = false)
     {
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        qaCustomerEncounter = isEncounter;
+#endif
         gameObject.SetActive(true);
         _button1.gameObject.SetActive(false);
         _button2.gameObject.SetActive(false);
@@ -143,7 +196,13 @@ public class UIPopup : MonoBehaviour
 
     private void OnButton1ClickEvent()
     {
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        var callback = _onButton1Clicked;
+        callback?.Invoke(); // Existing bound callback: Hide and semantic confirmation remain here.
+        if (callback != null && ReferenceEquals(callback, _onButton1Clicked)) qaButton1InvocationSerial++;
+#else
         _onButton1Clicked?.Invoke();
+#endif
     }
 
     private void OnButton2ClickEvent()

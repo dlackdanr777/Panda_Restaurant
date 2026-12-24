@@ -76,9 +76,13 @@ public class UIUserReport : MobileUIView
 #if UNITY_EDITOR
         if (_editorRender != null) { _editorRender(_inquiry.CanSubmit, status); return; }
 #endif
+#if PANDA_QA_PLAYER
+        _userIdText.text = string.IsNullOrEmpty(UserInfo.GamerId) ? "QA" : UserInfo.GamerId;
+#else
         _userIdText.text = _inquiry.HasAccount
             ? (string.IsNullOrEmpty(UserInfo.GamerId) ? Backend.UserNickName : UserInfo.GamerId)
             : "·Î±×ÀÎ¾ÈµÊ";
+#endif
         _sendButton.interactable = _inquiry.CanSubmit;
         _statusText.text = status;
     }

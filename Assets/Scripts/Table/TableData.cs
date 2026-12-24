@@ -175,7 +175,15 @@ public class TableData : MonoBehaviour
             foreach (var member in use.Party.Members)
                 if (member.Customer != null && ReferenceEquals(member.Customer.VisitIdentity, member.VisitIdentity))
                 {
+#if UNITY_EDITOR
+                    Action apReturn = CustomerPartyManualPlayBootstrap.ApProtectionRequired
+                        ? ObjectPoolManager.CaptureApCustomerReturn(member.Customer) : null;
+#endif
                     member.Customer.StopMove();
+#if UNITY_EDITOR
+                    if (apReturn != null) apReturn();
+                    else
+#endif
                     if (member.Customer.gameObject.activeSelf) ObjectPoolManager.Instance.DespawnNormalCustomer(member.Customer);
                 }
             TableState = releasedState;

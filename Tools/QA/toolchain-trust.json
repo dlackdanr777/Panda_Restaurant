@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "node": { "version": "24.24.0", "sha256": "c817b866ab733d09e1a996acda3ce713fb6aa57cb950a276f94da5836998bd62" },
+  "powershell": { "version": "7.7.0", "sha256": "f2833e07a5a7d59153ffc63db83bd6b62f6c63ffd8b5b5099a2feadf6b605336" },
+  "cecil": { "version": "0.11.1.0", "sha256": "26dccf446c23f5928ad8e417806bd8be5152d6ce2e964ccdb1cbe0e8adbe9924" }
+}

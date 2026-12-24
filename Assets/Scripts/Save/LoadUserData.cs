@@ -99,9 +99,21 @@ public class LoadUserData
     /// </summary>
     public static Param CreateInitialGameData(DateTime lastAccessTime)
     {
+#if UNITY_EDITOR
+        // Avoid SDK Add/Parse during AP fixture construction; validate fence ownership.
+        if (UserInfo.EditorHasAnyApMarker()) return EditorCreateApInitialGameData(lastAccessTime);
+#endif
         var param = new Param();
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        UserInfo.PlayerApAdd(param, GameDataRestoreContext.FirstTutorialStartRewardGrantedFieldName, false);
+#else
         param.Add(GameDataRestoreContext.FirstTutorialStartRewardGrantedFieldName, false);
+#endif
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        UserInfo.PlayerApAdd(param, QuestStaffTutorialPolicy.GrantFieldName, 0);
+#else
         param.Add(QuestStaffTutorialPolicy.GrantFieldName, 0);
+#endif
         foreach (string field in new[]
         {
             "IsFirstTutorialClear", "IsMiniGameTutorialClear", "IsFeverTutorialClear",
@@ -109,7 +121,11 @@ public class LoadUserData
             "IsSpecialCustomer1TutorialClear", "IsSpecialCustomer2TutorialClear",
             "IsFurnitureTutorialClear", "IsRecipeTutorialClear"
         })
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            UserInfo.PlayerApAdd(param, field, false);
+#else
             param.Add(field, false);
+#endif
 
         foreach (string field in new[]
         {
@@ -122,13 +138,29 @@ public class LoadUserData
             "AddCustomerAdCount", "DoubleTipCounterAdCount", "FeverAdCount",
             "AddCustomerDiaCount", "FeverDiaCount", "DailyAdGoldRewardCount", "DailyAdDiaRewardCount"
         })
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            UserInfo.PlayerApAdd(param, field, 0);
+#else
             param.Add(field, 0);
+#endif
 
         foreach (string field in new[] { "Money", "TotalAddMoney", "DailyAddMoney", "WeeklyAddMoney" })
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            UserInfo.PlayerApAdd(param, field, 0L);
+#else
             param.Add(field, 0L);
+#endif
         foreach (string field in new[] { "UserId", "FirstAccessTime", "LastAttendanceTime" })
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            UserInfo.PlayerApAdd(param, field, string.Empty);
+#else
             param.Add(field, string.Empty);
+#endif
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        UserInfo.PlayerApAdd(param, "LastAccessTime", lastAccessTime.ToString());
+#else
         param.Add("LastAccessTime", lastAccessTime.ToString());
+#endif
 
         foreach (string field in new[]
         {
@@ -138,10 +170,70 @@ public class LoadUserData
             "DoneDailyChallengeList", "ClearDailyChallengeList", "DoneWeeklyChallengeList", "ClearWeeklyChallengeList",
             "NotificationMessageList", "ClearNotificationMessageList", "TimeDataList", CustomerEncounterCatalog.StateListField
         })
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            UserInfo.PlayerApAdd(param, field, new object[0]);
+#else
             param.Add(field, new object[0]);
+#endif
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        UserInfo.PlayerApAdd(param, CustomerEncounterCatalog.StateVersionField, CustomerEncounterCatalog.StateVersion);
+#else
         param.Add(CustomerEncounterCatalog.StateVersionField, CustomerEncounterCatalog.StateVersion);
+#endif
         return param;
     }
+
+
+#if UNITY_EDITOR
+    private static Param EditorCreateApInitialGameData(DateTime lastAccessTime)
+    {
+        var param = new Param();
+        string owner = UnityEditor.SessionState.GetString("Panda.AP01.OwnedSessionId", "");
+        UserInfo.EditorApParamObject(param, owner);
+        UserInfo.EditorApAdd(param, GameDataRestoreContext.FirstTutorialStartRewardGrantedFieldName, false);
+        UserInfo.EditorApAdd(param, QuestStaffTutorialPolicy.GrantFieldName, 0);
+        foreach (string field in new[]
+        {
+            "IsFirstTutorialClear", "IsMiniGameTutorialClear", "IsFeverTutorialClear",
+            "IsGatecrasher1TutorialClear", "IsGatecrasher2TutorialClear",
+            "IsSpecialCustomer1TutorialClear", "IsSpecialCustomer2TutorialClear",
+            "IsFurnitureTutorialClear", "IsRecipeTutorialClear"
+        })
+            UserInfo.EditorApAdd(param, field, false);
+
+        foreach (string field in new[]
+        {
+            "UnlockStage", "Dia", "Score", "TotalCookCount", "DailyCookCount", "WeeklyCookCount",
+            "TotalCumulativeCustomerCount", "DailyCumulativeCustomerCount", "WeeklyCumulativeCustomerCount",
+            "PromotionCount", "TotalAdvertisingViewCount", "DailyAdvertisingViewCount",
+            "TotalCleanCount", "DailyCleanCount", "WeeklyCleanCount", "TotalVisitSpecialCustomerCount",
+            "TotalExterminationGatecrasherCustomer1Count", "TotalExterminationGatecrasherCustomer2Count",
+            "WeeklyExterminationGatecrasherCustomerCount", "TotalUseGachaMachineCount", "TotalAttendanceDays",
+            "AddCustomerAdCount", "DoubleTipCounterAdCount", "FeverAdCount",
+            "AddCustomerDiaCount", "FeverDiaCount", "DailyAdGoldRewardCount", "DailyAdDiaRewardCount"
+        })
+            UserInfo.EditorApAdd(param, field, 0);
+
+        foreach (string field in new[] { "Money", "TotalAddMoney", "DailyAddMoney", "WeeklyAddMoney" })
+            UserInfo.EditorApAdd(param, field, 0L);
+        foreach (string field in new[] { "UserId", "FirstAccessTime", "LastAttendanceTime" })
+            UserInfo.EditorApAdd(param, field, string.Empty);
+        UserInfo.EditorApAdd(param, "LastAccessTime", lastAccessTime.ToString());
+
+        foreach (string field in new[]
+        {
+            "GiveRecipeList", "RecipeCookCountList", "GiveGachaItemCountList", "GiveGachaItemLevelList",
+            "GiveStaffSkinList", "EnabledCustomerDataList", "GiveCustomerSkinList",
+            "DoneMainChallengeList", "ClearMainChallengeList", "DoneAllTimeChallengeList", "ClearAllTimeChallengeList",
+            "DoneDailyChallengeList", "ClearDailyChallengeList", "DoneWeeklyChallengeList", "ClearWeeklyChallengeList",
+            "NotificationMessageList", "ClearNotificationMessageList", "TimeDataList", CustomerEncounterCatalog.StateListField
+        })
+            UserInfo.EditorApAdd(param, field, new object[0]);
+        UserInfo.EditorApAdd(param, CustomerEncounterCatalog.StateVersionField, CustomerEncounterCatalog.StateVersion);
+        UserInfo.EditorApParamObject(param, owner);
+        return param;
+    }
+#endif
 
     public LoadUserData(JsonData json)
     {

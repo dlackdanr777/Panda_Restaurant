@@ -251,6 +251,9 @@ public class InquiryManager : MonoBehaviour
         string targetUUID, string targetNickname,
         Action onSuccess, Action onFail, Action onIndeterminate)
     {
+#if PANDA_QA_PLAYER
+        throw new System.InvalidOperationException("Online inquiries are unavailable in a QA Player.");
+#endif
         ReconcileSessions();
         string account = CurrentAccount;
         if (string.IsNullOrWhiteSpace(account))

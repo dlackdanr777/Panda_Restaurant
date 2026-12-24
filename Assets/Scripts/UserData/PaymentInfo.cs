@@ -112,6 +112,9 @@ public static class PaymentInfo
         Action<PaymentDataLoadResult> onSuccess,
         Action<PaymentDataLoadFailure> onFail)
     {
+#if PANDA_QA_PLAYER
+        throw new InvalidOperationException("Real payment history is unavailable in a QA Player.");
+#else
         int requestVersion = Interlocked.Increment(ref _loadRequestVersion);
         int completionState = 0;
         MainThreadDispatcher dispatcher = MainThreadDispatcher.Instance;
@@ -245,6 +248,7 @@ public static class PaymentInfo
                 CompleteFailure(PaymentDataLoadFailure.RequestFailed);
             });
         }
+#endif
     }
 
     public static void CancelPendingLoad()

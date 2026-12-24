@@ -409,7 +409,7 @@ public sealed class StaffAccountRuntime
         if (_mode == StaffAccountRuntimeMode.Unavailable) { error = "현재 공용/기존 직원 복원 근거가 없습니다."; return false; }
         try
         {
-            JObject fields = JObject.Parse(values.GetJson());
+            JObject fields = JObject.Parse(UserInfo.ParamJsonForApOrSdk(values));
             if (_mode == StaffAccountRuntimeMode.Legacy)
             {
                 if (fields.Property(GameDataRestoreContext.StaffAccountFieldName) == null) return true;
@@ -438,7 +438,7 @@ public sealed class StaffAccountRuntime
         { error = "현재 직원 복원 근거/저장 자료가 없습니다."; return false; }
         try
         {
-            JObject fields = JObject.Parse(payload.CreateParamCopy().GetJson());
+            JObject fields = JObject.Parse(UserInfo.ParamJsonForApOrSdk(payload.CreateParamCopy()));
             JProperty field = fields.Property(GameDataRestoreContext.StaffAccountFieldName);
             if (field == null) return true; // A genuine partial update does not overwrite common data.
             if (_mode != StaffAccountRuntimeMode.Common || field.Value.Type != JTokenType.String

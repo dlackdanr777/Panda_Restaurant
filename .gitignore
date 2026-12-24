@@ -71,3 +71,18 @@ crashlytics-build.properties
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
 Assets/Package/GooglePlayGamesPlugin-2.1.0.unitypackage.meta
+
+# Local QA builds, virtual-account saves and historical evidence (not source)
+/QABuilds/
+/QADiagnosticBuilds/
+/QAFixtureBuilds/
+/QARuns/
+/QASmokeRuns/
+/QASlots/
+/QAExports/
+/QAArchive/
+/Assets/QAGenerated/
+/Assets/QAGenerated.meta
+/Assets/Editor/PandaRestaurant/QABuildExclusions/
+/Assets/Editor/PandaRestaurant/QABuildExclusions.meta
+/Tools/QA/toolchain.local.json

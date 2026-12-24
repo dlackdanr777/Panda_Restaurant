@@ -51,6 +51,10 @@ public class UIMainChallenge : MobileUIView
     private ChallengeData _currentData;
     private Dictionary<int, RectTransform> _coinDic = new Dictionary<int, RectTransform>();
     private Dictionary<int, RectTransform> _diaDic = new Dictionary<int, RectTransform>();
+#if UNITY_EDITOR
+    private readonly Dictionary<int, ObjectPoolManager.ApLeaseToken> _apCoinLeases = new Dictionary<int, ObjectPoolManager.ApLeaseToken>();
+    private readonly Dictionary<int, ObjectPoolManager.ApLeaseToken> _apDiaLeases = new Dictionary<int, ObjectPoolManager.ApLeaseToken>();
+#endif
 
     public override void Init()
     {
@@ -228,26 +232,58 @@ public class UIMainChallenge : MobileUIView
         {
             int index = i;
             RectTransform coin = ObjectPoolManager.Instance.SpawnUICoin(_coinPos.transform.position, Quaternion.identity);
+#if UNITY_EDITOR
+            bool apVisual = CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+            ObjectPoolManager.ApLeaseToken apVisualLease = default;
+            if (apVisual && !ObjectPoolManager.TryCaptureApVisualCurrencyLease(coin, out apVisualLease))
+                throw new System.InvalidOperationException("AP UI currency callback lease is unavailable.");
+#endif
 
             int coinID = coin.GetInstanceID();
             _coinDic.Add(coinID, coin);
+#if UNITY_EDITOR
+            if (apVisual) _apCoinLeases.Add(coinID, apVisualLease);
+#endif
             Vector2 coinPos = UnityEngine.Random.insideUnitCircle * 300;
             coinPos = _coinPos.anchoredPosition + coinPos;
+#if UNITY_EDITOR
+            if (apVisual && !ObjectPoolManager.TryApproveApVisualParent(_coinParent, apVisualLease)) return;
+#endif
             coin.SetParent(_coinParent);
+#if UNITY_EDITOR
+            if (apVisual && !ObjectPoolManager.TryConfirmApVisualAttachment(coin, _coinParent, apVisualLease)) return;
+#endif
 
 
             coin.TweenAnchoredPosition(coinPos, 0.3f, Ease.InQuad).OnComplete(() =>
             {
+#if UNITY_EDITOR
+                if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(coin, apVisualLease)) return;
+#endif
                 float height = 100;
                 if (coin.anchoredPosition.y < 0)
                     height *= -1;
 
                 coin.TweenJump(_coinTargetPos.position, height, _coinDuration + time, _coinEase).OnComplete(() =>
                 {
+#if UNITY_EDITOR
+                    if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(coin, apVisualLease)) return;
+                    if (apVisual) _apCoinLeases.Remove(coinID);
+#endif
                     if (_coinDic.ContainsKey(coinID))
                         _coinDic.Remove(coinID);
 
+#if UNITY_EDITOR
+                    if (apVisual)
+                    {
+                        if (!ObjectPoolManager.TryReturnApVisualCurrency(coin, apVisualLease)) return;
+                    }
+                    else
+#endif
                     ObjectPoolManager.Instance.DespawnUICoin(coin);
+#if UNITY_EDITOR
+                    if (apVisual && !ObjectPoolManager.IsApLeaseOwnerActive(apVisualLease)) return;
+#endif
                     _uiMoney.StartAnime();
                 });
                 time += 0.03f;
@@ -264,25 +300,57 @@ public class UIMainChallenge : MobileUIView
         {
             int index = i;
             RectTransform dia = ObjectPoolManager.Instance.SpawnUIDia(_coinPos.transform.position, Quaternion.identity);
+#if UNITY_EDITOR
+            bool apVisual = CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+            ObjectPoolManager.ApLeaseToken apVisualLease = default;
+            if (apVisual && !ObjectPoolManager.TryCaptureApVisualCurrencyLease(dia, out apVisualLease))
+                throw new System.InvalidOperationException("AP UI currency callback lease is unavailable.");
+#endif
 
             int diaID = dia.GetInstanceID();
             _diaDic.Add(diaID, dia);
+#if UNITY_EDITOR
+            if (apVisual) _apDiaLeases.Add(diaID, apVisualLease);
+#endif
 
             Vector2 coinPos = UnityEngine.Random.insideUnitCircle * 300;
             coinPos = _coinPos.anchoredPosition + coinPos;
+#if UNITY_EDITOR
+            if (apVisual && !ObjectPoolManager.TryApproveApVisualParent(_coinParent, apVisualLease)) return;
+#endif
             dia.SetParent(_coinParent);
+#if UNITY_EDITOR
+            if (apVisual && !ObjectPoolManager.TryConfirmApVisualAttachment(dia, _coinParent, apVisualLease)) return;
+#endif
             dia.TweenAnchoredPosition(coinPos, 0.3f, Ease.InQuad).OnComplete(() =>
             {
+#if UNITY_EDITOR
+                if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(dia, apVisualLease)) return;
+#endif
                 float height = 100;
                 if (dia.anchoredPosition.y < 0)
                     height *= -1;
 
                 dia.TweenJump(_coinTargetDiaPos.position, height, _coinDuration + time, _coinEase).OnComplete(() =>
                 {
+#if UNITY_EDITOR
+                    if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(dia, apVisualLease)) return;
+                    if (apVisual) _apDiaLeases.Remove(diaID);
+#endif
                     if (_diaDic.ContainsKey(diaID))
                         _diaDic.Remove(diaID);
 
+#if UNITY_EDITOR
+                    if (apVisual)
+                    {
+                        if (!ObjectPoolManager.TryReturnApVisualCurrency(dia, apVisualLease)) return;
+                    }
+                    else
+#endif
                     ObjectPoolManager.Instance.DespawnUIDia(dia);
+#if UNITY_EDITOR
+                    if (apVisual && !ObjectPoolManager.IsApLeaseOwnerActive(apVisualLease)) return;
+#endif
                     _uiDia.StartAnime();
                 });
                 time += 0.03f;
@@ -335,9 +403,20 @@ public class UIMainChallenge : MobileUIView
             if (coin == null || pool == null)
                 continue;
 
+#if UNITY_EDITOR
+            if (_apCoinLeases.TryGetValue(coin.GetInstanceID(), out var apLease))
+            {
+                ObjectPoolManager.TryReturnApVisualCurrency(coin, apLease);
+                continue;
+            }
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) continue;
+#endif
             pool.DespawnUICoin(coin);
         }
         _coinDic.Clear();
+#if UNITY_EDITOR
+        _apCoinLeases.Clear();
+#endif
     }
 
 
@@ -349,8 +428,19 @@ public class UIMainChallenge : MobileUIView
             if (dia == null || pool == null)
                 continue;
 
+#if UNITY_EDITOR
+            if (_apDiaLeases.TryGetValue(dia.GetInstanceID(), out var apLease))
+            {
+                ObjectPoolManager.TryReturnApVisualCurrency(dia, apLease);
+                continue;
+            }
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired) continue;
+#endif
             pool.DespawnUIDia(dia);
         }
         _diaDic.Clear();
+#if UNITY_EDITOR
+        _apDiaLeases.Clear();
+#endif
     }
 }

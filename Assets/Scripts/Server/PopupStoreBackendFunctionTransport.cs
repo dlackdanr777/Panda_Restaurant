@@ -221,11 +221,18 @@ namespace Muks.BackEnd
 
         private static void InvokeSdk(string functionName, Param body, Action<NativeResponse> completed)
         {
+#if PANDA_QA_PLAYER
+            throw new InvalidOperationException("Online functions are unavailable in a QA Player.");
+#else
+#if UNITY_EDITOR
+            CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("PopupStore.Function.Invoke");
+#endif
             Backend.BFunc.InvokeFunction(functionName, body, reply =>
             {
                 try { completed(reply == null ? null : new NativeResponse(reply.IsSuccess(), reply.GetReturnValue())); }
                 catch { completed(null); }
             });
+#endif
         }
 
         private static IDisposable ScheduleTimeout(Action action, TimeSpan delay)

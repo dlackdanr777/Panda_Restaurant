@@ -18,6 +18,10 @@ namespace Muks.BackEnd
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void RegisterPopupStoreAccountFactory()
         {
+#if PANDA_QA_PLAYER
+            // Unsupported account-backed popup must not resolve a live bridge in a QA Player.
+            PopupStoreAccountPhaseBootstrap.BridgeFactory = popup => null;
+#else
             PopupStoreAccountPhaseBootstrap.BridgeFactory = popup =>
             {
 #if UNITY_EDITOR
@@ -32,6 +36,7 @@ namespace Muks.BackEnd
                     || !configuration.RewardTable.TryCreateSnapshot(out var policy, out _)) return null;
                 return _instance.CreatePopupStoreAccountBridge(profile, policy, configuration.DailyBusinessLimit);
             };
+#endif // PANDA_QA_PLAYER
         }
 
 #if UNITY_EDITOR
@@ -47,6 +52,10 @@ namespace Muks.BackEnd
         public PopupStoreGameDataAccountBridge CreatePopupStoreAccountBridge(PopupStorePhaseProfileSnapshot profile,
             PopupStoreRewardPolicySnapshot policy, int dailyLimit = 1)
         {
+#if PANDA_QA_PLAYER
+            // No transport resolution or fallback to account-backed state.
+            return null;
+#else
             if (dailyLimit < 1 || dailyLimit > PopupStoreGameDataRecord.MaximumDailyLimit) return null;
             if (profile == null || policy == null || policy.PolicyId != PopupStoreRewardTable.R1PolicyId
                 || !GameDataTransport.GameplaySaveAllowed || !EnsurePopupStoreAccountState(out var state)) return null;
@@ -54,11 +63,16 @@ namespace Muks.BackEnd
             _popupAccountBridge = new PopupStoreGameDataAccountBridge(state, profile, policy,
                 _popupAccountClock ?? (_popupAccountClock = new BackendPopupClock(this)), GetGameDataSaveCoordinator, dailyLimit);
             return _popupAccountBridge;
+#endif // PANDA_QA_PLAYER
         }
 
         private bool EnsurePopupStoreAccountState(out PopupStoreAccountBoundState state)
         {
             state = null;
+#if PANDA_QA_PLAYER
+            // No user journal or GameData transport access without a supported QA adapter.
+            return false;
+#else
             // Historical detached test owners also inject this boundary without the newer offline factory.
             // They must never acquire a production file journal as a side effect of unrelated tests.
             if (!(GameDataTransport is SdkGameDataBackendTransport)
@@ -77,6 +91,7 @@ namespace Muks.BackEnd
             _popupAccountState = state = new PopupStoreAccountBoundState(query, target, evidence.RawJson,
                 () => IsCurrentGameDataSaveSession(query, target), memory, journal);
             return true;
+#endif // PANDA_QA_PLAYER
         }
 
         private void InvalidatePopupStoreAccount()

@@ -147,9 +147,18 @@ public class UITip : MobileUIView
             {
                 int index = i;
                 RectTransform coin = ObjectPoolManager.Instance.SpawnUICoin(_coinPos.transform.position, Quaternion.identity);
+#if UNITY_EDITOR
+                bool apVisual = CustomerPartyManualPlayBootstrap.ApProtectionRequired;
+                ObjectPoolManager.ApLeaseToken apVisualLease = default;
+                if (apVisual && !ObjectPoolManager.TryCaptureApVisualCurrencyLease(coin, out apVisualLease))
+                    throw new System.InvalidOperationException("AP UI currency callback lease is unavailable.");
+#endif
                 Vector2 coinPos = UnityEngine.Random.insideUnitCircle * 300;
                 coin.TweenAnchoredPosition(coinPos, 0.4f, Ease.InQuad).OnComplete(() =>
                 {
+#if UNITY_EDITOR
+                    if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(coin, apVisualLease)) return;
+#endif
                     float height = 100;
                     if (coin.anchoredPosition.y < 0)
                         height *= -1;
@@ -157,8 +166,21 @@ public class UITip : MobileUIView
                     coin.TweenJump(_coinTargetPos.position, height, _coinDuration + time, _coinEase).OnComplete(() =>
                     {
 
+#if UNITY_EDITOR
+                        if (apVisual)
+                        {
+                            if (!ObjectPoolManager.TryReturnApVisualCurrency(coin, apVisualLease)) return;
+                        }
+                        else
+#endif
                         ObjectPoolManager.Instance.DespawnUICoin(coin);
+#if UNITY_EDITOR
+                        if (apVisual && !ObjectPoolManager.IsApLeaseOwnerActive(apVisualLease)) return;
+#endif
                         _uiMoney.StartAnime();
+#if UNITY_EDITOR
+                        if (apVisual && !ObjectPoolManager.IsApLeaseOwnerActive(apVisualLease)) return;
+#endif
                         if (index == cnt - 1)
                         {
                             _dontTouchArea.gameObject.SetActive(false);

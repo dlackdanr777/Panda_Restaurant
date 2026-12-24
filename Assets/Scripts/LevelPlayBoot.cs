@@ -1,3 +1,16 @@
+#if PANDA_QA_PLAYER
+using UnityEngine;
+
+// This entire project is a QA-only copy. Advertising initialization is absent;
+// the existing .meta GUID is retained so serialized scene references resolve.
+// This stub does not establish that other SDK/plugin entry points are safe.
+public sealed class LevelPlayBoot : MonoBehaviour
+{
+    public static LevelPlayBoot Instance => null;
+    public void EnsureInitialized() { }
+}
+
+#else
 using System.Collections;
 using Unity.Services.LevelPlay;
 using UnityEngine;
@@ -34,6 +47,7 @@ public sealed class LevelPlayBoot : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (CustomerPartyManualPlayBootstrap.BlockExternalStartup) { enabled = false; return; }
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("LevelPlayBoot.Awake");
 #endif
         if (Instance != null && Instance != this)
         {
@@ -82,6 +96,7 @@ public sealed class LevelPlayBoot : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (CustomerPartyManualPlayBootstrap.BlockExternalStartup) return;
+        CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("LevelPlayBoot.EnsureInitialized");
 #endif
         if (_initialized || _initializing) return;
 
@@ -201,3 +216,5 @@ public sealed class LevelPlayBoot : MonoBehaviour
         Instance = null;
     }
 }
+
+#endif

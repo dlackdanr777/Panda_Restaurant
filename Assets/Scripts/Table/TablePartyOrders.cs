@@ -209,7 +209,14 @@ public partial class TableManager
         }
         try { customer.StopMove(); } catch (Exception error) { batch.LastDiagnostic = error.ToString(); }
         try { customer.StopAnger(); } catch (Exception error) { batch.LastDiagnostic = error.ToString(); }
-        try { ObjectPoolManager.Instance.DespawnNormalCustomer(customer); }
+        try {
+#if UNITY_EDITOR
+            if (CustomerPartyManualPlayBootstrap.ApProtectionRequired)
+                ObjectPoolManager.ReturnApCustomerAtValidatedBoundary(customer);
+            else
+#endif
+            ObjectPoolManager.Instance.DespawnNormalCustomer(customer);
+        }
         catch (Exception error) { batch.LastDiagnostic = error.ToString(); }
 
         if (!batch.IsCurrent || batch.Use.SettlementCompleted) return;

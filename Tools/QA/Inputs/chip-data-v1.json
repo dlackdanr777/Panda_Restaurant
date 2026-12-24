@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "recordClass": "DIAGNOSTIC",
+  "changeKind": "DATA_V1",
+  "description": "Controlled current-format catalog input; source TABLE01_01 CSV price 500G, diagnostic memory price 650G. Goal and preparation products retained.",
+  "furniturePrices": {
+    "TABLE01_01": 650
+  },
+  "furnitureIds": [
+    "WALLPAPER01",
+    "TABLE01_01",
+    "TABLE01_02",
+    "TABLE01_03"
+  ]
+}
