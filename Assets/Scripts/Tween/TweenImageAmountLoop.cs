@@ -17,26 +17,55 @@ public class TweenImageAmountLoop : MonoBehaviour
 
     [Space]
     [SerializeField] private float _loopDuration;
-    private TweenData _tweenData;
+    private TweenImageFillAmount _tweenData;
+    private int _playVersion;
 
     public void OnEnable()
     {
-        _target.TweenStop();
+        if (!_target)
+            return;
+
         _target.fillAmount = _startValue;
-        Invoke("TweenStart", _startDelay);
+        Invoke(nameof(TweenStart), _startDelay);
     }
 
     private void TweenStart()
     {
-        if (!_target.gameObject.activeInHierarchy)
+        QueueCycle(_playVersion);
+    }
+
+    private bool IsCurrent(int playVersion)
+    {
+        return this && isActiveAndEnabled && playVersion == _playVersion &&
+            _target && _target.gameObject.activeInHierarchy;
+    }
+
+    private void QueueCycle(int playVersion)
+    {
+        if (!IsCurrent(playVersion))
             return;
 
-        _target.fillAmount = _startValue;
-        _tweenData = _target.TweenFillAmount(_targetValue, _duration, _ease);
-        _tweenData.OnComplete(() =>
+        _tweenData = _target.TweenOwnedFillAmount(_tweenData, _targetValue, _duration, _ease);
+        _tweenData.OnStart(() =>
         {
-            _tweenData = _target.TweenFillAmount(_targetValue, _loopDuration, _ease);
-            _tweenData.OnComplete(TweenStart);
+            if (IsCurrent(playVersion))
+                _target.fillAmount = _startValue;
         });
+        _target.TweenOwnedFillAmount(_tweenData, _targetValue, _loopDuration, _ease)
+            .OnComplete(() => QueueCycle(playVersion));
+    }
+
+    private void OnDisable()
+    {
+        ++_playVersion;
+        CancelInvoke(nameof(TweenStart));
+        if (_tweenData)
+            _tweenData.Clear();
+    }
+
+    private void OnDestroy()
+    {
+        if (_tweenData)
+            Destroy(_tweenData);
     }
 }

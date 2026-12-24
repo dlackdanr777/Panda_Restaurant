@@ -598,7 +598,7 @@ internal sealed partial class EnhancementFairyStage1Host : IDisposable
             if (frame == puffFrame)
             {
                 Assert.That(puff.sprite, Is.Not.Null, "The actual production puff asset must be connected");
-                Assert.That(puff.enabled, Is.True);
+                Assert.That(puff.enabled, Is.True, $"frame={frame} elapsed={Habitat.BirthElapsed} reveal={revealAt} active={Habitat.ActiveBirthCount} birth={birthPosition} current={Habitat.GetBirthPosition(brain.ItemId)}");
                 Capture("stage1-birth-peak.png");
                 File.WriteAllText(Path.Combine(EvidenceDirectory, "birth-visual-state.txt"),
                     "puff=" + puff.sprite.name + "; bounds=" + puff.bounds + "; color=" + puff.color

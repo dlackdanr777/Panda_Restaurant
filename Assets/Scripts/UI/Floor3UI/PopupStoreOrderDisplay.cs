@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -29,6 +30,7 @@ public sealed class PopupStoreOrderCustomerVisual
 [DisallowMultipleComponent]
 public sealed class PopupStoreOrderDisplay : MonoBehaviour
 {
+    private static readonly ProfilerMarker RefreshMarker = new ProfilerMarker("PopupStore.OrderDisplay.Refresh");
     [SerializeField] private PopupStoreMaterialCatalog _catalog;
     [SerializeField] private PopupStoreOrderSlot[] _slots = new PopupStoreOrderSlot[3];
     [SerializeField] private PopupStoreOrderCustomerVisual[] _customerVisuals = Array.Empty<PopupStoreOrderCustomerVisual>();
@@ -369,13 +371,18 @@ public sealed class PopupStoreOrderDisplay : MonoBehaviour
             || counter.GetComponentInParent<UIPopupStore>(true) != popup)
             return PopupStoreExactMatchResult.Empty;
 
-        var available = new IReadOnlyList<PopupStoreMaterialEntry>[_displayedMaterials.Length];
-        for (int i = 0; i < available.Length; i++) available[i] = GetDisplayedMaterials(i);
-        var slots = PopupStoreUnorderedOrderMatch.FindExactSlots(_catalog, available, counter.Materials);
-        if (slots.Count == 0) return PopupStoreExactMatchResult.Empty;
-        var candidates = new PopupStoreExactOrderCandidate[slots.Count];
-        for (int i = 0; i < slots.Count; i++)
-            candidates[i] = new PopupStoreExactOrderCandidate(slots[i], _displayedCustomerIds[slots[i]], _displayedOrderIds[slots[i]]);
+        var materials = counter.Materials;
+        if (_displayedMaterials.Length == 0 || _displayedMaterials.Length > 3
+            || materials.Count < 3 || materials.Count > 5 || _catalog == null
+            || !_catalog.TryGetRegisteredKinds(out var registered)) return PopupStoreExactMatchResult.Empty;
+        List<PopupStoreExactOrderCandidate> candidates = null;
+        for (int i = 0; i < _displayedMaterials.Length; i++)
+            if (PopupStoreUnorderedOrderMatch.MatchesRegisteredOrder(registered, GetDisplayedMaterials(i), materials))
+            {
+                if (candidates == null) candidates = new List<PopupStoreExactOrderCandidate>(3);
+                candidates.Add(new PopupStoreExactOrderCandidate(i, _displayedCustomerIds[i], _displayedOrderIds[i]));
+            }
+        if (candidates == null) return PopupStoreExactMatchResult.Empty;
         return new PopupStoreExactMatchResult(candidates);
     }
 
@@ -567,6 +574,7 @@ public sealed class PopupStoreOrderDisplay : MonoBehaviour
 
     public bool Refresh()
     {
+        using var marker = RefreshMarker.Auto();
         if (_packingLocked) return IsReady;
         IsReady = false;
         DisplayedCount = 0;

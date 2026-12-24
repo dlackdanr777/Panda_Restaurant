@@ -137,16 +137,124 @@ namespace Muks.BackEnd
             Application.Quit();
         }
 
-        private static bool IsExpiredRefreshResponse(BackendReturnObject response)
+        private ResumeTokenCheck _resumeTokenCheck;
+
+        private void PollResumeTokenCheck() => _resumeTokenCheck?.Poll();
+        private void CancelResumeTokenCheck() => _resumeTokenCheck?.Dispose();
+
+        private (string Account, long Generation) ResumeSession()
         {
-            if (response == null) return false;
-            string status = response.GetStatusCode();
-            string error = response.GetErrorCode();
-            string message = response.GetMessage() ?? string.Empty;
-            return (status == "401" && error == "BadUnauthorizedException"
+            if (_destroyCleanupDone || !ReferenceEquals(this, _instance) || !_isLogin || IsSessionExpiryBlocked
+                || _authenticationInFlight != null || !GameDataTransport.LoggedIn) return default;
+            return (GameDataTransport.AccountInDate, AuthenticationGeneration);
+        }
+
+        private static void SendResumeRequest(bool refresh, Action<ResumeTokenCheck.Result> receive)
+        {
+            void Complete(BackendReturnObject response)
+            {
+                if (response == null || response.IsSuccess()) receive(ResumeTokenCheck.Result.Done);
+                else receive(ResumeTokenCheck.Classify(response.GetStatusCode(), response.GetErrorCode(),
+                    response.GetMessage(), response.IsBadAccessTokenError()));
+            }
+
+            // HandleError can perform a synchronous refresh; resume never goes through it.
+            if (refresh) Backend.BMember.RefreshTheBackendToken(bro => Complete(bro));
+            else Backend.BMember.GetUserInfo(bro => Complete(bro));
+        }
+
+        private static bool IsExpiredRefreshResponse(BackendReturnObject response)
+            => response != null && ResumeTokenCheck.Classify(response.GetStatusCode(), response.GetErrorCode(),
+                response.GetMessage(), false) == ResumeTokenCheck.Result.RefreshExpired;
+    }
+
+    internal sealed class ResumeTokenCheck : IDisposable
+    {
+        internal enum Result { Waiting, Done, NeedsRefresh, RefreshExpired }
+
+        internal static Result Classify(string status, string error, string message, bool badAccessToken)
+        {
+            message ??= string.Empty;
+            if ((status == "401" && error == "BadUnauthorizedException"
                     && (message == "bad refreshToken" || message.StartsWith("bad refreshToken,", StringComparison.Ordinal)))
                 || (status == "410" && error == "GoneResourceException"
-                    && (message == "Gone expired refreshToken" || message.StartsWith("Gone expired refreshToken,", StringComparison.Ordinal)));
+                    && (message == "Gone expired refreshToken" || message.StartsWith("Gone expired refreshToken,", StringComparison.Ordinal))))
+                return Result.RefreshExpired;
+            if (status == "401" && !message.Contains("GPGS2")
+                && (error == "BadUnauthorizedException" || error == "UnauthorizedSessionException" || badAccessToken))
+                return Result.NeedsRefresh;
+            return Result.Done;
+        }
+
+        // Each dispatch gets a unique mailbox. A worker callback never touches Unity or another generation.
+        private sealed class Request
+        {
+            internal (string Account, long Generation) Session;
+            internal bool Refresh;
+            internal double Deadline;
+            private int _result;
+            internal Result Response => (Result)Volatile.Read(ref _result);
+            internal void Receive(Result result) => Interlocked.CompareExchange(ref _result, (int)result, 0);
+        }
+
+        private readonly Func<double> _clock;
+        private readonly Func<(string Account, long Generation)> _session;
+        private readonly Action<bool, Action<Result>> _send;
+        private readonly Action _expire;
+        private Request _pending;
+        private bool _disposed;
+
+        internal ResumeTokenCheck(Func<double> clock, Func<(string Account, long Generation)> session,
+            Action<bool, Action<Result>> send, Action expire)
+        {
+            _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+            _session = session ?? throw new ArgumentNullException(nameof(session));
+            _send = send ?? throw new ArgumentNullException(nameof(send));
+            _expire = expire ?? throw new ArgumentNullException(nameof(expire));
+        }
+
+        internal void Start(bool adPlaying)
+        {
+            if (_disposed || adPlaying) return;
+            var session = _session();
+            if (_pending != null && _pending.Session == session && _clock() < _pending.Deadline) return;
+            _pending = null;
+            if (!string.IsNullOrEmpty(session.Account)) Dispatch(session, false);
+        }
+
+        private void Dispatch((string Account, long Generation) session, bool refresh)
+        {
+            var request = new Request { Session = session, Refresh = refresh, Deadline = _clock() + 10d };
+            _pending = request;
+            try { _send(refresh, request.Receive); }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[BackendManager] 복귀 인증 요청 시작 실패: " + ex.GetType().Name);
+                request.Receive(Result.Done);
+            }
+        }
+
+        internal void Poll()
+        {
+            var request = _pending;
+            if (request == null) return;
+            if (_clock() >= request.Deadline)
+            {
+                _pending = null;
+                return;
+            }
+            var response = request.Response;
+            if (response == Result.Waiting) return;
+            _pending = null;
+            if (request.Session != _session()) return;
+            if (!request.Refresh && response == Result.NeedsRefresh) Dispatch(request.Session, true);
+            else if (request.Refresh && response == Result.RefreshExpired) _expire();
+        }
+
+        public void Dispose()
+        {
+            _disposed = true;
+            _pending = null;
         }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Muks.MobileUI;
 using Muks.UI;
+using Unity.Profiling;
 using UnityEngine;
 
 /// <summary>Replaces a retired local popup graph with the authored prefab. No account or reward authority.</summary>
@@ -9,6 +10,7 @@ using UnityEngine;
 public sealed class PopupStoreSessionLifetime : MonoBehaviour
 {
     private const string PrefabResource = "UI/PopupStore/UIPopupStore";
+    private static readonly ProfilerMarker PrepareMarker = new ProfilerMarker("PopupStore.SessionLifetime.Prepare");
     [SerializeField] private PopupStoreBusinessClock _clock;
     [SerializeField] private PopupStoreGradeSession _grade;
     [SerializeField] private PopupStoreMaterialCatalog _catalog;
@@ -49,6 +51,7 @@ public sealed class PopupStoreSessionLifetime : MonoBehaviour
     /// <summary>Called by the existing map before Push. A continuing view is unchanged; a retired one is replaced once.</summary>
     public bool TryPrepareForEntry(out UIPopupStore ready)
     {
+        using var marker = PrepareMarker.Auto();
         ready = null;
         var owner = GetComponent<UIPopupStore>();
         if (_preparing || owner == null || owner.IsClosing) return false;

@@ -167,7 +167,9 @@ namespace Muks.WeightedRandom
 
 
         /// <summary> 아이템 리스트에서 랜덤으로 아이템을 뽑아 반환 </summary>
-        public T GetRamdomItem()
+        public T GetRamdomItem() => GetRamdomItem(null);
+
+        internal T GetRamdomItem(List<KeyValuePair<T, float>> scratch)
         {
             //딕셔너리에 들어있는 아이템 갯수가 0이하면 리턴
             if (_itemDic.Count <= 0)
@@ -177,8 +179,28 @@ namespace Muks.WeightedRandom
             }
 
             //가중치 순으로 내림차순 정렬
-            _itemDic = _itemDic.OrderByDescending(x => x.Value).ToDictionary(x => x.Key, x=> x.Value);
+            if (scratch == null)
+                _itemDic = _itemDic.OrderByDescending(x => x.Value).ToDictionary(x => x.Key, x=> x.Value);
+            else SortForDraw(scratch);
+            return DrawSortedItem();
+        }
 
+        // Small transient spawn tables only. Preserve stable ties and the exact floating-point summation order.
+        internal void SortForDraw(List<KeyValuePair<T, float>> scratch)
+        {
+            scratch.Clear();
+            foreach (var pair in _itemDic)
+            {
+                int index = scratch.Count;
+                while (index > 0 && scratch[index - 1].Value.CompareTo(pair.Value) < 0) index--;
+                scratch.Insert(index, pair);
+            }
+            _itemDic.Clear();
+            foreach (var pair in scratch) _itemDic.Add(pair.Key, pair.Value);
+        }
+
+        private T DrawSortedItem()
+        {
             //총 가중치를 가져온다.
             float totalWeight = TotalWeight();
             float weight = 0;

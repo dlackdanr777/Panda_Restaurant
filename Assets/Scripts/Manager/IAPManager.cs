@@ -21,57 +21,33 @@ public sealed class IAPManager : MonoBehaviour
 #else
 using BackEnd;
 using Muks.BackEnd;
+using Muks.PathFinding;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
+using System.Security.Cryptography;
+using System.Text;
 using UnityEngine;
 using UnityEngine.Purchasing;
 
-/// <summary>
-/// Unity IAP v5 + 뒤끝 영수증 검증 매니저
-///
-/// [구매 흐름]
-/// 1. UIPaymentSlot 버튼 클릭
-/// 2. IAPManager.BuyProduct(productId, onSuccess) 호출
-/// 3. Google Play 결제창
-/// 4. OnPurchasePending 콜백 → 뒤끝 서버 영수증 검증
-/// 5. 검증 성공 → onSuccess(diaAmount) → UIPayment.AddDia()
-///
-/// [에디터 테스트]
-/// - 에디터에서 버튼 클릭 시 실제 결제 없이 즉시 다이아 지급
-///
-/// [사전 설정]
-/// - Google Play Console에 상품 ID 등록 (소비성 상품)
-/// - 뒤끝 콘솔 > 결제 > 구글 영수증 검증 활성화
-/// </summary>
 public class IAPManager : MonoBehaviour
 {
     public static IAPManager Instance { get; private set; }
+    public static readonly IReadOnlyDictionary<string, int> ProductDiaMap = IapPurchaseFlow.ProductDiaMap;
 
-    // ─────────────────────────────────────────
-    // Google Play 상품 ID → 다이아 수량 매핑
-    // ─────────────────────────────────────────
-    public static readonly Dictionary<string, int> ProductDiaMap = new Dictionary<string, int>
-    {
-        { "dia_12",  12  },   // ₩1,100
-        { "dia_65",  65  },   // ₩5,500
-        { "dia_140", 140 },   // ₩11,000
-        { "dia_450", 450 },   // ₩33,000
-        { "dia_800", 800 },   // ₩55,000
-    };
-
+    // Only digests, never receipts. Not a durable server transaction ledger.
+    private static readonly HashSet<string> AttemptedTransactions = new HashSet<string>();
+    private readonly IapPurchaseFlow _flow = new IapPurchaseFlow(AttemptedTransactions,
+        () => Time.realtimeSinceStartupAsDouble, Debug.LogWarning);
     private StoreController _storeController;
-    private Action<int> _onPurchaseSuccess;
-    private bool _isPurchasing;
-
     public bool IsInitialized { get; private set; }
-
-    // ─────────────────────────────────────────
-    #region 초기화
 
     private void Awake()
     {
+#if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.BlockExternalStartup) { enabled = false; return; }
+#endif
         if (Instance != null) { Destroy(gameObject); return; }
         Instance = this;
         DontDestroyOnLoad(gameObject);
@@ -79,55 +55,56 @@ public class IAPManager : MonoBehaviour
 
     private async void Start()
     {
-#if !UNITY_EDITOR
-        await InitializeIAP();
-#else
-        Debug.Log("[IAPManager] 에디터 모드: IAP 초기화 생략");
+        if (Instance != this || _storeController != null || IsInitialized) return;
+#if UNITY_EDITOR
         IsInitialized = true;
-        await Task.CompletedTask;
+        await System.Threading.Tasks.Task.CompletedTask;
+#else
+        try
+        {
+            var store = _storeController = UnityIAPServices.StoreController();
+            store.OnPurchasePending += OnPurchasePending;
+            store.OnPurchaseConfirmed += OnPurchaseConfirmed;
+            store.OnPurchaseFailed += OnPurchaseFailed;
+            store.OnProductsFetched += OnProductsFetched;
+            store.OnProductsFetchFailed += OnProductsFetchFailed;
+            await store.Connect();
+            if (this == null || Instance != this || store != _storeController) return;
+            store.FetchProducts(ProductDiaMap.Keys.Select(id => new ProductDefinition(id, ProductType.Consumable)).ToList());
+        }
+        catch (Exception) { Debug.LogWarning("[IAPManager] 결제 서비스 초기화 실패"); }
 #endif
     }
 
-    private async Task InitializeIAP()
+    private void OnDestroy()
     {
-        _storeController = UnityIAPServices.StoreController();
-
-        // 구매 이벤트 핸들러 등록
-        _storeController.OnPurchasePending += OnPurchasePending;
-        _storeController.OnPurchaseFailed  += OnPurchaseFailed;
-
-        // 스토어 연결
-        await _storeController.Connect();
-
-        // 상품 목록 등록
-        _storeController.OnProductsFetched     += OnProductsFetched;
-        _storeController.OnProductsFetchFailed += OnProductsFetchFailed;
-
-        var products = new List<ProductDefinition>();
-        foreach (var kv in ProductDiaMap)
-            products.Add(new ProductDefinition(kv.Key, ProductType.Consumable));
-
-        _storeController.FetchProducts(products);
+        _flow.Cancel();
+        if (ReferenceEquals(Instance, this)) Instance = null;
+        IsInitialized = false;
+        if (_storeController == null) return;
+        _storeController.OnPurchasePending -= OnPurchasePending;
+        _storeController.OnPurchaseConfirmed -= OnPurchaseConfirmed;
+        _storeController.OnPurchaseFailed -= OnPurchaseFailed;
+        _storeController.OnProductsFetched -= OnProductsFetched;
+        _storeController.OnProductsFetchFailed -= OnProductsFetchFailed;
+        _storeController = null;
     }
 
     private void OnProductsFetched(List<Product> products)
     {
+        if (Instance != this || IsInitialized || products == null || products.Count == 0) return;
         IsInitialized = true;
         _storeController.FetchPurchases();
-        Debug.Log($"[IAPManager] IAP 초기화 완료 (상품 {products.Count}개)");
     }
 
-    private void OnProductsFetchFailed(ProductFetchFailed failure)
+    private void OnProductsFetchFailed(ProductFetchFailed failure) => Debug.LogWarning("[IAPManager] 상품 목록 로드 실패");
+
+    private void Update()
     {
-        Debug.LogError($"[IAPManager] 상품 목록 로드 실패: {failure}");
+        if (_flow.Expire()) Debug.LogWarning("[IAPManager] 결제 응답 미확인 또는 세션 변경");
+        else _flow.PollSave();
     }
 
-    #endregion
-
-    // ─────────────────────────────────────────
-    #region 구매 요청
-
-    /// <summary>특정 상품 구매를 시작합니다. 검증 성공 시 onSuccess(diaAmount)가 호출됩니다.</summary>
     public void BuyProduct(string productId, Action<int> onSuccess)
     {
 #if UNITY_EDITOR
@@ -135,201 +112,277 @@ public class IAPManager : MonoBehaviour
         // simulated purchase reward as if a real payment succeeded.
         CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("IAPManager.BuyProduct");
 #endif
-        if (BackendManager.IsSessionExpired) return;
-#if UNITY_EDITOR
-        if (EditorAccountSafety.DebugActionsBlocked) return;
-        // ── 에디터 테스트 모드 ─────────────────────────────────
-        // 실제 결제 없이 즉시 다이아 지급
-        if (ProductDiaMap.TryGetValue(productId, out int testDia))
-        {
-            Debug.Log($"[IAPManager][에디터] 테스트 구매: {productId} → 다이아 {testDia}");
-            onSuccess?.Invoke(testDia);
-        }
-        else
-        {
-            Debug.LogError($"[IAPManager][에디터] 알 수 없는 상품 ID: {productId}");
-        }
-#else
+        if (BackendManager.IsSessionExpired || Instance != this || string.IsNullOrEmpty(productId)
+            || !ProductDiaMap.TryGetValue(productId, out int amount)) return;
         if (!IsInitialized)
         {
-            Debug.LogError("[IAPManager] IAP가 초기화되지 않았습니다.");
             PopupManager.Instance?.ShowDisplayText("결제 서비스를 불러오는 중입니다. 잠시 후 다시 시도해주세요.");
             return;
         }
-
-        if (_isPurchasing)
-        {
-            Debug.LogWarning("[IAPManager] 이미 결제 진행 중입니다.");
-            PopupManager.Instance?.ShowDisplayText("이미 결제가 진행 중입니다.");
-            return;
-        }
-
-        _isPurchasing = true;
-        _onPurchaseSuccess = onSuccess;
-        var product  = _storeController.GetProducts().FirstOrDefault(p => p.definition.id == productId);
-        if (product == null)
-        {
-            Debug.LogError($"[IAPManager] 상품을 찾을 수 없습니다: {productId}");
-            _onPurchaseSuccess = null;
-            return;
-        }
-        _storeController.Purchase(new Cart(new CartItem(product)));
-        Debug.Log($"[IAPManager] 구매 요청: {productId}");
-#endif
-    }
-
-    #endregion
-
-    // ─────────────────────────────────────────
-    #region 구매 결과 처리
-
-    private void OnPurchasePending(PendingOrder pendingOrder)
-    {
-        if (BackendManager.IsSessionExpired) return;
-        var purchasedInfo = pendingOrder.Info.PurchasedProductInfo;
-        if (purchasedInfo == null || purchasedInfo.Count == 0)
-        {
-            Debug.LogError("[IAPManager] PurchasedProductInfo가 비어있습니다.");
-            _storeController.ConfirmPurchase(pendingOrder);
-            return;
-        }
-
-        string productId = purchasedInfo[0].productId;
-        string receipt   = pendingOrder.Info.Receipt;
-
-        Debug.Log($"[IAPManager] 구매 완료, 영수증 검증 시작: {productId}");
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        // 에디터 테스트용 — 실기기 로그에서 아래 줄을 복사해 Inspector _testReceipt에 붙여넣으세요
-        Debug.Log($"[IAPManager][영수증 RAW] {receipt}");
-#endif
-        ValidateWithBackend(productId, receipt, pendingOrder);
-    }
-
-    private void OnPurchaseFailed(FailedOrder failedOrder)
-    {
-        Debug.LogError($"[IAPManager] 구매 실패: {failedOrder.FailureReason}");
-        _isPurchasing = false;
-        _onPurchaseSuccess = null;
-    }
-
-    #endregion
-
-    // ─────────────────────────────────────────
-    #region 뒤끝 영수증 검증
-
-    private void ValidateWithBackend(string productId, string receipt, PendingOrder pendingOrder)
-    {
-        BackendManager.Instance.ProcessBackendAPI(
-            "구글 영수증 검증",
-            callback => Backend.Receipt.IsValidateGooglePurchase(receipt, productId, bro => callback(bro)),
-            bro =>
-            {
-                Debug.Log($"[IAPManager] 뒤끝 영수증 검증 성공: {productId}");
-
-                if (ProductDiaMap.TryGetValue(productId, out int diaAmount))
-                {
-                    _onPurchaseSuccess?.Invoke(diaAmount);
-                    Debug.Log($"[IAPManager] 다이아 {diaAmount} 지급");
-                }
-                else
-                {
-                    Debug.LogError($"[IAPManager] 다이아 매핑 없음: {productId}");
-                }
-
-                _isPurchasing = false;
-                _onPurchaseSuccess = null;
-                _storeController.ConfirmPurchase(pendingOrder);
-            },
-            state =>
-            {
-                Debug.LogError($"[IAPManager] 뒤끝 영수증 검증 실패: {state}");
-                // 서버 장애 또는 네트워크 오류 가능성이 있으므로 ConfirmPurchase하지 않습니다.
-                // 다음 실행 시 FetchPurchases()가 pending order를 다시 처리합니다.
-                PopupManager.Instance?.ShowDisplayText("결제 검증에 실패했습니다. 네트워크 확인 후 재시도해주세요.");
-                _isPurchasing = false;
-                _onPurchaseSuccess = null;
-            },
-            maxRetries: 3,
-            usePopup: false
-        );
-    }
-
-    #endregion
-
-    // ─────────────────────────────────────────
-    #region 에디터 영수증 검증 테스트
-
 #if UNITY_EDITOR
-    [Header("에디터 영수증 검증 테스트")]
-    [Tooltip("실기기 로그에서 복사한 영수증 JSON 붙여넣기\n" +
-             "Unity IAP 래핑 형식({\"Store\":\"GooglePlay\",...}) 또는\n" +
-             "purchaseData JSON({\"orderId\":...}) 모두 지원합니다.")]
-    [SerializeField, TextArea(3, 8)] private string _testReceipt;
-    [SerializeField] private string _testProductId = "dia_12";
+        if (EditorAccountSafety.DebugActionsBlocked) return;
+        UserInfo.AddDia(amount);
+        GameManager.Instance.SaveGameData();
+        var editorOwner = BackendManager.ExistingInstance;
+        var editorSession = editorOwner?.CaptureWriteSession();
+        if (editorSession != null) PaymentInfo.RecordIapAsync(editorOwner, amount, editorSession);
+        onSuccess?.Invoke(amount);
+#else
+        var backend = BackendManager.ExistingInstance;
+        var dispatcher = MainThreadDispatcher.Instance;
+        if (dispatcher == null || backend == null || !backend.CanSaveLegacyGameData
+            || !UserInfo.IsFirstTutorialClear || UserInfo.IsTutorialStart) return;
+        var session = backend.CaptureWriteSession();
+        string owner = Backend.UserInDate;
+        if (session == null || string.IsNullOrWhiteSpace(owner)) return;
+        string account = IapPurchaseFlow.Digest(owner);
+        bool Current() => this != null && Instance == this && backend != null && BackendManager.ExistingInstance == backend
+            && !BackendManager.IsSessionExpired && Backend.IsLogin && session() && Backend.UserInDate == owner;
 
-    [Serializable] private class _IAPReceiptWrapper { public string Store; public string Payload; }
-    [Serializable] private class _GooglePlayPayload  { public string json; }
+        if (!_flow.Begin(productId, account, Current, () =>
+        {
+            var product = _storeController.GetProducts().FirstOrDefault(p => p?.definition?.id == productId
+                && p.definition.storeSpecificId == productId && p.availableToPurchase);
+            return product == null ? null : new Cart(new CartItem(product));
+        }, (cart, profile) =>
+        {
+            var google = _storeController.GooglePlayStoreExtendedService;
+            google.SetObfuscatedAccountId(account);
+            google.SetObfuscatedProfileId(profile);
+            _storeController.Purchase((ICart)cart);
+        }, (id, token, done) =>
+        {
+            // SDK 5.15: productId, purchaseToken, receiptDescription, callback. Never retry an ambiguous result.
+            Backend.Receipt.IsValidateGooglePurchase(id, token, "", bro =>
+                dispatcher.Enqueue(() => done(bro != null && bro.IsSuccess())));
+        }, () => backend.CanSaveLegacyGameData && UserInfo.IsFirstTutorialClear && !UserInfo.IsTutorialStart,
+        UserInfo.AddDia, () => backend.RequestGameDataAutosave(requireGameplay: true), dia =>
+        {
+            PaymentInfo.RecordIapAsync(backend, dia, Current);
+            if (Current()) onSuccess?.Invoke(dia);
+        }))
+            PopupManager.Instance?.ShowDisplayText("결제를 시작할 수 없습니다. 잠시 후 다시 시도해주세요.");
+#endif
+    }
 
-    /// <summary>
-    /// Unity IAP 래핑 영수증이면 내부 purchaseData(json 필드)를 추출하고,
-    /// 이미 raw purchaseData이면 그대로 반환합니다.
-    /// </summary>
-    private string ExtractPurchaseData(string receipt)
+    private static string SingleProduct(Order order)
     {
+        var products = order?.Info?.PurchasedProductInfo;
+        var items = order?.CartOrdered?.Items();
+        if (products == null || products.Count != 1 || products[0] == null
+            || items == null || items.Count != 1 || items[0]?.Quantity != 1
+            || items[0].Product?.definition?.id != products[0].productId) return null;
+        return products[0].productId;
+    }
+
+    private void OnPurchasePending(PendingOrder order)
+    {
+        var info = order?.Info;
+        if (Instance != this || info == null) return;
+        _flow.Pending(SingleProduct(order), info.TransactionID, info.Receipt,
+            info.Google?.ObfuscatedAccountId, info.Google?.ObfuscatedProfileId, () => _storeController.ConfirmPurchase(order));
+    }
+
+    private void OnPurchaseConfirmed(Order order)
+    {
+        var info = order?.Info;
+        if (Instance != this || info == null || !(order is ConfirmedOrder || order is FailedOrder)) return;
+        _flow.Confirmation(SingleProduct(order), info.TransactionID, info.Google?.ObfuscatedAccountId,
+            info.Google?.ObfuscatedProfileId, order is ConfirmedOrder);
+    }
+
+    private void OnPurchaseFailed(FailedOrder order) => _flow.Fail(order?.CartOrdered);
+}
+
+// Only the main thread enters this state machine. Each callback retains its own request identity.
+internal sealed class IapPurchaseFlow
+{
+    internal static readonly IReadOnlyDictionary<string, int> ProductDiaMap = new Dictionary<string, int>
+    {
+        { "dia_12", 12 }, { "dia_65", 65 }, { "dia_140", 140 },
+        { "dia_450", 450 }, { "dia_800", 800 }
+    };
+
+    private enum Step { Store, Verify, Save, Confirm }
+    private sealed class Request
+    {
+        internal string Product, Account, Profile, Transaction;
+        internal int Amount;
+        internal object Cart;
+        internal Func<bool> Current, CanGrant;
+        internal Action<string, string, Action<bool>> Verify;
+        internal Action<int> Grant, Present;
+        internal Func<GameDataSaveRequest> Save;
+        internal GameDataSaveRequest Ticket;
+        internal Action Confirm;
+        internal double Deadline;
+        internal Step Step;
+    }
+
+    private readonly HashSet<string> _attempted;
+    private readonly Func<double> _now;
+    private readonly Action<string> _warn;
+    private Request _active;
+    internal bool Busy => _active != null;
+
+    internal IapPurchaseFlow(HashSet<string> attempted, Func<double> now, Action<string> warn)
+    {
+        _attempted = attempted ?? throw new ArgumentNullException(nameof(attempted));
+        _now = now ?? throw new ArgumentNullException(nameof(now));
+        _warn = warn ?? throw new ArgumentNullException(nameof(warn));
+    }
+
+    internal static string Digest(string value)
+    {
+        using var sha = SHA256.Create();
+        return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(value))).Replace("-", "");
+    }
+
+    internal bool Begin(string product, string account, Func<bool> current, Func<object> lookup,
+        Action<object, string> purchase, Action<string, string, Action<bool>> verify, Func<bool> canGrant,
+        Action<int> grant, Func<GameDataSaveRequest> save, Action<int> present)
+    {
+        if (current == null || lookup == null || purchase == null || verify == null || canGrant == null || grant == null || save == null)
+            throw new ArgumentNullException("Purchase dependencies required");
+        Expire();
+        if (Busy || string.IsNullOrWhiteSpace(account) || string.IsNullOrEmpty(product)
+            || !ProductDiaMap.TryGetValue(product, out int amount) || amount <= 0 || !current()) return false;
+        var request = _active = new Request
+        {
+            Product = product, Amount = amount, Account = account, Current = current,
+            Profile = Guid.NewGuid().ToString("N"), Deadline = _now() + 300,
+            Verify = verify, CanGrant = canGrant, Grant = grant, Save = save, Present = present
+        };
         try
         {
-            var wrapper = JsonUtility.FromJson<_IAPReceiptWrapper>(receipt);
-            if (!string.IsNullOrEmpty(wrapper?.Payload))
+            request.Cart = lookup();
+            if (request.Cart != null && Accept(request, Step.Store))
             {
-                var payload = JsonUtility.FromJson<_GooglePlayPayload>(wrapper.Payload);
-                if (!string.IsNullOrEmpty(payload?.json))
-                {
-                    Debug.Log("[IAPManager][에디터] Unity IAP 래핑 영수증에서 purchaseData 추출 성공");
-                    return payload.json;
-                }
+                purchase(request.Cart, request.Profile);
+                return true;
             }
         }
-        catch (Exception e)
-        {
-            Debug.LogWarning($"[IAPManager][에디터] 영수증 파싱 중 예외 (원본 그대로 사용): {e.Message}");
-        }
-        return receipt;
+        catch (Exception) { _warn("[IAPManager] 구매 요청 시작 실패"); }
+        if (_active == request && request.Step == Step.Store) Cancel();
+        return false;
     }
 
-    [ContextMenu("영수증 검증 테스트 실행")]
-    private void EditorTestValidate()
+    internal void Cancel() => _active = null;
+
+    internal bool Expire()
     {
-        if (EditorAccountSafety.DebugActionsBlocked) return;
-        if (string.IsNullOrEmpty(_testReceipt))
+        if (!Busy || (_now() < _active.Deadline && _active.Current())) return false;
+        Cancel();
+        return true;
+    }
+
+    private bool Accept(Request request, Step step) =>
+        request != null && request == _active && request.Step == step && !Expire();
+
+    internal void Fail(object cart)
+    {
+        // Google can rebuild a FailedOrder without a transaction ID. A SKU match alone is unsafe.
+        if (cart != null && _active?.Step == Step.Store && ReferenceEquals(cart, _active.Cart)) Cancel();
+    }
+
+    internal void PollSave()
+    {
+        var request = _active;
+        if (request?.Step != Step.Save || request.Ticket == null) return;
+        // Only the original ticket can transition from timeout to confirmed, even while new saves are blocked.
+        var status = request.Ticket.Status;
+        if (status == GameDataSaveRequestStatus.Accepted || status == GameDataSaveRequestStatus.Sending
+            || status == GameDataSaveRequestStatus.Indeterminate) return;
+        if (!Accept(request, Step.Save)) return;
+        if (status != GameDataSaveRequestStatus.SuccessConfirmed)
         {
-            Debug.LogError("[IAPManager][에디터] _testReceipt가 비어있습니다. Inspector에 영수증 JSON을 붙여넣으세요.");
+            Cancel();
+            _warn("[IAPManager] 구매 확정 보류: " + status);
             return;
         }
-
-        string purchaseData = ExtractPurchaseData(_testReceipt);
-        Debug.Log($"[IAPManager][에디터] 영수증 검증 테스트 시작: {_testProductId}");
-        Debug.Log($"[IAPManager][에디터] 전송할 purchaseData 앞 80자: {purchaseData[..Mathf.Min(80, purchaseData.Length)]}");
-
-        BackendManager.Instance.ProcessBackendAPI(
-            "에디터 영수증 검증 테스트",
-            callback => Backend.Receipt.IsValidateGooglePurchase(purchaseData, _testProductId, bro => callback(bro)),
-            bro =>
-            {
-                Debug.Log($"[IAPManager][에디터] ✅ 검증 성공! productId={_testProductId}");
-                if (ProductDiaMap.TryGetValue(_testProductId, out int dia))
-                    Debug.Log($"[IAPManager][에디터] 지급될 다이아: {dia}");
-            },
-            state =>
-            {
-                Debug.LogError($"[IAPManager][에디터] ❌ 검증 실패: {state}");
-            },
-            maxRetries: 1,
-            usePopup: false
-        );
+        request.Step = Step.Confirm;
+        request.Deadline = _now() + 30;
+        try { request.Confirm(); }
+        catch (Exception)
+        {
+            if (_active == request) Cancel();
+            _warn("[IAPManager] 구매 확정 요청 실패");
+        }
     }
-#endif
 
-    #endregion
+    internal void Confirmation(string product, string transaction, string account, string profile, bool confirmed)
+    {
+        var request = _active;
+        if (!Accept(request, Step.Confirm) || product != request.Product || account != request.Account
+            || profile != request.Profile || transaction != request.Transaction) return;
+        Cancel();
+        if (!confirmed) { _warn("[IAPManager] 스토어 구매 확정 실패"); return; }
+        try { request.Present?.Invoke(request.Amount); }
+        catch (Exception) { _warn("[IAPManager] 구매 확정 후 연출 미완료"); }
+    }
+
+    internal void Pending(string product, string transaction, string receipt, string account, string profile, Action confirm)
+    {
+        var request = _active;
+        // Unattributed restored orders need server reconciliation, not a new user's callback.
+        if (!Accept(request, Step.Store) || profile != request.Profile || account != request.Account
+            || product != request.Product || confirm == null || string.IsNullOrWhiteSpace(transaction)
+            || !MatchesGoogleReceipt(receipt, product, transaction) || !_attempted.Add(Digest(transaction))) return;
+        request.Step = Step.Verify;
+        request.Deadline = _now() + 30;
+        try
+        {
+            request.Verify(product, transaction, verified =>
+            {
+                if (!Accept(request, Step.Verify)) return;
+                if (!verified || !request.CanGrant())
+                {
+                    Cancel();
+                    _warn("[IAPManager] 영수증 검증 또는 지급 조건 미충족: 구매 확정 보류");
+                    return;
+                }
+                request.Step = Step.Save;
+                request.Deadline = double.PositiveInfinity;
+                request.Transaction = transaction;
+                request.Confirm = confirm;
+                try
+                {
+                    request.Grant(request.Amount);
+                    if (!Accept(request, Step.Save)) return;
+                    request.Ticket = request.Save() ?? throw new InvalidOperationException("Missing save ticket.");
+                    if (_active == request) PollSave();
+                }
+                catch (Exception)
+                {
+                    if (_active == request) Cancel();
+                    _warn("[IAPManager] 보상 지급 또는 저장 실패: 구매 확정 보류");
+                }
+            });
+        }
+        catch (Exception)
+        {
+            if (_active == request && request.Step == Step.Verify) Cancel();
+            _warn("[IAPManager] 영수증 검증 요청 실패");
+        }
+    }
+
+    private static bool MatchesGoogleReceipt(string receipt, string product, string token)
+    {
+        if (string.IsNullOrWhiteSpace(receipt)) return false;
+        try
+        {
+            var wrapper = JObject.Parse(receipt);
+            if ((string)wrapper["Store"] != "GooglePlay" || (string)wrapper["TransactionID"] != token) return false;
+            var payload = JObject.Parse((string)wrapper["Payload"]);
+            var purchase = JObject.Parse((string)payload["json"]);
+            if (purchase["productIds"] != null && (!(purchase["productIds"] is JArray ids)
+                || ids.Count != 1 || (string)ids[0] != product)) return false;
+            if (purchase["productId"] != null && (string)purchase["productId"] != product) return false;
+            return (purchase["productId"] != null || purchase["productIds"] != null)
+                && (string)(purchase["purchaseToken"] ?? purchase["token"]) == token;
+        }
+        catch (Exception) { return false; }
+    }
 }
 
 #endif

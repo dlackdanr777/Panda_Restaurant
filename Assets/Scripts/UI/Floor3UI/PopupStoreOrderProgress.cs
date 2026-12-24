@@ -148,14 +148,14 @@ public sealed class PopupStoreOrderProgress : MonoBehaviour
 
     private bool EvaluateSlot(int slotIndex, bool available, bool allowFeedback)
     {
-        var mask = available ? PopupStoreUnorderedOrderMatch.MatchMask(
-            _boundOrders.GetDisplayedMaterials(slotIndex), _boundCounter.Materials) : Array.Empty<bool>();
+        int mask = available ? PopupStoreUnorderedOrderMatch.MatchBits(
+            _boundOrders.GetDisplayedMaterials(slotIndex), _boundCounter.Materials) : 0;
         _matched[slotIndex] = 0;
         bool increased = false;
         for (int j = 0; j < 5; j++)
         {
             bool previous = _matchedIcons[slotIndex, j];
-            bool next = j < mask.Length && mask[j];
+            bool next = (mask & (1 << j)) != 0;
             _matchedIcons[slotIndex, j] = next;
             if (next) _matched[slotIndex]++;
             var circle = _views[slotIndex][j];

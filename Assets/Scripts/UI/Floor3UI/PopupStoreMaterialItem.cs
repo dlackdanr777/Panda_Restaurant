@@ -101,7 +101,7 @@ public sealed class PopupStoreMaterialItem : MonoBehaviour, IPointerDownHandler,
     {
         if (_pointerHeld && (Owner == null || _inputVersion != Owner.InputVersion || !Owner.CanShowPressFeedback(this)))
             CancelPressFeedback();
-        AdvancePressFeedback(Time.unscaledDeltaTime);
+        if (_animatingFeedback) AdvancePressFeedback(Time.unscaledDeltaTime);
     }
 
     private void AdvancePressFeedback(float deltaTime)
@@ -114,7 +114,7 @@ public sealed class PopupStoreMaterialItem : MonoBehaviour, IPointerDownHandler,
         _visual.SetPressScale(_feedbackScale);
     }
 
-    private void ResetPressFeedback()
+    internal void ResetPressFeedback()
     {
         _pressed = false;
         _pointerHeld = false;

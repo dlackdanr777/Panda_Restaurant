@@ -27,6 +27,7 @@ public class UIDia : MonoBehaviour
     private int _currentDia;
     private Vector3 _tmpScale;
     private Coroutine _moneyAnimeRoutine;
+    private readonly HudNumberDisplay _display = new HudNumberDisplay();
 
     private void Awake()
     {
@@ -35,13 +36,33 @@ public class UIDia : MonoBehaviour
 
     private void OnEnable()
     {
+        _moneyAnimeRoutine = null;
+        _display.Forget();
+        ApplyText(UserInfo.Dia);
         OnChangeDiaEvent();
+    }
+
+    private void OnDisable()
+    {
+        _moneyAnimeRoutine = null;
+        if (_uiDia != null && _tmpScale != Vector3.zero)
+        {
+            _uiDia.TweenStop();
+            _uiDia.localScale = _tmpScale;
+        }
+    }
+
+    private void ApplyText(long value)
+    {
+        if (_display.Show(value))
+            _diaText.SetText(Utility.ConvertToMoney(value));
     }
 
 
     private void Init()
     {
         _diaText.text = Utility.ConvertToMoney(UserInfo.Dia);
+        _display.Show(UserInfo.Dia);
         _currentDia = UserInfo.Dia;
         _tmpScale = _uiDia.localScale;
 
@@ -121,19 +142,19 @@ public class UIDia : MonoBehaviour
 
     private IEnumerator AddDiaAnime(int addDia)
     {
-        int startDia = UserInfo.Dia - addDia;
+        int startDia = (int)_display.StartFor(UserInfo.Dia - addDia);
         int targetDia = UserInfo.Dia;
         float time = 0;
 
         while (time < 1)
         {
-            int currentDia = Mathf.FloorToInt(Mathf.Lerp(startDia, targetDia, time));
-            _diaText.SetText(Utility.ConvertToMoney(currentDia));
+            ApplyText(HudNumberDisplay.Lerp(startDia, targetDia, time));
             time += 0.02f * 2.5f;
             yield return YieldCache.WaitForSeconds(0.02f);
         }
 
-        _diaText.SetText(Utility.ConvertToMoney(UserInfo.Dia));
+        ApplyText(UserInfo.Dia);
+        _moneyAnimeRoutine = null;
     }
 
     private void OnDestroy()

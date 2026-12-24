@@ -299,11 +299,11 @@ public class MiniGameFever : MonoBehaviour
     switch (_feverRewardConfig.RewardType)
     {
         case MoneyType.Gold:
-            UserInfo.AddMoney(rewardValue);
+            if (!UserInfo.TryGrantCurrency(MoneyType.Gold, rewardValue)) return;
             DebugLog.Log("Gold: " + rewardValue);
             break;
         case MoneyType.Dia:
-            UserInfo.AddDia(rewardValue);
+            if (!UserInfo.TryGrantCurrency(MoneyType.Dia, rewardValue)) return;
             DebugLog.Log("Dia: " + rewardValue);
             break;
         default:

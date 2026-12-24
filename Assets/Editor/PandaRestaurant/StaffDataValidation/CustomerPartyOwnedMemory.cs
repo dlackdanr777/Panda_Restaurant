@@ -137,7 +137,9 @@ internal sealed class CustomerPartyOwnedMemory : IGameDataBackendTransport,IStag
             if(index==0)
             {
                 // This is the fresh memory row, not the live account or a source asset.
-                if (prepareFairies) stage.ChangeUnlockFloor(ERestaurantFloorType.Floor3);
+                // Stage1 has two business floors. The decorative third floor needs inventory, not a third table group.
+                if (prepareFairies && !CustomerPartyManualPlayBootstrap.Performance)
+                    stage.ChangeUnlockFloor(ERestaurantFloorType.Floor3);
                 Set(stage,"_satisfaction",10f);
                 var tables=(FurnitureData[,])Field(typeof(StageInfo),"_equipFurnitureDatas").GetValue(stage);
                 var kitchens=(KitchenUtensilData[,])Field(typeof(StageInfo),"_equipKitchenUtensilDatas").GetValue(stage);

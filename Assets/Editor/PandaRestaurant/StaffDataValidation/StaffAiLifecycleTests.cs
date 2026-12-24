@@ -14,6 +14,39 @@ using Object = UnityEngine.Object;
 public sealed class StaffAiLifecycleTests
 {
     [Test]
+    public void CleanerNearbyTargetsUseInclusiveYThenStableXWithoutDoorLookup()
+    {
+        Vector3 NoDoor(RestaurantType type, Vector3 position)
+            => throw new InvalidOperationException("Nearby targets must not query doors.");
+
+        Assert.AreEqual(CleanerTarget.None, CleanerTargetSelection.Choose(Vector3.zero, null, null, null, NoDoor));
+        Assert.AreEqual(CleanerTarget.Garbage, CleanerTargetSelection.Choose(Vector3.zero,
+            new Vector3(-3, -1), new Vector3(3, 0), new Vector3(0, 1.01f), NoDoor));
+        Assert.AreEqual(CleanerTarget.Coin, CleanerTargetSelection.Choose(Vector3.zero,
+            null, new Vector3(2, 1), new Vector3(-2, 0), NoDoor));
+        Assert.AreEqual(CleanerTarget.Table, CleanerTargetSelection.Choose(Vector3.zero,
+            new Vector3(4, 0), new Vector3(2, 0), new Vector3(1, 1), NoDoor));
+    }
+
+    [Test]
+    public void CleanerRemoteTargetsUseOnlyNearestYBandAndEachTargetsOwnDoor()
+    {
+        int calls = 0;
+        Vector3 Door(RestaurantType type, Vector3 position)
+        {
+            Assert.AreEqual(RestaurantType.Hall, type);
+            ++calls;
+            return new Vector3(10, position.y);
+        }
+
+        Assert.AreEqual(CleanerTarget.Coin, CleanerTargetSelection.Choose(Vector3.zero,
+            new Vector3(1, 2), new Vector3(9, -3), new Vector3(10, 3.01f), Door));
+        Assert.AreEqual(2, calls);
+        Assert.AreEqual(CleanerTarget.Garbage, CleanerTargetSelection.Choose(Vector3.zero,
+            new Vector3(11, 3), null, new Vector3(9, 2), Door));
+    }
+
+    [Test]
     public void MailSubscribersDestroyedWithoutManager_DoNotCreateMailManager()
     {
         RequireMailSubscriberTeardownWithoutManagerCreation<UIMailAlarm>(false);

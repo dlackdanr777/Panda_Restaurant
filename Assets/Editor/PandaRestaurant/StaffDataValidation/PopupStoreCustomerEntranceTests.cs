@@ -46,6 +46,28 @@ public sealed class PopupStoreCustomerEntranceTests
         account.AssertUnchanged();
     }
 
+    [TestCase("_moveCurve")]
+    [TestCase("_exitCurve")]
+    public void LiveCurveEditsStopEntranceUntilAValidReplacementIsBound(string field)
+    {
+        using (var host = new Host())
+        {
+            host.Begin();
+            host.Entrance.TickEntrance(.01f);
+            var curve = (AnimationCurve)Read(host.Entrance, field);
+            var key = curve[0];
+            key.outTangent = float.PositiveInfinity;
+            curve.MoveKey(0, key);
+            LogAssert.Expect(LogType.Error, "PopupStoreCustomerEntrance: Entrance delta and settings must be finite and non-negative.");
+            host.Entrance.TickEntrance(.01f);
+            Assert.That(host.Entrance.IsRunning, Is.False);
+            Write(host.Entrance, field, AnimationCurve.Linear(0, 0, 1, 1));
+            host.Begin();
+            host.TickFor(host.Duration + .1f);
+            Assert.That(host.State(0), Is.EqualTo("Waiting"));
+        }
+    }
+
     [Test]
     public void BeginHidesTheStaticCustomersAndTheFirstTickStartsOnlySlotZero()
     {

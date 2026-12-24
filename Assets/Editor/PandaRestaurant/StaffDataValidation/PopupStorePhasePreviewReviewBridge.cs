@@ -199,6 +199,7 @@ public static partial class PopupStoreVerificationRunner
             SessionState.SetBool(PhasePreviewOwnerKey, true);
             _phasePreviewAccessOwner.Bind(popup);
             _phasePreviewView = popup.gameObject.AddComponent<PopupStorePhasePreview>();
+            popup.GetComponent<PopupStoreResultPanel>()?.RefreshPhasePreviewBinding();
             if (!_phasePreviewView.Initialize(profile, scorePolicy, out error)) throw new InvalidOperationException(error);
             var tutorialPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PopupStorePhasePreviewViewBuilder.PrefabPath);
             if (tutorialPrefab == null) throw new InvalidOperationException("프리뷰 튜토리얼 Prefab 참조가 없습니다.");

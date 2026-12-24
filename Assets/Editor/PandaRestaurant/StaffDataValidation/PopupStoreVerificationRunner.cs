@@ -26,6 +26,37 @@ public static partial class PopupStoreVerificationRunner
 {
     private const string DirectoryPath = "Temp/PopupStoreVerification";
     private const string RequestPath = DirectoryPath + "/request.txt";
+    private const string SizeHotpaths = "run-size-hotpaths";
+    private const string FullHotpathRegression = "run-popup-hotpaths";
+    private static readonly string[] SizeHotpathMethods =
+    {
+        "ThirdFloorApprovedArtTests.ReviewedAndroidBackgroundsPreserveSourceSpriteImportersAndPrefabReferences",
+        "ThirdFloorApprovedArtTests.FinalAndroidAssetsPreserveReviewedSourcesAndImporterSettings",
+        "ThirdFloorApprovedArtTests.AudioOverrideComparisonRejectsNonQualityChanges",
+        "ThirdFloorApprovedArtTests.FinalTextureNormalizationOnlyIgnoresReviewedEmptyFieldSpaces",
+        "ThirdFloorApprovedArtTests.FinalAudioOverrideValidationRejectsUnexpectedPlatformsAndMalformedBlocks",
+        "PopupStoreMaterialTests.CachedListsRefreshAfterEditsRejectInvalidDataAndNeverShareReturnedArrays",
+        "PopupStoreMaterialTests.CachedListsNoticeAnEntryReplacedWithIdenticalFields",
+        "PopupStoreSalesCounterTests.HeldMaterialFeedbackRemainsStableAcross300Checks",
+        "PopupStoreSalesCounterTests.SameIdFromAnotherCatalogStillCannotEnterCounter",
+        "PopupStoreSalesCounterTests.RepeatedClicksAllowDuplicateMaterialsWithoutReplacingEarlierSlots",
+        "PopupStoreExactOrderMatchTests.RegisteredKindAndIdMatchWithoutSpriteOrEntryObjectIdentity",
+        "PopupStoreExactOrderMatchTests.RepeatedMatchersReuseValidatedCatalogAndInvalidateOnRuntimeEdits",
+        "PopupStoreExactOrderMatchTests.QueryUsesDisplayedCustomerAndMaterialSnapshotsUntilTheOrdersAreActuallyRefreshed",
+        "PopupStoreExactOrderMatchTests.RepeatedExactQueriesDoNotChangeCounterOrdersRingsFeedbackAccountOrDisabledPacking",
+        "PopupStoreOrderMatchTests.ActualWrongMiddleClickStillMarksLaterRequiredMaterialsByQuantity",
+        "PopupStoreOrderMatchTests.RepeatedPlushClicksExtendOnlyTheMatchingCustomerAndDoNotDuplicateFeedback",
+        "PopupStoreUnorderedPackingTests.IdentityUsesKindAndOrdinalIdInsteadOfSpriteOrObjectIdentity",
+        "PopupStoreUnorderedPackingTests.NullInputsMissingCatalogAndInvalidCanonicalOrdersAreRejected",
+        "PopupStoreUnorderedPackingTests.MaskRejectsNullOrForgedMaterialsAndTreatsEachOrderIndependently",
+        "PopupStoreUnorderedPackingTests.ThreeConcurrentOrdersPackOneRecipientAndRejectReentry",
+        "PopupStoreUnorderedPackingTests.SelectedRecipientExpiringOnFinalClockSampleRejectsWithoutRetargeting",
+        "PopupStoreUnorderedPackingTests.ActualProgressIsUnorderedSilentOnExcessClearAndRefresh",
+        "PopupStorePackingTests.RefillingACompletedOrderCannotPackItAgain",
+        "PopupStorePackingTests.RapidRepeatedButtonClicksConsumeAndCompleteOnlyOnce",
+        "PopupStorePackingTests.PackingRequeriesTheCurrentCounterInsteadOfReusingAPreviousSingleResult",
+        "PopupStorePackingTests.ReceiptsAreImmutableUniqueAndDeliveredOnlyOnceInCommitOrder"
+    };
     private const string SaveWatchSingle = "run-save-watch-single";
     private const string SaveWatchResponse = "run-save-watch-response";
     private const string SaveWatchAccount = "run-save-watch-account";
@@ -36,7 +67,71 @@ public static partial class PopupStoreVerificationRunner
     private const string SingleWrites = "run-single-writes";
     private const string MailHistoryRace = "run-mail-history-race";
     private const string SessionExpiry = "run-session-expiry";
+    private const string InquirySession = "run-inquiry-session";
+    private static readonly string[] InquirySessionMethods =
+    {
+        "StaffStageMigrationCollectionTests.Inquiry_ContinuousUiAndDirectCalls_SendOnce",
+        "StaffStageMigrationCollectionTests.Inquiry_CloseReopenAndTimeout_KeepUncertainAndNeverResend",
+        "StaffStageMigrationCollectionTests.Inquiry_ConfirmedSuccess_AnnouncesOnceAndKeepsCooldown",
+        "StaffStageMigrationCollectionTests.Inquiry_RejectionsAndConfirmedFailure_AllowRetry",
+        "StaffStageMigrationCollectionTests.Inquiry_RealInsertRejectsBeforeSendAndRetriesConfirmedFailure",
+        "StaffStageMigrationCollectionTests.Inquiry_LateDuplicateResponses_CannotChangeNewRequest",
+        "StaffStageMigrationCollectionTests.Inquiry_DestroyedViewAndAccountChange_DoNotAffectReplacement",
+        "StaffStageMigrationCollectionTests.Inquiry_ThrowingSendingObserver_DoesNotBlockTransportOrOtherObservers",
+        "StaffStageMigrationCollectionTests.Inquiry_ThrowingOutcomeObservers_KeepTerminalStateAndSingleCallback",
+        "StaffStageMigrationCollectionTests.Inquiry_OutcomeObserverChangingAccount_SuppressesStaleCompletion",
+        "StaffStageMigrationCollectionTests.Inquiry_OutcomeObserverStartingNewValidation_SuppressesOldCompletion",
+        "StaffStageMigrationCollectionTests.Inquiry_BackendWatchInvalidation_AccountSwitchKeepsOldRequestIndeterminate",
+        "StaffStageMigrationCollectionTests.Inquiry_BackendWatchInvalidation_SameAccountReauthenticationRemainsBlocked",
+        "StaffStageMigrationCollectionTests.Inquiry_BackendWriteSessionInvalidation_WithoutAccountChangeRemainsBlocked",
+        "StaffStageMigrationCollectionTests.Inquiry_BackendSessionEndsDuringSendingNotice_DoesNotStartTransport",
+        "StaffStageMigrationCollectionTests.Inquiry_AccountChangeBeforeSend_DoesNotLeaveFalsePending",
+        "StaffStageMigrationCollectionTests.Inquiry_DestroyedViewThenSuccess_IsVisibleOnReentryWithoutDuplicateNotice",
+        "StaffStageMigrationCollectionTests.Inquiry_IndeterminateCallback_DoesNotReopenEitherApi",
+        "StaffStageMigrationCollectionTests.Inquiry_RepeatedViewEntry_DoesNotAccumulateListeners",
+        "StaffStageMigrationCollectionTests.Inquiry_PrefabHasInspectorAssignedStatusLabel"
+    };
+    private const string AdSessionExpiry = "run-ad-session-expiry";
+    private static readonly string[] AdSessionExpiryMethods =
+    {
+        "AdvertisementSessionExpiryTests.RewardedThenClosed_GrantsOnce",
+        "AdvertisementSessionExpiryTests.ClosedThenRewarded_GrantsOnceAndCancelsWait",
+        "AdvertisementSessionExpiryTests.NormalInterstitialClose_GrantsOnceBeforeClose",
+        "AdvertisementSessionExpiryTests.RewardTimeout_EndsOnlyItsUnrewardedSession",
+        "AdvertisementSessionExpiryTests.ExpirySignalBeforeBackendUpdate_BlocksRewardAndClose",
+        "AdvertisementSessionExpiryTests.ExpiredInterstitialClose_DoesNotGrantOrNotify",
+        "AdvertisementSessionExpiryTests.ExpiryWhileWaitingForReward_CancelsWaitWithoutReward",
+        "AdvertisementSessionExpiryTests.RewardBeforeExpiry_IsNotRepeatedOrReversed",
+        "AdvertisementSessionExpiryTests.PausedExpiry_CancelsWaitAndLateCallbacksCannotTouchAnotherSession",
+        "AdvertisementSessionExpiryTests.ReentrantCallbacksAndExpiry_DoNotFinalizeReplacementOrSendFailure",
+        "AdvertisementSessionExpiryTests.FailureCallbacks_AreDeliveredNormallyButNotAfterExpiry",
+        "AdvertisementSessionExpiryTests.ExpiryDuringRewardOrViewCallback_StopsLaterEffects"
+    };
     private const string GoogleDisplay = "run-google-display-cache";
+    private const string ServerStability = "run-server-stability";
+    private static readonly string[] StabilityMethods =
+    {
+        "IapPurchaseFlowTests.MissingProductAndStartExceptionReleaseOnlyOwnRequest",
+        "IapPurchaseFlowTests.InvalidOrUnattributedPendingNeverValidatesOrConfirms",
+        "IapPurchaseFlowTests.ValidationFailureAndTimeoutIgnoreLateSuccess",
+        "IapPurchaseFlowTests.DuplicatePendingAndCallbacksGrantAndConfirmOnceEvenWithoutUi",
+        "IapPurchaseFlowTests.SessionChangeAndDestructionBlockOldCallbacks",
+        "IapPurchaseFlowTests.SaveFailureNeverConfirmsOrRegrantsOnRecreation",
+        "IapPurchaseFlowTests.OriginalTicketTimesOutAt30AndLateSuccessAt35ConfirmsOnce",
+        "IapPurchaseFlowTests.RejectedBeforeSendAndBlockedGrantNeverConfirm",
+        "IapPurchaseFlowTests.SynchronousConfirmationAndFailureNeverRegrant",
+        "IapPurchaseFlowTests.MissingMismatchedAndStaleConfirmationsCannotPresent",
+        "ResumeTokenCheckTests.ConsecutiveResumesSkipAdsAndShareReadAndRefresh",
+        "ResumeTokenCheckTests.NetworkFailuresNeverExpireOrRetry",
+        "ResumeTokenCheckTests.DocumentedExpiryOnlyTerminatesOnRefreshAndOnlyOnce",
+        "ResumeTokenCheckTests.TimeoutDiscardsLateReadAndRefreshWithoutAffectingNewRequest",
+        "ResumeTokenCheckTests.AccountSwitchReloginAndDestructionInvalidateCallbacks",
+        "ServerUtcClockTests.ElapsedAndNoonBoundary",
+        "ServerUtcClockTests.ColdFailureAndWarmFailureThrottle",
+        "ServerUtcClockTests.ExplicitQueriesJoinLiveRequestNotCache",
+        "ServerUtcClockTests.ResumeTimeoutAndLateReply",
+        "ServerUtcClockTests.RegressingTimerAndSampleNeverReopenPreviousDay"
+    };
     private static readonly string[] GoogleDisplayMethods =
     {
         "StaffStageMigrationCollectionTests.GoogleDisplayCache_LoginUiAndAccountIsolation",
@@ -56,15 +151,45 @@ public static partial class PopupStoreVerificationRunner
     };
     private static readonly string[] MailHistoryRaceMethods =
     {
+        "StaffStageMigrationCollectionTests.MailHistoryInsert_PreSendRejectionRetainsReceiptUntilConfirmed",
+        "StaffStageMigrationCollectionTests.MailHistoryInsert_UncertainSendSurvivesOwnerReplacement",
+        "StaffStageMigrationCollectionTests.MailHistoryPages_AllSizesWaitForFinalPage",
+        "StaffStageMigrationCollectionTests.MailHistoryPages_LateHiddenAndExpiredRowsApplyOnlyAtEnd",
+        "StaffStageMigrationCollectionTests.MailHistoryPages_InvalidCursorsAndCrossPageDuplicatesFailClosed",
+        "StaffStageMigrationCollectionTests.MailHistoryPages_MiddleFailureThenRecoveryPreservesReceivedMail",
+        "StaffStageMigrationCollectionTests.MailHistoryPages_AccountAndRefreshRejectLatePageCallbacks",
+        "StaffStageMigrationCollectionTests.MailHistoryLookup_FailuresAndMalformedRowsNeverInsert",
+        "StaffStageMigrationCollectionTests.MailHistoryLookup_HiddenAndTypeIdentityPreventWrongInsertOrDisplay",
+        "StaffStageMigrationCollectionTests.MailHistoryLookup_EmptyAndRecoveryReconcileReceiptOnce",
+        "StaffStageMigrationCollectionTests.MailHistoryLookup_StaleAndDuplicateRepliesCannotAffectNewSession",
+        "StaffStageMigrationCollectionTests.MailHistoryLookup_FailedThenExistingRowLinksAndOldPendingReceiptStaysInOldSession",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_QueriedRowThenReceiveAndLateInsertCoalesce",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_HideWaitsForReceiptUpdateAndIgnoresOldReplies",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_UnansweredOrFailedUpdateIsNotConfirmed",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_RetryIsOneLogicalUpdateAndOldAttemptCannotCompleteIt",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_AccountSwitchSeparatesSameRowAndRejectsOldResponse",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_MailTypeAndHistoryRowSeparateUpdates",
+        "StaffStageMigrationCollectionTests.MailHistoryRace_SynchronousDuplicateUpdateReplyCompletesOnce",
         "StaffStageMigrationCollectionTests.MailHistoryRace_ReceiveBeforeInsertAckUpdatesOnce",
         "StaffStageMigrationCollectionTests.MailHistoryRace_RefreshAfterReceiveBeforeInsertAckKeepsReceivedState",
         "StaffStageMigrationCollectionTests.MailHistoryRace_InsertAckBeforePendingReceiveSurvivesAnotherRefresh",
         "StaffStageMigrationCollectionTests.MailHistoryRace_IndeterminateInsertDoesNotResendOrPretendSuccess",
         "StaffStageMigrationCollectionTests.MailHistoryRace_DuplicateAndStaleListCallbacksCannotRepeatWork",
-        "StaffStageMigrationCollectionTests.MailHistoryRace_OldSessionCallbacksCannotMutateNewAccount"
+        "StaffStageMigrationCollectionTests.MailHistoryRace_OldSessionCallbacksCannotMutateNewAccount",
+        "StaffStageMigrationCollectionTests.MailReceive_ManifestValidationIsWholeAndIndependentOfMutableDisplayItems",
+        "StaffStageMigrationCollectionTests.MailReceive_PreflightRejectsUnreadySourcesAndEveryRewardBeforeAnyPublicCall",
+        "StaffStageMigrationCollectionTests.MailReceive_SingleCompletionIsMemoryOnlyOnceAndQueuedSaveContainsTheGrantedStaff",
+        "StaffStageMigrationCollectionTests.MailReceive_AdminAndCouponBatchIsSequentialFrozenAndDoesNotSaveAnIntermediatePrefix",
+        "StaffStageMigrationCollectionTests.MailReceive_UnknownOrLostResponsesNeverRetryApplyOrUnlockForAnotherOperation",
+        "StaffStageMigrationCollectionTests.MailReceive_ConsumedButUnappliedOrPartialRewardsRemainExplicitAndNeverRepeatTheAppliedPrefix",
+        "StaffStageMigrationCollectionTests.MailReceive_StaleSessionResponseCannotGrantToNewAccountAndLegacyStaffStillUseLocalOwnership",
+        "StaffStageMigrationCollectionTests.MailReceive_MixedRewardsKeepEarlierCurrencyExactlyOnceWhenLaterStaffApplicationFails",
+        "StaffStageMigrationCollectionTests.MailReceive_ImmediateDuplicateRepliesAndCompletionReentryNeverStartAnotherRequest",
+        "StaffStageMigrationCollectionTests.MailReceive_ManagerBoundaryKeepsMemoryReceiptAndUiCompletionSeparateFromSaving"
     };
     private static readonly string[] SingleWriteMethods =
     {
+        "StaffStageMigrationCollectionTests.SingleWrites_UpsertRejectionDoesNotClaimAndAmbiguitySurvivesNewOwner",
         "StaffStageMigrationCollectionTests.SingleWriteWatch_ReplyBeforeUpdateSurvivesThrowingTimeoutObserver",
         "StaffStageMigrationCollectionTests.SingleWriteWatch_UpdateContinuesAfterThrowingTimeoutObserver",
         "StaffStageMigrationCollectionTests.SingleWriteWatch_ThrowingCurrentGuardQuarantinesOnlyItsRequest",
@@ -353,6 +478,8 @@ public static partial class PopupStoreVerificationRunner
             else AssetDatabase.Refresh();
         }
         else if (request == "ui-apply") RunApprovedUiOperation("PopupStoreApprovedUiIntegration", "Apply", null);
+        else if (request == "verify-final-android") RunApprovedUiOperation("UiSpriteOptimizationAudit", "VerifyFinalAndroidSizeOptimizations", null);
+        else if (request == "apply-final-android") RunApprovedUiOperation("UiSpriteOptimizationAudit", "ApplyFinalAndroidSizeOptimizations", null);
         else if (request == "ui03-evidence") RunApprovedUiOperation("PopupStoreFinalGuideEvidence", "Run", null);
         else if (request == "ui04-apply") RunApprovedUiOperation("PopupStoreCleanPartsIntegration", "Apply", null);
         else if (request == "ui04-audit") RunApprovedUiOperation("PopupStoreCleanPartsIntegration", "AuditDependencies", null);
@@ -1366,7 +1493,8 @@ public static partial class PopupStoreVerificationRunner
         Application.logMessageReceived += CaptureLog;
         try
         {
-            if (request != "run" && request != "run-server" && request != "run-server-economy"
+            if (request != "run-economy-audit" && request != "run-reentry-first"
+                && request != "run" && request != "run-server" && request != "run-server-economy"
                 && request != "run-server-fairy" && request != "run-server-all" && request != "run-server01b"
                 && request != "run-server01c" && request != "run-server01c-all"
                 && request != "run-server01e" && request != "run-server01e-all" && request != "run-final01b"
@@ -1375,9 +1503,9 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-floor3-details" && request != "run-floor3-details-ui"
                 && request != "run-fairy-physics" && request != "run-fairy-physics-regression"
                 && request != "run-reentry" && request != "run-floor3-p0"
-                && request != SaveWatchSingle && request != SaveWatchResponse
+                && request != SaveWatchSingle && request != SaveWatchResponse && request != ServerStability
                 && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch
-                && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != GoogleDisplay)
+                && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != AdSessionExpiry && request != InquirySession && request != GoogleDisplay && request != SizeHotpaths && request != FullHotpathRegression)
                 throw new InvalidOperationException("Only explicit popup/server regression requests are supported.");
             _report.preflight = CapturePreflight();
             if (_report.preflight.failures.Length != 0)
@@ -1431,7 +1559,8 @@ public static partial class PopupStoreVerificationRunner
     }
 
     private static string ResultFile(string request)
-        => request == SaveWatchSingle ? "result-save-watch-single.json"
+        => request == FullHotpathRegression ? "result-popup-hotpaths.json"
+            : request == SaveWatchSingle ? "result-save-watch-single.json"
             : request == SaveWatchResponse ? "result-save-watch-response.json"
             : request == SaveWatchAccount ? "result-save-watch-account.json"
             : request == SaveWatchPopup ? "result-save-watch-popup.json"
@@ -1439,24 +1568,38 @@ public static partial class PopupStoreVerificationRunner
             : request == ErrorHandling ? "result-error-handling.json"
             : request == SingleWrites ? "result-single-writes.json"
             : request == SessionExpiry ? "result-session-expiry.json"
+            : request == InquirySession ? "result-inquiry-session.json"
+            : request == AdSessionExpiry ? "result-ad-session-expiry.json"
             : request == GoogleDisplay ? "result-google-display-cache.json"
+            : request == ServerStability ? "result-server-stability.json"
             : request == MailHistoryRace ? "result-mail-history-race.json" : "result.json";
 
     private static void ExecuteFixtures(string request)
     {
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
-        bool targeted = request == SaveWatchSingle || request == SaveWatchResponse
-            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == GoogleDisplay;
-        string[] expectedMethods = request == SaveWatchSingle ? new[] { ReentryTest }
+        bool targeted = request == "run-reentry-first" || request == SizeHotpaths || request == SaveWatchSingle || request == SaveWatchResponse || request == ServerStability
+            || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == AdSessionExpiry || request == InquirySession || request == GoogleDisplay;
+        string[] expectedMethods = request == "run-reentry-first" ? new[] { "PopupStoreAccountPhaseConnectionTests.AbandonedAccountGamePersistsNoRewardAndClosesWithoutBox" }
+            : request == SizeHotpaths ? SizeHotpathMethods
+            : request == SaveWatchSingle ? new[] { ReentryTest }
             : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
             : request == SaveWatchAccount ? new[] { SaveWatchMethods[3] }
             : request == SaveWatchPopup ? new[] { SaveWatchMethods[4] }
+            : request == ServerStability ? StabilityMethods
             : request == MailWatch ? MailWatchMethods : request == ErrorHandling ? ErrorHandlingMethods
-            : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : request == GoogleDisplay ? GoogleDisplayMethods : null;
-        var selected = request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
+            : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : request == AdSessionExpiry ? AdSessionExpiryMethods : request == InquirySession ? InquirySessionMethods : request == GoogleDisplay ? GoogleDisplayMethods : null;
+        var selected = request == "run-economy-audit" ? new[] { "EconomyBoundaryAuditTests" }
+            : request == "run-reentry-first" ? new[] { "PopupStoreAccountPhaseConnectionTests" }
+            : request == FullHotpathRegression ? new[] { "PopupStoreMaterialTests", "PopupStoreSalesCounterTests",
+                "PopupStoreExactOrderMatchTests", "PopupStoreOrderMatchTests", "PopupStoreUnorderedPackingTests", "PopupStorePackingTests" }
+            : request == SizeHotpaths ? new[] { "ThirdFloorApprovedArtTests", "PopupStoreMaterialTests", "PopupStoreSalesCounterTests",
+                "PopupStoreExactOrderMatchTests", "PopupStoreOrderMatchTests", "PopupStoreUnorderedPackingTests", "PopupStorePackingTests" }
+            : request == SaveWatchSingle || request == SaveWatchResponse ? new[] { "GameDataSaveCoordinatorTests" }
+            : request == ServerStability ? new[] { "IapPurchaseFlowTests", "ResumeTokenCheckTests", "ServerUtcClockTests" }
             : request == GoogleDisplay ? new[] { "StaffStageMigrationCollectionTests", "StageWaitingSaveGuardTests" }
-            : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry ? new[] { "StaffStageMigrationCollectionTests" }
+            : request == AdSessionExpiry ? new[] { "AdvertisementSessionExpiryTests" }
+            : request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == InquirySession ? new[] { "StaffStageMigrationCollectionTests" }
             : request == "run-floor3-p0" ? new[] {
                 "PopupStorePhasePreviewNavigationTests", "PopupStorePhasePreviewTypographyTests",
                 "PopupStoreNavigationTests", "PopupStoreAccountPhaseConnectionTests", "PopupStorePhaseResultLayoutTests"

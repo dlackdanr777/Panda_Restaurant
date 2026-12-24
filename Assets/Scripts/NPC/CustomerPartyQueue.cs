@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Muks.PathFinding.AStar;
 using UnityEngine;
+using UnityEngine.Pool;
 
 public partial class CustomerController
 {
@@ -20,10 +20,77 @@ public partial class CustomerController
     private bool _restoringWaiting;
     private WaitingPartySaveData _restoredSnapshot;
     public int Count => _waitingTeams.Count; // Includes reservations still being constructed.
-    public int WaitCount => _waitingTeams.ToArray().Count(e => e.IsReady);
-    public int WaitingPersonCount => _waitingTeams.Sum(e => e.Party?.Members.Count ?? 0);
-    public IReadOnlyList<CustomerVisitParty> WaitingParties => _waitingTeams.Where(e => e.Party != null).Select(e => e.Party).ToArray();
-    public IReadOnlyList<NormalCustomer> WaitingCustomers => WaitingParties.SelectMany(p => p.Members).Select(m => m.Customer).ToArray();
+    public int WaitCount
+    {
+        get
+        {
+            using var lease = ListPool<WaitingEntry>.Get(out var snapshot);
+            snapshot.AddRange(_waitingTeams);
+            int count = 0;
+            foreach (var entry in snapshot)
+                if (entry.IsReady) count++;
+            return count;
+        }
+    }
+
+    public int WaitingPersonCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var entry in _waitingTeams) count += entry.Party?.Members.Count ?? 0;
+            return count;
+        }
+    }
+
+    // Published snapshots may outlive a cancellation and must never be recycled.
+    private IReadOnlyList<CustomerVisitParty> _waitingPartySnapshot;
+    private IReadOnlyList<NormalCustomer> _waitingCustomerSnapshot;
+    private void InvalidateWaitingSnapshots()
+    {
+        _waitingPartySnapshot = null;
+        _waitingCustomerSnapshot = null;
+    }
+
+    public IReadOnlyList<CustomerVisitParty> WaitingParties
+    {
+        get
+        {
+            if (_waitingPartySnapshot != null) return _waitingPartySnapshot;
+            var snapshot = new List<CustomerVisitParty>(_waitingTeams.Count);
+            foreach (var entry in _waitingTeams)
+                if (entry.Party != null) snapshot.Add(entry.Party);
+            return _waitingPartySnapshot = snapshot.AsReadOnly();
+        }
+    }
+
+    public IReadOnlyList<NormalCustomer> WaitingCustomers
+    {
+        get
+        {
+            if (_waitingCustomerSnapshot != null) return _waitingCustomerSnapshot;
+            var snapshot = new NormalCustomer[WaitingPersonCount];
+            int index = 0;
+            foreach (var entry in _waitingTeams)
+                if (entry.Party != null)
+                    for (int i = 0; i < entry.Party.Members.Count; i++)
+                        snapshot[index++] = entry.Party.Members[i].Customer;
+            return _waitingCustomerSnapshot = Array.AsReadOnly(snapshot);
+        }
+    }
+
+    private WaitingEntry FindWaitingEntry(CustomerVisitParty party)
+    {
+        if (party == null) return null; // An unfinished reservation has no visit identity yet.
+        foreach (var entry in _waitingTeams)
+            if (ReferenceEquals(entry.Party, party)) return entry;
+        return null;
+    }
+
+    private void RemoveWaitingEntry(WaitingEntry entry)
+    {
+        if (_waitingTeams.Remove(entry)) InvalidateWaitingSnapshots();
+    }
     public static bool IsMaxCount => _queueOwner != null && _queueOwner.Count >= GameManager.Instance.MaxWaitCustomerCount;
     public string WaitingLoadDiagnostic { get; private set; }
 
@@ -74,17 +141,17 @@ public partial class CustomerController
         { LastVisitDiagnostic = "InvalidWaitingMemberCount"; return false; }
         var entry = new WaitingEntry();
         _waitingTeams.Add(entry); // Reserve before the first pool allocation.
-        var customers = new List<NormalCustomer>();
+        using var customerLease = ListPool<NormalCustomer>.Get(out var customers);
 #if UNITY_EDITOR
         bool apCleanupRequired = CustomerPartyManualPlayBootstrap.ApProtectionRequired;
         var apReturns = new List<Action>();
 #endif
         try
         {
-            var data = new List<NormalCustomerData>();
-            foreach (string id in ids)
+            using var dataLease = ListPool<NormalCustomerData>.Get(out var data);
+            for (int i = 0; i < ids.Count; i++)
             {
-                var normal = CustomerDataManager.Instance.GetCustomerData(id) as NormalCustomerData;
+                var normal = CustomerDataManager.Instance.GetCustomerData(ids[i]) as NormalCustomerData;
                 if (normal == null) throw new InvalidOperationException("InvalidNormalCustomerId");
                 data.Add(normal);
             }
@@ -101,6 +168,7 @@ public partial class CustomerController
             }
             if (!CustomerVisitParty.TryCreate(this, customers, out party, out string reason)) throw new InvalidOperationException(reason);
             entry.Party = party;
+            InvalidateWaitingSnapshots();
             // Singleton timing retains its original entrance-time start.
             if (customers.Count == 1) customers[0].StartWaiting();
             if (restored)
@@ -121,7 +189,7 @@ public partial class CustomerController
         }
         catch (Exception error)
         {
-            _waitingTeams.Remove(entry);
+            RemoveWaitingEntry(entry);
             party?.End(); party = null;
 #if UNITY_EDITOR
             if (apCleanupRequired)
@@ -144,10 +212,11 @@ public partial class CustomerController
     internal bool EnqueueVisit(CustomerVisitParty party, bool ready)
     {
         if (party == null || !party.IsActive || party.WaitingDeparture || party.CurrentUse != null || !ReferenceEquals(party.Owner, this)
-            || _waitingTeams.Any(e => ReferenceEquals(e.Party, party)) || Count >= GameManager.Instance.MaxWaitCustomerCount) return false;
+            || FindWaitingEntry(party) != null || Count >= GameManager.Instance.MaxWaitCustomerCount) return false;
         var entry = new WaitingEntry { Party = party };
         if (ready) foreach (var member in party.Members) entry.Ready.Add(member);
         _waitingTeams.Add(entry);
+        InvalidateWaitingSnapshots();
         StartPartyWaitingClock(entry);
         return true;
     }
@@ -161,10 +230,12 @@ public partial class CustomerController
     private void SortCustomerLine()
     {
         int layer = WaitingPersonCount;
-        foreach (var entry in _waitingTeams.ToArray())
+        using var lease = ListPool<WaitingEntry>.Get(out var snapshot);
+        snapshot.AddRange(_waitingTeams);
+        foreach (var entry in snapshot)
         {
             int slot = _waitingTeams.IndexOf(entry);
-            if (slot < 0 || entry.Party == null || !entry.Party.IsActive) continue;
+            if (slot < 0 || entry.Party == null) continue;
             for (int i = 0; i < entry.Party.Members.Count; i++)
             {
                 if (!_waitingTeams.Contains(entry) || !entry.Party.IsActive) break;
@@ -218,9 +289,9 @@ public partial class CustomerController
     // A caller holding a party identity cannot remove a later visit on the same pool object.
     public bool CancelWaitingParty(CustomerVisitParty party)
     {
-        var entry = _waitingTeams.FirstOrDefault(e => ReferenceEquals(e.Party, party));
+        var entry = FindWaitingEntry(party);
         if (entry == null) return false;
-        _waitingTeams.Remove(entry);
+        RemoveWaitingEntry(entry);
         party.End();
         ReturnPartyMembers(party);
         SortCustomerLine(); NotifyWaitingChanged(); _tableManager.UpdateTable();
@@ -230,22 +301,22 @@ public partial class CustomerController
     public void RemoveCustomerFromLineQueue(NormalCustomer customer)
     {
         var party = customer == null ? null : customer.VisitParty;
-        var entry = _waitingTeams.FirstOrDefault(e => ReferenceEquals(e.Party, party));
+        var entry = FindWaitingEntry(party);
         if (entry == null) return; // Includes seated food timeout: TableManager owns it.
         if (party.Members.Count > 1) { CancelWaitingParty(party); return; }
-        _waitingTeams.Remove(entry); // Singleton timeout retains its existing exit movement.
+        RemoveWaitingEntry(entry); // Singleton timeout retains its existing exit movement.
         SortCustomerLine(); NotifyWaitingChanged(); _tableManager.UpdateTable();
     }
 
     private void OnWaitingPartyEnded(CustomerVisitParty party, bool preserveWaitingSave)
     {
-        var entry = _waitingTeams.FirstOrDefault(e => ReferenceEquals(e.Party, party));
+        var entry = FindWaitingEntry(party);
         if (entry == null)
         {
             if (party.WaitingDeparture) ReturnPartyMembers(party);
             return;
         }
-        _waitingTeams.Remove(entry);
+        RemoveWaitingEntry(entry);
         ReturnPartyMembers(party);
         if (!preserveWaitingSave && _visitExecution != null && !_restoringWaiting) { SortCustomerLine(); NotifyWaitingChanged(); }
     }
@@ -272,6 +343,7 @@ public partial class CustomerController
     {
         if (!ReferenceEquals(FirstReadyParty, party) || !use.IsPartyCurrent(use.Table)) return false;
         _waitingTeams.RemoveAt(0);
+        InvalidateWaitingSnapshots();
         SortCustomerLine();
         return true;
     }
@@ -284,6 +356,7 @@ public partial class CustomerController
         if (party == null || party.Members.Count != 1 || party.CurrentUse != null)
         { LastVisitDiagnostic = "UnseatedSingleVisitRequired"; return false; }
         _waitingTeams.RemoveAt(0);
+        InvalidateWaitingSnapshots();
         party.Members[0].Customer.Move(targetPos, moveEndDir, onCompleted);
         SortCustomerLine(); NotifyWaitingChanged(); OnGuideCustomerHandler?.Invoke();
         return true;
@@ -291,8 +364,17 @@ public partial class CustomerController
 
     private void UpdateWaitingCustomerSave()
     {
-        if (_restoringWaiting || _waitingTeams.Any(e => e.Party == null)) return;
-        UserInfo.SetWaitingParties(UserInfo.CurrentStage, WaitingParties.Select(p => p.Members.Select(m => m.Customer.NormalCustomerData.Id).ToArray()).ToArray());
+        if (_restoringWaiting) return;
+        foreach (var entry in _waitingTeams)
+            if (entry.Party == null) return;
+        var teams = new string[_waitingTeams.Count][];
+        for (int i = 0; i < teams.Length; i++)
+        {
+            var members = _waitingTeams[i].Party.Members;
+            teams[i] = new string[members.Count];
+            for (int j = 0; j < members.Count; j++) teams[i][j] = members[j].Customer.NormalCustomerData.Id;
+        }
+        UserInfo.SetWaitingParties(UserInfo.CurrentStage, teams);
     }
 
     private void LoadWaitingCustomers()
@@ -319,7 +401,7 @@ public partial class CustomerController
         }
         catch (Exception error)
         {
-            foreach (var party in WaitingParties.ToArray()) CancelWaitingParty(party);
+            foreach (var party in WaitingParties) CancelWaitingParty(party);
             WaitingLoadDiagnostic = error.Message;
             if (ReferenceEquals(saved, UserInfo.GetWaitingPartySave(UserInfo.CurrentStage))) UserInfo.ProtectWaitingParties(UserInfo.CurrentStage, error.Message);
         }

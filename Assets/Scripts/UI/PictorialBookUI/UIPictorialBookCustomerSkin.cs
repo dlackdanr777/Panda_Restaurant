@@ -6,8 +6,6 @@ using UnityEngine.UI;
 
 public class UIPictorialBookCustomerSkin : MonoBehaviour
 {
-    private const int MAX_SLOT_COUNT = 10;
-
     [SerializeField] private Image _normalSkinFrame;
     [SerializeField] private Image _rareSkinFrame;
     [SerializeField] private Image _uniqueSkinFrame;
@@ -50,14 +48,6 @@ public class UIPictorialBookCustomerSkin : MonoBehaviour
         _descriptionText.text = string.Empty;
         _skinImage.sprite = null;
 
-        for (int i = 0; i < MAX_SLOT_COUNT; ++i)
-        {
-            UIPictorialBookCustomerSkinSlot slot = Instantiate(_slotPrefab, _slotParent);
-            slot.Init(OnSlotClicked);
-            slot.gameObject.SetActive(false);
-            _slotList.Add(slot);
-        }
-
         _hideButton.onClick.AddListener(OnHideButtonClicked);
         _equipButton.onClick.AddListener(OnChangeCustomerSkin);
         Hide();
@@ -98,18 +88,18 @@ public class UIPictorialBookCustomerSkin : MonoBehaviour
         List<CustomerSkinData> skinList = SkinDataManager.Instance.GetCustomerSkinDataList(customerData.Id);
         skinList.Sort((a, b) => b.Rank.CompareTo(a.Rank));
         HideAllSlots();
+        while (_slotList.Count <= skinList.Count)
+        {
+            var slot = Instantiate(_slotPrefab, _slotParent);
+            slot.Init(OnSlotClicked);
+            _slotList.Add(slot);
+        }
         _slotList[skinList.Count].gameObject.SetActive(true);
         _slotList[skinList.Count].SetData(customerData, null);
         for (int i = 0; i < skinList.Count; ++i)
         {
-            int slotIndex = i;
-            if (slotIndex >= MAX_SLOT_COUNT)
-            {
-                UIPictorialBookCustomerSkinSlot slot = Instantiate(_slotPrefab, _slotParent);
-                _slotList.Add(slot);
-            }
-            _slotList[slotIndex].gameObject.SetActive(true);
-            _slotList[slotIndex].SetData(customerData, skinList[i]);
+            _slotList[i].gameObject.SetActive(true);
+            _slotList[i].SetData(customerData, skinList[i]);
         }
     }
 

@@ -1,6 +1,7 @@
 using System;
 using Muks.MobileUI;
 using Muks.UI;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -8,6 +9,7 @@ using UnityEngine.UI;
 public sealed class UIPopupStore : MobileUIView
 {
     public const string ViewName = "UIPopupStore";
+    private static readonly ProfilerMarker ShowMarker = new ProfilerMarker("PopupStore.View.Show");
 
     [SerializeField] private Button _closeButton;
     [Tooltip("Presentation-only controls. Packing and clearing controls are bound separately.")]
@@ -40,16 +42,24 @@ public sealed class UIPopupStore : MobileUIView
 
     public override void Show()
     {
+        using var marker = ShowMarker.Auto();
         if (GetComponent<PopupStoreSessionLifetime>()?.IsRetired == true)
             throw new InvalidOperationException("A retired popup session must be replaced before entry.");
         if (_closeButton == null)
             throw new InvalidOperationException("UIPopupStore requires its authored close button.");
+        bool wasActive = gameObject.activeInHierarchy;
         gameObject.SetActive(true);
         VisibleState = VisibleState.Appeared;
-        GetComponent<PopupStoreBusinessClock>()?.SetViewVisible(true);
-        GetComponent<PopupStorePacking>()?.Refresh();
-        GetComponent<PopupStorePauseController>()?.Refresh();
-        GetComponent<PopupStoreExitConfirmation>()?.Refresh();
+        // Only an actual Play Mode activation dispatches OnEnable synchronously.
+        bool activated = Application.isPlaying && !wasActive && gameObject.activeInHierarchy;
+        var clock = GetComponent<PopupStoreBusinessClock>();
+        if (clock != null && (!activated || !clock.enabled)) clock.SetViewVisible(gameObject.activeInHierarchy);
+        var packing = GetComponent<PopupStorePacking>();
+        if (packing != null && (!activated || !packing.enabled)) packing.Refresh();
+        var pause = GetComponent<PopupStorePauseController>();
+        if (pause != null && (!activated || !pause.enabled)) pause.Refresh();
+        var exit = GetComponent<PopupStoreExitConfirmation>();
+        if (exit != null && (!activated || !exit.enabled)) exit.Refresh();
         PopupStoreAccountPhaseBootstrap.TryPrepare(this, out _);
         GetComponent<PopupStoreStartController>()?.OnViewShown();
     }

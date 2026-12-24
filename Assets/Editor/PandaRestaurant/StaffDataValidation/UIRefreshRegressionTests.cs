@@ -283,24 +283,72 @@ public sealed class UIRefreshRegressionTests
         }
     }
 
+    [Test]
+    public void BookGrid_ResizesAndReusesSlotsWhenTheCatalogShrinksAndGrows()
+    {
+        using (var v = new Views())
+        {
+            v.Book.Show();
+            var tab = Get<UIPictorialBookGachaItem>(v.Book, "_uiGachaItem");
+            var content = Get<RectTransform>(tab, "_slotParent");
+            var grid = content.GetComponent<GridLayoutGroup>();
+            var scroll = content.GetComponentInParent<ScrollRect>();
+            var items = ItemManager.Instance.GetGachaItemDataList();
+            for (int i = 1; i < 61; i++)
+                items.Add(new GachaItemData("UI-" + i, "Item " + i, "Detail", 0, 0, 1,
+                    UpgradeType.UPGRADE01, 0, 0, 1, items[0].Sprite));
+            scroll.viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, grid.cellSize.y);
+            Invoke(tab, "LateUpdate");
+            int small = content.childCount;
+            Assert.That(small, Is.LessThan(items.Count));
+            scroll.viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 4 * grid.cellSize.y);
+            Invoke(tab, "LateUpdate");
+            int large = content.childCount;
+            Assert.That(large, Is.GreaterThan(small));
+            content.anchoredPosition = Vector2.up * (content.rect.height - scroll.viewport.rect.height);
+            scroll.onValueChanged.Invoke(Vector2.zero);
+            var last = ItemManager.Instance.GetSortGachaItemDataList().Last();
+            Assert.That(content.GetComponentsInChildren<UIPictorialBookGachaItemSlot>()
+                .Count(s => Get<GachaItemData>(s, "_data") == last), Is.EqualTo(1));
+            scroll.viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, grid.cellSize.y);
+            Invoke(tab, "LateUpdate");
+            Assert.That(content.GetComponentsInChildren<UIPictorialBookGachaItemSlot>().Length, Is.LessThanOrEqualTo(small));
+            items.RemoveRange(1, items.Count - 1);
+            Invoke(tab, "LateUpdate");
+            Assert.That(content.childCount, Is.EqualTo(large));
+            Assert.That(content.GetComponentsInChildren<UIPictorialBookGachaItemSlot>().Length, Is.EqualTo(1));
+            Assert.That(content.rect.height, Is.EqualTo(grid.padding.vertical + grid.cellSize.y).Within(.01f));
+            var detail = Get<UIPictorialBookGachaItemView>(tab, "_view");
+            var first = items[0];
+            items.Clear();
+            Invoke(tab, "LateUpdate");
+            Assert.That(content.GetComponentsInChildren<UIPictorialBookGachaItemSlot>(), Is.Empty);
+            Assert.That(detail.gameObject.activeSelf, Is.False);
+            items.Add(first);
+            Invoke(tab, "LateUpdate");
+            Assert.That(detail.gameObject.activeSelf, Is.True);
+            Assert.That(Get<GachaItemData>(detail, "_data"), Is.SameAs(first));
+        }
+    }
+
     [TestCase(false)] [TestCase(true)]
     public void CustomerEvents_HiddenOrOtherTabDeferUntilSelected_AndKeepBadges(bool openOtherTab)
     {
         using (var v = new Views())
         {
             if (openOtherTab) v.Book.Show();
-            var image = Get<Image>(v.CustomerSlots[0], "_itemImage");
-            var oldSprite = image.sprite;
+            Assert.That(v.CustomerSlots, Is.Empty);
             UserInfo.SetCustomerSkin(v.S.Data, v.Skin);
             UserInfo.AddNotification(v.S.Data.Id);
             Raise("OnVisitedCustomerHandler"); Raise("OnGiveRecipeHandler");
             v.Customers.RefreshVisible();
-            Assert.That(image.sprite, Is.SameAs(oldSprite));
+            Assert.That(v.CustomerSlots, Is.Empty, "Hidden events must not create customer slots.");
             Assert.That(Get<GameObject>(v.Customers, "_alarm").activeSelf, Is.True);
             Assert.That(Get<CustomerData>(v.Detail, "_data"), Is.Null);
             if (!openOtherTab) v.Book.Show();
             Assert.That(Get<CustomerData>(v.Detail, "_data"), Is.Null, "Default tab must not render hidden customer detail.");
             v.CustomerTab();
+            var image = Get<Image>(v.CustomerSlots[0], "_itemImage");
             Assert.That(image.sprite, Is.SameAs(v.Skin.Sprite));
             Assert.That(Get<CustomerData>(v.Detail, "_data"), Is.SameAs(v.S.Data));
             Assert.That(Get<bool>(v.Customers, "_listDirty"), Is.False);

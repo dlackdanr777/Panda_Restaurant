@@ -224,25 +224,24 @@ public class StageInfo
 
     public void TipCollection(bool isWatchingAds = false)
     {
-        int addMoneyValue = isWatchingAds ? _tip * 2 : _tip;
-        UserInfo.AddMoney(addMoneyValue);
-        _tip = 0;
-
-        OnChangeTipHandler?.Invoke();
+        TipCollection(_tip, isWatchingAds);
     }
 
 
     public void TipCollection(int value, bool isWatchingAds = false)
     {
-        if (_tip < value)
+        if (value < 0 || _tip < value)
         {
             DebugLog.LogError("보유 팁 보다 많은 팁을 회수하려고 합니다(Tip: " + _tip + ", Value: " + value + ")");
             return;
         }
 
         _tip -= value;
-        int addMoneyValue = isWatchingAds ? value * 2 : value;
-        UserInfo.AddMoney(addMoneyValue);
+        if (!UserInfo.TryGrantCurrency(MoneyType.Gold, value * (isWatchingAds ? 2L : 1L)))
+        {
+            _tip += value;
+            return;
+        }
         OnChangeTipHandler?.Invoke();
     }
 
@@ -251,7 +250,7 @@ public class StageInfo
         if (GameManager.Instance.MaxTipVolume <= _tip)
             return;
 
-        _tip = Mathf.Clamp(_tip + value, 0, GameManager.Instance.MaxTipVolume);
+        _tip = (int)Math.Clamp((long)_tip + value, 0L, GameManager.Instance.MaxTipVolume);
         OnChangeTipHandler?.Invoke();
     }
 

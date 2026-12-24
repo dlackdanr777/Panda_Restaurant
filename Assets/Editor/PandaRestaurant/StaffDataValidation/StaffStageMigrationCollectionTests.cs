@@ -23,6 +23,12 @@ public partial class StaffStageMigrationCollectionTests
     private string _gameState;
     private bool _saveEnabled;
     private GameDataSaveCoordinator[] _originalOwners;
+    private HashSet<Tuple<string, string>> _originalUpserts;
+    private HashSet<Tuple<string, PostType, string>> _originalHistory;
+    private static HashSet<Tuple<string, string>> UpsertClaims =>
+        (HashSet<Tuple<string, string>>)Field(typeof(BackendManager), "OrdinaryUpsertInsertAttempts", true).GetValue(null);
+    private static HashSet<Tuple<string, PostType, string>> HistoryClaims =>
+        (HashSet<Tuple<string, PostType, string>>)Field(typeof(MailManager), "HistoryInsertAttempts", true).GetValue(null);
 
     [SetUp]
     public void SetUp()
@@ -31,6 +37,8 @@ public partial class StaffStageMigrationCollectionTests
         _gameState = GameState();
         _saveEnabled = (bool)Field(typeof(BackendManager), "_isSaveEnabled", true).GetValue(null);
         _originalOwners = Owners().ToArray();
+        _originalUpserts = new HashSet<Tuple<string, string>>(UpsertClaims);
+        _originalHistory = new HashSet<Tuple<string, PostType, string>>(HistoryClaims);
     }
 
     [TearDown]
@@ -47,6 +55,8 @@ public partial class StaffStageMigrationCollectionTests
         {
             Field(typeof(BackendManager), "_isSaveEnabled", true).SetValue(null, _saveEnabled);
             Owners().Clear(); foreach (var owner in _originalOwners) Owners().Add(owner);
+            UpsertClaims.RemoveWhere(key => !_originalUpserts.Contains(key));
+            HistoryClaims.RemoveWhere(key => !_originalHistory.Contains(key));
             _assets.Clear(); _responses.Clear();
         }
     }

@@ -25,11 +25,13 @@ public class TimeManager : MonoBehaviour
     }
     private static TimeManager _instance;
     private Dictionary<string, int> _timeDic = new Dictionary<string, int>();
-    private List<string> _removeList = new List<string>();
+    private readonly List<string> _removeList = new List<string>();
+    private readonly List<string> _keyList = new List<string>();
 
 
     public void SetTime(string key, int time)
     {
+        CancelExpiration(key);
         DebugLog.Log($"AddTime: {key}, Time: {time}");
         if (_timeDic.ContainsKey(key))
             _timeDic[key] = time;
@@ -107,17 +109,19 @@ public class TimeManager : MonoBehaviour
         
         while (true) // 지속적으로 실행
         {
-            // 1. 복사본 생성하여 안전하게 순회
-            string[] keys = new string[_timeDic.Count];
-            _timeDic.Keys.CopyTo(keys, 0);
+            // 1. 재사용 목록으로 안전하게 순회
+            _keyList.Clear();
+            foreach (string key in _timeDic.Keys) _keyList.Add(key);
             
             // 2. 시간 감소 및 만료된 타이머 표시
-            foreach (var key in keys)
+            for (int i = 0; i < _keyList.Count; i++)
             {
+                string key = _keyList[i];
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                DebugLog.Log($"Key: {key}, Time: {_timeDic[key]}");
+                if (_timeDic.TryGetValue(key, out int remaining) && remaining == 0) DebugLog.Log("Timer expired: " + key);
 #endif
-                if (_timeDic[key] <= 0)
+                if (!_timeDic.TryGetValue(key, out int time)) continue;
+                if (time <= 0)
                 {
                     _removeList.Add(key);
                     continue;
@@ -126,13 +130,10 @@ public class TimeManager : MonoBehaviour
             }
             
             // 3. 만료된 타이머 제거
-            for (int i = 0, cnt = _removeList.Count; i < cnt; i++)
+            for (int i = 0; i < _removeList.Count; i++)
             {
-                if (_timeDic.ContainsKey(_removeList[i]))
-                {
-                    // 필요한 경우 여기에 타이머 만료 이벤트 트리거
-                    RemoveKey(_removeList[i]);
-                }
+                string key = _removeList[i];
+                if (key != null && _timeDic.Remove(key)) OnRemoveTimeHandler?.Invoke(key);
             }
             
             // 4. 리스트 비우기
@@ -143,8 +144,16 @@ public class TimeManager : MonoBehaviour
         }
     }
 
+    private void CancelExpiration(string key)
+    {
+        // A callback may replace a timer still waiting in this tick's expiry list.
+        int index = _removeList.IndexOf(key);
+        if (index >= 0) _removeList[index] = null;
+    }
+
     private void RemoveKey(string key)
     {
+        CancelExpiration(key);
         if (_timeDic.ContainsKey(key))
             _timeDic.Remove(key);
 

@@ -675,12 +675,7 @@ public sealed class PopupStorePackingPresentation : MonoBehaviour
     private static bool NonNegative(float value) => Finite(value) && value >= 0;
     private static bool PositiveScale(Vector3 value)
         => Finite(value.x) && value.x > 0 && Finite(value.y) && value.y > 0 && Finite(value.z) && value.z > 0;
-    private static bool ValidCurve(AnimationCurve curve)
-    {
-        if (curve == null || curve.length == 0) return false;
-        foreach (var key in curve.keys) if (!Finite(key.time) || !Finite(key.value)) return false;
-        return true;
-    }
+    private static bool ValidCurve(AnimationCurve curve) => PopupStoreCurve.HasFiniteKeys(curve);
 
     private void Fail(string error) { Report(error); EndVisibleSession(); }
     private void Report(string error)
@@ -702,4 +697,22 @@ public sealed class PopupStorePackingPresentation : MonoBehaviour
     }
     private void OnDisable() => EndVisibleSession();
     private void OnDestroy() => EndVisibleSession();
+}
+
+internal static class PopupStoreCurve
+{
+    // Curves can be edited in place without changing their reference or length.
+    internal static bool HasFiniteKeys(AnimationCurve curve)
+    {
+        int count = curve == null ? 0 : curve.length;
+        for (int i = 0; i < count; i++)
+        {
+            var key = curve[i];
+            if (!Finite(key.time) || !Finite(key.value) || !Finite(key.inTangent) || !Finite(key.outTangent)
+                || !Finite(key.inWeight) || !Finite(key.outWeight)) return false;
+        }
+        return count > 0;
+    }
+
+    private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 }

@@ -11,9 +11,19 @@ public class UIGachaItemSlot : RecyclableScrollSlot<GachaData>
 
     private UIGachaCard _card;
     GachaData _data;
+    private bool _initialized;
+
     public override void Init()
     {
+        if (_initialized) return;
+        _initialized = true;
         _button.onClick.AddListener(OnButtonClicked);
+    }
+
+    private void OnDestroy()
+    {
+        if (_initialized && _button != null) _button.onClick.RemoveListener(OnButtonClicked);
+        _initialized = false;
     }
 
     public void SetCard(UIGachaCard card)

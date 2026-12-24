@@ -4,16 +4,59 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using BackEnd;
 using Muks.BackEnd;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
 public sealed class ItemGachaTutorialConnectionTests
 {
+    private const string ItemReceiverId = "110240280";
+    private const string StaffReceiverId = "542277585";
+    private const string SkinReceiverId = "590222733";
+    private const string GachaRootId = "976142946732092376";
+
+    [Test]
+    public void GachaRoot_HasNoMachineAnimatorThatEmitsReceiverlessIdleEvents()
+    {
+        string[] blocks = ReadSceneBlocks();
+        int rootAnimatorCount = blocks.Count(block => IsComponentBlock(block, "95", GachaRootId));
+        Assert.That(rootAnimatorCount, Is.Zero,
+            "The common Gacha UI is not an AnimationEvent receiver for a machine controller.");
+    }
+
+    [Test]
+    public void MachineControllers_StayOnTheirOwnEventReceiverObjects()
+    {
+        string[] blocks = ReadSceneBlocks();
+        AssertAnimatorReceiver(blocks, ItemReceiverId, typeof(UIItemGacha));
+        AssertAnimatorReceiver(blocks, StaffReceiverId, typeof(UIStaffGacha));
+        AssertAnimatorReceiver(blocks, SkinReceiverId, typeof(UISkinGacha));
+    }
+
+    [Test]
+    public void MachineClipEvents_MatchTheReceiverMethodNamesAndParameters()
+    {
+        AssertClipEvents("Assets/Animation/GachaMachine/ItemGacha", typeof(UIItemGacha));
+        AssertClipEvents("Assets/Animation/GachaMachine/SkinGacha", typeof(UIStaffGacha));
+        AssertClipEvents("Assets/Animation/GachaMachine/SkinGacha", typeof(UISkinGacha));
+    }
+
+    [Test]
+    public void CsvDataEndRow_DoesNotTurnAuthoredSeparatorsIntoMissingIds()
+    {
+        Assert.That(Utility.IsCsvDataEndRow(null), Is.True);
+        Assert.That(Utility.IsCsvDataEndRow(Array.Empty<string>()), Is.True);
+        Assert.That(Utility.IsCsvDataEndRow(new[] { string.Empty, " \r", "\t" }), Is.True);
+        Assert.That(Utility.IsCsvDataEndRow(new[] { string.Empty, "description" }), Is.False);
+        Assert.That(Utility.IsCsvDataEndRow(new[] { "CUSTOMER01", string.Empty }), Is.False);
+    }
+
     [Test]
     public void Main12Entry_UsesActualCurrentCsvProgressionWithoutEditorUnlockAndKeepsSceneReferences()
     {
@@ -49,6 +92,54 @@ public sealed class ItemGachaTutorialConnectionTests
         Assert.That(animations, Does.Not.Contain("functionName: GetItem"));
         Assert.That(animations, Does.Not.Contain("functionName: StartAddItem"));
         Assert.That(scene, Does.Not.Contain("m_MethodName: StartAddItem"));
+    }
+
+    private static string[] ReadSceneBlocks()
+    {
+        string scene = File.ReadAllText(Path.Combine(Application.dataPath, "Scenes/Stage1.unity"));
+        return Regex.Split(scene.Replace("\r\n", "\n"), @"^--- !u!", RegexOptions.Multiline);
+    }
+
+    private static void AssertAnimatorReceiver(string[] blocks, string receiverId, Type receiverType)
+    {
+        Assert.That(blocks.Any(block => IsComponentBlock(block, "95", receiverId)), Is.True,
+            receiverType.Name + " requires its scene animator.");
+
+        string scriptMeta = File.ReadAllText(Path.Combine(Application.dataPath,
+            "Scripts/UI/GachaUI", receiverType.Name + ".cs.meta"));
+        string expectedGuid = Regex.Match(scriptMeta, @"guid:\s*([0-9a-f]+)").Groups[1].Value;
+        Assert.That(blocks.Any(block => IsComponentBlock(block, "114", receiverId) &&
+                block.Contains($"guid: {expectedGuid}, type: 3")), Is.True,
+            receiverType.Name + " must be on the animator object.");
+    }
+
+    private static bool IsComponentBlock(string block, string componentType, string gameObjectId)
+        => block.StartsWith(componentType + " &", StringComparison.Ordinal)
+            && block.Contains($"m_GameObject: {{fileID: {gameObjectId}}}");
+
+    private static void AssertClipEvents(string directory, Type receiverType)
+    {
+        foreach (AnimationClip clip in Directory.GetFiles(directory, "*.anim")
+                     .Select(Path.GetFileName)
+                     .Select(fileName => AssetDatabase.LoadAssetAtPath<AnimationClip>(directory + "/" + fileName))
+                     .Where(clip => clip != null))
+        {
+            foreach (AnimationEvent animationEvent in AnimationUtility.GetAnimationEvents(clip))
+            {
+                MethodInfo method = receiverType.GetMethod(animationEvent.functionName,
+                    BindingFlags.Instance | BindingFlags.Public);
+                Assert.That(method, Is.Not.Null,
+                    $"{receiverType.Name} is missing {animationEvent.functionName} used by {clip.name}.");
+
+                ParameterInfo[] parameters = method.GetParameters();
+                if (parameters.Length == 0)
+                    continue;
+
+                Assert.That(parameters.Length, Is.EqualTo(1), animationEvent.functionName);
+                Assert.That(parameters[0].ParameterType, Is.EqualTo(typeof(int)),
+                    animationEvent.functionName + " must receive the clip's int parameter.");
+            }
+        }
     }
 
     [Test]

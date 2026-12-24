@@ -709,13 +709,17 @@ public class UIFurniture : MobileUIView
         if (data.MoneyType == MoneyType.Gold)
         {
 #if UNITY_EDITOR
-            if (_editorPurchaseOwner != null) { RequireEditorPurchase(); _editorPurchaseGold.AddMoney(-data.BuyPrice); }
+            if (_editorPurchaseOwner != null)
+            {
+                RequireEditorPurchase();
+                if (data.BuyPrice < 0 || !_editorPurchaseGold.TryAddMoney(-(long)data.BuyPrice)) return;
+            }
             else
 #endif
 #if PANDA_QA_PLAYER && !UNITY_EDITOR
-                AP01PlayerGoldLedger.AddObservedMoney(-data.BuyPrice, "FURNITURE_PURCHASE", data.Id, qaPurchaseTransaction);
+                if (!AP01PlayerGoldLedger.TrySpendObservedGold(data.BuyPrice, "FURNITURE_PURCHASE", data.Id, qaPurchaseTransaction)) return;
 #else
-                UserInfo.AddMoney(-data.BuyPrice);
+            if (!UserInfo.TrySpendGold(data.BuyPrice)) { ShowPurchaseRejected("골드가 부족하거나 가격이 올바르지 않습니다."); return; }
 #endif
         }
         else if (data.MoneyType == MoneyType.Dia)

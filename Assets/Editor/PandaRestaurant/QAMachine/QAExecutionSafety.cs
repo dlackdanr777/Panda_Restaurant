@@ -24,6 +24,12 @@ namespace PandaRestaurant.Editor.QAMachine
         private const BindingFlags StaticFields = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
         internal static bool CanRun(bool memoryPlay, out string reason)
+            => CanRunCore(memoryPlay, false, out reason);
+
+        internal static bool CanRunLifecycle(bool playing, out string reason)
+            => CanRunCore(playing, true, out reason);
+
+        private static bool CanRunCore(bool memoryPlay, bool lifecycle, out string reason)
         {
             reason = null;
             try
@@ -45,7 +51,20 @@ namespace PandaRestaurant.Editor.QAMachine
                 {
                     if (!EditorApplication.isPlaying || EditorApplication.isPaused)
                         return Block("MODE B는 실행 중인 원본 Stage1 메모리 Play(일시정지 해제)에만 부착합니다.", out reason);
-                    if (!TryGetMemorySession(out _, out reason)) return false;
+                    if (lifecycle)
+                    {
+                        if (!CustomerPartyManualPlayBootstrap.Lifecycle || !CustomerPartyManualPlayBootstrap.Active
+                            || !SessionState.GetBool(CustomerPartyManualPlayBootstrap.SessionKey, false)
+                            || SceneManager.GetActiveScene().path != CustomerPartyManualPlayBootstrap.LoadingPath
+                            || LevelPlayBoot.Instance || AdManager.HasInstance || IAPManager.Instance
+                            || !SceneManager.GetActiveScene().GetRootGameObjects().Any(root => root.GetComponentInChildren<FirstLoadingScene>(true))
+                            || SceneManager.GetActiveScene().GetRootGameObjects().Any(root => root.activeSelf
+                                && (CustomerPartyStage1Preview.IsExternalRoot(root) || root.GetComponentInChildren<AdManager>(true)))
+                            || !(ReadRequired(typeof(CustomerPartyStage1Preview), "memory") is CustomerPartyOwnedMemory fixture)
+                            || !fixture.LoggedIn || !owner || !owner.IsEditorOfflineOwner || !ReferenceEquals(owner, fixture.Owner))
+                            return Block("FirstLoadingScene offline ownership or root fence missing.", out reason);
+                    }
+                    else if (!TryGetMemorySession(out _, out reason)) return false;
                 }
                 else
                 {
@@ -57,7 +76,9 @@ namespace PandaRestaurant.Editor.QAMachine
                         || SessionState.GetBool(CustomerPartyManualPlayBootstrap.SessionKey, false))
                         return Block("계정/메모리 검수 세션이 연결되어 있습니다. 세션을 덮어쓰지 않습니다.", out reason);
                     if (Resources.FindObjectsOfTypeAll<BackendManager>().Any(item => item != null
-                        && !EditorUtility.IsPersistent(item) && item.gameObject.scene.IsValid()))
+                        && !EditorUtility.IsPersistent(item) && item.gameObject.scene.IsValid()
+                        && !(lifecycle && item.gameObject.scene.path == CustomerPartyManualPlayBootstrap.LoadingPath
+                            && !Application.IsPlaying(item))))
                         return Block("BackendManager 객체가 남아 있습니다. 격리 초기화 조건이 아닙니다.", out reason);
                     var protectedWrites = ReadRequired(typeof(GameDataSaveCoordinator), "BlockedCoordinators") as IEnumerable;
                     if (protectedWrites == null)

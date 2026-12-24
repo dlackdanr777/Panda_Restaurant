@@ -10,7 +10,10 @@ namespace Muks.Tween
 
         protected override void SetData(TweenDataSequence dataSequence)
         {
+            int clearVersion = ClearVersion;
             base.SetData(dataSequence);
+            if (!this || clearVersion != ClearVersion)
+                return;
             _startScale = transform.localScale;
             _targetScale = (Vector3)dataSequence.TargetValue;
         }
@@ -18,7 +21,10 @@ namespace Muks.Tween
 
         protected override void Update()
         {
+            int clearVersion = ClearVersion;
             base.Update();
+            if (!this || clearVersion != ClearVersion)
+                return;
 
             float percent = _percentHandler[_tweenMode](ElapsedDuration, TotalDuration);
 

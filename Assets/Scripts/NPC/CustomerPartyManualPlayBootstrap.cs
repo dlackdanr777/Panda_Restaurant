@@ -11,6 +11,12 @@ using UnityEngine.SceneManagement;
 public static class CustomerPartyManualPlayBootstrap
 {
     public const string SessionKey = "Panda.PartyManual.ExplicitSession";
+    public const string LifecycleKey = "Panda.LifecycleVerification.RunId";
+    public const string LoadingPath = "Assets/Scenes/FirstLoadingScene.unity";
+    public static bool Lifecycle => Guid.TryParseExact(SessionState.GetString(LifecycleKey, ""), "N", out _);
+    public const string PerformanceKey = "Panda.PerformanceVerification.RunId";
+    public static bool Performance => Guid.TryParseExact(SessionState.GetString(PerformanceKey, ""), "N", out _);
+    public static bool BlockExternalStartup => SessionState.GetBool(SessionKey, false) && (Lifecycle || Performance);
     private const string ApFenceKey = "Panda.AP01.ExternalFenceArmed";
     private const string ApFenceOwnerKey = "Panda.AP01.ExternalFenceOwner";
     private const string ApFenceCountKey = "Panda.AP01.ExternalFenceBlockedCount";
@@ -81,8 +87,8 @@ public static class CustomerPartyManualPlayBootstrap
         // manual Play; keep roots fenced and request exit.
         if (apMarker && (!manual || !HasExactApFenceOwner(SessionState.GetString("Panda.PartyManual.OwnerNonce", ""))))
         { Fail(new InvalidOperationException("AP owner or external fence was lost before scene Awake.")); return; }
-        if (scene.path != "Assets/Scenes/Stage1.unity" || BackEnd.Backend.IsInitialized || BackEnd.Backend.IsLogin)
-        { Fail(new InvalidOperationException("Manual Play requires original Stage1 before external initialization.")); return; }
+        if (scene.path != (Lifecycle ? LoadingPath : "Assets/Scenes/Stage1.unity") || BackEnd.Backend.IsInitialized || BackEnd.Backend.IsLogin)
+        { Fail(new InvalidOperationException("Unexpected manual start scene or live SDK.")); return; }
         PrepareWhenUserDataReady();
     }
     // UserInfo and this fence are both BeforeSceneLoad callbacks; their order is unspecified.
@@ -105,7 +111,13 @@ public static class CustomerPartyManualPlayBootstrap
         try
         {
             if (!memoryReady) throw new InvalidOperationException("Manual memory owner was not ready before Awake.");
-            InvokeEditor("InitializeManualSession");
+            if (Lifecycle)
+            {
+                // When the open scene is also the start scene, Unity can materialize its
+                // roots after BeforeSceneLoad. External components also fence their own Awake.
+                InvokeEditor("FenceLoadingScene");
+            }
+            else InvokeEditor("InitializeManualSession");
         }
         catch (Exception error) { Fail(error); }
     }

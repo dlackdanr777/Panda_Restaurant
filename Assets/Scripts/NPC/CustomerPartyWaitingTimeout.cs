@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
+using Unity.Profiling;
 using UnityEngine;
+using UnityEngine.Pool;
 
 public partial class CustomerController
 {
@@ -12,20 +14,39 @@ public partial class CustomerController
         entry.ClockStarted = true;
     }
 
-    // Scaled game time: a paused PlayerLoop cannot advance either kind of clock.
-    internal void TickPartyClocks(double scaledNow)
+    private static readonly ProfilerMarker PartyClockMarker = new ProfilerMarker("CustomerController.TickPartyClocks");
+
+    internal void TickPartyClocks(double scaledNow) => TickPartyClocksCore(scaledNow, false);
+
+    // Only reuse the immediately preceding refresh until the first possible callback.
+    private void TickPartyClocksCore(double scaledNow, bool visitsCurrent)
     {
-        foreach (var entry in _waitingTeams.ToArray())
+        using var marker = PartyClockMarker.Auto();
+        using var waitingLease = ListPool<WaitingEntry>.Get(out var waiting);
+        waiting.AddRange(_waitingTeams);
+        foreach (var entry in waiting)
             if (entry.ClockStarted && scaledNow - entry.WaitStartedAt >= entry.WaitLimit)
+            {
+                visitsCurrent = false;
                 ExpireWaitingParty(entry);
-        foreach (var party in _visitParties.ToArray())
-            if (party.IsActive && party.CurrentUse != null)
-                _tableManager.TickPartyFoodClocks(party.CurrentUse, scaledNow);
+            }
+
+        // Capture visits after expirations, not before: their callbacks can seat or add parties.
+        using var visitLease = ListPool<CustomerVisitParty>.Get(out var visits);
+        visits.AddRange(_visitParties);
+        foreach (var party in visits)
+        {
+            if (!visitsCurrent && !party.IsActive) continue;
+            var use = party.CurrentUse;
+            if (use == null || use.IsSingle) continue;
+            visitsCurrent = false;
+            _tableManager.TickPartyFoodClocks(use, scaledNow);
+        }
     }
 
     internal bool TryGetPartyWaitingClock(CustomerVisitParty party, out double started, out float limit)
     {
-        var entry = _waitingTeams.Find(e => ReferenceEquals(e.Party, party));
+        var entry = FindWaitingEntry(party);
         started = entry == null ? 0 : entry.WaitStartedAt;
         limit = entry == null ? 0 : entry.WaitLimit;
         return entry != null && entry.ClockStarted;
@@ -36,7 +57,7 @@ public partial class CustomerController
         var party = entry.Party;
         if (!_waitingTeams.Contains(entry) || party == null || !party.TryBeginWaitingDeparture()) return;
         // Claim the slot before notifications or movement can reenter guide/cancel.
-        _waitingTeams.Remove(entry);
+        RemoveWaitingEntry(entry);
         foreach (var member in party.Members)
         {
             var customer = member.Customer;

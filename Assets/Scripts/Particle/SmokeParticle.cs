@@ -5,7 +5,11 @@ public class SmokeParticle : MonoBehaviour
 {
     [SerializeField] private ParticleSystem _particleSystem;
 
-    private IEnumerator _ienumerator;
+    private ObjectPoolManager _pool;
+    private Coroutine _hideCoroutine;
+    private int _playVersion;
+    private bool _rented;
+    private bool _emitted;
 
 #if UNITY_EDITOR
     private bool _apOwned, _apLeaseBound;
@@ -43,10 +47,20 @@ public class SmokeParticle : MonoBehaviour
         ObjectPoolManager.TryReturnApEffect(this, lease);
     }
 #endif
-
-    public void Init()
+    internal void Init(ObjectPoolManager pool)
     {
-        _ienumerator = StartHide(_particleSystem.duration);
+        _pool = pool;
+    }
+
+    internal void Rent(Vector3 pos, Quaternion rot, float scale)
+    {
+        transform.SetPositionAndRotation(pos, rot);
+        SetScale(scale);
+        enabled = true;
+        _rented = true;
+        gameObject.SetActive(true);
+        if (!isActiveAndEnabled)
+            _pool.DespawnSmokeParticle(this);
     }
 
     public void Play()
@@ -56,12 +70,21 @@ public class SmokeParticle : MonoBehaviour
         // An unqualified old caller must not emit into a new lease.
         if (_apOwned) return;
 #endif
+        if (!_rented || _hideCoroutine == null || _emitted)
+            return;
+
+        _emitted = true;
         _particleSystem.Emit(1);
     }
 
-    public void Stop()
+    internal bool TryReturn(ObjectPoolManager pool)
     {
-        _particleSystem.Stop();
+        if (!_rented || _pool != pool)
+            return false;
+
+        _rented = false;
+        StopPlayback();
+        return true;
     }
 
 
@@ -82,8 +105,12 @@ public class SmokeParticle : MonoBehaviour
             return;
         }
 #endif
-        if (_ienumerator != null)
-            StartCoroutine(_ienumerator);
+        if (!_rented)
+            return;
+
+        _particleSystem.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        _particleSystem.Play();
+        _hideCoroutine = StartCoroutine(StartHide(_playVersion));
     }
 
     private void OnDisable()
@@ -95,14 +122,42 @@ public class SmokeParticle : MonoBehaviour
             return;
         }
 #endif
-        if (_ienumerator != null)
-            StopCoroutine(_ienumerator);
+        if (!_rented)
+            return;
+
+        if (_pool)
+            _pool.OnSmokeParticleDisabled(this);
+        else
+            TryReturn(_pool);
     }
 
-    private IEnumerator StartHide(float duration)
+    private void OnDestroy()
     {
-        _particleSystem.Play();
-        yield return YieldCache.WaitForSeconds(duration);
-        ObjectPoolManager.Instance.DespawnSmokeParticle(this);
+        StopPlayback();
+    }
+
+    private void StopPlayback()
+    {
+        ++_playVersion;
+        if (_hideCoroutine != null)
+        {
+            StopCoroutine(_hideCoroutine);
+            _hideCoroutine = null;
+        }
+
+        _emitted = false;
+        if (_particleSystem)
+            _particleSystem.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+    }
+
+    private IEnumerator StartHide(int playVersion)
+    {
+        yield return YieldCache.WaitForSeconds(_particleSystem.main.duration);
+        if (!_rented || playVersion != _playVersion)
+            yield break;
+
+        _hideCoroutine = null;
+        if (_pool)
+            _pool.DespawnSmokeParticle(this);
     }
 }

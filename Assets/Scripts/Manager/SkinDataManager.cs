@@ -193,11 +193,20 @@ public class SkinDataManager : MonoBehaviour
         for (int i = 1; i < data.Length; i++) // 첫 번째 줄은 헤더라서 건너뜀
         {
             string[] row = data[i].Split(',');
+
+            if (Utility.IsCsvDataEndRow(row))
+                break;
+
             string id = row[0].Trim();
             if (string.IsNullOrWhiteSpace(id))
             {
                 Debug.LogError("Id값이 이상합니다: " + id);
                 break;
+            }
+            if (row.Length < 13)
+            {
+                DebugLog.LogWarning($"CustomerSkinData row {i}: 컬럼 수 부족 ({row.Length}/13)");
+                continue;
             }
             string name = row[1].Trim();
             string description = row[2].Trim();
@@ -494,11 +503,20 @@ public class SkinDataManager : MonoBehaviour
         for (int i = 1; i < data.Length; i++) // 첫 번째 줄은 헤더라서 건너뜀
         {
             string[] row = data[i].Split(',');
+
+            if (Utility.IsCsvDataEndRow(row))
+                break;
+
             string id = row[0].Trim();
             if (string.IsNullOrWhiteSpace(id))
             {
                 Debug.LogError("Id값이 이상합니다: " + id);
                 break;
+            }
+            if (row.Length < 14)
+            {
+                DebugLog.LogWarning($"StaffSkinData row {i}: 컬럼 수 부족 ({row.Length}/14)");
+                continue;
             }
             string name = row[1].Trim();
             string description = row[2].Trim();

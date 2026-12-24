@@ -5,12 +5,29 @@ using UnityEngine.UI;
 
 public static class Utility
 {
+    private static readonly string[] MoneySuffix = { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J" };
+
+    /// <summary>모든 열이 비어 CSV 데이터 구간이 끝났는지 확인합니다.</summary>
+    public static bool IsCsvDataEndRow(string[] row)
+    {
+        if (row == null || row.Length == 0)
+            return true;
+
+        for (int i = 0; i < row.Length; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(row[i]))
+                return false;
+        }
+
+        return true;
+    }
+
     public static string ConvertToMoney(long value)
     {
         if (value < 100_000)
             return value.ToString("N0");
 
-        string[] suffix = { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J" };
+        string[] suffix = MoneySuffix;
         int index = 0;
         double displayValue = value;
 

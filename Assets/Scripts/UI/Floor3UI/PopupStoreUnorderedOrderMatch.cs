@@ -11,7 +11,7 @@ public static class PopupStoreUnorderedOrderMatch
         IReadOnlyList<PopupStoreMaterialEntry> order, IReadOnlyList<PopupStoreMaterialEntry> counter)
     {
         if (order == null || counter == null || order.Count < 3 || order.Count > 5
-            || order.Count != counter.Count || !TryReadCatalog(catalog, out var registered)) return false;
+            || order.Count != counter.Count || catalog == null || !catalog.TryGetRegisteredKinds(out var registered)) return false;
         return MatchesRegisteredOrder(registered, order, counter);
     }
 
@@ -20,7 +20,7 @@ public static class PopupStoreUnorderedOrderMatch
         IReadOnlyList<PopupStoreMaterialEntry> counter)
     {
         if (orders == null || orders.Count == 0 || orders.Count > 3 || counter == null
-            || counter.Count < 3 || counter.Count > 5 || !TryReadCatalog(catalog, out var registered))
+            || counter.Count < 3 || counter.Count > 5 || catalog == null || !catalog.TryGetRegisteredKinds(out var registered))
             return Array.Empty<int>();
         var matches = new List<int>();
         for (int i = 0; i < orders.Count; i++)
@@ -34,51 +34,57 @@ public static class PopupStoreUnorderedOrderMatch
     {
         if (order == null) return Array.Empty<bool>();
         var mask = new bool[order.Count];
-        if (order.Count < 3 || order.Count > 5 || counter == null || counter.Count > 5
-            || !IsCanonicalOrder(order, null)) return mask;
-        var counts = new Dictionary<MaterialIdentity, int>();
-        foreach (var material in counter)
-        {
-            // Malformed input cannot produce reassuring partial guidance.
-            if (!IsRegistered(material, null)) return mask;
-            var key = new MaterialIdentity(material);
-            counts.TryGetValue(key, out int count);
-            counts[key] = count + 1;
-        }
-        for (int i = 0; i < order.Count; i++)
-        {
-            var key = new MaterialIdentity(order[i]);
-            if (!counts.TryGetValue(key, out int count) || count == 0) continue;
-            mask[i] = true;
-            counts[key] = count - 1;
-        }
+        int bits = MatchBits(order, counter);
+        for (int i = 0; i < mask.Length && i < 5; i++) mask[i] = (bits & (1 << i)) != 0;
         return mask;
     }
 
-    private static bool MatchesRegisteredOrder(Dictionary<string, PopupStoreMaterialKind> registered,
+    internal static int MatchBits(IReadOnlyList<PopupStoreMaterialEntry> order,
+        IReadOnlyList<PopupStoreMaterialEntry> counter)
+    {
+        if (order == null) return 0;
+        if (order.Count < 3 || order.Count > 5 || counter == null || counter.Count > 5
+            || !IsCanonicalOrder(order, null)) return 0;
+        for (int i = 0; i < counter.Count; i++)
+            if (!IsRegistered(counter[i], null)) return 0;
+        int used = 0, matched = 0;
+        for (int i = 0; i < order.Count; i++)
+        {
+            for (int j = 0; j < counter.Count; j++)
+                if ((used & (1 << j)) == 0 && SameIdentity(order[i], counter[j]))
+                {
+                    used |= 1 << j;
+                    matched |= 1 << i;
+                    break;
+                }
+        }
+        return matched;
+    }
+
+    internal static bool MatchesRegisteredOrder(IReadOnlyDictionary<string, PopupStoreMaterialKind> registered,
         IReadOnlyList<PopupStoreMaterialEntry> order, IReadOnlyList<PopupStoreMaterialEntry> counter)
     {
         if (order == null || counter.Count != order.Count || !IsCanonicalOrder(order, registered)) return false;
-        var counts = new Dictionary<MaterialIdentity, int>();
-        foreach (var expected in order)
+        int used = 0;
+        for (int i = 0; i < counter.Count; i++)
         {
-            var key = new MaterialIdentity(expected);
-            counts.TryGetValue(key, out int count);
-            counts[key] = count + 1;
-        }
-        foreach (var actual in counter)
-        {
+            var actual = counter[i];
             if (!IsRegistered(actual, registered)) return false;
-            var key = new MaterialIdentity(actual);
-            if (!counts.TryGetValue(key, out int count) || count == 0) return false;
-            counts[key] = count - 1;
+            bool found = false;
+            for (int j = 0; j < order.Count; j++)
+                if ((used & (1 << j)) == 0 && SameIdentity(order[j], actual))
+                {
+                    used |= 1 << j;
+                    found = true;
+                    break;
+                }
+            if (!found) return false;
         }
-        // Equal lengths and one debit per actual item imply that every expected count is zero.
         return true;
     }
 
     private static bool IsCanonicalOrder(IReadOnlyList<PopupStoreMaterialEntry> order,
-        Dictionary<string, PopupStoreMaterialKind> registered)
+        IReadOnlyDictionary<string, PopupStoreMaterialKind> registered)
     {
         if (order.Count < 3 || order.Count > 5) return false;
         int plushCount = order.Count - 2;
@@ -92,33 +98,10 @@ public static class PopupStoreUnorderedOrderMatch
     }
 
     private static bool IsRegistered(PopupStoreMaterialEntry material,
-        Dictionary<string, PopupStoreMaterialKind> registered)
+        IReadOnlyDictionary<string, PopupStoreMaterialKind> registered)
         => material != null && PopupStoreMaterialCatalog.IsKnownId(material.Id, material.Kind)
             && (registered == null || registered.TryGetValue(material.Id, out var kind) && kind == material.Kind);
 
-    private static bool TryReadCatalog(PopupStoreMaterialCatalog catalog,
-        out Dictionary<string, PopupStoreMaterialKind> registered)
-    {
-        registered = null;
-        if (catalog == null) return false;
-        var map = new Dictionary<string, PopupStoreMaterialKind>(StringComparer.Ordinal);
-        foreach (var kind in new[] { PopupStoreMaterialKind.Plush, PopupStoreMaterialKind.Box, PopupStoreMaterialKind.Ribbon })
-        {
-            if (!catalog.TryGetMaterials(kind, out var entries, out _)) return false;
-            foreach (var entry in entries) map.Add(entry.Id, kind);
-        }
-        registered = map;
-        return true;
-    }
-
-    private readonly struct MaterialIdentity : IEquatable<MaterialIdentity>
-    {
-        private readonly string _id;
-        private readonly PopupStoreMaterialKind _kind;
-        internal MaterialIdentity(PopupStoreMaterialEntry material) { _id = material.Id; _kind = material.Kind; }
-        public bool Equals(MaterialIdentity other)
-            => _kind == other._kind && string.Equals(_id, other._id, StringComparison.Ordinal);
-        public override bool Equals(object obj) => obj is MaterialIdentity other && Equals(other);
-        public override int GetHashCode() => ((int)_kind * 397) ^ StringComparer.Ordinal.GetHashCode(_id);
-    }
+    private static bool SameIdentity(PopupStoreMaterialEntry a, PopupStoreMaterialEntry b)
+        => a.Kind == b.Kind && string.Equals(a.Id, b.Id, StringComparison.Ordinal);
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using TMPro;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -76,6 +77,25 @@ public sealed class PopupStorePhaseRewardVisualSession
 [DisallowMultipleComponent]
 public sealed class PopupStorePhaseRewardPresentation : MonoBehaviour
 {
+    private static readonly ProfilerMarker RenderMarker = new ProfilerMarker("PopupStore.PhaseReward.Render");
+    private const int MaxDiamonds = 24;
+    private static readonly Vector2[] DiamondDirections = BuildDirections();
+    private readonly HashSet<Image> _images = new HashSet<Image>();
+#if UNITY_EDITOR
+    internal int RenderCount { get; private set; }
+#endif
+
+    private static Vector2[] BuildDirections()
+    {
+        var directions = new Vector2[MaxDiamonds];
+        for (int i = 0; i < directions.Length; i++)
+        {
+            float angle = (i * 137.50776f + 12f) * Mathf.Deg2Rad;
+            directions[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+        }
+        return directions;
+    }
+
     [Header("Dedicated reward controls")]
     [SerializeField] private CanvasGroup _overlay;
     [SerializeField] private Image _boxImage;
@@ -179,10 +199,17 @@ public sealed class PopupStorePhaseRewardPresentation : MonoBehaviour
     }
 
     public void Tick(float delta, bool contextAlreadyFiltered = false)
+        => TickCore(delta, contextAlreadyFiltered, false);
+
+    internal void TickFromPanel(float delta) => TickCore(delta, true, true);
+
+    private void TickCore(float delta, bool contextAlreadyFiltered, bool allowResume)
     {
         if (!Finite(delta) || delta < 0) { Reject("Reward presentation delta must be finite and non-negative."); return; }
-        if (!_visible || !isActiveAndEnabled || _clock == null || !_clock.CanAdvanceVisuals) return;
+        if (!isActiveAndEnabled || _clock == null || !_clock.CanAdvanceVisuals) return;
+        if (!_visible && (!allowResume || !CanResume)) return;
         if (!ValidateConfiguration(out string error)) { Reject(error); HidePresentation(); return; }
+        _visible = true;
         if (!contextAlreadyFiltered && Application.isPlaying)
             delta = _clock.FilterAutomaticVisualDelta(delta, ref _resumeVersion);
         var previousState = State;
@@ -224,15 +251,17 @@ public sealed class PopupStorePhaseRewardPresentation : MonoBehaviour
 
     public bool ResumePresentation()
     {
-        if (_session.ResultIdentity == null || _session.State == PopupStorePhaseRewardVisualState.Confirmed
-            || !isActiveAndEnabled || !ValidateConfiguration(out _)) return false;
+        if (!CanResume || !isActiveAndEnabled || !ValidateConfiguration(out _)) return false;
         _visible = true; Render(); return true;
     }
+
+    private bool CanResume => _session.ResultIdentity != null && State != PopupStorePhaseRewardVisualState.Confirmed;
 
     public bool ValidateConfiguration(out string error)
     {
         error = null;
-        if (!Own(_overlay) || _overlay.gameObject != gameObject || !Own(_boxImage) || !Own(_boxButton) || !Own(_boomImage)
+        if ((_clock != null && GetComponentInParent<PopupStoreBusinessClock>(true) != _clock)
+            || !Own(_overlay) || _overlay.gameObject != gameObject || !Own(_boxImage) || !Own(_boxButton) || !Own(_boomImage)
             || !Own(_centralDiamond) || !Own(_tapText) || !Own(_amountText) || !Own(_disclaimerText)
             || !Own(_confirmButton) || _boxButton.gameObject != _boxImage.gameObject
             || _boxButton.targetGraphic != _boxImage || _boxButton == _confirmButton
@@ -240,8 +269,9 @@ public sealed class PopupStorePhaseRewardPresentation : MonoBehaviour
             || _amountText == _disclaimerText || _amountText == _tapText || _tapText == _disclaimerText
             || _boxImage == _boomImage || _boxImage == _centralDiamond || _boomImage == _centralDiamond)
             error = "Reward controls must be separate local authored references without persistent callbacks.";
+        // AddEvent can change the same clip in place; reference and length cannot prove it stayed event-free.
         else if (_boomClip == null || _boomClip.length <= 0 || _boomClip.events.Length != 0 || _centralDiamond.sprite == null
-            || _diamondImages == null || _diamondImages.Length < 6 || _diamondImages.Length > 24)
+            || _diamondImages == null || _diamondImages.Length < 6 || _diamondImages.Length > MaxDiamonds)
             error = "Original boom and bounded authored diamond visuals are required.";
         else if (!ValidateBoomFrames())
             error = "Original boom sprite keys, times and alpha curve are required.";
@@ -253,13 +283,12 @@ public sealed class PopupStorePhaseRewardPresentation : MonoBehaviour
             error = "Reward visual settings must be finite with positive durations.";
         else
         {
-            var images = new HashSet<Image> { _boxImage, _boomImage, _centralDiamond };
+            _images.Clear();
+            _images.Add(_boxImage); _images.Add(_boomImage); _images.Add(_centralDiamond);
             foreach (Image image in _diamondImages)
-                if (!Own(image) || image.sprite == null || !images.Add(image))
+                if (!Own(image) || image.sprite == null || !_images.Add(image))
                 { error = "Each authored diamond needs a distinct local image and original sprite."; break; }
-            foreach (var key in _riseCurve.keys)
-                if (!Finite(key.time) || !Finite(key.value) || !Finite(key.inTangent) || !Finite(key.outTangent))
-                { error = "Reward rise curve contains a non-finite key."; break; }
+            if (!PopupStoreCurve.HasFiniteKeys(_riseCurve)) error = "Reward rise curve contains a non-finite key.";
         }
         return error == null;
     }
@@ -267,55 +296,85 @@ public sealed class PopupStorePhaseRewardPresentation : MonoBehaviour
     private void Render()
     {
         if (!_visible || _overlay == null) return;
-        _overlay.alpha = 1; _overlay.ignoreParentGroups = true;
-        _overlay.interactable = true; _overlay.blocksRaycasts = true;
-        transform.SetAsLastSibling();
+        using var marker = RenderMarker.Auto();
+#if UNITY_EDITOR
+        RenderCount++;
+#endif
+        if (_overlay.alpha != 1) _overlay.alpha = 1;
+        if (!_overlay.ignoreParentGroups) _overlay.ignoreParentGroups = true;
+        if (!_overlay.interactable) _overlay.interactable = true;
+        if (!_overlay.blocksRaycasts) _overlay.blocksRaycasts = true;
+        var parent = transform.parent;
+        if (parent != null && transform.GetSiblingIndex() != parent.childCount - 1) transform.SetAsLastSibling();
         bool awaiting = State == PopupStorePhaseRewardVisualState.AwaitingTap;
         bool opening = State == PopupStorePhaseRewardVisualState.Opening;
         bool revealed = State == PopupStorePhaseRewardVisualState.Revealed || State == PopupStorePhaseRewardVisualState.Confirming;
         float t = Mathf.Clamp01((float)(_session.Elapsed / _openingDuration));
         var boxRect = _boxImage.rectTransform;
-        _boxImage.sprite = _shownSprite; _boxImage.preserveAspect = true;
-        _boxImage.enabled = !revealed && (!opening || t < .23f);
-        _boxImage.raycastTarget = awaiting;
-        _boxButton.interactable = awaiting && _clock != null && _clock.CanAdvanceVisuals;
-        boxRect.anchoredPosition = _restPosition;
-        boxRect.localScale = Vector3.one; boxRect.localRotation = Quaternion.identity;
+        if (_boxImage.sprite != _shownSprite) _boxImage.sprite = _shownSprite;
+        if (!_boxImage.preserveAspect) _boxImage.preserveAspect = true;
+        bool showBox = !revealed && (!opening || t < .23f);
+        if (_boxImage.enabled != showBox) _boxImage.enabled = showBox;
+        if (_boxImage.raycastTarget != awaiting) _boxImage.raycastTarget = awaiting;
+        bool canOpen = awaiting && _clock != null && _clock.CanAdvanceVisuals;
+        if (_boxButton.interactable != canOpen) _boxButton.interactable = canOpen;
+        var position = _restPosition;
+        var scale = Vector3.one;
+        var rotation = Quaternion.identity;
         if (State == PopupStorePhaseRewardVisualState.Rising)
         {
             float progress = Mathf.Clamp01((float)(_session.Elapsed / _riseDuration));
             float eased = _riseCurve.Evaluate(progress);
             if (!Finite(eased)) { Reject("Reward rise curve returned a non-finite value."); HidePresentation(); return; }
-            boxRect.anchoredPosition = Vector2.LerpUnclamped(_riseFrom, _restPosition, Mathf.Clamp01(eased));
-            boxRect.localScale = Vector3.one * Mathf.Lerp(.72f, 1, Mathf.Clamp01(eased));
+            position = Vector2.LerpUnclamped(_riseFrom, _restPosition, Mathf.Clamp01(eased));
+            scale = Vector3.one * Mathf.Lerp(.72f, 1, Mathf.Clamp01(eased));
         }
         else if (awaiting)
         {
             float wave = Mathf.Sin((float)_session.Elapsed * Mathf.PI * 2 / _pulsePeriod);
-            boxRect.localScale = Vector3.one * (1 + _pulseScale * wave);
-            boxRect.localRotation = Quaternion.Euler(0, 0, _idleTilt * wave);
+            scale = Vector3.one * (1 + _pulseScale * wave);
+            rotation = Quaternion.Euler(0, 0, _idleTilt * wave);
         }
-        else if (opening) boxRect.localScale = Vector3.one * Mathf.Lerp(1, 1.15f, Mathf.Min(1, t * 5));
-        _tapText.gameObject.SetActive(awaiting);
-        _amountText.gameObject.SetActive(revealed);
-        _disclaimerText.gameObject.SetActive(revealed);
-        _confirmButton.gameObject.SetActive(revealed);
-        _confirmButton.interactable = State == PopupStorePhaseRewardVisualState.Revealed && _clock != null && _clock.CanAdvanceVisuals;
-        _centralDiamond.gameObject.SetActive(revealed || (opening && t >= .23f));
-        _centralDiamond.rectTransform.localScale = Vector3.one * (revealed ? 1 : Mathf.Lerp(.3f, 1, t));
-        _boomImage.gameObject.SetActive(opening && _session.Elapsed <= _boomClip.length);
+        else if (opening) scale = Vector3.one * Mathf.Lerp(1, 1.15f, Mathf.Min(1, t * 5));
+        if (!boxRect.anchoredPosition.Equals(position)) boxRect.anchoredPosition = position;
+        if (!boxRect.localScale.Equals(scale)) boxRect.localScale = scale;
+        if (!boxRect.localRotation.Equals(rotation)) boxRect.localRotation = rotation;
+        SetActive(_tapText.gameObject, awaiting);
+        SetActive(_amountText.gameObject, revealed);
+        SetActive(_disclaimerText.gameObject, revealed);
+        SetActive(_confirmButton.gameObject, revealed);
+        bool canConfirm = State == PopupStorePhaseRewardVisualState.Revealed && _clock != null && _clock.CanAdvanceVisuals;
+        if (_confirmButton.interactable != canConfirm) _confirmButton.interactable = canConfirm;
+        SetActive(_centralDiamond.gameObject, revealed || (opening && t >= .23f));
+        if (_centralDiamond.gameObject.activeSelf)
+        {
+            var centralScale = Vector3.one * (revealed ? 1 : Mathf.Lerp(.3f, 1, t));
+            if (!_centralDiamond.rectTransform.localScale.Equals(centralScale)) _centralDiamond.rectTransform.localScale = centralScale;
+        }
+        SetActive(_boomImage.gameObject, opening && _session.Elapsed <= _boomClip.length);
         if (_boomImage.gameObject.activeSelf) RenderOriginalBoom((float)_session.Elapsed);
+        float travel = revealed ? 1 : opening ? Mathf.Sin(t * Mathf.PI * .5f) : 0;
+        float burstScale = Mathf.Lerp(.3f, 1, travel);
         for (int i = 0; i < _diamondImages.Length; i++)
         {
             Image diamond = _diamondImages[i];
-            diamond.gameObject.SetActive(opening || revealed);
-            float travel = revealed ? 1 : Mathf.Sin(t * Mathf.PI * .5f);
-            float angle = (i * 137.50776f + 12f) * Mathf.Deg2Rad;
+            SetActive(diamond.gameObject, opening || revealed);
+            if (!opening && !revealed) continue;
+            var direction = DiamondDirections[i];
             float radius = _burstRadius * (.63f + (i % 4) * .12f) * travel;
-            diamond.rectTransform.anchoredPosition = _restPosition + new Vector2(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius * .70f + 40 * travel);
-            diamond.rectTransform.localScale = Vector3.one * (.58f + (i % 3) * .14f) * Mathf.Lerp(.3f, 1, travel);
-            diamond.rectTransform.localRotation = Quaternion.Euler(0, 0, (i % 2 == 0 ? 1 : -1) * travel * (12 + i * 2));
+            var rect = diamond.rectTransform;
+            position = _restPosition + new Vector2(direction.x * radius, direction.y * radius * .70f + 40 * travel);
+            scale = Vector3.one * (.58f + (i % 3) * .14f) * burstScale;
+            rotation = Quaternion.Euler(0, 0, (i % 2 == 0 ? 1 : -1) * travel * (12 + i * 2));
+            if (!rect.anchoredPosition.Equals(position)) rect.anchoredPosition = position;
+            if (!rect.localScale.Equals(scale)) rect.localScale = scale;
+            if (!rect.localRotation.Equals(rotation)) rect.localRotation = rotation;
         }
+    }
+
+    private static void SetActive(GameObject target, bool active)
+    {
+        if (target.activeSelf != active) target.SetActive(active);
     }
 
     // The original clip's Image keys are serialized by the Editor authoring tool.
@@ -326,9 +385,10 @@ public sealed class PopupStorePhaseRewardPresentation : MonoBehaviour
     {
         int index = 0;
         for (int i = 1; i < _boomFrameTimes.Length && _boomFrameTimes[i] <= elapsed; i++) index = i;
-        _boomImage.sprite = _boomFrames[index];
-        _boomImage.preserveAspect = true;
-        _boomImage.color = new Color(1, 1, 1, Mathf.Clamp01(_boomAlphaCurve.Evaluate(elapsed)));
+        if (_boomImage.sprite != _boomFrames[index]) _boomImage.sprite = _boomFrames[index];
+        if (!_boomImage.preserveAspect) _boomImage.preserveAspect = true;
+        var color = new Color(1, 1, 1, Mathf.Clamp01(_boomAlphaCurve.Evaluate(elapsed)));
+        if (!_boomImage.color.Equals(color)) _boomImage.color = color;
     }
 
     private bool ValidateBoomFrames()
@@ -336,13 +396,12 @@ public sealed class PopupStorePhaseRewardPresentation : MonoBehaviour
         if (_boomFrames == null || _boomFrameTimes == null || _boomFrames.Length == 0
             || _boomFrames.Length != _boomFrameTimes.Length || _boomFrameTimes[0] != 0
             || _boomAlphaCurve == null || _boomAlphaCurve.length < 2) return false;
+        float duration = _boomClip.length;
         for (int i = 0; i < _boomFrames.Length; i++)
             if (_boomFrames[i] == null || !Finite(_boomFrameTimes[i]) || _boomFrameTimes[i] < 0
-                || _boomFrameTimes[i] > _boomClip.length || (i > 0 && _boomFrameTimes[i] <= _boomFrameTimes[i - 1]))
+                || _boomFrameTimes[i] > duration || (i > 0 && _boomFrameTimes[i] <= _boomFrameTimes[i - 1]))
                 return false;
-        foreach (var key in _boomAlphaCurve.keys)
-            if (!Finite(key.time) || !Finite(key.value) || !Finite(key.inTangent) || !Finite(key.outTangent)) return false;
-        return true;
+        return PopupStoreCurve.HasFiniteKeys(_boomAlphaCurve);
     }
 
     private bool CanReceiveInput() => _visible && isActiveAndEnabled && _clock != null
@@ -366,6 +425,7 @@ public sealed class PopupStorePhaseRewardPresentation : MonoBehaviour
             if (value.name == "PopupRewardBox_" + grade + "_APPROVED") return true;
         return false;
     }
+    [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
     private void Log(string action)
     {
         var result = _session.ResultIdentity as PopupStorePhaseResult;

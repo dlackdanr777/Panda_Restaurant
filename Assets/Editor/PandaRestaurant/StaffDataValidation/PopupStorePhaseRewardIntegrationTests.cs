@@ -159,6 +159,25 @@ public sealed class PopupStorePhaseRewardIntegrationTests
     }
 
     [Test]
+    public void PanelRendersOncePerTickIncludingTheFirstTickAfterHiding()
+    {
+        using (var t = new RewardHarness())
+        {
+            t.SecuredCResult(); t.Receive();
+            int renders = t.View.RenderCount;
+            t.Game.Panel.TickResult(.1f);
+            Assert.That(t.View.RenderCount, Is.EqualTo(renders + 1));
+            t.View.HidePresentation();
+            t.Game.Panel.TickResult(.1f);
+            Assert.That(t.View.RenderCount, Is.EqualTo(renders + 2));
+            Assert.That(t.View.Session.Elapsed, Is.EqualTo(.2d).Within(.00001));
+            Assert.That(t.View.IsVisible, Is.True);
+            Assert.That(t.Game.Panel.IsVisible, Is.False);
+            Assert.That(t.Source.Calls, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
     public void AwaitingTapNeverOpensAutomaticallyAndUsesNoAdditionalRandomValues()
     {
         using (var t = new RewardHarness())

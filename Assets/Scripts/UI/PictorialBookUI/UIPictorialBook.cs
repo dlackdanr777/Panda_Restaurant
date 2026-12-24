@@ -4,6 +4,29 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
+public readonly struct BookSample : System.IDisposable
+{
+#if UNITY_EDITOR
+    public static System.Action<string, double, long> Record;
+    private readonly string _name;
+    private readonly double _start;
+    private readonly long _bytes;
+
+    internal BookSample(string name)
+    {
+        _name = name;
+        _start = Record == null ? 0 : Time.realtimeSinceStartupAsDouble;
+        _bytes = Record == null ? 0 : System.GC.GetAllocatedBytesForCurrentThread();
+    }
+
+    public void Dispose() => Record?.Invoke(_name, (Time.realtimeSinceStartupAsDouble - _start) * 1000,
+        System.GC.GetAllocatedBytesForCurrentThread() - _bytes);
+#else
+    internal BookSample(string name) { }
+    public void Dispose() { }
+#endif
+}
+
 public class UIPictorialBook : MobileUIView
 {
     private GameManager _subscribedGameManager;
@@ -48,10 +71,10 @@ public class UIPictorialBook : MobileUIView
     public override void Init()
     {
         if (_initialized) return;
+        using var sample = new BookSample("Book.Init");
         _initialized = true;
         _uiGachaItem.Init();
         _uiCustomer.Init();
-        _uiStatus.Init();
 
         _gachaItemButton.onClick.AddListener(OnGachaItemButtonClicked);
         _customerButton.onClick.AddListener(OnCustomerButtonClicked);
@@ -79,6 +102,7 @@ public class UIPictorialBook : MobileUIView
 
     public override void Show()
     {
+        using var sample = new BookSample("Book.Show");
         VisibleState = VisibleState.Appearing;
 
         _uiCustomer.SetTabVisible(false);
@@ -90,7 +114,7 @@ public class UIPictorialBook : MobileUIView
         _canvasGroup.blocksRaycasts = false;
         _animeUI.gameObject.SetActive(true);
         _animeUI.anchoredPosition = _hideTargetPos.anchoredPosition;
-        gameObject.SetActive(true);
+        using (new BookSample("Book.Activate")) gameObject.SetActive(true);
         _uiGachaItem.SetTabVisible(true);
         TweenData tween = _animeUI.TweenAnchoredPosition(_showTargetPos.anchoredPosition, _showDuration, _showTweenMode);
         tween.OnComplete(() =>
@@ -121,6 +145,7 @@ public class UIPictorialBook : MobileUIView
 
     private void OnGachaItemButtonClicked()
     {
+        using var sample = new BookSample("Gacha.Show");
         SetTab(Tab.GachaItem);
         _uiGachaItem.ResetData();
         _uiGachaItem.SetTabVisible(true);
@@ -128,7 +153,9 @@ public class UIPictorialBook : MobileUIView
 
     private void OnCustomerButtonClicked()
     {
+        using var sample = new BookSample("Customer.Show");
         _uiCustomer.SetTabVisible(false);
+        _uiCustomer.PrepareTab();
         _uiCustomer.HideSkinView();
         SetTab(Tab.Customer);
         _uiCustomer.SetTabVisible(true);
@@ -138,8 +165,9 @@ public class UIPictorialBook : MobileUIView
 
     private void OnStatusButtonClicked()
     {
+        using var sample = new BookSample("Status.Show");
+        _uiStatus.PrepareTab();
         SetTab(Tab.Status);
-        _uiStatus.UpdateUI();
         _uiStatus.Show();
     }
 
@@ -155,6 +183,7 @@ public class UIPictorialBook : MobileUIView
 
     private void SetTab(Tab tab)
     {
+        using var sample = new BookSample("Tabs.Activate");
         _uiCustomer.SetTabVisible(false);
         _uiGachaItem.SetTabVisible(false);
         _gachaItemButtonTr.anchoredPosition = tab == Tab.GachaItem ? _gachaItemButtonClickPos.anchoredPosition : _tmpGachaItemButtonPos;

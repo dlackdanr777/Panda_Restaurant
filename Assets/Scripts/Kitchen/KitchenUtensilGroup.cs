@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 
 
 public partial class KitchenUtensilGroup: MonoBehaviour
 {
     private const float MaximumAssignedCookingBonusPercent = 1000f;
+    private static readonly ProfilerMarker UpdateMarker =
+        new ProfilerMarker("Restaurant.KitchenUtensilGroup.Update");
 
     [Header("Option")]
     [SerializeField] private ERestaurantFloorType _floorType;
@@ -39,6 +42,13 @@ public partial class KitchenUtensilGroup: MonoBehaviour
     public List<KitchenBurnerData> GetCookingBurnerDataList()
     {
         List<KitchenBurnerData> dataList = new List<KitchenBurnerData>();
+        FillCookingBurners(dataList);
+        return dataList;
+    }
+
+    internal void FillCookingBurners(List<KitchenBurnerData> dataList)
+    {
+        dataList.Clear();
         for(int i = 0, cnt = _burnerDatas.Length; i < cnt; ++i)
         {
             if (!_burnerDatas[i].IsUsable || _burnerDatas[i].CookingData.IsDefault() || _burnerDatas[i].IsStaffUsable)
@@ -46,8 +56,6 @@ public partial class KitchenUtensilGroup: MonoBehaviour
 
             dataList.Add(_burnerDatas[i]);
         }
-
-        return dataList;
     }
 
     public CookingRemainingTimeReductionBatchResult ApplyRemainingCookingTimeReductionToActiveBurners(
@@ -300,6 +308,7 @@ public partial class KitchenUtensilGroup: MonoBehaviour
 
     void Update()
     {
+        using var marker = UpdateMarker.Auto();
         if (!UserInfo.IsFloorValid(UserInfo.CurrentStage, _floorType))
             return;
 

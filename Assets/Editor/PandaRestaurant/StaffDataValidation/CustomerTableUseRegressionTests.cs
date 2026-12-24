@@ -175,6 +175,178 @@ public sealed class CustomerTableUseRegressionTests
         }
     }
 
+    [TestCase("special")]
+    [TestCase("gatecrasher")]
+    public void ReusedNonNormalCustomer_RejectsPreviousQueuedPath(string kind)
+    {
+        using (var s = new Flow())
+        {
+            Customer customer = MovementCustomer(s, kind);
+            customer.gameObject.SetActive(true);
+            customer.Move(Vector2.right);
+            var paths = Get<System.Collections.Concurrent.ConcurrentQueue<Action>>(PathfindingQueue.Instance, "_pathfindingQueue");
+            Assert.That(paths.TryDequeue(out Action oldPath), Is.True);
+            customer.gameObject.SetActive(false);
+            Invoke(customer, "OnDisable");
+            customer.gameObject.SetActive(true);
+            Action next = () => Assert.Fail("Old path must not complete the new movement");
+            customer.Move(Vector2.zero, 0, next);
+            oldPath();
+            MainThreadDispatcher.Instance.Update();
+            Assert.That(Get<Action>(customer, "_moveCompleted"), Is.SameAs(next));
+            Assert.That(Get<Coroutine>(customer, "_moveCoroutine"), Is.Null);
+        }
+    }
+
+    [Test]
+    public void Retarget_RejectsPreviousQueuedPathAndPreservesCompletion()
+    {
+        using (var s = new Flow())
+        {
+            Action completion = () => Assert.Fail("Previous path must not complete the retargeted movement");
+            s.Customer.Move(Vector2.right, 0, completion);
+            var paths = Get<System.Collections.Concurrent.ConcurrentQueue<Action>>(PathfindingQueue.Instance, "_pathfindingQueue");
+            Assert.That(paths.TryDequeue(out Action oldPath), Is.True);
+            Assert.That(Invoke(s.Customer, "RetargetCurrentMove", Vector2.up), Is.EqualTo(true));
+            oldPath();
+            MainThreadDispatcher.Instance.Update();
+            Assert.That(Get<Action>(s.Customer, "_moveCompleted"), Is.SameAs(completion));
+            Assert.That(Get<Coroutine>(s.Customer, "_moveCoroutine"), Is.Null);
+        }
+    }
+
+    [TestCase("normal", false)]
+    [TestCase("normal", true)]
+    [TestCase("special", false)]
+    [TestCase("special", true)]
+    [TestCase("gatecrasher", false)]
+    [TestCase("gatecrasher", true)]
+    public void MovementCompletion_ReentrantMovePreservesNextCallback(string kind, bool stopFirst)
+    {
+        using (var s = new Flow())
+        {
+            Customer customer = MovementCustomer(s, kind);
+            int calls = 0;
+            Action next = () => calls++;
+            customer.Move(Vector2.zero, 0, () =>
+            {
+                if (stopFirst) customer.StopMove();
+                customer.Move(Vector2.zero, 0, next);
+            });
+            var first = MovementRoutine(customer, Vector2.zero);
+            Assert.That(first.MoveNext(), Is.False);
+            Assert.That(Get<Action>(customer, "_moveCompleted"), Is.SameAs(next));
+            var second = MovementRoutine(customer, Vector2.zero);
+            Assert.That(second.MoveNext(), Is.False);
+            Assert.That(first.MoveNext(), Is.False);
+            Assert.That(second.MoveNext(), Is.False);
+            Assert.That(calls, Is.EqualTo(1));
+        }
+    }
+
+    [TestCase("normal")]
+    [TestCase("special")]
+    [TestCase("gatecrasher")]
+    public void CancelledMovementAndStairStage_DoNotConsumeFinalCallback(string kind)
+    {
+        using (var s = new Flow())
+        {
+            Customer customer = MovementCustomer(s, kind);
+            customer.Move(Vector2.zero);
+            var old = (IEnumerator)Invoke(customer, "MoveRoutine",
+                new List<Vector2> { Vector2.zero, Vector2.right * 5f }, null);
+            Assert.That(old.MoveNext(), Is.True);
+            customer.StopMove();
+            int calls = 0, stages = 0;
+            Action final = () => calls++;
+            customer.Move(Vector2.zero, 0, final);
+            Assert.That(old.MoveNext(), Is.False);
+            Assert.That(Get<Action>(customer, "_moveCompleted"), Is.SameAs(final));
+            Set(customer, "_isStairsMove", true);
+            var stairs = MovementRoutine(customer, Get<GameObject>(customer, "_moveObj").transform.position, () => stages++);
+            Assert.That(stairs.MoveNext(), Is.False);
+            Assert.That(stages, Is.EqualTo(1));
+            Assert.That(Get<Action>(customer, "_moveCompleted"), Is.SameAs(final));
+            Set(customer, "_isStairsMove", false);
+            var arrival = MovementRoutine(customer, Get<GameObject>(customer, "_moveObj").transform.position);
+            Assert.That(arrival.MoveNext(), Is.False);
+            Assert.That(calls, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void PathCalculationException_QueuesOneFailure_AndFollowingRequestSucceeds()
+    {
+        using (var s = new Flow())
+        {
+            var astar = AStar.Instance;
+            var map = Get<Dictionary<string, MapData>>(astar, "_maps")["Detached"];
+            var paths = Get<System.Collections.Concurrent.ConcurrentQueue<Action>>(PathfindingQueue.Instance, "_pathfindingQueue");
+            int failures = 0, successes = 0;
+            astar.RequestPath(Vector2.zero, Vector2.right, path => { failures++; Assert.That(path, Is.Empty); });
+            Assert.That(paths.TryDequeue(out Action failing), Is.True);
+            var node = map.Nodes[0, 0];
+            map.Nodes[0, 0] = null;
+            try
+            {
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Error,
+                    new System.Text.RegularExpressions.Regex(@"\[PathfindingQueue\] Path calculation failed:"));
+                failing();
+            }
+            finally { map.Nodes[0, 0] = node; }
+            Assert.That(failures, Is.Zero);
+            MainThreadDispatcher.Instance.Update();
+            MainThreadDispatcher.Instance.Update();
+            Assert.That(failures, Is.EqualTo(1));
+            astar.RequestPath(Vector2.zero, Vector2.right, path => { successes++; Assert.That(path, Is.Not.Empty); });
+            Assert.That(paths.TryDequeue(out Action succeeding), Is.True);
+            succeeding();
+            MainThreadDispatcher.Instance.Update();
+            Assert.That(successes, Is.EqualTo(1));
+            Assert.That(failures, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void PathCallbackException_IsNotRetriedAsCalculationFailure()
+    {
+        using (var s = new Flow())
+        {
+            var paths = Get<System.Collections.Concurrent.ConcurrentQueue<Action>>(PathfindingQueue.Instance, "_pathfindingQueue");
+            int calls = 0;
+            AStar.Instance.RequestPath(Vector2.zero, Vector2.right, path =>
+            {
+                calls++;
+                throw new InvalidOperationException("callback failure");
+            });
+            Assert.That(paths.TryDequeue(out Action work), Is.True);
+            work();
+            Assert.Throws<InvalidOperationException>(() => MainThreadDispatcher.Instance.Update());
+            MainThreadDispatcher.Instance.Update();
+            Assert.That(calls, Is.EqualTo(1));
+            int following = 0;
+            AStar.Instance.RequestPath(Vector2.zero, Vector2.right, path => following++);
+            Assert.That(paths.TryDequeue(out Action next), Is.True);
+            next();
+            MainThreadDispatcher.Instance.Update();
+            Assert.That(following, Is.EqualTo(1));
+        }
+    }
+
+    private static Customer MovementCustomer(Flow s, string kind)
+    {
+        if (kind == "normal") return s.Customer;
+        Customer customer = kind == "special" ? (Customer)s.Create<SpecialCustomer>() : s.Create<GatecrasherCustomer>();
+        foreach (string field in new[] { "_moveObj", "_spriteRenderer", "_animator", "_tableManager" })
+            Set(customer, field, Field(s.Customer.GetType(), field).GetValue(s.Customer));
+        return customer;
+    }
+
+    private static IEnumerator MovementRoutine(Customer customer, Vector2 target, Action stage = null)
+    {
+        return (IEnumerator)Invoke(customer, "MoveRoutine", new List<Vector2> { target }, stage);
+    }
+
     [Test]
     public void StaffServingAndDuplicateServing_PreserveOneMealAndCapturedTipBonus()
     {

@@ -46,6 +46,7 @@ public sealed class LevelPlayBoot : MonoBehaviour
     private void Awake()
     {
 #if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.BlockExternalStartup) { enabled = false; return; }
         CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("LevelPlayBoot.Awake");
 #endif
         if (Instance != null && Instance != this)
@@ -94,6 +95,7 @@ public sealed class LevelPlayBoot : MonoBehaviour
     public void EnsureInitialized()
     {
 #if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.BlockExternalStartup) return;
         CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("LevelPlayBoot.EnsureInitialized");
 #endif
         if (_initialized || _initializing) return;

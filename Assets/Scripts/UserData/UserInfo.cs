@@ -10,10 +10,44 @@ using System.Collections;
 using Newtonsoft.Json.Linq;
 #endif
 using System.Linq;
+using Unity.Profiling;
 using UnityEngine;
 
 public static partial class UserInfo
 {
+    private static readonly ProfilerMarker CookEventMarker =
+        new ProfilerMarker("Restaurant.UserInfo.CookEvent");
+    private static readonly ProfilerMarker CustomerEventMarker =
+        new ProfilerMarker("Restaurant.UserInfo.CustomerEvent");
+    private static readonly ProfilerMarker CleanEventMarker =
+        new ProfilerMarker("Restaurant.UserInfo.CleanEvent");
+    private static readonly ProfilerMarker MoneyEventMarker =
+        new ProfilerMarker("Restaurant.UserInfo.MoneyEvent");
+
+    private static void PublishCookEvent()
+    {
+        using var marker = CookEventMarker.Auto();
+        OnAddCookCountHandler?.Invoke();
+    }
+
+    private static void PublishCustomerEvent()
+    {
+        using var marker = CustomerEventMarker.Auto();
+        OnAddCustomerCountHandler?.Invoke();
+    }
+
+    private static void PublishCleanEvent()
+    {
+        using var marker = CleanEventMarker.Auto();
+        OnAddCleanCountHandler?.Invoke();
+    }
+
+    private static void PublishMoneyEvent()
+    {
+        using var marker = MoneyEventMarker.Auto();
+        OnChangeMoneyHandler?.Invoke();
+    }
+
     public static event Action OnChangeFloorHandler;
     public static event Action OnChangeDiaHandler;
     public static event Action OnChangeMoneyHandler;
@@ -202,12 +236,12 @@ public static partial class UserInfo
     private static HashSet<string> _doneWeeklyChallengeSet = new HashSet<string>();
     private static HashSet<string> _clearWeeklyChallengeSet = new HashSet<string>();
 
-    private static HashSet<string> _notificationMessageSet = new HashSet<string>(); //ï¿½Ë¸ï¿½ï¿½ï¿½ ï¿½Ê¿ï¿½ï¿½ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ÆµÎ´ï¿½ ï¿½Ø½ï¿½ï¿½ï¿½
-    private static HashSet<string> _clearNotificationMessageSet = new HashSet<string>(); //ï¿½Ë¸ï¿½ï¿½ï¿½ ï¿½Ï·ï¿½ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ÆµÎ´ï¿½ ï¿½Ø½ï¿½ï¿½ï¿½
+    private static HashSet<string> _notificationMessageSet = new HashSet<string>(); //¾Ë¸²ÀÌ ÇÊ¿äÇÑ Id°ªÀ» ¸ð¾ÆµÎ´Â ÇØ½¬¼Â
+    private static HashSet<string> _clearNotificationMessageSet = new HashSet<string>(); //¾Ë¸²ÀÌ ¿Ï·áµÈ Id°ªÀ» ¸ð¾ÆµÎ´Â ÇØ½¬¼Â
 
 
 
-    //################################È¯ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½################################
+    //################################È¯°æ ¼³Á¤ °ü·Ã º¯¼ö################################
     public static Action OnChangeGachaItemSortTypeHandler;
     public static Action OnChangeCustomerSortTypeHandler;
 
@@ -235,7 +269,7 @@ public static partial class UserInfo
 
     private static StageInfo[] _stageInfos = new StageInfo[(int)EStage.Length];
 
-    //####################ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½##########################
+    //####################±¤°í °ü·Ã ¼³Á¤ º¯¼ö##########################
     private static int _addCustomerAdCount;
     public static int AddCustomerAdCount => _addCustomerAdCount;
     public static void AddAddCustomerAdCount() => _addCustomerAdCount++;
@@ -445,7 +479,7 @@ public static partial class UserInfo
 
         param.Add("UserId", _userId);
         param.Add("FirstAccessTime", _firstAccessTime);
-        param.Add("LastAccessTime", BackendManager.Instance.ServerTime.ToString());
+        param.Add("LastAccessTime", GetKoreanTime().ToString());
         param.Add("LastAttendanceTime", _lastAttendanceTime);
         param.Add("TotalAttendanceDays", _totalAttendanceDays);
 
@@ -503,7 +537,7 @@ public static partial class UserInfo
         param.Add("ClearNotificationMessageList", _clearNotificationMessageSet.ToList());
 
 
-        //ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+        //±¤°í °ü·Ã º¯¼ö
         param.Add("AddCustomerAdCount", _addCustomerAdCount);
         param.Add("DoubleTipCounterAdCount", _doubleTipCounterAdCount);
         param.Add("FeverAdCount", _feverAdCount);
@@ -632,7 +666,7 @@ public static partial class UserInfo
         PlayerApAdd(param, "ClearNotificationMessageList", _clearNotificationMessageSet.ToList());
 
 
-        //ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+        //±¤°í °ü·Ã º¯¼ö
         PlayerApAdd(param, "AddCustomerAdCount", _addCustomerAdCount);
         PlayerApAdd(param, "DoubleTipCounterAdCount", _doubleTipCounterAdCount);
         PlayerApAdd(param, "FeverAdCount", _feverAdCount);
@@ -763,7 +797,7 @@ public static partial class UserInfo
         EditorApAdd(param, "ClearNotificationMessageList", _clearNotificationMessageSet.ToList());
 
 
-        //ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+        //±¤°í °ü·Ã º¯¼ö
         EditorApAdd(param, "AddCustomerAdCount", _addCustomerAdCount);
         EditorApAdd(param, "DoubleTipCounterAdCount", _doubleTipCounterAdCount);
         EditorApAdd(param, "FeverAdCount", _feverAdCount);
@@ -1097,7 +1131,7 @@ public static partial class UserInfo
         LoadUserData loadData = new LoadUserData(json);
         if (loadData == null || !loadData.IsValid)
         {
-            Debug.LogError("[UserInfo] ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ä½ï¿½ ï¿½ï¿½ï¿½ï¿½. ï¿½âº»ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ß´ï¿½.");
+            Debug.LogError("[UserInfo] À¯Àú µ¥ÀÌÅÍ ÆÄ½Ì ½ÇÆÐ. ±âº»°ª Àû¿ë Áß´Ü.");
             return false;
         }
 
@@ -1226,34 +1260,34 @@ public static partial class UserInfo
         Dictionary<string, SaveTimeData> timeDic = loadData.TimeDataDic;
         TimeManager.Instance.ResetTime();
 
-        // ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½(ï¿½ï¿½) ï¿½ï¿½ï¿½
+        // ¸¶Áö¸· Á¢¼Ó ½Ã°£°ú ÇöÀç ¼­¹ö ½Ã°£ÀÇ Â÷ÀÌ(ºÐ) °è»ê
         int elapsedSeconds = 0;
         DateTime currentServerTime = GetKoreanTime();
 
         if (!string.IsNullOrEmpty(_lastAccessTime) && DateTime.TryParse(_lastAccessTime, out DateTime lastAccessTime))
         {
-            // ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ (ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½)
+            // ½Ã°£ Â÷ÀÌ °è»ê (ºÐ ´ÜÀ§)
             TimeSpan timeDifference = currentServerTime - lastAccessTime;
             elapsedSeconds = Mathf.Clamp((int)timeDifference.TotalSeconds, 0, int.MaxValue);
 
-            DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ {elapsedSeconds}ï¿½Ê°ï¿½ ï¿½ï¿½ï¿½ï¿½ß½ï¿½ï¿½Ï´ï¿½.");
+            DebugLog.Log($"¸¶Áö¸· Á¢¼Ó ÈÄ {elapsedSeconds}ÃÊ°¡ °æ°úÇß½À´Ï´Ù.");
         }
 
-        // Å¸ï¿½Ì¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½
+        // Å¸ÀÌ¸Ó µ¥ÀÌÅÍ Ã³¸®
         foreach (var data in timeDic)
         {
-            // ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½Å­ Å¸ï¿½Ì¸ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½
+            // °æ°ú ½Ã°£¸¸Å­ Å¸ÀÌ¸Ó ½Ã°£ °¨¼Ò
             int remainingTime = data.Value.Time - elapsedSeconds;
 
-            // ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ 0ï¿½ï¿½ï¿½ï¿½ Å« ï¿½ï¿½ì¿¡ï¿½ï¿½ Å¸ï¿½Ì¸ï¿½ ï¿½ß°ï¿½
+            // ³²Àº ½Ã°£ÀÌ 0º¸´Ù Å« °æ¿ì¿¡¸¸ Å¸ÀÌ¸Ó Ãß°¡
             if (remainingTime > 0)
             {
                 TimeManager.Instance.SetTime(data.Key, remainingTime);
-                DebugLog.Log($"Å¸ï¿½Ì¸ï¿½ {data.Key}: {data.Value.Time}ï¿½ï¿½ -> {remainingTime}ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½");
+                DebugLog.Log($"Å¸ÀÌ¸Ó {data.Key}: {data.Value.Time}ÃÊ -> {remainingTime}ÃÊÀ¸·Î Á¶Á¤µÊ");
             }
             else
             {
-                DebugLog.Log($"Å¸ï¿½Ì¸ï¿½ {data.Key}: ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ß°ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½");
+                DebugLog.Log($"Å¸ÀÌ¸Ó {data.Key}: ½Ã°£ ¸¸·á·Î Ãß°¡µÇÁö ¾ÊÀ½");
             }
         }
 
@@ -1271,7 +1305,7 @@ public static partial class UserInfo
         OnAddCookCountHandler?.Invoke();
         OnGiveGachaItemHandler?.Invoke();
         OnUpgradeGachaItemHandler?.Invoke();
-        DebugLog.Log("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Îµï¿½ ï¿½Ï·ï¿½");
+        DebugLog.Log("µ¥ÀÌÅÍ ·Îµå ¿Ï·á");
         return true;
     }
 
@@ -1300,13 +1334,13 @@ public static partial class UserInfo
 
         try
         {
-            // ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½È¯
-            DateTime currentServerTime = GetKoreanTime();
+            // ¼­¹ö ½Ã°£À» ÇÑ±¹ ½Ã°£À¸·Î º¯È¯
+            if (!TryGetKoreanTime(out var currentServerTime)) return false;
 
-            // ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½Ì¹ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ï¿½Ì¹Ç·ï¿½ ï¿½×´ï¿½ï¿½ ï¿½ï¿½ï¿½
+            // ÀúÀåµÈ ½Ã°£Àº ÀÌ¹Ì ÇÑ±¹ ½Ã°£ÀÌ¹Ç·Î ±×´ë·Î »ç¿ë
             if (DateTime.TryParse(_lastAttendanceTime, out DateTime lastAttendanceTime))
             {
-                // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½Ï·ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½
+                // °ÔÀÓ ³» ÇÏ·ç ±âÁØÀ¸·Î ºñ±³
                 DateTime currentGameDay = GetGameDay(currentServerTime);
                 DateTime lastGameDay = GetGameDay(lastAttendanceTime);
                 
@@ -1316,20 +1350,20 @@ public static partial class UserInfo
         }
         catch (Exception ex)
         {
-            DebugLog.LogError($"ï¿½â¼® Ã¼Å© ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½: {ex.Message}");
+            DebugLog.LogError($"Ãâ¼® Ã¼Å© Áß ¿À·ù ¹ß»ý: {ex.Message}");
             return true;
         }
     }
 
-    // ï¿½ï¿½ï¿½ï¿½ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ È®ï¿½ï¿½ (ï¿½Ï·ï¿½ ï¿½Ì»ï¿½ ï¿½ï¿½ï¿½ï¿½)
+    // ¿¬¼Ó Ãâ¼®ÀÌ ²÷°å´ÂÁö È®ÀÎ (ÇÏ·ç ÀÌ»ó Â÷ÀÌ)
     private static bool IsConsecutiveAttendanceBroken()
     {
         if (string.IsNullOrWhiteSpace(_lastAttendanceTime))
-            return false; // Ã¹ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Æ´ï¿½
+            return false; // Ã¹ Ãâ¼®ÀÎ °æ¿ì ²÷±ä °ÍÀÌ ¾Æ´Ô
 
         try
         {
-            DateTime currentServerTime = GetKoreanTime();
+            if (!TryGetKoreanTime(out var currentServerTime)) return false;
 
             if (DateTime.TryParse(_lastAttendanceTime, out DateTime lastAttendanceTime))
             {
@@ -1337,14 +1371,14 @@ public static partial class UserInfo
                 DateTime lastGameDay = GetGameDay(lastAttendanceTime);
                 
                 TimeSpan dayDifference = currentGameDay - lastGameDay;
-                // 2ï¿½ï¿½ ï¿½Ì»ï¿½ ï¿½ï¿½ï¿½Ì°ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½
+                // 2ÀÏ ÀÌ»ó Â÷ÀÌ°¡ ³ª¸é ¿¬¼Ó Ãâ¼®ÀÌ ²÷±ä °Í
                 return dayDifference.TotalDays > 1;
             }
             return false;
         }
         catch (Exception ex)
         {
-            DebugLog.LogError($"ï¿½ï¿½ï¿½ï¿½ ï¿½â¼® Ã¼Å© ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½: {ex.Message}");
+            DebugLog.LogError($"¿¬¼Ó Ãâ¼® Ã¼Å© Áß ¿À·ù ¹ß»ý: {ex.Message}");
             return false;
         }
     }
@@ -1356,27 +1390,27 @@ public static partial class UserInfo
 
         try
         {
-            // ï¿½ï¿½ï¿½ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
-            DateTime currentKoreaTime = GetKoreanTime();
+            // ÇöÀç ÇÑ±¹ ½Ã°£ °¡Á®¿À±â
+            if (!TryGetKoreanTime(out var currentKoreaTime)) return false;
 
-            // ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½Ì¹ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ï¿½Ì¹Ç·ï¿½ ï¿½×´ï¿½ï¿½ ï¿½Ä½ï¿½
+            // ÀúÀåµÈ ¸¶Áö¸· Á¢¼Ó ½Ã°£Àº ÀÌ¹Ì ÇÑ±¹ ½Ã°£ÀÌ¹Ç·Î ±×´ë·Î ÆÄ½Ì
             if (DateTime.TryParse(_lastAccessTime, out DateTime lastAccessTime))
             {
-                // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½Ï·ï¿½ ï¿½ï¿½ï¿½ï¿½: ï¿½ï¿½ï¿½ï¿½ 12ï¿½ï¿½(ï¿½ï¿½ï¿½ï¿½)ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Â¥ ï¿½ï¿½ï¿½
+                // °ÔÀÓ ³» ÇÏ·ç ±âÁØ: ¿ÀÈÄ 12½Ã(Á¤¿À)¸¦ ±âÁØÀ¸·Î ³¯Â¥ °è»ê
                 DateTime currentGameDay = GetGameDay(currentKoreaTime);
                 DateTime lastGameDay = GetGameDay(lastAccessTime);
 
                 bool isDifferentDay = currentGameDay > lastGameDay;
-                DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½: {currentKoreaTime}, ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½: {lastAccessTime}");
-                DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Â¥: {currentGameDay}, ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Â¥: {lastGameDay}, ï¿½ï¿½Â¥ ï¿½ï¿½ï¿½ï¿½: {isDifferentDay}");
+                DebugLog.Log($"ÇöÀç ½Ã°£: {currentKoreaTime}, ¸¶Áö¸· Á¢¼Ó ½Ã°£: {lastAccessTime}");
+                DebugLog.Log($"ÇöÀç °ÔÀÓ ³¯Â¥: {currentGameDay}, ¸¶Áö¸· °ÔÀÓ ³¯Â¥: {lastGameDay}, ³¯Â¥ Â÷ÀÌ: {isDifferentDay}");
                 return isDifferentDay;
             }
             return true;
         }
         catch (Exception ex)
         {
-            DebugLog.LogError($"ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ È®ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½: {ex.Message}");
-            return true;  // ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½ ï¿½ï¿½ ï¿½âº»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ true ï¿½ï¿½È¯
+            DebugLog.LogError($"Á¢¼Ó ½Ã°£ È®ÀÎ Áß ¿À·ù ¹ß»ý: {ex.Message}");
+            return true;  // ¿À·ù ¹ß»ý ½Ã ±âº»°ªÀ¸·Î true ¹ÝÈ¯
         }
     }
 
@@ -1387,56 +1421,56 @@ public static partial class UserInfo
 
         try
         {
-            // ï¿½ï¿½ï¿½ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
-            DateTime currentKoreaTime = GetKoreanTime();
+            // ÇöÀç ÇÑ±¹ ½Ã°£ °¡Á®¿À±â
+            if (!TryGetKoreanTime(out var currentKoreaTime)) return false;
 
-            // ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½Ì¹ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ï¿½Ì¹Ç·ï¿½ ï¿½×´ï¿½ï¿½ ï¿½Ä½ï¿½
+            // ÀúÀåµÈ ¸¶Áö¸· Á¢¼Ó ½Ã°£Àº ÀÌ¹Ì ÇÑ±¹ ½Ã°£ÀÌ¹Ç·Î ±×´ë·Î ÆÄ½Ì
             if (DateTime.TryParse(_lastAccessTime, out DateTime lastAccessTime))
             {
-                // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½Ö°ï¿½ ï¿½ï¿½ï¿½ï¿½: ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ 12ï¿½Ã¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½
+                // °ÔÀÓ ³» ÁÖ°£ ±âÁØ: ¸ÅÁÖ ¼ö¿äÀÏ ¿ÀÈÄ 12½Ã¸¦ ±âÁØÀ¸·Î ÁÖÂ÷ °è»ê
                 DateTime currentGameWeek = GetGameWeek(currentKoreaTime);
                 DateTime lastGameWeek = GetGameWeek(lastAccessTime);
 
                 bool isDifferentWeek = currentGameWeek > lastGameWeek;
-                DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½: {currentKoreaTime}, ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½: {lastAccessTime}");
-                DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: {currentGameWeek}, ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: {lastGameWeek}, ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: {isDifferentWeek}");
+                DebugLog.Log($"ÇöÀç ½Ã°£: {currentKoreaTime}, ¸¶Áö¸· Á¢¼Ó ½Ã°£: {lastAccessTime}");
+                DebugLog.Log($"ÇöÀç °ÔÀÓ ÁÖÂ÷: {currentGameWeek}, ¸¶Áö¸· °ÔÀÓ ÁÖÂ÷: {lastGameWeek}, ÁÖÂ÷ Â÷ÀÌ: {isDifferentWeek}");
                 return isDifferentWeek;
             }
             return true;
         }
         catch (Exception ex)
         {
-            DebugLog.LogError($"ï¿½Ö°ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ È®ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½: {ex.Message}");
-            return true;  // ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½ ï¿½ï¿½ ï¿½âº»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ true ï¿½ï¿½È¯
+            DebugLog.LogError($"ÁÖ°£ Á¢¼Ó ½Ã°£ È®ÀÎ Áß ¿À·ù ¹ß»ý: {ex.Message}");
+            return true;  // ¿À·ù ¹ß»ý ½Ã ±âº»°ªÀ¸·Î true ¹ÝÈ¯
         }
     }
 
-    // ï¿½ï¿½ï¿½ï¿½ 12ï¿½Ã¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½Â¥ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Ï´ï¿½ ï¿½Þ¼ï¿½ï¿½ï¿½
+    // ¿ÀÈÄ 12½Ã¸¦ ±âÁØÀ¸·Î °ÔÀÓ ³» ³¯Â¥¸¦ °è»êÇÏ´Â ¸Þ¼­µå
     private static DateTime GetGameDay(DateTime dateTime)
     {
-        // ï¿½ï¿½ï¿½ï¿½ 12ï¿½ï¿½(12:00) ï¿½ï¿½ï¿½ï¿½ï¿½Ì¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½
+        // ¿ÀÈÄ 12½Ã(12:00) ÀÌÀüÀÌ¸é Àü³¯·Î °è»ê
         if (dateTime.Hour < 12)
         {
             return dateTime.Date.AddDays(-1);
         }
-        // ï¿½ï¿½ï¿½ï¿½ 12ï¿½ï¿½ ï¿½ï¿½ï¿½Ä¸ï¿½ ï¿½ï¿½ï¿½Ï·ï¿½ ï¿½ï¿½ï¿½
+        // ¿ÀÈÄ 12½Ã ÀÌÈÄ¸é ´çÀÏ·Î °è»ê
         else
         {
             return dateTime.Date;
         }
     }
 
-    // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ 12ï¿½Ã¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Ï´ï¿½ ï¿½Þ¼ï¿½ï¿½ï¿½
+    // ¸ÅÁÖ ¼ö¿äÀÏ ¿ÀÈÄ 12½Ã¸¦ ±âÁØÀ¸·Î °ÔÀÓ ³» ÁÖÂ÷¸¦ °è»êÇÏ´Â ¸Þ¼­µå
     private static DateTime GetGameWeek(DateTime dateTime)
     {
-        // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Â¥ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ (ï¿½ï¿½ï¿½ï¿½ 12ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½)
+        // ¸ÕÀú °ÔÀÓ ³¯Â¥¸¦ ±¸ÇÔ (¿ÀÈÄ 12½Ã ±âÁØ)
         DateTime gameDay = GetGameDay(dateTime);
 
-        // ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½
+        // ¼ö¿äÀÏÀ» ±âÁØÀ¸·Î ÁÖÂ÷ °è»ê
         // DayOfWeek.Wednesday = 3
         int daysFromWednesday = ((int)gameDay.DayOfWeek - (int)DayOfWeek.Wednesday + 7) % 7;
 
-        // ï¿½ï¿½ï¿½ï¿½ ï¿½Ö±ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ (ï¿½Ç´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ì¸ï¿½ ï¿½ï¿½ï¿½ï¿½)ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+        // °¡Àå ÃÖ±Ù ¼ö¿äÀÏ (¶Ç´Â ¿À´ÃÀÌ ¼ö¿äÀÏÀÌ¸é ¿À´Ã)À» ±¸ÇÔ
         DateTime weekStart = gameDay.AddDays(-daysFromWednesday);
 
         return weekStart;
@@ -1444,20 +1478,21 @@ public static partial class UserInfo
 
     public static void UpdateAttendanceData()
     {
-        // ï¿½ï¿½ï¿½ï¿½ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ È®ï¿½ï¿½
+        if (!TryGetKoreanTime(out var now)) return;
+        // ¿¬¼Ó Ãâ¼®ÀÌ ²÷°å´ÂÁö È®ÀÎ
         if (IsConsecutiveAttendanceBroken())
         {
-            // ï¿½Ï·ï¿½ ï¿½Ì»ï¿½ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ 0ï¿½ï¿½ï¿½ï¿½ ï¿½Ê±ï¿½È­ ï¿½ï¿½ 1ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+            // ÇÏ·ç ÀÌ»ó Ãâ¼®À» ¾ÈÇÑ °æ¿ì 0À¸·Î ÃÊ±âÈ­ ÈÄ 1·Î ¼³Á¤
             _totalAttendanceDays = 1;
-            DebugLog.Log("ï¿½ï¿½ï¿½ï¿½ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½Ü¼ï¿½ ï¿½â¼® È½ï¿½ï¿½ï¿½ï¿½ 1ï¿½ï¿½ ï¿½Ê±ï¿½È­ï¿½Õ´Ï´ï¿½.");
+            DebugLog.Log("¿¬¼Ó Ãâ¼®ÀÌ ²÷°Ü¼­ Ãâ¼® È½¼ö¸¦ 1·Î ÃÊ±âÈ­ÇÕ´Ï´Ù.");
         }
         else
         {
-            // ï¿½ï¿½ï¿½ï¿½ ï¿½â¼® ï¿½ï¿½ï¿½Ì¸ï¿½ 1 ï¿½ï¿½ï¿½ï¿½
+            // ¿¬¼Ó Ãâ¼® ÁßÀÌ¸é 1 Áõ°¡
             _totalAttendanceDays += 1;
         }
         
-        _lastAttendanceTime = BackendManager.Instance.ServerTime.ToString();
+        _lastAttendanceTime = now.ToString();
         OnUpdateAttendanceDataHandler?.Invoke();
     }
 
@@ -1466,8 +1501,8 @@ public static partial class UserInfo
         return _totalAttendanceDays;
     }
 
-    /// <summary>Ç¥ï¿½Ã¡ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½, ï¿½ï¿½ï¿½Â¸ï¿½ ï¿½Ù²ï¿½ï¿½ï¿½ ï¿½Ê°ï¿½ "ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½â¼® ï¿½ï¿½ï¿½ï¿½"(1-based)ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½.
-    /// ï¿½ï¿½ï¿½ï¿½ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Ù¸ï¿½ 1ï¿½ï¿½ï¿½ï¿½, ï¿½Ì¹ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ß´Ù¸ï¿½ È®ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½×´ï¿½ï¿½ ï¿½ï¿½È¯ï¿½Õ´Ï´ï¿½.</summary>
+    /// <summary>Ç¥½Ã¡¤Áö±ÞÀÌ °°Àº ±âÁØÀ» ¾²µµ·Ï, »óÅÂ¸¦ ¹Ù²ÙÁö ¾Ê°í "¿À´Ã ±âÁØ Ãâ¼® ÀÏÂ÷"(1-based)¸¦ °è»êÇÕ´Ï´Ù.
+    /// ¿¬¼Ó Ãâ¼®ÀÌ ²÷°å´Ù¸é 1ÀÏÂ÷, ÀÌ¹Ì ¿À´Ã ¼ö·ÉÇß´Ù¸é È®Á¤µÈ ÀÏÂ÷¸¦ ±×´ë·Î ¹ÝÈ¯ÇÕ´Ï´Ù.</summary>
     public static int GetTodayAttendanceDay()
     {
         if (!CheckNoAttendance())
@@ -1542,7 +1577,7 @@ public static partial class UserInfo
         if (value < 0)
         {
             if (value == int.MinValue || !TrySpendDia(-value, out string spendError))
-                throw new InvalidOperationException("ï¿½ï¿½ï¿½Ì¾ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ç¾ï¿½ï¿½ï¿½ï¿½Ï´ï¿½. TrySpendDia ï¿½ï¿½ï¿½ï¿½ï¿½ È®ï¿½ï¿½ï¿½Ø¾ï¿½ ï¿½Õ´Ï´ï¿½.");
+                throw new InvalidOperationException("´ÙÀÌ¾Æ Â÷°¨ÀÌ °ÅÀýµÇ¾ú½À´Ï´Ù. TrySpendDia °á°ú¸¦ È®ÀÎÇØ¾ß ÇÕ´Ï´Ù.");
             return;
         }
         if (!DiamondWallet.TryAddReward(value, out string error))
@@ -1582,13 +1617,39 @@ public static partial class UserInfo
 
     public static void AddMoney(long value)
     {
+        if (!TryAddMoney(value)) Debug.LogError("°ñµå ÀÜ¾× ¶Ç´Â ´©Àû ±Ý¾×ÀÇ Çã¿ë ¹üÀ§¸¦ ¹þ¾î³µ½À´Ï´Ù.");
+    }
+
+    public static bool TrySpendGold(long cost)
+    {
+        if (cost >= 0 && TryAddMoney(-cost)) return true;
+        Debug.LogWarning("°ñµå°¡ ºÎÁ·ÇÏ°Å³ª °¡°ÝÀÌ ¿Ã¹Ù¸£Áö ¾Ê½À´Ï´Ù.");
+        return false;
+    }
+
+    public static bool TryBuyGold(int cost, int amount, out string error)
+    {
+        if (cost <= 0 || amount <= 0 || !CanApplyMoneyDelta(_money, _totalAddMoney, _dailyAddMoney, _weeklyAddMoney, amount))
+        {
+            error = "°ñµå ±¸¸Å ±Ý¾× ¶Ç´Â ´©Àû ±Ý¾×ÀÌ Çã¿ë ¹üÀ§¸¦ ¹þ¾î³µ½À´Ï´Ù.";
+            return false;
+        }
+        if (!DiamondWallet.TrySpend(cost, out error, () =>
+            ApplyMoneyDelta(ref _money, ref _totalAddMoney, ref _dailyAddMoney, ref _weeklyAddMoney, amount))) return false;
+        DataBindMoney();
+        PublishMoneyEvent();
+        return true;
+    }
+
+    public static bool TryAddMoney(long value)
+    {
 #if UNITY_EDITOR
         long editorGoldBefore = _money;
 #endif
 #if PANDA_QA_PLAYER && !UNITY_EDITOR
         long qaPlayerGoldBefore = _money;
 #endif
-        ApplyMoneyDelta(ref _money, ref _totalAddMoney, ref _dailyAddMoney, ref _weeklyAddMoney, value);
+        if (!ApplyMoneyDelta(ref _money, ref _totalAddMoney, ref _dailyAddMoney, ref _weeklyAddMoney, value)) return false;
 #if PANDA_QA_PLAYER && !UNITY_EDITOR
         AP01PlayerTransactionEvidence.Mutation(qaPlayerGoldBefore, _money, value);
 #endif
@@ -1607,18 +1668,31 @@ public static partial class UserInfo
         if (_staffCostCommitDepth == 0)
         {
             DataBindMoney();
-            OnChangeMoneyHandler?.Invoke();
+            PublishMoneyEvent();
         }
+        return true;
+    }
+
+    private static bool CanApplyMoneyDelta(long money, long total, long daily, long weekly, long value)
+    {
+        if (money < 0 || value < -money) return false;
+        if (value <= 0) return true;
+        long limit = long.MaxValue - value;
+        return money <= limit && total <= limit && daily <= limit && weekly <= limit;
     }
 
     // The default profile and Editor-owned dependency use the same money mutation.
-    private static void ApplyMoneyDelta(ref long money, ref long total, ref long daily, ref long weekly, long value)
+    private static bool ApplyMoneyDelta(ref long money, ref long total, ref long daily, ref long weekly, long value)
     {
+        if (!CanApplyMoneyDelta(money, total, daily, weekly, value)) return false;
         money += value;
-        if (value < 0) value = 0;
-        total += value;
-        daily += value;
-        weekly += value;
+        if (value > 0)
+        {
+            total += value;
+            daily += value;
+            weekly += value;
+        }
+        return true;
     }
 
 #if UNITY_EDITOR
@@ -1639,18 +1713,42 @@ public static partial class UserInfo
         }
         public void AddMoney(long value)
         {
+            if (!TryAddMoney(value)) Debug.LogWarning("Invalid owned gold delta.");
+        }
+        public bool TryAddMoney(long value)
+        {
             if (!IsCurrent) throw new InvalidOperationException("Owned Gold state is closed; no live-profile fallback.");
-            ApplyMoneyDelta(ref money, ref total, ref daily, ref weekly, value);
+            if (!ApplyMoneyDelta(ref money, ref total, ref daily, ref weekly, value)) return false;
             ChangeCount++;
             Changed?.Invoke();
+            return true;
         }
         public void Close() { IsCurrent = false; Changed = null; }
     }
 #endif
 
+    public static bool CanAddScore(long score)
+    {
+        return score >= 0 && score <= int.MaxValue && _score >= 0 && _score <= int.MaxValue - score
+            && (long)_score + score + GameManager.Instance.AddScore <= int.MaxValue;
+    }
+
+    public static bool TryGrantCurrency(MoneyType type, long amount)
+    {
+        if (amount >= 0 && (type == MoneyType.Gold ? TryAddMoney(amount)
+            : type == MoneyType.Dia && amount <= int.MaxValue && DiamondWallet.TryAddReward((int)amount, out _))) return true;
+        Debug.LogError("ÀçÈ­ º¸»óÀ» Áö±ÞÇÒ ¼ö ¾ø½À´Ï´Ù. º¸»ó °ª°ú ÀÜ¾×À» È®ÀÎÇØÁÖ¼¼¿ä.");
+        return false;
+    }
+
     public static void AddScore(int score)
     {
         if (score <= 0) return;
+        if (!CanAddScore(score))
+        {
+            Debug.LogError("ÆòÁ¡ÀÌ Çã¿ë ¹üÀ§¸¦ ¹þ¾î³µ½À´Ï´Ù.");
+            return;
+        }
         _score += score;
         GameManager.Instance.OnChangeScoreEvent();
         OnChangeScoreHandler?.Invoke();
@@ -1695,7 +1793,7 @@ public static partial class UserInfo
         _totalCumulativeCustomerCount += 1;
         _dailyCumulativeCustomerCount += 1;
         _weeklyCumulativeCustomerCount += 1;
-        OnAddCustomerCountHandler?.Invoke();
+        PublishCustomerEvent();
     }
 
     public static void AddCustomerCount(int count)
@@ -1705,7 +1803,7 @@ public static partial class UserInfo
         _totalCumulativeCustomerCount += count;
         _dailyCumulativeCustomerCount += count;
         _weeklyCumulativeCustomerCount += count;
-        OnAddCustomerCountHandler?.Invoke();
+        PublishCustomerEvent();
     }
 
     public static void AddPromotionCount()
@@ -1718,7 +1816,7 @@ public static partial class UserInfo
     {
         _totalAdvertisingViewCount += 1;
         _dailyAdvertisingViewCount += 1;
-        DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ã» È½ï¿½ï¿½ ï¿½ß°ï¿½: ï¿½ï¿½ {_totalAdvertisingViewCount}È¸, ï¿½ï¿½ï¿½ï¿½ {_dailyAdvertisingViewCount}È¸");
+        DebugLog.Log($"±¤°í ½ÃÃ» È½¼ö Ãß°¡: ÃÑ {_totalAdvertisingViewCount}È¸, ¿À´Ã {_dailyAdvertisingViewCount}È¸");
         OnAddAdvertisingViewCountHandler?.Invoke();
     }
 
@@ -1728,7 +1826,7 @@ public static partial class UserInfo
         _totalCleanCount += 1;
         _dailyCleanCount += 1;
         _weeklyCleanCount += 1;
-        OnAddCleanCountHandler?.Invoke();
+        PublishCleanEvent();
     }
 
     public static void AddCleanCount(int count)
@@ -1736,7 +1834,7 @@ public static partial class UserInfo
         _totalCleanCount += count;
         _dailyCleanCount += count;
         _weeklyCleanCount += count;
-        OnAddCleanCountHandler?.Invoke();
+        PublishCleanEvent();
     }
 
     public static void AddVisitSpecialCustomerCount()
@@ -1779,7 +1877,7 @@ public static partial class UserInfo
         }
         else
         {
-            DebugLog.LogError("ï¿½ï¿½Å² ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Å¸ï¿½ï¿½ï¿½ï¿½ ï¿½Ã¹Ù¸ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("½ºÅ² µ¥ÀÌÅÍ Å¸ÀÔÀÌ ¿Ã¹Ù¸£Áö ¾Ê½À´Ï´Ù: " + data.Id);
             return;
         }
     }
@@ -1798,7 +1896,7 @@ public static partial class UserInfo
             }
             else
             {
-                DebugLog.LogError("ï¿½ï¿½Å² ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Å¸ï¿½ï¿½ï¿½ï¿½ ï¿½Ã¹Ù¸ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + skin.Id);
+                DebugLog.LogError("½ºÅ² µ¥ÀÌÅÍ Å¸ÀÔÀÌ ¿Ã¹Ù¸£Áö ¾Ê½À´Ï´Ù: " + skin.Id);
             }
         }
     }
@@ -1831,45 +1929,31 @@ public static partial class UserInfo
     {
         try
         {
-            // ï¿½ï¿½ï¿½ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Í¼ï¿½ ï¿½ï¿½ï¿½ï¿½
+            // ÇöÀç ÇÑ±¹ ½Ã°£ °¡Á®¿Í¼­ ÀúÀå
             DateTime koreaTime = GetKoreanTime();
             _lastAccessTime = koreaTime.ToString();
-            DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Æ®: {_lastAccessTime}");
+            DebugLog.Log($"¸¶Áö¸· Á¢¼Ó ½Ã°£ ¾÷µ¥ÀÌÆ®: {_lastAccessTime}");
         }
         catch (Exception ex)
         {
-            DebugLog.LogError($"ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Æ® ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½: {ex.Message}");
+            DebugLog.LogError($"Á¢¼Ó ½Ã°£ ¾÷µ¥ÀÌÆ® Áß ¿À·ù ¹ß»ý: {ex.Message}");
         }
     }
 
-    // ï¿½ï¿½ï¿½ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½(UTC+9)ï¿½ï¿½ ï¿½ï¿½È¯ï¿½Ï´ï¿½ ï¿½Þ¼ï¿½ï¿½ï¿½
-    public static DateTime GetKoreanTime()
+    // ÇöÀç ÇÑ±¹ ½Ã°£(UTC+9)À» ¹ÝÈ¯ÇÏ´Â ¸Þ¼­µå
+    public static DateTime GetKoreanTime() => TryGetKoreanTime(out var now) ? now
+        : throw new InvalidOperationException("Server UTC is not available yet.");
+
+    private static bool TryGetKoreanTime(out DateTime now)
     {
-        try
+        var owner = BackendManager.ExistingInstance;
+        if (owner != null && owner.TryGetServerUtc(out var utc))
         {
-#if UNITY_ANDROID && !UNITY_EDITOR
-            // ï¿½Èµï¿½ï¿½ï¿½Ìµå¿¡ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ 9ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½
-            return BackendManager.Instance.ServerTime.ToUniversalTime().AddHours(9);
-#else
-            try
-            {
-                // ï¿½Ù¸ï¿½ ï¿½Ã·ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ã½ï¿½ï¿½ï¿½ Å¸ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ ï¿½Ãµï¿½
-                TimeZoneInfo koreaTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Korea Standard Time");
-                return TimeZoneInfo.ConvertTimeFromUtc(BackendManager.Instance.ServerTime.ToUniversalTime(), koreaTimeZone);
-            }
-            catch
-            {
-                // Å¸ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Ã£ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ UTC+9 ï¿½ï¿½ï¿½
-                return BackendManager.Instance.ServerTime.ToUniversalTime().AddHours(9);
-            }
-#endif
+            now = ServerUtcClock.KoreaTime(utc);
+            return true;
         }
-        catch (Exception ex)
-        {
-            // ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ + 9ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½
-            DebugLog.LogError($"ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½È¯ ï¿½ï¿½ï¿½ï¿½: {ex.Message}, ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ã¼ï¿½Õ´Ï´ï¿½.");
-            return DateTime.UtcNow.AddHours(9);
-        }
+        now = default;
+        return false;
     }
 
     public static bool IsScoreValid(ShopData data)
@@ -1959,9 +2043,9 @@ public static partial class UserInfo
                 if (cost.MoneyType == MoneyType.Gold)
                 {
 #if PANDA_QA_PLAYER && !UNITY_EDITOR
-                    AP01PlayerGoldLedger.AddStaffUpgradeCost(-cost.Price);
+                    return cost.Price >= 0 && AP01PlayerGoldLedger.TryAddStaffUpgradeCost(-cost.Price);
 #else
-                    AddMoney(-cost.Price);
+                    return TrySpendGold(cost.Price);
 #endif
                 }
                 else if (!TrySpendDia(cost.Price, out _)) return false;
@@ -2140,7 +2224,7 @@ public static partial class UserInfo
     {
         if (data == null)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Å² ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+            DebugLog.LogError("°í°´ ½ºÅ² µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
             return;
         }
 
@@ -2165,7 +2249,7 @@ public static partial class UserInfo
         StaffSkinData skinData = SkinDataManager.Instance.GetStaffSkinData(skinId);
         if (skinData == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½Å² ï¿½ï¿½ï¿½Ìµï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + skinId);
+            DebugLog.LogError("ÇØ´ç ½ºÅ² ¾ÆÀÌµð°¡ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + skinId);
             return;
         }
 
@@ -2488,7 +2572,7 @@ public static partial class UserInfo
         if (EconomyInventoryReservation != null) return;
         if (_giveRecipeLevelDic.ContainsKey(data.Id))
         {
-            DebugLog.Log("ï¿½Ì¹ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ö½ï¿½ï¿½Ï´ï¿½.");
+            DebugLog.Log("ÀÌ¹Ì °¡Áö°í ÀÖ½À´Ï´Ù.");
             return;
         }
 
@@ -2516,7 +2600,7 @@ public static partial class UserInfo
             return level;
         }
 
-        DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï°ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + id);
+        DebugLog.LogError("ÇØ´ç À½½ÄÀ» º¸À¯ÇÏ°í ÀÖÁö ¾Ê½À´Ï´Ù: " + id);
         return 1;
     }
 
@@ -2527,7 +2611,7 @@ public static partial class UserInfo
             return level;
         }
 
-        DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï°ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + data.Id);
+        DebugLog.LogError("ÇØ´ç À½½ÄÀ» º¸À¯ÇÏ°í ÀÖÁö ¾Ê½À´Ï´Ù: " + data.Id);
         return 1;
     }
 
@@ -2555,7 +2639,7 @@ public static partial class UserInfo
             _dailyCookCount += 1;
             _totalCookCount += 1;
             _weeklyCookCount += 1;
-            OnAddCookCountHandler?.Invoke();
+            PublishCookEvent();
         }
         else
         {
@@ -2563,7 +2647,7 @@ public static partial class UserInfo
             _dailyCookCount += 1;
             _totalCookCount += 1;
             _weeklyCookCount += 1;
-            OnAddCookCountHandler?.Invoke();
+            PublishCookEvent();
         }
     }
 
@@ -2575,7 +2659,7 @@ public static partial class UserInfo
             _dailyCookCount += count;
             _totalCookCount += count;
             _weeklyCookCount += count;
-            OnAddCookCountHandler?.Invoke();
+            PublishCookEvent();
         }
         else
         {
@@ -2583,7 +2667,7 @@ public static partial class UserInfo
             _dailyCookCount += count;
             _totalCookCount += count;
             _weeklyCookCount += count;
-            OnAddCookCountHandler?.Invoke();
+            PublishCookEvent();
         }
     }
 
@@ -2596,7 +2680,7 @@ public static partial class UserInfo
             FoodData data = FoodDataManager.Instance.GetFoodData(id);
             if (!IsMoneyValid(data))
             {
-                DebugLog.LogError("ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + data.Id);
+                DebugLog.LogError("µ· ºÎÁ·: " + data.Id);
                 return false;
             }
 
@@ -2607,11 +2691,11 @@ public static partial class UserInfo
                 return true;
             }
 
-            DebugLog.LogError("Level ï¿½Ê°ï¿½: " + id);
+            DebugLog.LogError("Level ÃÊ°ú: " + id);
             return false;
         }
 
-        DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + id);
+        DebugLog.LogError("º¸À¯ÁßÀÌÁö ¾ÊÀ½: " + id);
         return false;
     }
 
@@ -2628,11 +2712,11 @@ public static partial class UserInfo
                 return true;
             }
 
-            DebugLog.LogError("Level ï¿½Ê°ï¿½: " + data.Id);
+            DebugLog.LogError("Level ÃÊ°ú: " + data.Id);
             return false;
         }
 
-        DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + data.Id);
+        DebugLog.LogError("º¸À¯ÁßÀÌÁö ¾ÊÀ½: " + data.Id);
         return false;
     }
 
@@ -2717,7 +2801,7 @@ public static partial class UserInfo
         GachaItemData data = ItemManager.Instance.GetGachaItemData(id);
         if (data == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇØ´ç ¾ÆÀÌÅÛÀÌ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + id);
             return 0f;
         }
 
@@ -2739,13 +2823,13 @@ public static partial class UserInfo
         if (EconomyInventoryReservation != null) return false;
         if (data == null)
         {
-            DebugLog.LogError("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+            DebugLog.LogError("°¡Ã­ ¾ÆÀÌÅÛ µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
             return false;
         }
 
         if (!ItemManager.Instance.IsGachaItem(data.Id))
         {
-            DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½Ìµï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + data.Id);
+            DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ ¾ÆÀÌµð°¡ ¾Æ´Õ´Ï´Ù: " + data.Id);
             return false;
         }
 
@@ -2760,7 +2844,7 @@ public static partial class UserInfo
         _giveGachaItemLevelDic.Add(data.Id, 1);
         AddNotification(data.Id);
         OnGiveGachaItemHandler?.Invoke();
-        DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ß°ï¿½: " + data.Id + "  È¹ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + _giveGachaItemCountDic[data.Id]);
+        DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ Ãß°¡: " + data.Id + "  È¹µæ °¹¼ö: " + _giveGachaItemCountDic[data.Id]);
         return true;
     }
 
@@ -2769,7 +2853,7 @@ public static partial class UserInfo
         GachaItemData data = ItemManager.Instance.GetGachaItemData(id);
         if (data == null)
         {
-            DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½Ìµï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + data.Id);
+            DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ ¾ÆÀÌµð°¡ ¾Æ´Õ´Ï´Ù: " + data.Id);
             return false;
         }
 
@@ -2784,13 +2868,13 @@ public static partial class UserInfo
         {
             if (dataList[i] == null)
             {
-                DebugLog.LogError("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+                DebugLog.LogError("°¡Ã­ ¾ÆÀÌÅÛ µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
                 continue;
             }
 
             if (!ItemManager.Instance.IsGachaItem(dataList[i].Id))
             {
-                DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½Ìµï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + dataList[i].Id);
+                DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ ¾ÆÀÌµð°¡ ¾Æ´Õ´Ï´Ù: " + dataList[i].Id);
                 continue;
             }
 
@@ -2804,7 +2888,7 @@ public static partial class UserInfo
             _giveGachaItemCountDic.Add(dataList[i].Id, 1);
             _giveGachaItemLevelDic.Add(dataList[i].Id, 1);
             AddNotification(dataList[i].Id);
-            DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ß°ï¿½: " + dataList[i].Id + "  È¹ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + _giveGachaItemCountDic[dataList[i].Id]);
+            DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ Ãß°¡: " + dataList[i].Id + "  È¹µæ °¹¼ö: " + _giveGachaItemCountDic[dataList[i].Id]);
         }
 
         OnGiveGachaItemHandler?.Invoke();
@@ -2815,7 +2899,7 @@ public static partial class UserInfo
         GachaItemData data = ItemManager.Instance.GetGachaItemData(id);
         if (data == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½Ï´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇØ´ç ÇÏ´Â ¾ÆÀÌÅÛÀÌ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + id);
             return;
         }
     }
@@ -2825,7 +2909,7 @@ public static partial class UserInfo
         if (EconomyInventoryReservation != null) return false;
         if (data == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½Ï´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("ÇØ´ç ÇÏ´Â ¾ÆÀÌÅÛÀÌ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + data.Id);
             return false;
         }
         
@@ -2833,17 +2917,17 @@ public static partial class UserInfo
         {
             if (currentCount < count)
             {
-                DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½: " + data.Id);
+                DebugLog.LogError("º¸À¯ÁßÀÎ ¾ÆÀÌÅÛÀÇ °¹¼ö°¡ ºÎÁ·ÇÕ´Ï´Ù: " + data.Id);
                 return false;
             }
 
             _giveGachaItemCountDic[data.Id] -= count;
-            DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + data.Id + "  ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + _giveGachaItemCountDic[data.Id]);
+            DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ Á¦°Å: " + data.Id + "  ³²Àº °¹¼ö: " + _giveGachaItemCountDic[data.Id]);
             return true;
         }
         else
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("º¸À¯ÁßÀÎ ¾ÆÀÌÅÛÀÌ ¾Æ´Õ´Ï´Ù: " + data.Id);
             return false;
         }
     }
@@ -2862,7 +2946,7 @@ public static partial class UserInfo
     {
         GachaItemData data = ItemManager.Instance.GetGachaItemData(id);
         if (data == null)
-            throw new Exception("ï¿½Ø´ï¿½ ï¿½Ï´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + id);
+            throw new Exception("ÇØ´ç ÇÏ´Â ¾ÆÀÌÅÛÀÌ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + id);
 
         if (_giveGachaItemCountDic.TryGetValue(data.Id, out int count))
             return count;
@@ -2877,13 +2961,13 @@ public static partial class UserInfo
         if (EconomyInventoryReservation != null) return false;
         if (!_giveGachaItemCountDic.ContainsKey(data.Id))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("º¸À¯ÁßÀÎ ¾ÆÀÌÅÛÀÌ ¾Æ´Õ´Ï´Ù: " + data.Id);
             return false;
         }
 
         if (!IsGachaItemUpgradeRequirementMet(data))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½×·ï¿½ï¿½Ìµå¸¦ ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("¾÷±×·¹ÀÌµå¸¦ ÇÒ ¼ö ¾ø½À´Ï´Ù: " + data.Id);
             return false;
         }
 
@@ -2891,7 +2975,7 @@ public static partial class UserInfo
         int requiredItemCount = GetUpgradeRequiredItemCount(data);
         if (currentItemCount < requiredItemCount)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½: ï¿½Ê¿ï¿½ ï¿½ï¿½ï¿½ï¿½(" + requiredItemCount + "), ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½(" + currentItemCount + ")");
+            DebugLog.LogError("º¸À¯ÁßÀÎ ¾ÆÀÌÅÛÀÇ °¹¼ö°¡ ºÎÁ·ÇÕ´Ï´Ù: ÇÊ¿ä ¼ö·®(" + requiredItemCount + "), º¸À¯ ¼ö·®(" + currentItemCount + ")");
             return false;
         }
 
@@ -2907,19 +2991,19 @@ public static partial class UserInfo
         GachaItemData data = ItemManager.Instance.GetGachaItemData(id);
         if (data == null)
         {
-            DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½Ìµï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + data.Id);
+            DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ ¾ÆÀÌµð°¡ ¾Æ´Õ´Ï´Ù: " + data.Id);
             return false;
         }
 
         if (!_giveGachaItemCountDic.ContainsKey(data.Id))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("º¸À¯ÁßÀÎ ¾ÆÀÌÅÛÀÌ ¾Æ´Õ´Ï´Ù: " + data.Id);
             return false;
         }
 
         if (!IsGachaItemUpgradeRequirementMet(data))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½×·ï¿½ï¿½Ìµå¸¦ ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("¾÷±×·¹ÀÌµå¸¦ ÇÒ ¼ö ¾ø½À´Ï´Ù: " + data.Id);
             return false;
         }
 
@@ -2927,7 +3011,7 @@ public static partial class UserInfo
         int requiredItemCount = GetMaxUpgradeRequiredItemCount(data);
         if (currentItemCount < requiredItemCount)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½: ï¿½Ê¿ï¿½ ï¿½ï¿½ï¿½ï¿½(" + requiredItemCount + "), ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½(" + currentItemCount + ")");
+            DebugLog.LogError("º¸À¯ÁßÀÎ ¾ÆÀÌÅÛÀÇ °¹¼ö°¡ ºÎÁ·ÇÕ´Ï´Ù: ÇÊ¿ä ¼ö·®(" + requiredItemCount + "), º¸À¯ ¼ö·®(" + currentItemCount + ")");
             return false;
         }
 
@@ -2957,7 +3041,7 @@ public static partial class UserInfo
 
     //         if(maxLevel <= itemLevel)
     //         {
-    //             DebugLog.Log("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ì¹ï¿½ ï¿½Ö´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½.: " + data.Id + "Lv." + itemLevel);
+    //             DebugLog.Log("¾ÆÀÌÅÛÀÌ ÀÌ¹Ì ÃÖ´ë ·¹º§ÀÔ´Ï´Ù.: " + data.Id + "Lv." + itemLevel);
     //             return false;
     //         }
 
@@ -3100,7 +3184,7 @@ public static partial class UserInfo
         CustomerData data = CustomerDataManager.Instance.GetCustomerData(id);
         if (data == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ä¡ï¿½Ï´ï¿½ ï¿½Õ´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇØ´ç Id°ª¿¡ ÀÏÄ¡ÇÏ´Â ¼Õ´Ô Á¤º¸°¡ ¾ø½À´Ï´Ù: " + id);
             return;
         }
 
@@ -3127,7 +3211,7 @@ public static partial class UserInfo
         CustomerData data = CustomerDataManager.Instance.GetCustomerData(id);
         if (data == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ä¡ï¿½Ï´ï¿½ ï¿½Õ´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇØ´ç Id°ª¿¡ ÀÏÄ¡ÇÏ´Â ¼Õ´Ô Á¤º¸°¡ ¾ø½À´Ï´Ù: " + id);
             return false;
         }
 
@@ -3139,13 +3223,13 @@ public static partial class UserInfo
     {
         if (data == null)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Å² ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+            DebugLog.LogError("°í°´ ½ºÅ² µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
             return;
         }
 
         if (_giveCustomerSkinSet.Contains(data.Id))
         {
-            DebugLog.Log("ï¿½Ì¹ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ö½ï¿½ï¿½Ï´ï¿½: " + data.Id);
+            DebugLog.Log("ÀÌ¹Ì °¡Áö°í ÀÖ½À´Ï´Ù: " + data.Id);
             return;
         }
 
@@ -3158,7 +3242,7 @@ public static partial class UserInfo
         CustomerSkinData skinData = SkinDataManager.Instance.GetCustomerSkinData(skinId);
         if (skinData == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½Å² ï¿½ï¿½ï¿½Ìµï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + skinId);
+            DebugLog.LogError("ÇØ´ç ½ºÅ² ¾ÆÀÌµð°¡ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + skinId);
             return;
         }
 
@@ -3169,13 +3253,13 @@ public static partial class UserInfo
     {
         if (customer == null)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+            DebugLog.LogError("°í°´ µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
             return;
         }
 
         if (!_enabledCustomerDic.TryGetValue(customer.Id, out SaveCustomerData saveData))
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ È°ï¿½ï¿½È­ï¿½ï¿½ï¿½ï¿½ ï¿½Ê¾Ò½ï¿½ï¿½Ï´ï¿½: " + customer.Id);
+            DebugLog.LogError("ÇØ´ç °í°´ÀÌ È°¼ºÈ­µÇÁö ¾Ê¾Ò½À´Ï´Ù: " + customer.Id);
             return;
         }
 
@@ -3188,14 +3272,14 @@ public static partial class UserInfo
     {
         if (customer == null)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+            DebugLog.LogError("°í°´ µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
             return;
         }
 
         CustomerSkinData skinData = SkinDataManager.Instance.GetCustomerSkinData(skinId);
         if (skinData == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½Å² ï¿½ï¿½ï¿½Ìµï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + skinId);
+            DebugLog.LogError("ÇØ´ç ½ºÅ² ¾ÆÀÌµð°¡ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + skinId);
             return;
         }
         SetCustomerSkin(customer, skinData);
@@ -3205,27 +3289,27 @@ public static partial class UserInfo
     {
         if (customer == null)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+            DebugLog.LogError("°í°´ µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
             return null;
         }
 
         if (!_enabledCustomerDic.TryGetValue(customer.Id, out SaveCustomerData saveData))
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ È°ï¿½ï¿½È­ï¿½ï¿½ï¿½ï¿½ ï¿½Ê¾Ò½ï¿½ï¿½Ï´ï¿½: " + customer.Id);
+            DebugLog.LogError("ÇØ´ç °í°´ÀÌ È°¼ºÈ­µÇÁö ¾Ê¾Ò½À´Ï´Ù: " + customer.Id);
             return null;
         }
 
         string skinId = saveData.SkinId;
         if (string.IsNullOrEmpty(skinId))
         {
-            DebugLog.Log("ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Å²ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ç¾ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + customer.Id);
+            DebugLog.Log("°í°´ ½ºÅ²ÀÌ ¼³Á¤µÇ¾î ÀÖÁö ¾Ê½À´Ï´Ù: " + customer.Id);
             return null;
         }
 
         CustomerSkinData skinData = SkinDataManager.Instance.GetCustomerSkinData(skinId);
         if (skinData == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½Å² ï¿½ï¿½ï¿½Ìµï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + skinId);
+            DebugLog.LogError("ÇØ´ç ½ºÅ² ¾ÆÀÌµð°¡ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + skinId);
             return null;
         }
 
@@ -3236,14 +3320,14 @@ public static partial class UserInfo
     {
         if (string.IsNullOrWhiteSpace(customerId))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ IDï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Ö½ï¿½ï¿½Ï´ï¿½.");
+            DebugLog.LogError("°í°´ ID°¡ ºñ¾îÀÖ½À´Ï´Ù.");
             return null;
         }
 
         CustomerData customer = CustomerDataManager.Instance.GetCustomerData(customerId);
         if (customer == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ä¡ï¿½Ï´ï¿½ ï¿½Õ´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + customerId);
+            DebugLog.LogError("ÇØ´ç Id°ª¿¡ ÀÏÄ¡ÇÏ´Â ¼Õ´Ô Á¤º¸°¡ ¾ø½À´Ï´Ù: " + customerId);
             return null;
         }
 
@@ -3267,16 +3351,19 @@ public static partial class UserInfo
         bool encounterChanged = _customerEncounterStateWritable
             && _customerEncounterProgress.RecordCompletedVisit(customer.Id, previousVisitCount, currentVisitCount);
         if (encounterChanged) RequestCustomerEncounterSave();
-        OnVisitedCustomerHandler?.Invoke();
-        try { OnCustomerVisitCompletedHandler?.Invoke(customer, previousVisitCount, currentVisitCount); }
-        catch (Exception error) { Debug.LogException(error); }
+        using (CustomerEventMarker.Auto())
+        {
+            OnVisitedCustomerHandler?.Invoke();
+            try { OnCustomerVisitCompletedHandler?.Invoke(customer, previousVisitCount, currentVisitCount); }
+            catch (Exception error) { Debug.LogException(error); }
+        }
     }
 
     public static void CustomerVisits(CustomerData customer, int visitCount)
     {
         if (visitCount <= 0)
         {
-            DebugLog.LogError("ï¿½æ¹® È½ï¿½ï¿½ï¿½ï¿½ 0ï¿½ï¿½ï¿½ï¿½ Ä¿ï¿½ï¿½ ï¿½Õ´Ï´ï¿½: " + visitCount);
+            DebugLog.LogError("¹æ¹® È½¼ö´Â 0º¸´Ù Ä¿¾ß ÇÕ´Ï´Ù: " + visitCount);
             return;
         }
 
@@ -3284,7 +3371,10 @@ public static partial class UserInfo
             return;
 
         _enabledCustomerDic[customer.Id].AddVisitCount(visitCount);
-        OnVisitedCustomerHandler?.Invoke();
+        using (CustomerEventMarker.Auto())
+        {
+            OnVisitedCustomerHandler?.Invoke();
+        }
     }
 
     public static bool IsCustomerEncounterStateWritable => _customerEncounterStateWritable;
@@ -3348,7 +3438,7 @@ public static partial class UserInfo
         if (_enabledCustomerDic.TryGetValue(id, out SaveCustomerData data))
             return data.VisitCount;
 
-        DebugLog.LogError("ï¿½Ø´ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ä¡ï¿½Ï´ï¿½ ï¿½Õ´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+        DebugLog.LogError("ÇØ´ç Id°ª¿¡ ÀÏÄ¡ÇÏ´Â ¼Õ´Ô Á¤º¸°¡ ¾ø½À´Ï´Ù: " + id);
         return 0;
     }
 
@@ -3383,14 +3473,14 @@ public static partial class UserInfo
     {
         if (string.IsNullOrWhiteSpace(id))
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½Õ´ï¿½ï¿½ï¿½ idï¿½ï¿½ ï¿½Ì»ï¿½ï¿½Õ´Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇØ´ç ¼Õ´ÔÀÇ id°¡ ÀÌ»óÇÕ´Ï´Ù: " + id);
             return default;
         }
 
         CustomerData data = CustomerDataManager.Instance.GetCustomerData(id);
         if (data == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ä¡ï¿½Ï´ï¿½ ï¿½Õ´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇØ´ç Id°ª¿¡ ÀÏÄ¡ÇÏ´Â ¼Õ´Ô Á¤º¸°¡ ¾ø½À´Ï´Ù: " + id);
             return default;
         }
 
@@ -3509,13 +3599,13 @@ public static partial class UserInfo
 
         if (GetIsDoneChallenge(id))
         {
-            DebugLog.LogError("ï¿½Ì¹ï¿½ ï¿½Ï·ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + id);
+            DebugLog.LogError("ÀÌ¹Ì ¿Ï·á Ã³¸®µÈ µµÀü°úÁ¦ÀÔ´Ï´Ù: " + id);
             return;
         }
 
         if (GetIsClearChallenge(id))
         {
-            DebugLog.LogError("ï¿½Ì¹ï¿½ Å¬ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + id);
+            DebugLog.LogError("ÀÌ¹Ì Å¬¸®¾î Ã³¸®µÈ µµÀü°úÁ¦ÀÔ´Ï´Ù: " + id);
             return;
         }
 
@@ -3546,13 +3636,13 @@ public static partial class UserInfo
 
         if (GetIsDoneChallenge(data))
         {
-            DebugLog.LogError("ï¿½Ì¹ï¿½ ï¿½Ï·ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("ÀÌ¹Ì ¿Ï·á Ã³¸®µÈ µµÀü°úÁ¦ÀÔ´Ï´Ù: " + data.Id);
             return;
         }
 
         if (GetIsClearChallenge(data))
         {
-            DebugLog.LogError("ï¿½Ì¹ï¿½ Å¬ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("ÀÌ¹Ì Å¬¸®¾î Ã³¸®µÈ µµÀü°úÁ¦ÀÔ´Ï´Ù: " + data.Id);
             return;
         }
 
@@ -3585,13 +3675,13 @@ public static partial class UserInfo
 
         if (GetIsClearChallenge(id))
         {
-            DebugLog.LogError("ï¿½Ì¹ï¿½ Å¬ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + id);
+            DebugLog.LogError("ÀÌ¹Ì Å¬¸®¾î Ã³¸®µÈ µµÀü°úÁ¦ÀÔ´Ï´Ù: " + id);
             return;
         }
 
         if (!GetIsDoneChallenge(id))
         {
-            DebugLog.Log("ï¿½Ï·ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + id);
+            DebugLog.Log("¿Ï·á Ã³¸®°¡ µÇÁö ¾ÊÀº µµÀü°úÁ¦ÀÔ´Ï´Ù: " + id);
             return;
         }
 
@@ -3622,13 +3712,13 @@ public static partial class UserInfo
     {
         if (GetIsClearChallenge(data))
         {
-            DebugLog.LogError("ï¿½Ì¹ï¿½ Å¬ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("ÀÌ¹Ì Å¬¸®¾î Ã³¸®µÈ µµÀü°úÁ¦ÀÔ´Ï´Ù: " + data.Id);
             return;
         }
 
         if (!GetIsDoneChallenge(data))
         {
-            DebugLog.Log("ï¿½Ï·ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + data.Id);
+            DebugLog.Log("¿Ï·á Ã³¸®°¡ µÇÁö ¾ÊÀº µµÀü°úÁ¦ÀÔ´Ï´Ù: " + data.Id);
             return;
         }
 
@@ -3682,7 +3772,7 @@ public static partial class UserInfo
         _doneWeeklyChallengeSet.Clear();
         _clearWeeklyChallengeSet.Clear();
 
-        DebugLog.Log("ï¿½Ö°ï¿½ Ã§ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê±ï¿½È­ï¿½Ç¾ï¿½ï¿½ï¿½ï¿½Ï´ï¿½.");
+        DebugLog.Log("ÁÖ°£ Ã§¸°Áö°¡ ÃÊ±âÈ­µÇ¾ú½À´Ï´Ù.");
     }
 
     #endregion
@@ -3692,7 +3782,7 @@ public static partial class UserInfo
     {
         if (string.IsNullOrWhiteSpace(id))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½Ë¸ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Ï·ï¿½ï¿½ï¿½ IDï¿½ï¿½ï¿½ï¿½ ï¿½ß¸ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇöÀç ¾Ë¸²À» µî·ÏÇÏ·ÁÇÑ ID°ªÀÌ Àß¸ø‰ç½À´Ï´Ù: " + id);
             return;
         }
 
@@ -3707,7 +3797,7 @@ public static partial class UserInfo
     {
         if (string.IsNullOrWhiteSpace(id))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½Ë¸ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï·ï¿½ï¿½ï¿½ IDï¿½ï¿½ï¿½ï¿½ ï¿½ß¸ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇöÀç ¾Ë¸²À» ÇØÁ¦ÇÏ·ÁÇÑ ID°ªÀÌ Àß¸ø‰ç½À´Ï´Ù: " + id);
             return;
         }
 
@@ -3725,7 +3815,7 @@ public static partial class UserInfo
     {
         if (string.IsNullOrWhiteSpace(id))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½Ë¸ï¿½ï¿½ï¿½ È®ï¿½ï¿½ï¿½Ï·ï¿½ï¿½ï¿½ IDï¿½ï¿½ï¿½ï¿½ ï¿½ß¸ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇöÀç ¾Ë¸²À» È®ÀÎÇÏ·ÁÇÑ ID°ªÀÌ Àß¸ø‰ç½À´Ï´Ù: " + id);
             return false;
         }
 
@@ -3736,7 +3826,7 @@ public static partial class UserInfo
     {
         if (string.IsNullOrWhiteSpace(id))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½Ë¸ï¿½ï¿½ï¿½ È®ï¿½ï¿½ï¿½Ï·ï¿½ï¿½ï¿½ IDï¿½ï¿½ï¿½ï¿½ ï¿½ß¸ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇöÀç ¾Ë¸²À» È®ÀÎÇÏ·ÁÇÑ ID°ªÀÌ Àß¸ø‰ç½À´Ï´Ù: " + id);
             return false;
         }
 
@@ -3745,7 +3835,7 @@ public static partial class UserInfo
 
     #endregion
 
-    #region È¯ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+    #region È¯°æ ¼³Á¤
 
 
     public static void ChangeGachaItemSortType(GradeSortType sortType)
@@ -3800,14 +3890,14 @@ public static class FirstTutorialRecipeGrant
             throw new ArgumentNullException("Recipe dependencies must be explicit.");
         if (recipes.ContainsKey(id))
         {
-            DebugLog.Log("ï¿½Ì¹ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ö½ï¿½ï¿½Ï´ï¿½.");
+            DebugLog.Log("ÀÌ¹Ì °¡Áö°í ÀÖ½À´Ï´Ù.");
             return;
         }
 
         FoodData data = findFood(id);
         if (data == null)
         {
-            DebugLog.Log("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê´ï¿½ IDï¿½Ô´Ï´ï¿½" + id);
+            DebugLog.Log("Á¸ÀçÇÏÁö ¾Ê´Â IDÀÔ´Ï´Ù" + id);
             return;
         }
 
@@ -3829,10 +3919,44 @@ using System.Collections;
 using Newtonsoft.Json.Linq;
 #endif
 using System.Linq;
+using Unity.Profiling;
 using UnityEngine;
 
 public static partial class UserInfo
 {
+    private static readonly ProfilerMarker CookEventMarker =
+        new ProfilerMarker("Restaurant.UserInfo.CookEvent");
+    private static readonly ProfilerMarker CustomerEventMarker =
+        new ProfilerMarker("Restaurant.UserInfo.CustomerEvent");
+    private static readonly ProfilerMarker CleanEventMarker =
+        new ProfilerMarker("Restaurant.UserInfo.CleanEvent");
+    private static readonly ProfilerMarker MoneyEventMarker =
+        new ProfilerMarker("Restaurant.UserInfo.MoneyEvent");
+
+    private static void PublishCookEvent()
+    {
+        using var marker = CookEventMarker.Auto();
+        OnAddCookCountHandler?.Invoke();
+    }
+
+    private static void PublishCustomerEvent()
+    {
+        using var marker = CustomerEventMarker.Auto();
+        OnAddCustomerCountHandler?.Invoke();
+    }
+
+    private static void PublishCleanEvent()
+    {
+        using var marker = CleanEventMarker.Auto();
+        OnAddCleanCountHandler?.Invoke();
+    }
+
+    private static void PublishMoneyEvent()
+    {
+        using var marker = MoneyEventMarker.Auto();
+        OnChangeMoneyHandler?.Invoke();
+    }
+
     public static event Action OnChangeFloorHandler;
     public static event Action OnChangeDiaHandler;
     public static event Action OnChangeMoneyHandler;
@@ -4021,12 +4145,12 @@ public static partial class UserInfo
     private static HashSet<string> _doneWeeklyChallengeSet = new HashSet<string>();
     private static HashSet<string> _clearWeeklyChallengeSet = new HashSet<string>();
 
-    private static HashSet<string> _notificationMessageSet = new HashSet<string>(); //ï¿½Ë¸ï¿½ï¿½ï¿½ ï¿½Ê¿ï¿½ï¿½ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ÆµÎ´ï¿½ ï¿½Ø½ï¿½ï¿½ï¿½
-    private static HashSet<string> _clearNotificationMessageSet = new HashSet<string>(); //ï¿½Ë¸ï¿½ï¿½ï¿½ ï¿½Ï·ï¿½ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ÆµÎ´ï¿½ ï¿½Ø½ï¿½ï¿½ï¿½
+    private static HashSet<string> _notificationMessageSet = new HashSet<string>(); //¾Ë¸²ÀÌ ÇÊ¿äÇÑ Id°ªÀ» ¸ð¾ÆµÎ´Â ÇØ½¬¼Â
+    private static HashSet<string> _clearNotificationMessageSet = new HashSet<string>(); //¾Ë¸²ÀÌ ¿Ï·áµÈ Id°ªÀ» ¸ð¾ÆµÎ´Â ÇØ½¬¼Â
 
 
 
-    //################################È¯ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½################################
+    //################################È¯°æ ¼³Á¤ °ü·Ã º¯¼ö################################
     public static Action OnChangeGachaItemSortTypeHandler;
     public static Action OnChangeCustomerSortTypeHandler;
 
@@ -4054,7 +4178,7 @@ public static partial class UserInfo
 
     private static StageInfo[] _stageInfos = new StageInfo[(int)EStage.Length];
 
-    //####################ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½##########################
+    //####################±¤°í °ü·Ã ¼³Á¤ º¯¼ö##########################
     private static int _addCustomerAdCount;
     public static int AddCustomerAdCount => _addCustomerAdCount;
     public static void AddAddCustomerAdCount() => _addCustomerAdCount++;
@@ -4261,7 +4385,7 @@ public static partial class UserInfo
 
         param.Add("UserId", _userId);
         param.Add("FirstAccessTime", _firstAccessTime);
-        param.Add("LastAccessTime", BackendManager.Instance.ServerTime.ToString());
+        param.Add("LastAccessTime", GetKoreanTime().ToString());
         param.Add("LastAttendanceTime", _lastAttendanceTime);
         param.Add("TotalAttendanceDays", _totalAttendanceDays);
 
@@ -4319,7 +4443,7 @@ public static partial class UserInfo
         param.Add("ClearNotificationMessageList", _clearNotificationMessageSet.ToList());
 
 
-        //ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+        //±¤°í °ü·Ã º¯¼ö
         param.Add("AddCustomerAdCount", _addCustomerAdCount);
         param.Add("DoubleTipCounterAdCount", _doubleTipCounterAdCount);
         param.Add("FeverAdCount", _feverAdCount);
@@ -4449,7 +4573,7 @@ public static partial class UserInfo
         EditorApAdd(param, "ClearNotificationMessageList", _clearNotificationMessageSet.ToList());
 
 
-        //ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+        //±¤°í °ü·Ã º¯¼ö
         EditorApAdd(param, "AddCustomerAdCount", _addCustomerAdCount);
         EditorApAdd(param, "DoubleTipCounterAdCount", _doubleTipCounterAdCount);
         EditorApAdd(param, "FeverAdCount", _feverAdCount);
@@ -4772,7 +4896,7 @@ public static partial class UserInfo
         LoadUserData loadData = new LoadUserData(json);
         if (loadData == null || !loadData.IsValid)
         {
-            Debug.LogError("[UserInfo] ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ä½ï¿½ ï¿½ï¿½ï¿½ï¿½. ï¿½âº»ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ß´ï¿½.");
+            Debug.LogError("[UserInfo] À¯Àú µ¥ÀÌÅÍ ÆÄ½Ì ½ÇÆÐ. ±âº»°ª Àû¿ë Áß´Ü.");
             return false;
         }
 
@@ -4895,34 +5019,34 @@ public static partial class UserInfo
         Dictionary<string, SaveTimeData> timeDic = loadData.TimeDataDic;
         TimeManager.Instance.ResetTime();
 
-        // ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½(ï¿½ï¿½) ï¿½ï¿½ï¿½
+        // ¸¶Áö¸· Á¢¼Ó ½Ã°£°ú ÇöÀç ¼­¹ö ½Ã°£ÀÇ Â÷ÀÌ(ºÐ) °è»ê
         int elapsedSeconds = 0;
         DateTime currentServerTime = GetKoreanTime();
 
         if (!string.IsNullOrEmpty(_lastAccessTime) && DateTime.TryParse(_lastAccessTime, out DateTime lastAccessTime))
         {
-            // ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ (ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½)
+            // ½Ã°£ Â÷ÀÌ °è»ê (ºÐ ´ÜÀ§)
             TimeSpan timeDifference = currentServerTime - lastAccessTime;
             elapsedSeconds = Mathf.Clamp((int)timeDifference.TotalSeconds, 0, int.MaxValue);
 
-            DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ {elapsedSeconds}ï¿½Ê°ï¿½ ï¿½ï¿½ï¿½ï¿½ß½ï¿½ï¿½Ï´ï¿½.");
+            DebugLog.Log($"¸¶Áö¸· Á¢¼Ó ÈÄ {elapsedSeconds}ÃÊ°¡ °æ°úÇß½À´Ï´Ù.");
         }
 
-        // Å¸ï¿½Ì¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½
+        // Å¸ÀÌ¸Ó µ¥ÀÌÅÍ Ã³¸®
         foreach (var data in timeDic)
         {
-            // ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½Å­ Å¸ï¿½Ì¸ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½
+            // °æ°ú ½Ã°£¸¸Å­ Å¸ÀÌ¸Ó ½Ã°£ °¨¼Ò
             int remainingTime = data.Value.Time - elapsedSeconds;
 
-            // ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ 0ï¿½ï¿½ï¿½ï¿½ Å« ï¿½ï¿½ì¿¡ï¿½ï¿½ Å¸ï¿½Ì¸ï¿½ ï¿½ß°ï¿½
+            // ³²Àº ½Ã°£ÀÌ 0º¸´Ù Å« °æ¿ì¿¡¸¸ Å¸ÀÌ¸Ó Ãß°¡
             if (remainingTime > 0)
             {
                 TimeManager.Instance.SetTime(data.Key, remainingTime);
-                DebugLog.Log($"Å¸ï¿½Ì¸ï¿½ {data.Key}: {data.Value.Time}ï¿½ï¿½ -> {remainingTime}ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½");
+                DebugLog.Log($"Å¸ÀÌ¸Ó {data.Key}: {data.Value.Time}ÃÊ -> {remainingTime}ÃÊÀ¸·Î Á¶Á¤µÊ");
             }
             else
             {
-                DebugLog.Log($"Å¸ï¿½Ì¸ï¿½ {data.Key}: ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ß°ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½");
+                DebugLog.Log($"Å¸ÀÌ¸Ó {data.Key}: ½Ã°£ ¸¸·á·Î Ãß°¡µÇÁö ¾ÊÀ½");
             }
         }
 
@@ -4940,7 +5064,7 @@ public static partial class UserInfo
         OnAddCookCountHandler?.Invoke();
         OnGiveGachaItemHandler?.Invoke();
         OnUpgradeGachaItemHandler?.Invoke();
-        DebugLog.Log("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Îµï¿½ ï¿½Ï·ï¿½");
+        DebugLog.Log("µ¥ÀÌÅÍ ·Îµå ¿Ï·á");
         return true;
     }
 
@@ -4969,13 +5093,13 @@ public static partial class UserInfo
 
         try
         {
-            // ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½È¯
-            DateTime currentServerTime = GetKoreanTime();
+            // ¼­¹ö ½Ã°£À» ÇÑ±¹ ½Ã°£À¸·Î º¯È¯
+            if (!TryGetKoreanTime(out var currentServerTime)) return false;
 
-            // ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½Ì¹ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ï¿½Ì¹Ç·ï¿½ ï¿½×´ï¿½ï¿½ ï¿½ï¿½ï¿½
+            // ÀúÀåµÈ ½Ã°£Àº ÀÌ¹Ì ÇÑ±¹ ½Ã°£ÀÌ¹Ç·Î ±×´ë·Î »ç¿ë
             if (DateTime.TryParse(_lastAttendanceTime, out DateTime lastAttendanceTime))
             {
-                // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½Ï·ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½
+                // °ÔÀÓ ³» ÇÏ·ç ±âÁØÀ¸·Î ºñ±³
                 DateTime currentGameDay = GetGameDay(currentServerTime);
                 DateTime lastGameDay = GetGameDay(lastAttendanceTime);
                 
@@ -4985,20 +5109,20 @@ public static partial class UserInfo
         }
         catch (Exception ex)
         {
-            DebugLog.LogError($"ï¿½â¼® Ã¼Å© ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½: {ex.Message}");
+            DebugLog.LogError($"Ãâ¼® Ã¼Å© Áß ¿À·ù ¹ß»ý: {ex.Message}");
             return true;
         }
     }
 
-    // ï¿½ï¿½ï¿½ï¿½ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ È®ï¿½ï¿½ (ï¿½Ï·ï¿½ ï¿½Ì»ï¿½ ï¿½ï¿½ï¿½ï¿½)
+    // ¿¬¼Ó Ãâ¼®ÀÌ ²÷°å´ÂÁö È®ÀÎ (ÇÏ·ç ÀÌ»ó Â÷ÀÌ)
     private static bool IsConsecutiveAttendanceBroken()
     {
         if (string.IsNullOrWhiteSpace(_lastAttendanceTime))
-            return false; // Ã¹ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Æ´ï¿½
+            return false; // Ã¹ Ãâ¼®ÀÎ °æ¿ì ²÷±ä °ÍÀÌ ¾Æ´Ô
 
         try
         {
-            DateTime currentServerTime = GetKoreanTime();
+            if (!TryGetKoreanTime(out var currentServerTime)) return false;
 
             if (DateTime.TryParse(_lastAttendanceTime, out DateTime lastAttendanceTime))
             {
@@ -5006,14 +5130,14 @@ public static partial class UserInfo
                 DateTime lastGameDay = GetGameDay(lastAttendanceTime);
                 
                 TimeSpan dayDifference = currentGameDay - lastGameDay;
-                // 2ï¿½ï¿½ ï¿½Ì»ï¿½ ï¿½ï¿½ï¿½Ì°ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½
+                // 2ÀÏ ÀÌ»ó Â÷ÀÌ°¡ ³ª¸é ¿¬¼Ó Ãâ¼®ÀÌ ²÷±ä °Í
                 return dayDifference.TotalDays > 1;
             }
             return false;
         }
         catch (Exception ex)
         {
-            DebugLog.LogError($"ï¿½ï¿½ï¿½ï¿½ ï¿½â¼® Ã¼Å© ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½: {ex.Message}");
+            DebugLog.LogError($"¿¬¼Ó Ãâ¼® Ã¼Å© Áß ¿À·ù ¹ß»ý: {ex.Message}");
             return false;
         }
     }
@@ -5025,27 +5149,27 @@ public static partial class UserInfo
 
         try
         {
-            // ï¿½ï¿½ï¿½ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
-            DateTime currentKoreaTime = GetKoreanTime();
+            // ÇöÀç ÇÑ±¹ ½Ã°£ °¡Á®¿À±â
+            if (!TryGetKoreanTime(out var currentKoreaTime)) return false;
 
-            // ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½Ì¹ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ï¿½Ì¹Ç·ï¿½ ï¿½×´ï¿½ï¿½ ï¿½Ä½ï¿½
+            // ÀúÀåµÈ ¸¶Áö¸· Á¢¼Ó ½Ã°£Àº ÀÌ¹Ì ÇÑ±¹ ½Ã°£ÀÌ¹Ç·Î ±×´ë·Î ÆÄ½Ì
             if (DateTime.TryParse(_lastAccessTime, out DateTime lastAccessTime))
             {
-                // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½Ï·ï¿½ ï¿½ï¿½ï¿½ï¿½: ï¿½ï¿½ï¿½ï¿½ 12ï¿½ï¿½(ï¿½ï¿½ï¿½ï¿½)ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Â¥ ï¿½ï¿½ï¿½
+                // °ÔÀÓ ³» ÇÏ·ç ±âÁØ: ¿ÀÈÄ 12½Ã(Á¤¿À)¸¦ ±âÁØÀ¸·Î ³¯Â¥ °è»ê
                 DateTime currentGameDay = GetGameDay(currentKoreaTime);
                 DateTime lastGameDay = GetGameDay(lastAccessTime);
 
                 bool isDifferentDay = currentGameDay > lastGameDay;
-                DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½: {currentKoreaTime}, ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½: {lastAccessTime}");
-                DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Â¥: {currentGameDay}, ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Â¥: {lastGameDay}, ï¿½ï¿½Â¥ ï¿½ï¿½ï¿½ï¿½: {isDifferentDay}");
+                DebugLog.Log($"ÇöÀç ½Ã°£: {currentKoreaTime}, ¸¶Áö¸· Á¢¼Ó ½Ã°£: {lastAccessTime}");
+                DebugLog.Log($"ÇöÀç °ÔÀÓ ³¯Â¥: {currentGameDay}, ¸¶Áö¸· °ÔÀÓ ³¯Â¥: {lastGameDay}, ³¯Â¥ Â÷ÀÌ: {isDifferentDay}");
                 return isDifferentDay;
             }
             return true;
         }
         catch (Exception ex)
         {
-            DebugLog.LogError($"ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ È®ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½: {ex.Message}");
-            return true;  // ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½ ï¿½ï¿½ ï¿½âº»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ true ï¿½ï¿½È¯
+            DebugLog.LogError($"Á¢¼Ó ½Ã°£ È®ÀÎ Áß ¿À·ù ¹ß»ý: {ex.Message}");
+            return true;  // ¿À·ù ¹ß»ý ½Ã ±âº»°ªÀ¸·Î true ¹ÝÈ¯
         }
     }
 
@@ -5056,56 +5180,56 @@ public static partial class UserInfo
 
         try
         {
-            // ï¿½ï¿½ï¿½ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
-            DateTime currentKoreaTime = GetKoreanTime();
+            // ÇöÀç ÇÑ±¹ ½Ã°£ °¡Á®¿À±â
+            if (!TryGetKoreanTime(out var currentKoreaTime)) return false;
 
-            // ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½Ì¹ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ï¿½Ì¹Ç·ï¿½ ï¿½×´ï¿½ï¿½ ï¿½Ä½ï¿½
+            // ÀúÀåµÈ ¸¶Áö¸· Á¢¼Ó ½Ã°£Àº ÀÌ¹Ì ÇÑ±¹ ½Ã°£ÀÌ¹Ç·Î ±×´ë·Î ÆÄ½Ì
             if (DateTime.TryParse(_lastAccessTime, out DateTime lastAccessTime))
             {
-                // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½Ö°ï¿½ ï¿½ï¿½ï¿½ï¿½: ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ 12ï¿½Ã¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½
+                // °ÔÀÓ ³» ÁÖ°£ ±âÁØ: ¸ÅÁÖ ¼ö¿äÀÏ ¿ÀÈÄ 12½Ã¸¦ ±âÁØÀ¸·Î ÁÖÂ÷ °è»ê
                 DateTime currentGameWeek = GetGameWeek(currentKoreaTime);
                 DateTime lastGameWeek = GetGameWeek(lastAccessTime);
 
                 bool isDifferentWeek = currentGameWeek > lastGameWeek;
-                DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½: {currentKoreaTime}, ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½: {lastAccessTime}");
-                DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: {currentGameWeek}, ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: {lastGameWeek}, ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: {isDifferentWeek}");
+                DebugLog.Log($"ÇöÀç ½Ã°£: {currentKoreaTime}, ¸¶Áö¸· Á¢¼Ó ½Ã°£: {lastAccessTime}");
+                DebugLog.Log($"ÇöÀç °ÔÀÓ ÁÖÂ÷: {currentGameWeek}, ¸¶Áö¸· °ÔÀÓ ÁÖÂ÷: {lastGameWeek}, ÁÖÂ÷ Â÷ÀÌ: {isDifferentWeek}");
                 return isDifferentWeek;
             }
             return true;
         }
         catch (Exception ex)
         {
-            DebugLog.LogError($"ï¿½Ö°ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ È®ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½: {ex.Message}");
-            return true;  // ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½ ï¿½ï¿½ ï¿½âº»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ true ï¿½ï¿½È¯
+            DebugLog.LogError($"ÁÖ°£ Á¢¼Ó ½Ã°£ È®ÀÎ Áß ¿À·ù ¹ß»ý: {ex.Message}");
+            return true;  // ¿À·ù ¹ß»ý ½Ã ±âº»°ªÀ¸·Î true ¹ÝÈ¯
         }
     }
 
-    // ï¿½ï¿½ï¿½ï¿½ 12ï¿½Ã¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½Â¥ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Ï´ï¿½ ï¿½Þ¼ï¿½ï¿½ï¿½
+    // ¿ÀÈÄ 12½Ã¸¦ ±âÁØÀ¸·Î °ÔÀÓ ³» ³¯Â¥¸¦ °è»êÇÏ´Â ¸Þ¼­µå
     private static DateTime GetGameDay(DateTime dateTime)
     {
-        // ï¿½ï¿½ï¿½ï¿½ 12ï¿½ï¿½(12:00) ï¿½ï¿½ï¿½ï¿½ï¿½Ì¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½
+        // ¿ÀÈÄ 12½Ã(12:00) ÀÌÀüÀÌ¸é Àü³¯·Î °è»ê
         if (dateTime.Hour < 12)
         {
             return dateTime.Date.AddDays(-1);
         }
-        // ï¿½ï¿½ï¿½ï¿½ 12ï¿½ï¿½ ï¿½ï¿½ï¿½Ä¸ï¿½ ï¿½ï¿½ï¿½Ï·ï¿½ ï¿½ï¿½ï¿½
+        // ¿ÀÈÄ 12½Ã ÀÌÈÄ¸é ´çÀÏ·Î °è»ê
         else
         {
             return dateTime.Date;
         }
     }
 
-    // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ 12ï¿½Ã¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Ï´ï¿½ ï¿½Þ¼ï¿½ï¿½ï¿½
+    // ¸ÅÁÖ ¼ö¿äÀÏ ¿ÀÈÄ 12½Ã¸¦ ±âÁØÀ¸·Î °ÔÀÓ ³» ÁÖÂ÷¸¦ °è»êÇÏ´Â ¸Þ¼­µå
     private static DateTime GetGameWeek(DateTime dateTime)
     {
-        // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Â¥ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ (ï¿½ï¿½ï¿½ï¿½ 12ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½)
+        // ¸ÕÀú °ÔÀÓ ³¯Â¥¸¦ ±¸ÇÔ (¿ÀÈÄ 12½Ã ±âÁØ)
         DateTime gameDay = GetGameDay(dateTime);
 
-        // ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½
+        // ¼ö¿äÀÏÀ» ±âÁØÀ¸·Î ÁÖÂ÷ °è»ê
         // DayOfWeek.Wednesday = 3
         int daysFromWednesday = ((int)gameDay.DayOfWeek - (int)DayOfWeek.Wednesday + 7) % 7;
 
-        // ï¿½ï¿½ï¿½ï¿½ ï¿½Ö±ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ (ï¿½Ç´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ì¸ï¿½ ï¿½ï¿½ï¿½ï¿½)ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+        // °¡Àå ÃÖ±Ù ¼ö¿äÀÏ (¶Ç´Â ¿À´ÃÀÌ ¼ö¿äÀÏÀÌ¸é ¿À´Ã)À» ±¸ÇÔ
         DateTime weekStart = gameDay.AddDays(-daysFromWednesday);
 
         return weekStart;
@@ -5113,20 +5237,21 @@ public static partial class UserInfo
 
     public static void UpdateAttendanceData()
     {
-        // ï¿½ï¿½ï¿½ï¿½ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ È®ï¿½ï¿½
+        if (!TryGetKoreanTime(out var now)) return;
+        // ¿¬¼Ó Ãâ¼®ÀÌ ²÷°å´ÂÁö È®ÀÎ
         if (IsConsecutiveAttendanceBroken())
         {
-            // ï¿½Ï·ï¿½ ï¿½Ì»ï¿½ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ 0ï¿½ï¿½ï¿½ï¿½ ï¿½Ê±ï¿½È­ ï¿½ï¿½ 1ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+            // ÇÏ·ç ÀÌ»ó Ãâ¼®À» ¾ÈÇÑ °æ¿ì 0À¸·Î ÃÊ±âÈ­ ÈÄ 1·Î ¼³Á¤
             _totalAttendanceDays = 1;
-            DebugLog.Log("ï¿½ï¿½ï¿½ï¿½ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½Ü¼ï¿½ ï¿½â¼® È½ï¿½ï¿½ï¿½ï¿½ 1ï¿½ï¿½ ï¿½Ê±ï¿½È­ï¿½Õ´Ï´ï¿½.");
+            DebugLog.Log("¿¬¼Ó Ãâ¼®ÀÌ ²÷°Ü¼­ Ãâ¼® È½¼ö¸¦ 1·Î ÃÊ±âÈ­ÇÕ´Ï´Ù.");
         }
         else
         {
-            // ï¿½ï¿½ï¿½ï¿½ ï¿½â¼® ï¿½ï¿½ï¿½Ì¸ï¿½ 1 ï¿½ï¿½ï¿½ï¿½
+            // ¿¬¼Ó Ãâ¼® ÁßÀÌ¸é 1 Áõ°¡
             _totalAttendanceDays += 1;
         }
         
-        _lastAttendanceTime = BackendManager.Instance.ServerTime.ToString();
+        _lastAttendanceTime = now.ToString();
         OnUpdateAttendanceDataHandler?.Invoke();
     }
 
@@ -5135,8 +5260,8 @@ public static partial class UserInfo
         return _totalAttendanceDays;
     }
 
-    /// <summary>Ç¥ï¿½Ã¡ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½, ï¿½ï¿½ï¿½Â¸ï¿½ ï¿½Ù²ï¿½ï¿½ï¿½ ï¿½Ê°ï¿½ "ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½â¼® ï¿½ï¿½ï¿½ï¿½"(1-based)ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½.
-    /// ï¿½ï¿½ï¿½ï¿½ ï¿½â¼®ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Ù¸ï¿½ 1ï¿½ï¿½ï¿½ï¿½, ï¿½Ì¹ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ß´Ù¸ï¿½ È®ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½×´ï¿½ï¿½ ï¿½ï¿½È¯ï¿½Õ´Ï´ï¿½.</summary>
+    /// <summary>Ç¥½Ã¡¤Áö±ÞÀÌ °°Àº ±âÁØÀ» ¾²µµ·Ï, »óÅÂ¸¦ ¹Ù²ÙÁö ¾Ê°í "¿À´Ã ±âÁØ Ãâ¼® ÀÏÂ÷"(1-based)¸¦ °è»êÇÕ´Ï´Ù.
+    /// ¿¬¼Ó Ãâ¼®ÀÌ ²÷°å´Ù¸é 1ÀÏÂ÷, ÀÌ¹Ì ¿À´Ã ¼ö·ÉÇß´Ù¸é È®Á¤µÈ ÀÏÂ÷¸¦ ±×´ë·Î ¹ÝÈ¯ÇÕ´Ï´Ù.</summary>
     public static int GetTodayAttendanceDay()
     {
         if (!CheckNoAttendance())
@@ -5211,7 +5336,7 @@ public static partial class UserInfo
         if (value < 0)
         {
             if (value == int.MinValue || !TrySpendDia(-value, out string spendError))
-                throw new InvalidOperationException("ï¿½ï¿½ï¿½Ì¾ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ç¾ï¿½ï¿½ï¿½ï¿½Ï´ï¿½. TrySpendDia ï¿½ï¿½ï¿½ï¿½ï¿½ È®ï¿½ï¿½ï¿½Ø¾ï¿½ ï¿½Õ´Ï´ï¿½.");
+                throw new InvalidOperationException("´ÙÀÌ¾Æ Â÷°¨ÀÌ °ÅÀýµÇ¾ú½À´Ï´Ù. TrySpendDia °á°ú¸¦ È®ÀÎÇØ¾ß ÇÕ´Ï´Ù.");
             return;
         }
         if (!DiamondWallet.TryAddReward(value, out string error))
@@ -5247,10 +5372,36 @@ public static partial class UserInfo
 
     public static void AddMoney(long value)
     {
+        if (!TryAddMoney(value)) Debug.LogError("°ñµå ÀÜ¾× ¶Ç´Â ´©Àû ±Ý¾×ÀÇ Çã¿ë ¹üÀ§¸¦ ¹þ¾î³µ½À´Ï´Ù.");
+    }
+
+    public static bool TrySpendGold(long cost)
+    {
+        if (cost >= 0 && TryAddMoney(-cost)) return true;
+        Debug.LogWarning("°ñµå°¡ ºÎÁ·ÇÏ°Å³ª °¡°ÝÀÌ ¿Ã¹Ù¸£Áö ¾Ê½À´Ï´Ù.");
+        return false;
+    }
+
+    public static bool TryBuyGold(int cost, int amount, out string error)
+    {
+        if (cost <= 0 || amount <= 0 || !CanApplyMoneyDelta(_money, _totalAddMoney, _dailyAddMoney, _weeklyAddMoney, amount))
+        {
+            error = "°ñµå ±¸¸Å ±Ý¾× ¶Ç´Â ´©Àû ±Ý¾×ÀÌ Çã¿ë ¹üÀ§¸¦ ¹þ¾î³µ½À´Ï´Ù.";
+            return false;
+        }
+        if (!DiamondWallet.TrySpend(cost, out error, () =>
+            ApplyMoneyDelta(ref _money, ref _totalAddMoney, ref _dailyAddMoney, ref _weeklyAddMoney, amount))) return false;
+        DataBindMoney();
+        PublishMoneyEvent();
+        return true;
+    }
+
+    public static bool TryAddMoney(long value)
+    {
 #if UNITY_EDITOR
         long editorGoldBefore = _money;
 #endif
-        ApplyMoneyDelta(ref _money, ref _totalAddMoney, ref _dailyAddMoney, ref _weeklyAddMoney, value);
+        if (!ApplyMoneyDelta(ref _money, ref _totalAddMoney, ref _dailyAddMoney, ref _weeklyAddMoney, value)) return false;
 #if UNITY_EDITOR
         var editorObservers = EditorGoldMutationObserved;
         if (editorObservers != null)
@@ -5260,18 +5411,31 @@ public static partial class UserInfo
         if (_staffCostCommitDepth == 0)
         {
             DataBindMoney();
-            OnChangeMoneyHandler?.Invoke();
+            PublishMoneyEvent();
         }
+        return true;
+    }
+
+    private static bool CanApplyMoneyDelta(long money, long total, long daily, long weekly, long value)
+    {
+        if (money < 0 || value < -money) return false;
+        if (value <= 0) return true;
+        long limit = long.MaxValue - value;
+        return money <= limit && total <= limit && daily <= limit && weekly <= limit;
     }
 
     // The default profile and Editor-owned dependency use the same money mutation.
-    private static void ApplyMoneyDelta(ref long money, ref long total, ref long daily, ref long weekly, long value)
+    private static bool ApplyMoneyDelta(ref long money, ref long total, ref long daily, ref long weekly, long value)
     {
+        if (!CanApplyMoneyDelta(money, total, daily, weekly, value)) return false;
         money += value;
-        if (value < 0) value = 0;
-        total += value;
-        daily += value;
-        weekly += value;
+        if (value > 0)
+        {
+            total += value;
+            daily += value;
+            weekly += value;
+        }
+        return true;
     }
 
 #if UNITY_EDITOR
@@ -5292,18 +5456,42 @@ public static partial class UserInfo
         }
         public void AddMoney(long value)
         {
+            if (!TryAddMoney(value)) Debug.LogWarning("Invalid owned gold delta.");
+        }
+        public bool TryAddMoney(long value)
+        {
             if (!IsCurrent) throw new InvalidOperationException("Owned Gold state is closed; no live-profile fallback.");
-            ApplyMoneyDelta(ref money, ref total, ref daily, ref weekly, value);
+            if (!ApplyMoneyDelta(ref money, ref total, ref daily, ref weekly, value)) return false;
             ChangeCount++;
             Changed?.Invoke();
+            return true;
         }
         public void Close() { IsCurrent = false; Changed = null; }
     }
 #endif
 
+    public static bool CanAddScore(long score)
+    {
+        return score >= 0 && score <= int.MaxValue && _score >= 0 && _score <= int.MaxValue - score
+            && (long)_score + score + GameManager.Instance.AddScore <= int.MaxValue;
+    }
+
+    public static bool TryGrantCurrency(MoneyType type, long amount)
+    {
+        if (amount >= 0 && (type == MoneyType.Gold ? TryAddMoney(amount)
+            : type == MoneyType.Dia && amount <= int.MaxValue && DiamondWallet.TryAddReward((int)amount, out _))) return true;
+        Debug.LogError("ÀçÈ­ º¸»óÀ» Áö±ÞÇÒ ¼ö ¾ø½À´Ï´Ù. º¸»ó °ª°ú ÀÜ¾×À» È®ÀÎÇØÁÖ¼¼¿ä.");
+        return false;
+    }
+
     public static void AddScore(int score)
     {
         if (score <= 0) return;
+        if (!CanAddScore(score))
+        {
+            Debug.LogError("ÆòÁ¡ÀÌ Çã¿ë ¹üÀ§¸¦ ¹þ¾î³µ½À´Ï´Ù.");
+            return;
+        }
         _score += score;
         GameManager.Instance.OnChangeScoreEvent();
         OnChangeScoreHandler?.Invoke();
@@ -5348,7 +5536,7 @@ public static partial class UserInfo
         _totalCumulativeCustomerCount += 1;
         _dailyCumulativeCustomerCount += 1;
         _weeklyCumulativeCustomerCount += 1;
-        OnAddCustomerCountHandler?.Invoke();
+        PublishCustomerEvent();
     }
 
     public static void AddCustomerCount(int count)
@@ -5358,7 +5546,7 @@ public static partial class UserInfo
         _totalCumulativeCustomerCount += count;
         _dailyCumulativeCustomerCount += count;
         _weeklyCumulativeCustomerCount += count;
-        OnAddCustomerCountHandler?.Invoke();
+        PublishCustomerEvent();
     }
 
     public static void AddPromotionCount()
@@ -5371,7 +5559,7 @@ public static partial class UserInfo
     {
         _totalAdvertisingViewCount += 1;
         _dailyAdvertisingViewCount += 1;
-        DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ã» È½ï¿½ï¿½ ï¿½ß°ï¿½: ï¿½ï¿½ {_totalAdvertisingViewCount}È¸, ï¿½ï¿½ï¿½ï¿½ {_dailyAdvertisingViewCount}È¸");
+        DebugLog.Log($"±¤°í ½ÃÃ» È½¼ö Ãß°¡: ÃÑ {_totalAdvertisingViewCount}È¸, ¿À´Ã {_dailyAdvertisingViewCount}È¸");
         OnAddAdvertisingViewCountHandler?.Invoke();
     }
 
@@ -5381,7 +5569,7 @@ public static partial class UserInfo
         _totalCleanCount += 1;
         _dailyCleanCount += 1;
         _weeklyCleanCount += 1;
-        OnAddCleanCountHandler?.Invoke();
+        PublishCleanEvent();
     }
 
     public static void AddCleanCount(int count)
@@ -5389,7 +5577,7 @@ public static partial class UserInfo
         _totalCleanCount += count;
         _dailyCleanCount += count;
         _weeklyCleanCount += count;
-        OnAddCleanCountHandler?.Invoke();
+        PublishCleanEvent();
     }
 
     public static void AddVisitSpecialCustomerCount()
@@ -5432,7 +5620,7 @@ public static partial class UserInfo
         }
         else
         {
-            DebugLog.LogError("ï¿½ï¿½Å² ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Å¸ï¿½ï¿½ï¿½ï¿½ ï¿½Ã¹Ù¸ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("½ºÅ² µ¥ÀÌÅÍ Å¸ÀÔÀÌ ¿Ã¹Ù¸£Áö ¾Ê½À´Ï´Ù: " + data.Id);
             return;
         }
     }
@@ -5451,7 +5639,7 @@ public static partial class UserInfo
             }
             else
             {
-                DebugLog.LogError("ï¿½ï¿½Å² ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Å¸ï¿½ï¿½ï¿½ï¿½ ï¿½Ã¹Ù¸ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + skin.Id);
+                DebugLog.LogError("½ºÅ² µ¥ÀÌÅÍ Å¸ÀÔÀÌ ¿Ã¹Ù¸£Áö ¾Ê½À´Ï´Ù: " + skin.Id);
             }
         }
     }
@@ -5484,45 +5672,31 @@ public static partial class UserInfo
     {
         try
         {
-            // ï¿½ï¿½ï¿½ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Í¼ï¿½ ï¿½ï¿½ï¿½ï¿½
+            // ÇöÀç ÇÑ±¹ ½Ã°£ °¡Á®¿Í¼­ ÀúÀå
             DateTime koreaTime = GetKoreanTime();
             _lastAccessTime = koreaTime.ToString();
-            DebugLog.Log($"ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Æ®: {_lastAccessTime}");
+            DebugLog.Log($"¸¶Áö¸· Á¢¼Ó ½Ã°£ ¾÷µ¥ÀÌÆ®: {_lastAccessTime}");
         }
         catch (Exception ex)
         {
-            DebugLog.LogError($"ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Æ® ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ß»ï¿½: {ex.Message}");
+            DebugLog.LogError($"Á¢¼Ó ½Ã°£ ¾÷µ¥ÀÌÆ® Áß ¿À·ù ¹ß»ý: {ex.Message}");
         }
     }
 
-    // ï¿½ï¿½ï¿½ï¿½ ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½(UTC+9)ï¿½ï¿½ ï¿½ï¿½È¯ï¿½Ï´ï¿½ ï¿½Þ¼ï¿½ï¿½ï¿½
-    public static DateTime GetKoreanTime()
+    // ÇöÀç ÇÑ±¹ ½Ã°£(UTC+9)À» ¹ÝÈ¯ÇÏ´Â ¸Þ¼­µå
+    public static DateTime GetKoreanTime() => TryGetKoreanTime(out var now) ? now
+        : throw new InvalidOperationException("Server UTC is not available yet.");
+
+    private static bool TryGetKoreanTime(out DateTime now)
     {
-        try
+        var owner = BackendManager.ExistingInstance;
+        if (owner != null && owner.TryGetServerUtc(out var utc))
         {
-#if UNITY_ANDROID && !UNITY_EDITOR
-            // ï¿½Èµï¿½ï¿½ï¿½Ìµå¿¡ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ 9ï¿½Ã°ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½
-            return BackendManager.Instance.ServerTime.ToUniversalTime().AddHours(9);
-#else
-            try
-            {
-                // ï¿½Ù¸ï¿½ ï¿½Ã·ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ã½ï¿½ï¿½ï¿½ Å¸ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ ï¿½Ãµï¿½
-                TimeZoneInfo koreaTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Korea Standard Time");
-                return TimeZoneInfo.ConvertTimeFromUtc(BackendManager.Instance.ServerTime.ToUniversalTime(), koreaTimeZone);
-            }
-            catch
-            {
-                // Å¸ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Ã£ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ UTC+9 ï¿½ï¿½ï¿½
-                return BackendManager.Instance.ServerTime.ToUniversalTime().AddHours(9);
-            }
-#endif
+            now = ServerUtcClock.KoreaTime(utc);
+            return true;
         }
-        catch (Exception ex)
-        {
-            // ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ + 9ï¿½Ã°ï¿½ ï¿½ï¿½ï¿½
-            DebugLog.LogError($"ï¿½Ñ±ï¿½ ï¿½Ã°ï¿½ ï¿½ï¿½È¯ ï¿½ï¿½ï¿½ï¿½: {ex.Message}, ï¿½ï¿½ï¿½ï¿½ ï¿½Ã°ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ã¼ï¿½Õ´Ï´ï¿½.");
-            return DateTime.UtcNow.AddHours(9);
-        }
+        now = default;
+        return false;
     }
 
     public static bool IsScoreValid(ShopData data)
@@ -5609,7 +5783,7 @@ public static partial class UserInfo
             _staffCostCommitDepth++;
             try
             {
-                if (cost.MoneyType == MoneyType.Gold) AddMoney(-cost.Price);
+                if (cost.MoneyType == MoneyType.Gold) return TrySpendGold(cost.Price);
                 else if (!TrySpendDia(cost.Price, out _)) return false;
                 return true;
             }
@@ -5786,7 +5960,7 @@ public static partial class UserInfo
     {
         if (data == null)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Å² ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+            DebugLog.LogError("°í°´ ½ºÅ² µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
             return;
         }
 
@@ -5811,7 +5985,7 @@ public static partial class UserInfo
         StaffSkinData skinData = SkinDataManager.Instance.GetStaffSkinData(skinId);
         if (skinData == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½Å² ï¿½ï¿½ï¿½Ìµï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + skinId);
+            DebugLog.LogError("ÇØ´ç ½ºÅ² ¾ÆÀÌµð°¡ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + skinId);
             return;
         }
 
@@ -6134,7 +6308,7 @@ public static partial class UserInfo
         if (EconomyInventoryReservation != null) return;
         if (_giveRecipeLevelDic.ContainsKey(data.Id))
         {
-            DebugLog.Log("ï¿½Ì¹ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ö½ï¿½ï¿½Ï´ï¿½.");
+            DebugLog.Log("ÀÌ¹Ì °¡Áö°í ÀÖ½À´Ï´Ù.");
             return;
         }
 
@@ -6162,7 +6336,7 @@ public static partial class UserInfo
             return level;
         }
 
-        DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï°ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + id);
+        DebugLog.LogError("ÇØ´ç À½½ÄÀ» º¸À¯ÇÏ°í ÀÖÁö ¾Ê½À´Ï´Ù: " + id);
         return 1;
     }
 
@@ -6173,7 +6347,7 @@ public static partial class UserInfo
             return level;
         }
 
-        DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï°ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + data.Id);
+        DebugLog.LogError("ÇØ´ç À½½ÄÀ» º¸À¯ÇÏ°í ÀÖÁö ¾Ê½À´Ï´Ù: " + data.Id);
         return 1;
     }
 
@@ -6201,7 +6375,7 @@ public static partial class UserInfo
             _dailyCookCount += 1;
             _totalCookCount += 1;
             _weeklyCookCount += 1;
-            OnAddCookCountHandler?.Invoke();
+            PublishCookEvent();
         }
         else
         {
@@ -6209,7 +6383,7 @@ public static partial class UserInfo
             _dailyCookCount += 1;
             _totalCookCount += 1;
             _weeklyCookCount += 1;
-            OnAddCookCountHandler?.Invoke();
+            PublishCookEvent();
         }
     }
 
@@ -6221,7 +6395,7 @@ public static partial class UserInfo
             _dailyCookCount += count;
             _totalCookCount += count;
             _weeklyCookCount += count;
-            OnAddCookCountHandler?.Invoke();
+            PublishCookEvent();
         }
         else
         {
@@ -6229,7 +6403,7 @@ public static partial class UserInfo
             _dailyCookCount += count;
             _totalCookCount += count;
             _weeklyCookCount += count;
-            OnAddCookCountHandler?.Invoke();
+            PublishCookEvent();
         }
     }
 
@@ -6242,7 +6416,7 @@ public static partial class UserInfo
             FoodData data = FoodDataManager.Instance.GetFoodData(id);
             if (!IsMoneyValid(data))
             {
-                DebugLog.LogError("ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + data.Id);
+                DebugLog.LogError("µ· ºÎÁ·: " + data.Id);
                 return false;
             }
 
@@ -6253,11 +6427,11 @@ public static partial class UserInfo
                 return true;
             }
 
-            DebugLog.LogError("Level ï¿½Ê°ï¿½: " + id);
+            DebugLog.LogError("Level ÃÊ°ú: " + id);
             return false;
         }
 
-        DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + id);
+        DebugLog.LogError("º¸À¯ÁßÀÌÁö ¾ÊÀ½: " + id);
         return false;
     }
 
@@ -6274,11 +6448,11 @@ public static partial class UserInfo
                 return true;
             }
 
-            DebugLog.LogError("Level ï¿½Ê°ï¿½: " + data.Id);
+            DebugLog.LogError("Level ÃÊ°ú: " + data.Id);
             return false;
         }
 
-        DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + data.Id);
+        DebugLog.LogError("º¸À¯ÁßÀÌÁö ¾ÊÀ½: " + data.Id);
         return false;
     }
 
@@ -6363,7 +6537,7 @@ public static partial class UserInfo
         GachaItemData data = ItemManager.Instance.GetGachaItemData(id);
         if (data == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇØ´ç ¾ÆÀÌÅÛÀÌ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + id);
             return 0f;
         }
 
@@ -6385,13 +6559,13 @@ public static partial class UserInfo
         if (EconomyInventoryReservation != null) return false;
         if (data == null)
         {
-            DebugLog.LogError("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+            DebugLog.LogError("°¡Ã­ ¾ÆÀÌÅÛ µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
             return false;
         }
 
         if (!ItemManager.Instance.IsGachaItem(data.Id))
         {
-            DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½Ìµï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + data.Id);
+            DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ ¾ÆÀÌµð°¡ ¾Æ´Õ´Ï´Ù: " + data.Id);
             return false;
         }
 
@@ -6406,7 +6580,7 @@ public static partial class UserInfo
         _giveGachaItemLevelDic.Add(data.Id, 1);
         AddNotification(data.Id);
         OnGiveGachaItemHandler?.Invoke();
-        DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ß°ï¿½: " + data.Id + "  È¹ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + _giveGachaItemCountDic[data.Id]);
+        DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ Ãß°¡: " + data.Id + "  È¹µæ °¹¼ö: " + _giveGachaItemCountDic[data.Id]);
         return true;
     }
 
@@ -6415,7 +6589,7 @@ public static partial class UserInfo
         GachaItemData data = ItemManager.Instance.GetGachaItemData(id);
         if (data == null)
         {
-            DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½Ìµï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + data.Id);
+            DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ ¾ÆÀÌµð°¡ ¾Æ´Õ´Ï´Ù: " + data.Id);
             return false;
         }
 
@@ -6430,13 +6604,13 @@ public static partial class UserInfo
         {
             if (dataList[i] == null)
             {
-                DebugLog.LogError("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+                DebugLog.LogError("°¡Ã­ ¾ÆÀÌÅÛ µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
                 continue;
             }
 
             if (!ItemManager.Instance.IsGachaItem(dataList[i].Id))
             {
-                DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½Ìµï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + dataList[i].Id);
+                DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ ¾ÆÀÌµð°¡ ¾Æ´Õ´Ï´Ù: " + dataList[i].Id);
                 continue;
             }
 
@@ -6450,7 +6624,7 @@ public static partial class UserInfo
             _giveGachaItemCountDic.Add(dataList[i].Id, 1);
             _giveGachaItemLevelDic.Add(dataList[i].Id, 1);
             AddNotification(dataList[i].Id);
-            DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ß°ï¿½: " + dataList[i].Id + "  È¹ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + _giveGachaItemCountDic[dataList[i].Id]);
+            DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ Ãß°¡: " + dataList[i].Id + "  È¹µæ °¹¼ö: " + _giveGachaItemCountDic[dataList[i].Id]);
         }
 
         OnGiveGachaItemHandler?.Invoke();
@@ -6461,7 +6635,7 @@ public static partial class UserInfo
         GachaItemData data = ItemManager.Instance.GetGachaItemData(id);
         if (data == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½Ï´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇØ´ç ÇÏ´Â ¾ÆÀÌÅÛÀÌ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + id);
             return;
         }
     }
@@ -6471,7 +6645,7 @@ public static partial class UserInfo
         if (EconomyInventoryReservation != null) return false;
         if (data == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½Ï´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("ÇØ´ç ÇÏ´Â ¾ÆÀÌÅÛÀÌ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + data.Id);
             return false;
         }
         
@@ -6479,17 +6653,17 @@ public static partial class UserInfo
         {
             if (currentCount < count)
             {
-                DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½: " + data.Id);
+                DebugLog.LogError("º¸À¯ÁßÀÎ ¾ÆÀÌÅÛÀÇ °¹¼ö°¡ ºÎÁ·ÇÕ´Ï´Ù: " + data.Id);
                 return false;
             }
 
             _giveGachaItemCountDic[data.Id] -= count;
-            DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + data.Id + "  ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½: " + _giveGachaItemCountDic[data.Id]);
+            DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ Á¦°Å: " + data.Id + "  ³²Àº °¹¼ö: " + _giveGachaItemCountDic[data.Id]);
             return true;
         }
         else
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("º¸À¯ÁßÀÎ ¾ÆÀÌÅÛÀÌ ¾Æ´Õ´Ï´Ù: " + data.Id);
             return false;
         }
     }
@@ -6508,7 +6682,7 @@ public static partial class UserInfo
     {
         GachaItemData data = ItemManager.Instance.GetGachaItemData(id);
         if (data == null)
-            throw new Exception("ï¿½Ø´ï¿½ ï¿½Ï´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + id);
+            throw new Exception("ÇØ´ç ÇÏ´Â ¾ÆÀÌÅÛÀÌ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + id);
 
         if (_giveGachaItemCountDic.TryGetValue(data.Id, out int count))
             return count;
@@ -6523,13 +6697,13 @@ public static partial class UserInfo
         if (EconomyInventoryReservation != null) return false;
         if (!_giveGachaItemCountDic.ContainsKey(data.Id))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("º¸À¯ÁßÀÎ ¾ÆÀÌÅÛÀÌ ¾Æ´Õ´Ï´Ù: " + data.Id);
             return false;
         }
 
         if (!IsGachaItemUpgradeRequirementMet(data))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½×·ï¿½ï¿½Ìµå¸¦ ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("¾÷±×·¹ÀÌµå¸¦ ÇÒ ¼ö ¾ø½À´Ï´Ù: " + data.Id);
             return false;
         }
 
@@ -6537,7 +6711,7 @@ public static partial class UserInfo
         int requiredItemCount = GetUpgradeRequiredItemCount(data);
         if (currentItemCount < requiredItemCount)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½: ï¿½Ê¿ï¿½ ï¿½ï¿½ï¿½ï¿½(" + requiredItemCount + "), ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½(" + currentItemCount + ")");
+            DebugLog.LogError("º¸À¯ÁßÀÎ ¾ÆÀÌÅÛÀÇ °¹¼ö°¡ ºÎÁ·ÇÕ´Ï´Ù: ÇÊ¿ä ¼ö·®(" + requiredItemCount + "), º¸À¯ ¼ö·®(" + currentItemCount + ")");
             return false;
         }
 
@@ -6553,19 +6727,19 @@ public static partial class UserInfo
         GachaItemData data = ItemManager.Instance.GetGachaItemData(id);
         if (data == null)
         {
-            DebugLog.Log("ï¿½ï¿½Ã­ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½Ìµï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + data.Id);
+            DebugLog.Log("°¡Ã­ ¾ÆÀÌÅÛ ¾ÆÀÌµð°¡ ¾Æ´Õ´Ï´Ù: " + data.Id);
             return false;
         }
 
         if (!_giveGachaItemCountDic.ContainsKey(data.Id))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Æ´Õ´Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("º¸À¯ÁßÀÎ ¾ÆÀÌÅÛÀÌ ¾Æ´Õ´Ï´Ù: " + data.Id);
             return false;
         }
 
         if (!IsGachaItemUpgradeRequirementMet(data))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½×·ï¿½ï¿½Ìµå¸¦ ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("¾÷±×·¹ÀÌµå¸¦ ÇÒ ¼ö ¾ø½À´Ï´Ù: " + data.Id);
             return false;
         }
 
@@ -6573,7 +6747,7 @@ public static partial class UserInfo
         int requiredItemCount = GetMaxUpgradeRequiredItemCount(data);
         if (currentItemCount < requiredItemCount)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½: ï¿½Ê¿ï¿½ ï¿½ï¿½ï¿½ï¿½(" + requiredItemCount + "), ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½(" + currentItemCount + ")");
+            DebugLog.LogError("º¸À¯ÁßÀÎ ¾ÆÀÌÅÛÀÇ °¹¼ö°¡ ºÎÁ·ÇÕ´Ï´Ù: ÇÊ¿ä ¼ö·®(" + requiredItemCount + "), º¸À¯ ¼ö·®(" + currentItemCount + ")");
             return false;
         }
 
@@ -6603,7 +6777,7 @@ public static partial class UserInfo
 
     //         if(maxLevel <= itemLevel)
     //         {
-    //             DebugLog.Log("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ì¹ï¿½ ï¿½Ö´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½.: " + data.Id + "Lv." + itemLevel);
+    //             DebugLog.Log("¾ÆÀÌÅÛÀÌ ÀÌ¹Ì ÃÖ´ë ·¹º§ÀÔ´Ï´Ù.: " + data.Id + "Lv." + itemLevel);
     //             return false;
     //         }
 
@@ -6746,7 +6920,7 @@ public static partial class UserInfo
         CustomerData data = CustomerDataManager.Instance.GetCustomerData(id);
         if (data == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ä¡ï¿½Ï´ï¿½ ï¿½Õ´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇØ´ç Id°ª¿¡ ÀÏÄ¡ÇÏ´Â ¼Õ´Ô Á¤º¸°¡ ¾ø½À´Ï´Ù: " + id);
             return;
         }
 
@@ -6773,7 +6947,7 @@ public static partial class UserInfo
         CustomerData data = CustomerDataManager.Instance.GetCustomerData(id);
         if (data == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ä¡ï¿½Ï´ï¿½ ï¿½Õ´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇØ´ç Id°ª¿¡ ÀÏÄ¡ÇÏ´Â ¼Õ´Ô Á¤º¸°¡ ¾ø½À´Ï´Ù: " + id);
             return false;
         }
 
@@ -6785,13 +6959,13 @@ public static partial class UserInfo
     {
         if (data == null)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Å² ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+            DebugLog.LogError("°í°´ ½ºÅ² µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
             return;
         }
 
         if (_giveCustomerSkinSet.Contains(data.Id))
         {
-            DebugLog.Log("ï¿½Ì¹ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ö½ï¿½ï¿½Ï´ï¿½: " + data.Id);
+            DebugLog.Log("ÀÌ¹Ì °¡Áö°í ÀÖ½À´Ï´Ù: " + data.Id);
             return;
         }
 
@@ -6804,7 +6978,7 @@ public static partial class UserInfo
         CustomerSkinData skinData = SkinDataManager.Instance.GetCustomerSkinData(skinId);
         if (skinData == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½Å² ï¿½ï¿½ï¿½Ìµï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + skinId);
+            DebugLog.LogError("ÇØ´ç ½ºÅ² ¾ÆÀÌµð°¡ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + skinId);
             return;
         }
 
@@ -6815,13 +6989,13 @@ public static partial class UserInfo
     {
         if (customer == null)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+            DebugLog.LogError("°í°´ µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
             return;
         }
 
         if (!_enabledCustomerDic.TryGetValue(customer.Id, out SaveCustomerData saveData))
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ È°ï¿½ï¿½È­ï¿½ï¿½ï¿½ï¿½ ï¿½Ê¾Ò½ï¿½ï¿½Ï´ï¿½: " + customer.Id);
+            DebugLog.LogError("ÇØ´ç °í°´ÀÌ È°¼ºÈ­µÇÁö ¾Ê¾Ò½À´Ï´Ù: " + customer.Id);
             return;
         }
 
@@ -6834,14 +7008,14 @@ public static partial class UserInfo
     {
         if (customer == null)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+            DebugLog.LogError("°í°´ µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
             return;
         }
 
         CustomerSkinData skinData = SkinDataManager.Instance.GetCustomerSkinData(skinId);
         if (skinData == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½Å² ï¿½ï¿½ï¿½Ìµï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + skinId);
+            DebugLog.LogError("ÇØ´ç ½ºÅ² ¾ÆÀÌµð°¡ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + skinId);
             return;
         }
         SetCustomerSkin(customer, skinData);
@@ -6851,27 +7025,27 @@ public static partial class UserInfo
     {
         if (customer == null)
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Í°ï¿½ nullï¿½Ô´Ï´ï¿½.");
+            DebugLog.LogError("°í°´ µ¥ÀÌÅÍ°¡ nullÀÔ´Ï´Ù.");
             return null;
         }
 
         if (!_enabledCustomerDic.TryGetValue(customer.Id, out SaveCustomerData saveData))
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ È°ï¿½ï¿½È­ï¿½ï¿½ï¿½ï¿½ ï¿½Ê¾Ò½ï¿½ï¿½Ï´ï¿½: " + customer.Id);
+            DebugLog.LogError("ÇØ´ç °í°´ÀÌ È°¼ºÈ­µÇÁö ¾Ê¾Ò½À´Ï´Ù: " + customer.Id);
             return null;
         }
 
         string skinId = saveData.SkinId;
         if (string.IsNullOrEmpty(skinId))
         {
-            DebugLog.Log("ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Å²ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ç¾ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + customer.Id);
+            DebugLog.Log("°í°´ ½ºÅ²ÀÌ ¼³Á¤µÇ¾î ÀÖÁö ¾Ê½À´Ï´Ù: " + customer.Id);
             return null;
         }
 
         CustomerSkinData skinData = SkinDataManager.Instance.GetCustomerSkinData(skinId);
         if (skinData == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½ï¿½Å² ï¿½ï¿½ï¿½Ìµï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½: " + skinId);
+            DebugLog.LogError("ÇØ´ç ½ºÅ² ¾ÆÀÌµð°¡ Á¸ÀçÇÏÁö ¾Ê½À´Ï´Ù: " + skinId);
             return null;
         }
 
@@ -6882,14 +7056,14 @@ public static partial class UserInfo
     {
         if (string.IsNullOrWhiteSpace(customerId))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ IDï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Ö½ï¿½ï¿½Ï´ï¿½.");
+            DebugLog.LogError("°í°´ ID°¡ ºñ¾îÀÖ½À´Ï´Ù.");
             return null;
         }
 
         CustomerData customer = CustomerDataManager.Instance.GetCustomerData(customerId);
         if (customer == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ä¡ï¿½Ï´ï¿½ ï¿½Õ´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + customerId);
+            DebugLog.LogError("ÇØ´ç Id°ª¿¡ ÀÏÄ¡ÇÏ´Â ¼Õ´Ô Á¤º¸°¡ ¾ø½À´Ï´Ù: " + customerId);
             return null;
         }
 
@@ -6913,16 +7087,19 @@ public static partial class UserInfo
         bool encounterChanged = _customerEncounterStateWritable
             && _customerEncounterProgress.RecordCompletedVisit(customer.Id, previousVisitCount, currentVisitCount);
         if (encounterChanged) RequestCustomerEncounterSave();
-        OnVisitedCustomerHandler?.Invoke();
-        try { OnCustomerVisitCompletedHandler?.Invoke(customer, previousVisitCount, currentVisitCount); }
-        catch (Exception error) { Debug.LogException(error); }
+        using (CustomerEventMarker.Auto())
+        {
+            OnVisitedCustomerHandler?.Invoke();
+            try { OnCustomerVisitCompletedHandler?.Invoke(customer, previousVisitCount, currentVisitCount); }
+            catch (Exception error) { Debug.LogException(error); }
+        }
     }
 
     public static void CustomerVisits(CustomerData customer, int visitCount)
     {
         if (visitCount <= 0)
         {
-            DebugLog.LogError("ï¿½æ¹® È½ï¿½ï¿½ï¿½ï¿½ 0ï¿½ï¿½ï¿½ï¿½ Ä¿ï¿½ï¿½ ï¿½Õ´Ï´ï¿½: " + visitCount);
+            DebugLog.LogError("¹æ¹® È½¼ö´Â 0º¸´Ù Ä¿¾ß ÇÕ´Ï´Ù: " + visitCount);
             return;
         }
 
@@ -6930,7 +7107,10 @@ public static partial class UserInfo
             return;
 
         _enabledCustomerDic[customer.Id].AddVisitCount(visitCount);
-        OnVisitedCustomerHandler?.Invoke();
+        using (CustomerEventMarker.Auto())
+        {
+            OnVisitedCustomerHandler?.Invoke();
+        }
     }
 
     public static bool IsCustomerEncounterStateWritable => _customerEncounterStateWritable;
@@ -6994,7 +7174,7 @@ public static partial class UserInfo
         if (_enabledCustomerDic.TryGetValue(id, out SaveCustomerData data))
             return data.VisitCount;
 
-        DebugLog.LogError("ï¿½Ø´ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ä¡ï¿½Ï´ï¿½ ï¿½Õ´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+        DebugLog.LogError("ÇØ´ç Id°ª¿¡ ÀÏÄ¡ÇÏ´Â ¼Õ´Ô Á¤º¸°¡ ¾ø½À´Ï´Ù: " + id);
         return 0;
     }
 
@@ -7029,14 +7209,14 @@ public static partial class UserInfo
     {
         if (string.IsNullOrWhiteSpace(id))
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ ï¿½Õ´ï¿½ï¿½ï¿½ idï¿½ï¿½ ï¿½Ì»ï¿½ï¿½Õ´Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇØ´ç ¼Õ´ÔÀÇ id°¡ ÀÌ»óÇÕ´Ï´Ù: " + id);
             return default;
         }
 
         CustomerData data = CustomerDataManager.Instance.GetCustomerData(id);
         if (data == null)
         {
-            DebugLog.LogError("ï¿½Ø´ï¿½ Idï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½Ä¡ï¿½Ï´ï¿½ ï¿½Õ´ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇØ´ç Id°ª¿¡ ÀÏÄ¡ÇÏ´Â ¼Õ´Ô Á¤º¸°¡ ¾ø½À´Ï´Ù: " + id);
             return default;
         }
 
@@ -7155,13 +7335,13 @@ public static partial class UserInfo
 
         if (GetIsDoneChallenge(id))
         {
-            DebugLog.LogError("ï¿½Ì¹ï¿½ ï¿½Ï·ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + id);
+            DebugLog.LogError("ÀÌ¹Ì ¿Ï·á Ã³¸®µÈ µµÀü°úÁ¦ÀÔ´Ï´Ù: " + id);
             return;
         }
 
         if (GetIsClearChallenge(id))
         {
-            DebugLog.LogError("ï¿½Ì¹ï¿½ Å¬ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + id);
+            DebugLog.LogError("ÀÌ¹Ì Å¬¸®¾î Ã³¸®µÈ µµÀü°úÁ¦ÀÔ´Ï´Ù: " + id);
             return;
         }
 
@@ -7192,13 +7372,13 @@ public static partial class UserInfo
 
         if (GetIsDoneChallenge(data))
         {
-            DebugLog.LogError("ï¿½Ì¹ï¿½ ï¿½Ï·ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("ÀÌ¹Ì ¿Ï·á Ã³¸®µÈ µµÀü°úÁ¦ÀÔ´Ï´Ù: " + data.Id);
             return;
         }
 
         if (GetIsClearChallenge(data))
         {
-            DebugLog.LogError("ï¿½Ì¹ï¿½ Å¬ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("ÀÌ¹Ì Å¬¸®¾î Ã³¸®µÈ µµÀü°úÁ¦ÀÔ´Ï´Ù: " + data.Id);
             return;
         }
 
@@ -7231,13 +7411,13 @@ public static partial class UserInfo
 
         if (GetIsClearChallenge(id))
         {
-            DebugLog.LogError("ï¿½Ì¹ï¿½ Å¬ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + id);
+            DebugLog.LogError("ÀÌ¹Ì Å¬¸®¾î Ã³¸®µÈ µµÀü°úÁ¦ÀÔ´Ï´Ù: " + id);
             return;
         }
 
         if (!GetIsDoneChallenge(id))
         {
-            DebugLog.Log("ï¿½Ï·ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + id);
+            DebugLog.Log("¿Ï·á Ã³¸®°¡ µÇÁö ¾ÊÀº µµÀü°úÁ¦ÀÔ´Ï´Ù: " + id);
             return;
         }
 
@@ -7268,13 +7448,13 @@ public static partial class UserInfo
     {
         if (GetIsClearChallenge(data))
         {
-            DebugLog.LogError("ï¿½Ì¹ï¿½ Å¬ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + data.Id);
+            DebugLog.LogError("ÀÌ¹Ì Å¬¸®¾î Ã³¸®µÈ µµÀü°úÁ¦ÀÔ´Ï´Ù: " + data.Id);
             return;
         }
 
         if (!GetIsDoneChallenge(data))
         {
-            DebugLog.Log("ï¿½Ï·ï¿½ Ã³ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½: " + data.Id);
+            DebugLog.Log("¿Ï·á Ã³¸®°¡ µÇÁö ¾ÊÀº µµÀü°úÁ¦ÀÔ´Ï´Ù: " + data.Id);
             return;
         }
 
@@ -7328,7 +7508,7 @@ public static partial class UserInfo
         _doneWeeklyChallengeSet.Clear();
         _clearWeeklyChallengeSet.Clear();
 
-        DebugLog.Log("ï¿½Ö°ï¿½ Ã§ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê±ï¿½È­ï¿½Ç¾ï¿½ï¿½ï¿½ï¿½Ï´ï¿½.");
+        DebugLog.Log("ÁÖ°£ Ã§¸°Áö°¡ ÃÊ±âÈ­µÇ¾ú½À´Ï´Ù.");
     }
 
     #endregion
@@ -7338,7 +7518,7 @@ public static partial class UserInfo
     {
         if (string.IsNullOrWhiteSpace(id))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½Ë¸ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Ï·ï¿½ï¿½ï¿½ IDï¿½ï¿½ï¿½ï¿½ ï¿½ß¸ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇöÀç ¾Ë¸²À» µî·ÏÇÏ·ÁÇÑ ID°ªÀÌ Àß¸ø‰ç½À´Ï´Ù: " + id);
             return;
         }
 
@@ -7353,7 +7533,7 @@ public static partial class UserInfo
     {
         if (string.IsNullOrWhiteSpace(id))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½Ë¸ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ï·ï¿½ï¿½ï¿½ IDï¿½ï¿½ï¿½ï¿½ ï¿½ß¸ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇöÀç ¾Ë¸²À» ÇØÁ¦ÇÏ·ÁÇÑ ID°ªÀÌ Àß¸ø‰ç½À´Ï´Ù: " + id);
             return;
         }
 
@@ -7371,7 +7551,7 @@ public static partial class UserInfo
     {
         if (string.IsNullOrWhiteSpace(id))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½Ë¸ï¿½ï¿½ï¿½ È®ï¿½ï¿½ï¿½Ï·ï¿½ï¿½ï¿½ IDï¿½ï¿½ï¿½ï¿½ ï¿½ß¸ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇöÀç ¾Ë¸²À» È®ÀÎÇÏ·ÁÇÑ ID°ªÀÌ Àß¸ø‰ç½À´Ï´Ù: " + id);
             return false;
         }
 
@@ -7382,7 +7562,7 @@ public static partial class UserInfo
     {
         if (string.IsNullOrWhiteSpace(id))
         {
-            DebugLog.LogError("ï¿½ï¿½ï¿½ï¿½ ï¿½Ë¸ï¿½ï¿½ï¿½ È®ï¿½ï¿½ï¿½Ï·ï¿½ï¿½ï¿½ IDï¿½ï¿½ï¿½ï¿½ ï¿½ß¸ï¿½ï¿½ï¿½ï¿½ï¿½Ï´ï¿½: " + id);
+            DebugLog.LogError("ÇöÀç ¾Ë¸²À» È®ÀÎÇÏ·ÁÇÑ ID°ªÀÌ Àß¸ø‰ç½À´Ï´Ù: " + id);
             return false;
         }
 
@@ -7391,7 +7571,7 @@ public static partial class UserInfo
 
     #endregion
 
-    #region È¯ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+    #region È¯°æ ¼³Á¤
 
 
     public static void ChangeGachaItemSortType(GradeSortType sortType)
@@ -7446,14 +7626,14 @@ public static class FirstTutorialRecipeGrant
             throw new ArgumentNullException("Recipe dependencies must be explicit.");
         if (recipes.ContainsKey(id))
         {
-            DebugLog.Log("ï¿½Ì¹ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ö½ï¿½ï¿½Ï´ï¿½.");
+            DebugLog.Log("ÀÌ¹Ì °¡Áö°í ÀÖ½À´Ï´Ù.");
             return;
         }
 
         FoodData data = findFood(id);
         if (data == null)
         {
-            DebugLog.Log("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê´ï¿½ IDï¿½Ô´Ï´ï¿½" + id);
+            DebugLog.Log("Á¸ÀçÇÏÁö ¾Ê´Â IDÀÔ´Ï´Ù" + id);
             return;
         }
 

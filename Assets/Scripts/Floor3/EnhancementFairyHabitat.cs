@@ -11,6 +11,7 @@ using UnityEngine.UI;
 public sealed partial class EnhancementFairyHabitat : MonoBehaviour
 {
     private enum HouseMotion { None, Emerging, Returning, Fading }
+    private enum BirthEffect { None, Trail, Puff }
     private sealed partial class View
     {
         public Transform Root;
@@ -23,11 +24,17 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         public Vector2 SpriteCenter;
         public Vector2[] SpriteVertices;
         public ushort[] SpriteTriangles;
+        public Sprite CachedMeshSprite;
+        public float MeshCacheExpiresAt;
+#if UNITY_EDITOR
+        public Hash128 CachedMeshDependencyHash;
+#endif
         public float PuffScalePerUnit;
         public float StarScalePerUnit;
         public Vector2 PuffCenter;
         public Vector2 StarCenter;
-        public bool ArrivalEffectsVisible;
+        public BirthEffect Effect;
+        public Vector3 RenderedBodyPosition;
         public int SortingOrder = int.MinValue;
         public float RenderedAlpha = -1f;
         public EnhancementFairyBrain Brain;
@@ -56,8 +63,16 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
     }
 
     private static readonly ProfilerMarker FloorMinYMarker = new ProfilerMarker("EnhancementFairy.FloorMinY");
+    private static readonly ProfilerMarker RenderMarker = new ProfilerMarker("EnhancementFairy.Render");
 #if UNITY_EDITOR
     internal int FloorMinYRecalculationCount { get; private set; }
+    internal int EffectToggleCount { get; private set; }
+    internal int ReconcileCount { get; private set; }
+    internal int FurnitureCoordinateConversionCount { get; private set; }
+    internal int SpriteMeshReadCount { get; private set; }
+    internal int SpriteMeshReuseCount { get; private set; }
+    internal int ViewCreateCount { get; private set; }
+    internal int ViewReuseCount { get; private set; }
 #endif
 
     private readonly Dictionary<string, GachaItemData> _catalog = new Dictionary<string, GachaItemData>(StringComparer.Ordinal);
@@ -65,6 +80,18 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
     private readonly List<string> _ordered = new List<string>();
     private readonly List<View> _views = new List<View>();
     private readonly List<View> _pool = new List<View>();
+    private const float PooledMeshRetentionSeconds = 30f;
+    private struct EffectGeometryCache
+    {
+        public Sprite Sprite;
+        public Vector2 Center;
+        public float ScalePerUnit;
+        public bool Valid;
+#if UNITY_EDITOR
+        public Hash128 DependencyHash;
+#endif
+    }
+    private EffectGeometryCache _puffGeometry, _starGeometry;
     private EnhancementFairyArrivalQueue _arrivals;
     private EnhancementFairySettings _settings;
     private CameraController _cameraController;
@@ -72,6 +99,9 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
     private FloorLockGroup[] _floorLocks = Array.Empty<FloorLockGroup>();
     private UINavigationCoordinator _navigation;
     private UIView[] _sceneViews = Array.Empty<UIView>();
+    private float _nextCameraSearchAt;
+    private List<GameObject> _cameraSearchRoots;
+    private List<CameraController> _cameraCandidates;
     private Coroutine _visibilityWait;
     private bool _waitingForUiHide;
     private bool _runtime;
@@ -330,7 +360,8 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
     {
         if (!_houseSession) return;
         if (!HasActiveHouse) { CancelHouseSession(); return; }
-        if (_views.Count <= BaseActiveLimit && ReturningHouseCount == 0)
+        int returningCount = ReturningHouseCount;
+        if (_views.Count <= BaseActiveLimit && returningCount == 0)
         {
             _houseReturnDueAt = float.PositiveInfinity;
             if (_houseRequests.Count == 0) _houseSession = false;
@@ -340,7 +371,6 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         // emergence. That priority path still owes a bounded overflow lifetime.
         if (_views.Count > BaseActiveLimit && float.IsPositiveInfinity(_houseReturnDueAt))
             _houseReturnDueAt = _clock + _houseSettings.SafeTemporaryPlaySeconds;
-        int returningCount = ReturningHouseCount;
         if (_clock < _houseReturnDueAt || _clock < _nextHouseReturnAt
             || returningCount >= _houseSettings.SafeMaximumConcurrentReturns
             || _views.Count - returningCount <= BaseActiveLimit) return;
@@ -430,7 +460,13 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
     // Furniture is now visual-only. These anchors/speed still belong to the
     // existing house dispersal clearance, not an activity or reservation system.
     private float FurnitureWalkSpeed => Mathf.Max(.1f, _settings.WalkSpeed) * Mathf.Max(.1f, _settings.CalmEnergy);
-    private Vector2 FurnitureLocal(Transform target) => transform.InverseTransformPoint(target.position);
+    private Vector2 FurnitureLocal(Transform target)
+    {
+#if UNITY_EDITOR
+        FurnitureCoordinateConversionCount++;
+#endif
+        return transform.InverseTransformPoint(target.position);
+    }
     internal CameraController FurnitureInputCamera => _cameraController;
     internal Camera FurnitureWorldCamera => _worldCamera;
 
@@ -514,20 +550,32 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         _floorController = GetComponent<Floor3Controller>();
         _physicsApprovedArt = GetComponentInChildren<ThirdFloorApprovedArt>(true);
         _floorLocks = GetComponentsInChildren<FloorLockGroup>(true);
-        _cameraController = SceneComponents<CameraController>().Find(value => value.isActiveAndEnabled);
-        _navigation = SceneComponents<UINavigationCoordinator>().Find(value => value.isActiveAndEnabled);
-        _sceneViews = SceneComponents<UIView>().ToArray();
-        var itemMachine = SceneComponents<UIItemGacha>().Find(value => value != null);
-        _cardTemplate = itemMachine != null ? itemMachine.GetComponentInChildren<UIGachaCard>(true) : null;
-        if (_cameraController != null)
+        var scene = gameObject.scene;
+        var roots = new List<GameObject>(scene.rootCount + 1);
+        scene.GetRootGameObjects(roots);
+        BindSceneCamera(roots);
+        var navigation = new List<UINavigationCoordinator>();
+        var machines = new List<UIItemGacha>();
+        var views = new List<UIView>();
+        var allViews = new List<UIView>();
+        UIItemGacha itemMachine = null;
+        foreach (var root in roots)
         {
-            _worldCamera = _cameraController.GetComponent<Camera>();
-            _cameraController.RegisterWorldPointerGestureHandler(this);
-            _cameraController.OnPreviewFloorHandler += OnPreviewFloor;
-            _cameraController.OnWorldTapHandler += TryOpenItemCard;
-            _cameraController.OnStartMoveCameraHandler += OnCameraMoving;
-            _cameraController.OnEndMoveCameraHandler += OnCameraStopped;
+            if (_navigation == null)
+            {
+                root.GetComponentsInChildren(true, navigation);
+                _navigation = navigation.Find(value => value != null && value.isActiveAndEnabled);
+            }
+            if (itemMachine == null)
+            {
+                root.GetComponentsInChildren(true, machines);
+                itemMachine = machines.Find(value => value != null);
+            }
+            root.GetComponentsInChildren(true, views);
+            allViews.AddRange(views);
         }
+        _sceneViews = allViews.ToArray();
+        _cardTemplate = itemMachine != null ? itemMachine.GetComponentInChildren<UIGachaCard>(true) : null;
         if (_navigation != null)
         {
             _navigation.OnShowUIHandler += OnUiOpened;
@@ -540,12 +588,54 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         RefreshRuntimeVisibility();
     }
 
-    private List<T> SceneComponents<T>() where T : Component
+    private void BindSceneCamera(List<GameObject> roots)
     {
-        var result = new List<T>();
-        foreach (var root in gameObject.scene.GetRootGameObjects())
-            result.AddRange(root.GetComponentsInChildren<T>(true));
-        return result;
+        _nextCameraSearchAt = Time.unscaledTime + .5f;
+        var controllers = _cameraCandidates ?? new List<CameraController>();
+        foreach (var root in roots)
+        {
+            root.GetComponentsInChildren(true, controllers);
+            foreach (var candidate in controllers)
+            {
+                if (candidate == null || !candidate.isActiveAndEnabled || !candidate.TryGetComponent(out Camera camera)) continue;
+                _cameraController = candidate;
+                _worldCamera = camera;
+                candidate.RegisterWorldPointerGestureHandler(this);
+                candidate.OnPreviewFloorHandler += OnPreviewFloor;
+                candidate.OnWorldTapHandler += TryOpenItemCard;
+                candidate.OnStartMoveCameraHandler += OnCameraMoving;
+                candidate.OnEndMoveCameraHandler += OnCameraStopped;
+                _cameraSearchRoots = null;
+                _cameraCandidates = null;
+                return;
+            }
+        }
+        _cameraSearchRoots = roots;
+        _cameraCandidates = controllers;
+        controllers.Clear();
+    }
+
+    // A missing camera disables the habitat's Update. Both furniture hosts can
+    // request a retry, but share one search and subscribe after the habitat.
+    internal bool EnsureFurnitureCamera()
+    {
+        if (_runtime && (_cameraController == null || _worldCamera == null) && Time.unscaledTime >= _nextCameraSearchAt)
+        {
+            if (_cameraController == null)
+            {
+                var roots = _cameraSearchRoots ?? new List<GameObject>(gameObject.scene.rootCount + 1);
+                gameObject.scene.GetRootGameObjects(roots);
+                BindSceneCamera(roots);
+            }
+            else
+            {
+                _nextCameraSearchAt = Time.unscaledTime + .5f;
+                _worldCamera = _cameraController.GetComponent<Camera>();
+            }
+            if (_cameraController != null && _worldCamera != null) RefreshRuntimeVisibility();
+        }
+        return _cameraController != null && _worldCamera != null
+            && _cameraController.gameObject.scene == gameObject.scene && _worldCamera.gameObject.scene == gameObject.scene;
     }
 
     /// <summary>Detached offline host: no UserInfo, SDK, singleton, save file or PlayerPrefs access.</summary>
@@ -654,6 +744,7 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         _displaySequence = 0;
         // A new demo account must not inherit an in-flight puff or protected slot from the former one.
         while (_views.Count > 0) Release(_views.Count - 1);
+        foreach (var view in _pool) ClearPooledMesh(view);
         _clock = _rotationClock = 0f;
         _nextWallSoundAt = float.NegativeInfinity;
         _nextBirthAt = 0f;
@@ -666,7 +757,11 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
     public void SetFloorVisible(bool unlocked, bool visible)
     {
         bool next = unlocked && visible;
-        if (!next) { CloseItemCard(); _playArea?.CancelAll(); PauseBirth(); CancelHouseSession(); }
+        if (!next)
+        {
+            CloseItemCard(); _playArea?.CancelAll(); PauseBirth(); CancelHouseSession();
+            foreach (var view in _pool) ClearPooledMesh(view);
+        }
         if (_visible == next)
         {
             enabled = next;
@@ -688,10 +783,14 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
     private void RefreshRuntimeOwnership() => RestoreOwnership(UserInfo.GetGiveGachaItemCountDic().Keys);
     private void OnConfirmedAcquisition()
     {
-        if (_arrivals.PendingCount == 0) StopBirthSounds();
+        if (_arrivals.PendingCount == 0)
+        {
+            StopBirthSounds();
+            foreach (var view in _pool) ClearPooledMesh(view);
+        }
         for (int i = _views.Count - 1; i >= 0; i--)
             if (_views[i].ArrivalRemaining > 0f && !_arrivals.IsPending(_views[i].Brain.ItemId)) CancelBirth(_views[i]);
-        RefreshRuntimeOwnership(); Reconcile();
+        RefreshRuntimeOwnership();
     }
     private void OnCameraMoving()
     {
@@ -763,9 +862,18 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         for (int i = 0; i < _sceneViews.Length; i++)
         {
             var view = _sceneViews[i];
-            if (view != null && view.gameObject.scene == gameObject.scene && view.gameObject.activeInHierarchy
-                && view.VisibleState == VisibleState.Disappearing) return true;
+            if (view != null && view.VisibleState == VisibleState.Disappearing
+                && view.gameObject.scene == gameObject.scene && view.gameObject.activeInHierarchy) return true;
         }
+        return false;
+    }
+
+    // Includes disappearing views even after navigation has removed them.
+    private bool HasBlockingViews()
+    {
+        if (_waitingForUiHide || (_navigation != null && _navigation.GetOpenViewCount() > 0)) return true;
+        foreach (var view in _sceneViews)
+            if (view != null && view.VisibleState != VisibleState.Disappeared && view.gameObject.activeInHierarchy) return true;
         return false;
     }
 
@@ -795,6 +903,9 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
 
     private void Reconcile()
     {
+#if UNITY_EDITOR
+        ReconcileCount++;
+#endif
         if (!gameObject.activeInHierarchy || _settings == null || _arrivals == null) return;
         // A confirmed purchase on Floor3 prepares its object immediately even while the
         // gacha UI covers it. The puff remains pending until that UI has actually closed.
@@ -803,8 +914,10 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         int cap = _houseSession ? HouseHardCap : BaseActiveLimit;
         while (_views.Count > cap) Release(_views.Count - 1);
         // Prioritize pending arrivals even when the ordinary roster is already at its limit.
-        foreach (string id in _arrivals.PendingItems)
+        var pending = _arrivals.PendingItemsInOrder;
+        for (int pendingIndex = 0; pendingIndex < pending.Count; pendingIndex++)
         {
+            string id = pending[pendingIndex];
             if (!_owned.Contains(id) || !_catalog.ContainsKey(id) || HasView(id) || _catalog[id].Sprite == null) continue;
             if (_views.Count >= cap)
             {
@@ -820,11 +933,13 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
             if (id == null) break;
             Spawn(id);
         }
-        // Resume existing presentations before assigning slots/positions to new ones.
+        // Share the visible rectangle only within this synchronous pass. A gesture
+        // cancellation can dispatch callbacks, so invalidate before it runs.
+        Rect? presentationArea = null;
         for (int i = 0; i < _views.Count; i++)
-            if (_views[i].ArrivalRemaining > 0f && _arrivals.IsPending(_views[i].Brain.ItemId)) BeginArrival(_views[i]);
+            if (_views[i].ArrivalRemaining > 0f && _arrivals.IsPending(_views[i].Brain.ItemId)) BeginArrival(_views[i], ref presentationArea);
         for (int i = 0; i < _views.Count; i++)
-            if (_views[i].ArrivalRemaining <= 0f && _arrivals.IsPending(_views[i].Brain.ItemId)) BeginArrival(_views[i]);
+            if (_views[i].ArrivalRemaining <= 0f && _arrivals.IsPending(_views[i].Brain.ItemId)) BeginArrival(_views[i], ref presentationArea);
     }
 
     private bool HasView(string id)
@@ -865,7 +980,13 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
     private void Spawn(string id)
     {
         View view;
-        if (_pool.Count > 0) { view = _pool[_pool.Count - 1]; _pool.RemoveAt(_pool.Count - 1); }
+        if (_pool.Count > 0)
+        {
+            view = _pool[_pool.Count - 1]; _pool.RemoveAt(_pool.Count - 1);
+#if UNITY_EDITOR
+            ViewReuseCount++;
+#endif
+        }
         else view = CreateView();
         var sprite = _catalog[id].Sprite;
         view.Brain = new EnhancementFairyBrain(id, _settings);
@@ -873,8 +994,27 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         view.Body.sprite = sprite;
         Bounds bounds = sprite.bounds;
         view.SpriteCenter = bounds.center;
-        view.SpriteVertices = sprite.vertices;
-        view.SpriteTriangles = sprite.triangles;
+        bool reuseMesh = view.CachedMeshSprite == sprite && view.CachedMeshSprite != null
+            && _clock < view.MeshCacheExpiresAt && view.SpriteVertices != null && view.SpriteTriangles != null;
+#if UNITY_EDITOR
+        string spritePath = UnityEditor.AssetDatabase.GetAssetPath(sprite);
+        Hash128 dependencyHash = string.IsNullOrEmpty(spritePath) ? default
+            : UnityEditor.AssetDatabase.GetAssetDependencyHash(spritePath);
+        reuseMesh &= !string.IsNullOrEmpty(spritePath) && dependencyHash == view.CachedMeshDependencyHash;
+#endif
+        if (!reuseMesh)
+        {
+            view.SpriteVertices = sprite.vertices;
+            view.SpriteTriangles = sprite.triangles;
+            view.CachedMeshSprite = sprite;
+#if UNITY_EDITOR
+            view.CachedMeshDependencyHash = dependencyHash;
+            SpriteMeshReadCount++;
+#endif
+        }
+#if UNITY_EDITOR
+        else SpriteMeshReuseCount++;
+#endif
         InvalidateFloorMinY(view);
         view.Scale = _settings.SpriteHeight / Mathf.Max(0.01f, bounds.size.y);
         view.ArrivalRemaining = 0f;
@@ -897,24 +1037,29 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         Render(view);
     }
 
-    private void BeginArrival(View view)
+    private void BeginArrival(View view, ref Rect? presentationArea)
     {
+        if (PhysicsOwns(view)) presentationArea = null;
         CancelPhysicsView(view);
         if (_birthViews.Contains(view) || _birthViews.Count >= Mathf.Clamp(_settings.MaxConcurrentBirths, 1, 5)
-            || !CanPresentBirth()) return;
+            || (view.ArrivalRemaining <= 0f && _clock < _nextBirthAt)) return;
+        if (!presentationArea.HasValue)
+            presentationArea = TryGetPresentationArea(out Rect visible) ? visible : default(Rect);
+        Rect area = presentationArea.Value;
+        if (area.width <= 0f) return;
         if (view.ArrivalRemaining > 0f)
         {
             // A paused birth keeps its world position, path and sound claims. If that
             // position is outside this room, wait for it to become visible again.
-            if (!TryGetVisibleBirthArea(out Rect visibleArea) || !visibleArea.Contains(view.BirthPosition)) return;
+            if (!area.Contains(view.BirthPosition)) return;
             _birthViews.Add(view);
             view.PriorityUntil = Mathf.Max(view.PriorityUntil,
                 _clock + view.ArrivalRemaining + Mathf.Max(1f, _settings.NewArrivalPrioritySeconds));
             Render(view);
             return;
         }
-        if (_clock < _nextBirthAt || !IsNextWaitingBirth(view)) return;
-        if (!TryFindBirthPosition(view, out Vector2 position, out Rect area)) return;
+        if (!IsNextWaitingBirth(view)) return;
+        if (!TryFindBirthPosition(view, area, out Vector2 position)) return;
         CancelSpacing(view);
         view.BirthPosition = position;
         view.BirthElapsed = 0f;
@@ -938,8 +1083,10 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
 
     private bool IsNextWaitingBirth(View candidate)
     {
-        foreach (string id in _arrivals.PendingItems)
+        var pending = _arrivals.PendingItemsInOrder;
+        for (int i = 0; i < pending.Count; i++)
         {
+            string id = pending[i];
             bool started = false;
             foreach (var view in _views)
                 if (view.ArrivalRemaining > 0f && view.Brain.ItemId == id) { started = true; break; }
@@ -973,10 +1120,9 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         return area.width > .5f && area.height > .5f;
     }
 
-    private bool TryFindBirthPosition(View candidate, out Vector2 position, out Rect area)
+    private bool TryFindBirthPosition(View candidate, Rect area, out Vector2 position)
     {
         position = Vector2.zero;
-        if (!TryGetVisibleBirthArea(out area)) return false;
         float separation = Mathf.Max(_settings.BirthMinSeparation, _settings.ArrivalPuffSize * 1.1f + .4f);
         // Bounded sampling, then a staggered grid fallback. If space is unavailable,
         // the confirmed item waits; it is never forced onto another birth or consumed.
@@ -1004,18 +1150,16 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
     private float LandingHalfWidth(View view) => Mathf.Max(_settings.SpriteHeight * .7f,
         view.Body.sprite.bounds.size.x * view.Scale * .56f) + .15f;
 
-    private bool CanPresentBirth()
+    private bool CanPresentBirth() => TryGetPresentationArea(out _, false);
+
+    private bool TryGetPresentationArea(out Rect area, bool requireOfflineArea = true)
     {
+        area = default;
         if (!_visible || _approachingFloor3 || _waitForCameraFrame || !gameObject.activeInHierarchy || IsItemCardOpen) return false;
-        if (!_runtime) return true;
-        if (_cameraController == null || _cameraController.IsCameraMoving || _worldCamera == null
+        if (_runtime && (_cameraController == null || _cameraController.IsCameraMoving || _worldCamera == null
             || _cameraController.CurrentFloor != ERestaurantFloorType.Floor3
-            || _waitingForUiHide || HasClosingViews()
-            || (_navigation != null && _navigation.GetOpenViewCount() > 0)) return false;
-        foreach (var view in _sceneViews)
-            if (view != null && view.gameObject.activeInHierarchy
-                && view.VisibleState != VisibleState.Disappeared) return false;
-        return TryGetVisibleBirthArea(out _);
+            || HasBlockingViews())) return false;
+        return (!_runtime && !requireOfflineArea) || TryGetVisibleBirthArea(out area);
     }
 
     private void PauseBirth(View view)
@@ -1053,8 +1197,7 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
     private void AdvanceBirth(float deltaTime)
     {
         if (_birthViews.Count == 0) return;
-        if (!CanPresentBirth()) { PauseBirth(); return; }
-        TryGetVisibleBirthArea(out Rect area);
+        if (!TryGetPresentationArea(out Rect area)) { PauseBirth(); return; }
         for (int i = _birthViews.Count - 1; i >= 0; i--)
         {
             var view = _birthViews[i];
@@ -1072,6 +1215,9 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
 
     private View CreateView()
     {
+#if UNITY_EDITOR
+        ViewCreateCount++;
+#endif
         var root = new GameObject("Fairy").transform;
         root.SetParent(transform, false);
         root.gameObject.layer = Mathf.Clamp(_settings.VisualLayer, 0, 31); // Default: Ignore Raycast.
@@ -1080,7 +1226,7 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         view.BodyTransform = view.Body.transform;
         view.Puff = CreateRenderer(root, "Arrival puff", _settings.ArrivalSprite);
         view.PuffTransform = view.Puff.transform;
-        EffectGeometry(_settings.ArrivalSprite, out view.PuffCenter, out view.PuffScalePerUnit);
+        CachedEffectGeometry(_settings.ArrivalSprite, ref _puffGeometry, out view.PuffCenter, out view.PuffScalePerUnit);
         Rect visible = _settings.ArrivalVisibleRect;
         if (_settings.ArrivalSprite != null && visible.width > 0f && visible.height > 0f
             && (visible.width < 1f || visible.height < 1f))
@@ -1090,7 +1236,7 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
             view.PuffCenter = (Vector2.Scale(sprite.rect.size, visible.center) - sprite.pivot) / sprite.pixelsPerUnit;
             view.PuffScalePerUnit = 1f / Mathf.Max(.01f, Mathf.Max(size.x, size.y));
         }
-        EffectGeometry(_settings.SparkleSprite, out view.StarCenter, out view.StarScalePerUnit);
+        CachedEffectGeometry(_settings.SparkleSprite, ref _starGeometry, out view.StarCenter, out view.StarScalePerUnit);
         view.Puff.enabled = false;
         for (int i = 0; i < view.Stars.Length; i++)
         {
@@ -1132,7 +1278,12 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         }
         view.Root.gameObject.SetActive(false);
         view.Body.sprite = null;
+        view.PhysicsGeometryValid = false;
+        view.PhysicsGeometrySprite = null;
+        view.MeshCacheExpiresAt = _clock + PooledMeshRetentionSeconds;
         view.Brain = null;
+        view.SortingOrder = int.MinValue;
+        view.RenderedAlpha = -1f;
         InvalidateFloorMinY(view);
         _views.RemoveAt(index);
         _pool.Add(view);
@@ -1162,6 +1313,10 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         _waitForCameraFrame = false;
         float dt = Mathf.Min(deltaTime, 0.1f);
         _clock += dt;
+        for (int i = 0; i < _pool.Count; i++)
+            if (!ReferenceEquals(_pool[i].CachedMeshSprite, null)
+                && (_pool[i].CachedMeshSprite == null || _clock >= _pool[i].MeshCacheExpiresAt))
+                ClearPooledMesh(_pool[i]);
         _rotationClock += dt;
         AdvanceTouchFeedback(dt);
         AdvanceBirth(dt);
@@ -1197,8 +1352,24 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         // Paused births can resume immediately; BeginArrival still applies the
         // configured start cadence when assigning a genuinely new presentation.
         if (_views.Count < Mathf.Min(_ordered.Count, Mathf.Clamp(_settings.MaxActive, 1, 64))
-            || (_arrivals.PendingCount > 0 && _birthViews.Count < Mathf.Clamp(_settings.MaxConcurrentBirths, 1, 5)))
+            || NeedsArrivalReconcile())
             Reconcile();
+    }
+
+    private bool NeedsArrivalReconcile()
+    {
+        if (_arrivals.PendingCount == 0
+            || _birthViews.Count >= Mathf.Clamp(_settings.MaxConcurrentBirths, 1, 5)) return false;
+        var pending = _arrivals.PendingItemsInOrder;
+        for (int i = 0; i < pending.Count; i++)
+        {
+            View pendingView = null;
+            for (int j = 0; j < _views.Count; j++)
+                if (_views[j].Brain.ItemId == pending[i]) { pendingView = _views[j]; break; }
+            if (pendingView == null || pendingView.ArrivalRemaining <= 0f || !_birthViews.Contains(pendingView))
+                return true;
+        }
+        return false;
     }
 
     private static void InvalidateFloorMinY(View view)
@@ -1207,17 +1378,19 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         view.FloorMinYVertices = null;
     }
 
+    private static void ClearPooledMesh(View view)
+    {
+        view.CachedMeshSprite = null;
+        view.SpriteVertices = null;
+        view.SpriteTriangles = null;
+        view.MeshCacheExpiresAt = 0f;
+    }
+
     // Lift and root position do not change the transformed mesh, so only the
     // exact vertex/flip/scale/rotation inputs decide whether to rescan.
-    private float GetFloorMinY(View view, bool facingLeft, Vector3 bodyScale, Quaternion rotation)
+    private float RecalculateFloorMinY(View view, bool facingLeft, Vector3 bodyScale, Quaternion rotation)
     {
         var vertices = view.SpriteVertices;
-        if (view.FloorMinYValid && ReferenceEquals(view.FloorMinYVertices, vertices)
-            && view.FloorMinYFacingLeft == facingLeft
-            && view.FloorMinYScaleX == bodyScale.x && view.FloorMinYScaleY == bodyScale.y
-            && view.FloorMinYRotation.x == rotation.x && view.FloorMinYRotation.y == rotation.y
-            && view.FloorMinYRotation.z == rotation.z && view.FloorMinYRotation.w == rotation.w)
-            return view.FloorMinY;
         using (FloorMinYMarker.Auto())
         {
 #if UNITY_EDITOR
@@ -1225,11 +1398,14 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
 #endif
             // A sprite's pivot, tilt, flip and squash must not lift its lowest mesh point.
             float minY = float.PositiveInfinity;
+            float twiceX = rotation.x * 2f, twiceY = rotation.y * 2f, twiceZ = rotation.z * 2f;
+            float fromX = rotation.x * twiceY + rotation.w * twiceZ;
+            float fromY = 1f - (rotation.x * twiceX + rotation.z * twiceZ);
             foreach (var vertex in vertices)
             {
-                var point = new Vector3((facingLeft ? -vertex.x : vertex.x) * bodyScale.x,
-                    vertex.y * bodyScale.y, 0f);
-                minY = Mathf.Min(minY, (rotation * point).y);
+                float x = (facingLeft ? -vertex.x : vertex.x) * bodyScale.x;
+                float y = vertex.y * bodyScale.y;
+                minY = Mathf.Min(minY, fromX * x + fromY * y);
             }
             if (float.IsInfinity(minY)) minY = 0f;
             view.FloorMinYVertices = vertices;
@@ -1245,25 +1421,35 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
 
     private void Render(View view)
     {
+        using var marker = RenderMarker.Auto();
         if (view.Root == null || view.Body == null || view.Brain == null) return;
         var brain = view.Brain;
         bool physical = IsPhysical(view);
-        float duration = Mathf.Max(0.1f, _settings.ArrivalSeconds);
         bool arriving = view.ArrivalRemaining > 0f;
-        float revealAt = Mathf.Max(.1f, _settings.TrailSeconds) + Mathf.Max(.05f, _settings.GatherSeconds);
-        bool revealed = arriving && view.BirthElapsed >= revealAt;
-        float progress = revealed ? Mathf.Clamp01((view.BirthElapsed - revealAt) / duration) : 1f;
-        float settleAt = revealAt + duration;
-        float settle = arriving ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((view.BirthElapsed - settleAt)
-            / Mathf.Max(.1f, _settings.BirthSettleSeconds))) : 1f;
-        view.Root.localPosition = arriving ? (Vector3)Vector2.Lerp(view.BirthPosition, brain.GroundPosition, settle)
-            : (Vector3)brain.GroundPosition;
-        if (physical) view.Root.localPosition = new Vector3(view.PhysicsBody.Position.x, _settings.SafeGroundArea.yMin, 0f);
+        bool revealed = false;
+        float progress = 1f, jumpWave = 0f, jumpTilt = 0f;
+        Vector2 rootPosition = brain.GroundPosition;
+        if (physical) rootPosition = new Vector2(view.PhysicsBody.Position.x, _settings.SafeGroundArea.yMin);
+        else if (arriving)
+        {
+            float duration = Mathf.Max(0.1f, _settings.ArrivalSeconds);
+            float revealAt = Mathf.Max(.1f, _settings.TrailSeconds) + Mathf.Max(.05f, _settings.GatherSeconds);
+            revealed = view.BirthElapsed >= revealAt;
+            if (revealed)
+            {
+                progress = Mathf.Clamp01((view.BirthElapsed - revealAt) / duration);
+                jumpWave = progress * Mathf.PI * Mathf.Clamp(_settings.BirthJumpCount, 1, 2);
+                jumpTilt = Mathf.Sin(jumpWave * 2f);
+            }
+            float settle = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((view.BirthElapsed - (revealAt + duration))
+                / Mathf.Max(.1f, _settings.BirthSettleSeconds)));
+            rootPosition = Vector2.Lerp(view.BirthPosition, brain.GroundPosition, settle);
+        }
+        if (!view.Root.localPosition.Equals((Vector3)rootPosition)) view.Root.localPosition = rootPosition;
         float pop = progress < 1f ? Mathf.Clamp01(progress / Mathf.Max(0.1f, _settings.ArrivalScaleInFraction))
             + Mathf.Sin(progress * Mathf.PI) * _settings.ArrivalScaleOvershoot : 1f;
         float scale = view.Scale * pop * view.HouseScale;
-        float jumpWave = progress * Mathf.PI * Mathf.Clamp(_settings.BirthJumpCount, 1, 2);
-        float squash = revealed ? Mathf.Sin(jumpWave * 2f) * .055f : brain.Squash;
+        float squash = revealed ? jumpTilt * .055f : brain.Squash;
         if (physical) squash = view.PhysicsBody.Squash;
         else if (view.PhysicsBody != null) squash += view.PhysicsBody.Squash;
         var bodyScale = new Vector3(scale * (1f + squash), scale * (1f - squash), 1f);
@@ -1277,17 +1463,23 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
             bodyScale.x *= touchScale.x;
             bodyScale.y *= touchScale.y;
         }
-        var rotation = Quaternion.Euler(0f, 0f, revealed ? Mathf.Sin(jumpWave * 2f) * 7f : brain.Tilt);
-        if (physical) rotation = Quaternion.Euler(0f, 0f, view.PhysicsBody.Angle);
-        float minY = GetFloorMinY(view, brain.FacingLeft, bodyScale, rotation);
+        var rotation = Quaternion.Euler(0f, 0f, physical ? view.PhysicsBody.Angle : revealed ? jumpTilt * 7f : brain.Tilt);
+        // The floor cache records the exact pose applied by this renderer.
+        bool rotate = !view.FloorMinYValid || !view.FloorMinYRotation.Equals(rotation);
+        bool resize = !view.FloorMinYValid || view.FloorMinYScaleX != bodyScale.x || view.FloorMinYScaleY != bodyScale.y;
+        bool flip = !view.FloorMinYValid || view.FloorMinYFacingLeft != brain.FacingLeft;
+        float minY = rotate || resize || flip || !ReferenceEquals(view.FloorMinYVertices, view.SpriteVertices)
+            ? RecalculateFloorMinY(view, brain.FacingLeft, bodyScale, rotation) : view.FloorMinY;
         float lift = revealed
             ? Mathf.Abs(Mathf.Sin(jumpWave)) * Mathf.Max(0f, _settings.HopHeight) * Mathf.Lerp(1f, .7f, progress)
             : brain.VisualHeight + view.HouseLift;
         if (physical) lift = Mathf.Max(0f, view.PhysicsBody.Position.y - view.PhysicsBody.HalfExtents.y - _settings.SafeGroundArea.yMin);
-        view.BodyTransform.SetLocalPositionAndRotation(
-            new Vector3(-view.SpriteCenter.x * scale, -minY + lift, 0f), rotation);
-        view.BodyTransform.localScale = bodyScale;
-        view.Body.flipX = brain.FacingLeft;
+        var position = new Vector3(-view.SpriteCenter.x * scale, -minY + lift, 0f);
+        if (rotate) view.BodyTransform.SetLocalPositionAndRotation(position, rotation);
+        else if (!view.RenderedBodyPosition.Equals(position)) view.BodyTransform.localPosition = position;
+        view.RenderedBodyPosition = position;
+        if (resize) view.BodyTransform.localScale = bodyScale;
+        if (flip) view.Body.flipX = brain.FacingLeft;
         int sortingOrder = 500 - Mathf.RoundToInt(brain.GroundPosition.y * 10f);
         if (view.SortingOrder != sortingOrder)
         { view.SortingOrder = sortingOrder; view.Body.sortingOrder = sortingOrder; }
@@ -1301,21 +1493,12 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
             // when the body first becomes visible in this presentation session.
             view.DisplayedAt = _clock;
         }
-        bool puff = revealed && progress < 1f;
-        if (view.ArrivalEffectsVisible != puff)
-        {
-            view.ArrivalEffectsVisible = puff;
-            view.Puff.enabled = puff;
-            for (int i = 0; i < view.Stars.Length; i++) view.Stars[i].enabled = puff;
-        }
-        if (arriving && !revealed) { RenderBirthTrail(view, sortingOrder); return; }
-        // Most frames have no arrival. Keep their six disabled renderers untouched.
-        if (!puff)
-        {
-            for (int i = 0; i < view.Stars.Length; i++) view.Stars[i].enabled = false;
-            return;
-        }
-        view.Puff.sortingOrder = sortingOrder - 1;
+        var effect = !arriving || !_birthViews.Contains(view) ? BirthEffect.None
+            : !revealed ? BirthEffect.Trail : progress < 1f ? BirthEffect.Puff : BirthEffect.None;
+        SetBirthEffect(view, effect);
+        if (effect == BirthEffect.None) return;
+        if (effect == BirthEffect.Trail) { RenderBirthTrail(view, sortingOrder); return; }
+        if (view.Puff.sortingOrder != sortingOrder - 1) view.Puff.sortingOrder = sortingOrder - 1;
         PlaceEffect(view.PuffTransform, new Vector2(0f, _settings.SpriteHeight * 0.5f), view.PuffCenter,
             view.PuffScalePerUnit * Mathf.Max(0f, _settings.ArrivalPuffSize * Mathf.Lerp(0.35f, 1f, progress)), 0f);
         view.Puff.color = new Color(1f, 0.93f, 0.78f, (1f - progress) * _settings.ArrivalPuffOpacity);
@@ -1326,9 +1509,27 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
             PlaceEffect(view.StarTransforms[i], new Vector2(Mathf.Cos(angle) * progress * _settings.ArrivalStarRadius.x,
                 _settings.SpriteHeight * 0.45f + Mathf.Sin(angle) * progress * _settings.ArrivalStarRadius.y), view.StarCenter,
                 view.StarScalePerUnit * Mathf.Max(0f, _settings.ArrivalStarSize * (1f - progress)), i * 30f);
-            star.sortingOrder = sortingOrder + 1;
+            if (star.sortingOrder != sortingOrder + 1) star.sortingOrder = sortingOrder + 1;
             star.color = new Color(1f, 0.88f, 0.47f, 1f - progress);
         }
+    }
+
+    private const int TrailStarCount = 3;
+
+    private void SetBirthEffect(View view, BirthEffect effect)
+    {
+        if (view.Effect == effect) return;
+        bool puff = effect == BirthEffect.Puff;
+        bool togglePuff = (view.Effect == BirthEffect.Puff) != puff;
+        if (togglePuff) view.Puff.enabled = puff;
+        int previous = view.Effect == BirthEffect.None ? 0 : view.Effect == BirthEffect.Trail ? TrailStarCount : view.Stars.Length;
+        int next = effect == BirthEffect.None ? 0 : puff ? view.Stars.Length : TrailStarCount;
+        for (int i = previous; i < next; i++) view.Stars[i].enabled = true;
+        for (int i = next; i < previous; i++) view.Stars[i].enabled = false;
+#if UNITY_EDITOR
+        EffectToggleCount += Mathf.Abs(next - previous) + (togglePuff ? 1 : 0);
+#endif
+        view.Effect = effect;
     }
 
     private void RenderBirthTrail(View view, int sortingOrder)
@@ -1336,21 +1537,21 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         float travel = Mathf.Max(.1f, _settings.TrailSeconds);
         bool gathering = view.BirthElapsed >= travel;
         float gather = Mathf.Clamp01((view.BirthElapsed - travel) / Mathf.Max(.05f, _settings.GatherSeconds));
-        for (int i = 0; i < view.Stars.Length; i++)
+        Vector2 endpoint = view.BirthPosition + Vector2.up * _settings.SpriteHeight * .5f;
+        float starSize = gathering ? Mathf.Lerp(_settings.TrailStarSize, _settings.GatherStarSize, gather) : _settings.TrailStarSize;
+        for (int i = 0; i < TrailStarCount; i++)
         {
             var star = view.Stars[i];
-            star.enabled = i < 3;
-            if (i >= 3) continue;
             float progress = Mathf.Clamp01((view.BirthElapsed - i * .065f) / travel);
-            Vector2 endpoint = view.BirthPosition + Vector2.up * _settings.SpriteHeight * .5f;
             float remaining = 1f - progress;
             Vector2 point = remaining * remaining * view.TrailStart + 2f * remaining * progress * view.TrailControl + progress * progress * endpoint;
             if (gathering) point = Vector2.Lerp(point, endpoint, gather);
-            float size = (gathering ? Mathf.Lerp(_settings.TrailStarSize, _settings.GatherStarSize, gather) : _settings.TrailStarSize) * (i == 0 ? 1f : .45f);
+            float size = starSize * (i == 0 ? 1f : .45f);
             PlaceEffect(view.StarTransforms[i], point - view.BirthPosition, view.StarCenter,
                 view.StarScalePerUnit * size, view.BirthElapsed * 100f + i * 30f);
-            star.color = new Color(1f, .91f, .5f, i == 0 ? 1f : .5f);
-            star.sortingOrder = sortingOrder + 2;
+            var color = new Color(1f, .91f, .5f, i == 0 ? 1f : .5f);
+            if (!star.color.Equals(color)) star.color = color;
+            if (star.sortingOrder != sortingOrder + 2) star.sortingOrder = sortingOrder + 2;
         }
     }
 
@@ -1362,19 +1563,16 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         if (_gestureView != null || !_runtime || !isActiveAndEnabled || !IsVisible || IsItemCardOpen || IsItemCardPending || _worldCamera == null || _cardTemplate == null
             || _cameraController == null || _cameraController.IsWorldInputBlocked || _cameraController.IsCameraMoving
             || _cameraController.CurrentFloor != ERestaurantFloorType.Floor3 || _approachingFloor3
-            || _waitingForUiHide || HasClosingViews() || UserInfo.IsTutorialStart
-            || PopupManager.IsCustomerEncounterPresentationBlocked
-            || (_navigation != null && _navigation.GetOpenViewCount() > 0)) return false;
-        foreach (var uiView in _sceneViews)
-            if (uiView != null && uiView.gameObject.activeInHierarchy
-                && uiView.VisibleState != VisibleState.Disappeared) return false;
+            || UserInfo.IsTutorialStart || PopupManager.IsCustomerEncounterPresentationBlocked
+            || HasBlockingViews()) return false;
         View nearest = null;
         float distance = float.PositiveInfinity;
         float minimumSize = Mathf.Clamp(Screen.dpi * .7f / 2.54f, 44f, 96f);
-        bool furnitureTap = _playArea != null && _playArea.IsFurnitureTapTarget(screenPosition);
+        bool animating = false;
+        bool furnitureTap = _playArea != null && _playArea.TryGetFurnitureTap(screenPosition, out animating);
         // An active prop consumes repeated taps until its visual has returned to rest.
         // Idle direct fairy mesh hits still open the existing inspection card.
-        if (furnitureTap && _playArea.IsAnimatingFurnitureTapTarget(screenPosition)) return false;
+        if (animating) return false;
         foreach (var view in _views)
         {
             if (PhysicsOwns(view) || view.Root == null || view.Body == null || view.Brain == null || !view.Body.enabled || view.Body.sprite == null
@@ -1424,14 +1622,9 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
             || view.HouseMotion != HouseMotion.None || view.ArrivalRemaining > 0f
             || !_owned.Contains(view.Brain.ItemId) || _cameraController == null
             || _cameraController.IsCameraMoving || _cameraController.CurrentFloor != ERestaurantFloorType.Floor3
-            || _waitingForUiHide || HasClosingViews() || UserInfo.IsTutorialStart
-            || PopupManager.IsCustomerEncounterPresentationBlocked
-            || (_navigation != null && _navigation.GetOpenViewCount() > 0))
+            || UserInfo.IsTutorialStart || PopupManager.IsCustomerEncounterPresentationBlocked
+            || HasBlockingViews())
         { CancelTouchFeedback(); return; }
-        foreach (var uiView in _sceneViews)
-            if (uiView != null && uiView.gameObject.activeInHierarchy
-                && uiView.VisibleState != VisibleState.Disappeared)
-            { CancelTouchFeedback(); return; }
         _touchElapsed += dt;
         if (_touchElapsed < _settings.TouchDuration) return;
         _touchView = null;
@@ -1471,9 +1664,11 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
     }
 
     private bool IsDirectFairyMeshHit(View view, Vector2 screenPosition)
+        => IsFairyMeshRayHit(view, _worldCamera.ScreenPointToRay(screenPosition));
+
+    private static bool IsFairyMeshRayHit(View view, Ray ray)
     {
         if (view.SpriteVertices == null || view.SpriteTriangles == null || view.BodyTransform == null) return false;
-        Ray ray = _worldCamera.ScreenPointToRay(screenPosition);
         var plane = new Plane(view.BodyTransform.forward, view.BodyTransform.position);
         if (!plane.Raycast(ray, out float distance)) return false;
         Vector2 point = view.BodyTransform.InverseTransformPoint(ray.GetPoint(distance));
@@ -1515,8 +1710,15 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         _playArea?.CancelAll();
         CancelHouseSession();
         PauseBirth();
+        foreach (var view in _pool) ClearPooledMesh(view);
         CloseItemCard();
         OnItemCardClosed();
+        foreach (var view in _views)
+        {
+            if (view.Root == null || view.Body == null) continue;
+            SetBirthEffect(view, BirthEffect.None);
+            InvalidateFloorMinY(view);
+        }
     }
 
     private static void EffectGeometry(Sprite sprite, out Vector2 center, out float scalePerUnit)
@@ -1535,6 +1737,35 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         }
         center = bounds.center;
         scalePerUnit = 1f / Mathf.Max(.01f, Mathf.Max(bounds.size.x, bounds.size.y));
+    }
+
+    private static void CachedEffectGeometry(Sprite sprite, ref EffectGeometryCache cache,
+        out Vector2 center, out float scalePerUnit)
+    {
+        if (sprite == null)
+        {
+            cache = default;
+            center = Vector2.zero;
+            scalePerUnit = 1f;
+            return;
+        }
+        bool reuse = cache.Valid && cache.Sprite == sprite;
+#if UNITY_EDITOR
+        string path = UnityEditor.AssetDatabase.GetAssetPath(sprite);
+        Hash128 hash = string.IsNullOrEmpty(path) ? default : UnityEditor.AssetDatabase.GetAssetDependencyHash(path);
+        reuse &= !string.IsNullOrEmpty(path) && hash == cache.DependencyHash;
+#endif
+        if (!reuse)
+        {
+            EffectGeometry(sprite, out cache.Center, out cache.ScalePerUnit);
+            cache.Sprite = sprite;
+            cache.Valid = true;
+#if UNITY_EDITOR
+            cache.DependencyHash = hash;
+#endif
+        }
+        center = cache.Center;
+        scalePerUnit = cache.ScalePerUnit;
     }
 
     private static void PlaceEffect(Transform target, Vector2 position, Vector2 meshCenter, float scale, float degrees)

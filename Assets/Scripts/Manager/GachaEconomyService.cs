@@ -160,7 +160,7 @@ public sealed partial class GachaEconomyService
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _catalog = Array.AsReadOnly((catalog ?? throw new ArgumentNullException(nameof(catalog))).ToArray());
-        _settings = settings ?? throw new ArgumentNullException(nameof(settings)); _draw = draw ?? DrawDefault;
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings)); _draw = draw;
         Products = BuildProducts().AsReadOnly();
         _exchangeClock = clock; _displayRandom = displayRandom ?? new System.Random();
     }
@@ -368,12 +368,17 @@ public sealed partial class GachaEconomyService
                 if (machine == GachaMachineKind.Staff) staffTickets -= drawPlan.TicketCost; else itemTickets -= drawPlan.TicketCost;
             }
             diamonds = checked(diamonds - cost); total = checked(total + count);
+            ItemManager.DrawPool pool = null;
             for (int i = 0; i < count; i++)
             {
                 bool bonus = drawPlan.Roles[i] == GachaDrawRole.Bonus;
                 bool guarantee = !bonus && counter == 99;
                 IReadOnlyList<GachaData> eligible = guarantee ? candidates.Where(x => x.Rank == Rank.Special).ToArray() : candidates;
-                var selected = _draw(machine, eligible, guarantee);
+                var selected = _draw != null ? _draw(machine, eligible, guarantee)
+                    : guarantee ? eligible[UnityEngine.Random.Range(0, eligible.Count)]
+                    : machine == GachaMachineKind.Staff ? StaffGachaRandomSelector.Select(eligible)
+                    : (pool ??= new ItemManager.DrawPool(candidates)).Select(
+                        () => UnityEngine.Random.Range(0f, 1f), n => UnityEngine.Random.Range(0, n));
                 if (selected == null || !eligible.Any(x => ReferenceEquals(x, selected)) || (guarantee && selected.Rank != Rank.Special))
                     throw new InvalidOperationException("등록 후보 밖의 추첨 결과입니다.");
                 int next = bonus ? counter : guarantee ? 0 : counter + 1;
@@ -429,10 +434,6 @@ public sealed partial class GachaEconomyService
         switch (rank) { case Rank.Normal1: case Rank.Normal2: return 5; case Rank.Rare: return 10;
             case Rank.Unique: return 20; case Rank.Special: return 50; default: throw new InvalidOperationException("유효하지 않은 등급입니다."); }
     }
-    private static GachaData DrawDefault(GachaMachineKind machine, IReadOnlyList<GachaData> candidates, bool guaranteed)
-        => guaranteed ? candidates[UnityEngine.Random.Range(0, candidates.Count)]
-            : machine == GachaMachineKind.Staff ? StaffGachaRandomSelector.Select(candidates)
-            : ItemManager.Instance.GetRandomGachaData(candidates.ToList());
     public static GachaData SelectWithRandom(GachaMachineKind machine, IReadOnlyList<GachaData> candidates, bool guaranteed, System.Random random)
     {
         if (random == null) throw new ArgumentNullException(nameof(random));

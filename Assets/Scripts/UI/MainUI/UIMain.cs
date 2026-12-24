@@ -15,23 +15,28 @@ public class UIMain : MonoBehaviour
     [SerializeField] private WatchAdButton _watchAdButton;
     [SerializeField] private TextMeshProUGUI _customerCountText;
     private TimeManager _subscribedTimeManager;
+    private GameManager _subscribedGameManager;
+    private int _shownCustomerCount = -1;
+    private int _shownMaxCustomerCount = -1;
+    private int _shownRemainCustomerCount = -1;
 
     private void Awake()
     {
         _customerController.OnChangeCustomerHandler += OnChangeCustomerCountEvent;
         _customerController.OnGuideCustomerHandler += OnChangeCustomerCountEvent;
-        GameManager.Instance.OnChangeMaxWaitCustomerCountHandler += OnChangeCustomerCountEvent;
+        _subscribedGameManager = GameManager.Instance;
+        _subscribedGameManager.OnChangeMaxWaitCustomerCountHandler += OnChangeCustomerCountEvent;
 
         _customerController.OnAddCustomerHandler += OnUpdateAdButtonEvent;
         _customerController.OnGuideCustomerHandler += OnUpdateAdButtonEvent;
-        GameManager.Instance.OnChangeMaxWaitCustomerCountHandler += OnUpdateAdButtonEvent;
+        _subscribedGameManager.OnChangeMaxWaitCustomerCountHandler += OnUpdateAdButtonEvent;
         _subscribedTimeManager = TimeManager.Instance;
         _subscribedTimeManager.OnRemoveTimeHandler += OnRemoveTimeEvent;
 
         _watchAdButton.OnAdRewarded += OnAdButtonClicked;
         _watchAdButton.OnDiaRewarded += OnDiaButtonClicked;
-        OnChangeCustomerCountEvent();
-        OnUpdateAdButtonEvent();
+        RefreshCustomerCount(true);
+        RefreshAdButton(true);
     }
 
     private void OnAdButtonClicked()
@@ -54,7 +59,7 @@ public class UIMain : MonoBehaviour
 
     private void OnEnable()
     {
-        OnChangeCustomerCountEvent();
+        RefreshCustomerCount(true);
     }
 
     private void OnRemoveTimeEvent(string key)
@@ -67,34 +72,59 @@ public class UIMain : MonoBehaviour
 
     private void OnUpdateAdButtonEvent()
     {
+        RefreshAdButton(false);
+    }
+
+    private void RefreshAdButton(bool force)
+    {
         // if(!TimeManager.Instance.IsAddTime(AdCustomerTimeKey) ||  _customerController.IsMaxCount || 10 <= UserInfo.AddCustomerAdCount)
         // {
         //     _watchAdButton.gameObject.SetActive(false);
         //     return;
         // }
 
-        _watchAdButton.gameObject.SetActive(true);
-        _customerCountText.SetText("X " + (GameManager.Instance.MaxWaitCustomerCount - _customerController.Count).ToString());
+        if (!_watchAdButton.gameObject.activeSelf)
+            _watchAdButton.gameObject.SetActive(true);
+
+        int remain = GameManager.Instance.MaxWaitCustomerCount - _customerController.Count;
+        if (!force && remain == _shownRemainCustomerCount)
+            return;
+
+        _shownRemainCustomerCount = remain;
+        _customerCountText.SetText("X " + remain.ToString());
     }
 
 
     private void OnChangeCustomerCountEvent()
     {
-        if (_customerController.Count <= 9)
+        RefreshCustomerCount(false);
+    }
+
+    private void RefreshCustomerCount(bool force)
+    {
+        int count = _customerController.Count;
+        int maxCount = GameManager.Instance.MaxWaitCustomerCount;
+        if (!force && count == _shownCustomerCount && maxCount == _shownMaxCustomerCount)
+            return;
+
+        _shownCustomerCount = count;
+        _shownMaxCustomerCount = maxCount;
+
+        if (count <= 9)
         {
             _customerCountImage.gameObject.SetActive(false);
             _customerMaxCountImage.gameObject.SetActive(false);
             return;
         }
 
-        else if (_customerController.Count < GameManager.Instance.MaxWaitCustomerCount)
+        else if (count < maxCount)
         {
             _customerCountImage.gameObject.SetActive(true);
             _customerMaxCountImage.SetActive(false);
-            _customerCountImage.SetText(Mathf.Clamp(_customerController.Count - 9, 0, 30).ToString());
+            _customerCountImage.SetText(Mathf.Clamp(count - 9, 0, 30).ToString());
         }
 
-        else if (GameManager.Instance.MaxWaitCustomerCount <= _customerController.Count)
+        else if (maxCount <= count)
         {
             _customerMaxCountImage.SetActive(true);
             _customerCountImage.gameObject.SetActive(false);
@@ -127,6 +157,13 @@ public class UIMain : MonoBehaviour
             _customerController.OnAddCustomerHandler -= OnUpdateAdButtonEvent;
             _customerController.OnGuideCustomerHandler -= OnUpdateAdButtonEvent;
         }
+
+        if (_subscribedGameManager != null)
+        {
+            _subscribedGameManager.OnChangeMaxWaitCustomerCountHandler -= OnChangeCustomerCountEvent;
+            _subscribedGameManager.OnChangeMaxWaitCustomerCountHandler -= OnUpdateAdButtonEvent;
+        }
+        _subscribedGameManager = null;
 
         if (_subscribedTimeManager != null)
             _subscribedTimeManager.OnRemoveTimeHandler -= OnRemoveTimeEvent;

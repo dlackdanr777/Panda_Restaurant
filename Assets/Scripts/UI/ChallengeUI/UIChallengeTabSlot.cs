@@ -160,7 +160,17 @@ public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
     }
 
 
+    private bool _grantingReward;
+
     private void OnDoneButtonClicked()
+    {
+        if (_grantingReward) return;
+        _grantingReward = true;
+        try { GrantReward(); }
+        finally { _grantingReward = false; }
+    }
+
+    private void GrantReward()
     {
         if (_data == null)
         {
@@ -174,16 +184,21 @@ public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
             return;
         }
 
+        if (_data.RewardScore != 0 && !UserInfo.CanAddScore(_data.RewardScore))
+        {
+            Debug.LogError("도전과제 평점 보상이 허용 범위를 벗어났습니다.");
+            return;
+        }
         if(_data.MoneyType == MoneyType.Gold)
         {
-            UserInfo.AddMoney(_data.RewardMoney);
+            if (!UserInfo.TryGrantCurrency(MoneyType.Gold, _data.RewardMoney)) return;
             SoundManager.Instance.PlayEffectAudio(EffectType.None, SoundEffectType.GoldSound);
             _uiChallenge.StartCoinAnime(_data.RewardMoney, _moneyImage.transform.position);
         }
 
         else if(_data.MoneyType == MoneyType.Dia)
         {
-            UserInfo.AddDia((int)_data.RewardMoney);
+            if (!UserInfo.TryGrantCurrency(MoneyType.Dia, _data.RewardMoney)) return;
             SoundManager.Instance.PlayEffectAudio(EffectType.None, SoundEffectType.DiaSound);
             _uiChallenge.StartDiaAnime(_data.RewardMoney, _diaImage.transform.position);
         }

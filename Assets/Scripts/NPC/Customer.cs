@@ -53,6 +53,11 @@ public class Customer : MonoBehaviour
     // Move()가 여러 번 빠르게 호출될 때 오래된 콜백을 무시하기 위함
     private int _moveSequenceId = 0;
     private bool _hasMoved;
+    private int _moveRoutineId;
+    private sealed class MoveRoutineState { internal bool Finished; }
+    protected int CurrentMovementRoutineId => _moveRoutineId;
+    protected bool IsCurrentMoveRoutine(int sequence, int routineId)
+        => sequence == _moveSequenceId && routineId == _moveRoutineId;
 
     /// <summary>Move()가 한 번이라도 호출됐는지 여부(대기열 등에서 중복 이동 요청 판단용)</summary>
     public bool HasMoved => _hasMoved;
@@ -165,6 +170,7 @@ public class Customer : MonoBehaviour
     {
         if (_moveCoroutine != null)
             StopCoroutine(_moveCoroutine);
+        _moveCoroutine = null;
 
         if (_teleportCoroutine != null)
             StopCoroutine(_teleportCoroutine);
@@ -192,6 +198,7 @@ public class Customer : MonoBehaviour
         // 다르면 이미 새로운 Move()가 호출된 것이므로 오래된 경로 무시
         int seqId = ++_moveSequenceId;
         StopTeleportRoutine();
+        bool pathResponseHandled = false;
         AStar.Instance.RequestPath(_moveObj.transform.position, pathPos, nodeList =>
         {
             if (_moveSequenceId != seqId)
@@ -199,6 +206,8 @@ public class Customer : MonoBehaviour
                 DebugLog.Log($"[Customer] 오래된 경로 탐색 결과 무시 (seqId={seqId}, current={_moveSequenceId})");
                 return;
             }
+            if (pathResponseHandled) return;
+            pathResponseHandled = true;
             if (nodeList == null || nodeList.Count == 0) { ReportPathFailure(seqId); return; }
             if (isEqualPos) TargetMove(nodeList);
             else StairsMove(nodeList, seqId);
@@ -216,6 +225,11 @@ public class Customer : MonoBehaviour
         if (_moveCoroutine != null) StopCoroutine(_moveCoroutine);
         _moveCoroutine = null;
         StopTeleportRoutine();
+    }
+
+    protected virtual void OnDisable()
+    {
+        InvalidateMovement(true);
     }
 
     internal bool RetargetCurrentMove(Vector2 target)
@@ -268,15 +282,54 @@ public class Customer : MonoBehaviour
     }
 
 
+    private void StartMoveRoutine(List<Vector2> nodes, int sequence, Action onCompleted = null)
+    {
+        int routineId = ++_moveRoutineId;
+        var state = new MoveRoutineState();
+        var routine = TrackMoveRoutine(MoveRoutine(nodes, onCompleted), sequence, routineId, state);
+        Coroutine handle = StartCoroutine(routine);
+        if (!state.Finished && IsCurrentMoveRoutine(sequence, routineId)) _moveCoroutine = handle;
+    }
+
+    private IEnumerator TrackMoveRoutine(IEnumerator routine, int sequence, int routineId, MoveRoutineState state)
+    {
+        try
+        {
+            while (routine.MoveNext()) yield return routine.Current;
+        }
+        finally
+        {
+            state.Finished = true;
+            (routine as IDisposable)?.Dispose();
+            if (IsCurrentMoveRoutine(sequence, routineId)) _moveCoroutine = null;
+        }
+    }
+
+    protected void FinishMoveRoutine(int sequence, int routineId, bool stairs, Action onCompleted)
+    {
+        if (!IsCurrentMoveRoutine(sequence, routineId)) return;
+        _moveCoroutine = null;
+        ChangeState(CustomerState.Idle);
+        if (!IsCurrentMoveRoutine(sequence, routineId)) return;
+        SetSpriteDir(_moveEndDir);
+        if (!IsCurrentMoveRoutine(sequence, routineId)) return;
+        onCompleted?.Invoke();
+        if (stairs || !IsCurrentMoveRoutine(sequence, routineId)) return;
+        Action completed = _moveCompleted;
+        _moveCompleted = null;
+        completed?.Invoke();
+    }
+
     private void TargetMove(List<Vector2> nodeList)
     {
         if (_moveCoroutine != null)
             StopCoroutine(_moveCoroutine);
+        _moveCoroutine = null;
 
         StopTeleportRoutine();
 
         _isStairsMove = false;
-        _moveCoroutine = StartCoroutine(MoveRoutine(nodeList));
+        StartMoveRoutine(nodeList, _moveSequenceId);
     }
 
 
@@ -284,26 +337,31 @@ public class Customer : MonoBehaviour
     {
         if (_moveCoroutine != null)
             StopCoroutine(_moveCoroutine);
+        _moveCoroutine = null;
 
         StopTeleportRoutine();
 
         _isStairsMove = true;
-        _moveCoroutine = StartCoroutine(MoveRoutine(nodeList, () =>
+        StartMoveRoutine(nodeList, sequence, () =>
         {
             if (sequence != _moveSequenceId) return;
             _teleportCoroutine = StartCoroutine(TeleportFloorRoutine(() =>
             {
                 if (sequence != _moveSequenceId) return;
+                bool finalPathHandled = false;
                 AStar.Instance.RequestPath(_tableManager.GetDoorPos(RestaurantType.Hall, _targetPos), _targetPos,
-                    path => { if (sequence != _moveSequenceId) return; if (path == null || path.Count == 0) { ReportPathFailure(sequence); return; } TargetMove(path); });
+                    path => { if (sequence != _moveSequenceId || finalPathHandled) return; finalPathHandled = true; if (path == null || path.Count == 0) { ReportPathFailure(sequence); return; } TargetMove(path); });
             }));
-        }
-        ));
+        });
     }
 
 
     protected virtual IEnumerator MoveRoutine(List<Vector2> nodeList, Action onCompleted = null)
     {
+        int sequence = MovementSequenceId;
+        int routineId = CurrentMovementRoutineId;
+        bool stairs = _isStairsMove;
+        if (!IsCurrentMoveRoutine(sequence, routineId)) yield break;
         _path = nodeList;
         transform.position = nodeList[0];
         // 현재 위치에서 너무 가까운 첫 노드들을 모두 제거 (순간이동 방지)
@@ -324,15 +382,7 @@ public class Customer : MonoBehaviour
         // nodeList가 비어있거나 모두 가까운 노드였을 경우 즉시 완료 처리
         if (nodeList.Count == 0)
         {
-            ChangeState(CustomerState.Idle);
-            SetSpriteDir(_moveEndDir);
-            onCompleted?.Invoke();
-            
-            if (!_isStairsMove)
-            {
-                _moveCompleted?.Invoke();
-                _moveCompleted = null;
-            }
+            FinishMoveRoutine(sequence, routineId, stairs, onCompleted);
             yield break;
         }
 
@@ -349,6 +399,7 @@ public class Customer : MonoBehaviour
             
             while (true)
             {
+                if (!IsCurrentMoveRoutine(sequence, routineId)) yield break;
                 currentPos = transform.position;
                 
                 // 거리 제곱 계산 (GC 없음)
@@ -386,15 +437,7 @@ public class Customer : MonoBehaviour
             }
         }
 
-        ChangeState(CustomerState.Idle);
-        SetSpriteDir(_moveEndDir);
-        onCompleted?.Invoke();
-
-        if (_isStairsMove)
-            yield break;
-
-        _moveCompleted?.Invoke();
-        _moveCompleted = null;
+        FinishMoveRoutine(sequence, routineId, stairs, onCompleted);
     }
 
 

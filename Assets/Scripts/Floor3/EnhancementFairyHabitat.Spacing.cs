@@ -19,13 +19,23 @@ public sealed partial class EnhancementFairyHabitat
         public bool SpacingYielding;
         public Vector2 PlannedExitTarget;
         public int IntervalPass;
+        public int EligibilityPass;
+        public bool EligibleThisPass;
         public float IntervalGroundX, IntervalHalfWidth, IntervalMin, IntervalMax;
+        public bool SearchAvailable, SearchEmerging, SearchHasPlannedExit, SearchHasTarget;
+        public float SearchGroundX, SearchHalfWidth, SearchEndX, SearchTargetX;
     }
 
     private static readonly ProfilerMarker HouseSpacingMarker = new ProfilerMarker("EnhancementFairy.HouseSpacing");
     // Non-zero only while UpdateHouseSpacing runs; every call gets a new value.
     private int _spacingPass;
     private int _spacingPassSerial;
+    private Vector2 _spacingCenter;
+    private float _spacingExitHalfWidth;
+    private readonly List<Vector3> _searchFurniture = new List<Vector3>();
+    private int _targetSearchDepth;
+    private Rect _searchBounds;
+    private float _searchMinimumSpacing, _searchPadding, _searchPendingHalfWidth;
 #if UNITY_EDITOR
     internal int DrawnIntervalComputeCount { get; private set; }
     internal int BodiesOverlapCount { get; private set; }
@@ -83,7 +93,7 @@ public sealed partial class EnhancementFairyHabitat
         return Vector2.zero;
     }
 
-    private Vector2 HouseSpacingCenter => transform.InverseTransformPoint(_houseEntrance.position);
+    private Vector2 HouseSpacingCenter => _spacingPass != 0 ? _spacingCenter : (Vector2)transform.InverseTransformPoint(_houseEntrance.position);
     private static bool IsDispersing(View view) => view.Dispersing;
 
     private void InitializeSpacing(View view)
@@ -98,6 +108,7 @@ public sealed partial class EnhancementFairyHabitat
         view.HasPlannedExit = false;
         view.PlannedExitTarget = Vector2.zero;
         view.IntervalPass = 0;
+        view.EligibilityPass = 0;
         view.SpacingHalfWidth = EstimateHalfWidth(view.Body.sprite);
         if (_spacingTargetResolver == null) _spacingTargetResolver = ResolveSpacedWalkingTarget;
         view.Brain.TargetResolver = _spacingTargetResolver;
@@ -224,7 +235,54 @@ public sealed partial class EnhancementFairyHabitat
         }
     }
 
+    private void BeginTargetSearch()
+    {
+        if (_targetSearchDepth++ != 0) return;
+        try
+        {
+            _searchBounds = _settings.SafeGroundArea;
+            _searchMinimumSpacing = _houseSettings.SafeMinimumFairySpacing;
+            _searchPadding = _houseSettings.SafeSpriteSpacingPadding;
+            _searchPendingHalfWidth = PendingExitHalfWidthUncached();
+            _searchFurniture.Clear();
+            if (_playArea != null && _playArea.isActiveAndEnabled && _playArea.Points != null)
+                foreach (var point in _playArea.Points)
+                    if (point != null && point.Enabled && point.HasValidReferences)
+                        _searchFurniture.Add(new Vector3(FurnitureLocal(point.Approach).x,
+                            FurnitureLocal(point.Activity).x, FurnitureLocal(point.Exit).x));
+            foreach (var view in _views)
+            {
+                view.SearchAvailable = view.Brain != null && view.Root != null && view.Root.gameObject.activeInHierarchy;
+                if (!view.SearchAvailable) continue;
+                view.SearchGroundX = view.Brain.GroundPosition.x;
+                view.SearchHalfWidth = view.SpacingHalfWidth;
+                view.SearchEmerging = view.HouseMotion == HouseMotion.Emerging;
+                view.SearchHasPlannedExit = view.SearchEmerging && view.HasPlannedExit;
+                view.SearchEndX = view.HouseEnd.x;
+                view.SearchHasTarget = !view.SearchEmerging && (view.Dispersing
+                    || view.HouseMotion == HouseMotion.None && view.ArrivalRemaining <= 0f
+                    && (view.Brain.Action == EnhancementFairyAction.Walk || view.Brain.Action == EnhancementFairyAction.Visit));
+                view.SearchTargetX = view.SearchHasPlannedExit ? view.PlannedExitTarget.x
+                    : view.Dispersing ? view.DispersalTarget.x : view.Brain.MovementTarget.x;
+            }
+        }
+        catch
+        {
+            _targetSearchDepth = 0;
+            throw;
+        }
+    }
+
+    private void EndTargetSearch() => _targetSearchDepth--;
+
     private bool TryPrepareHouseExit(string id, out Vector2 landing, out Vector2 target, out int side)
+    {
+        BeginTargetSearch();
+        try { return TryPrepareHouseExitCore(id, out landing, out target, out side); }
+        finally { EndTargetSearch(); }
+    }
+
+    private bool TryPrepareHouseExitCore(string id, out Vector2 landing, out Vector2 target, out int side)
     {
         landing = target = Vector2.zero;
         side = 0;
@@ -302,9 +360,18 @@ public sealed partial class EnhancementFairyHabitat
 
     private float LandingClearance(float halfWidth, Vector2 landing)
     {
-        float clearance = _settings.SafeGroundArea.width;
+        float clearance = _targetSearchDepth != 0 ? _searchBounds.width : _settings.SafeGroundArea.width;
         foreach (var other in _views)
         {
+            if (_targetSearchDepth != 0)
+            {
+                if (!other.SearchAvailable) continue;
+                float searchGap = Mathf.Max(_searchMinimumSpacing, halfWidth + other.SearchHalfWidth + _searchPadding);
+                clearance = Mathf.Min(clearance, Mathf.Abs(landing.x - other.SearchGroundX) - searchGap);
+                if (other.SearchEmerging)
+                    clearance = Mathf.Min(clearance, Mathf.Abs(landing.x - other.SearchEndX) - searchGap);
+                continue;
+            }
             if (other.Brain == null || other.Root == null || !other.Root.gameObject.activeInHierarchy) continue;
             float gap = Mathf.Max(_houseSettings.SafeMinimumFairySpacing,
                 halfWidth + other.SpacingHalfWidth + _houseSettings.SafeSpriteSpacingPadding);
@@ -325,6 +392,14 @@ public sealed partial class EnhancementFairyHabitat
         float occupied = incomingHalfWidth * 2f + padding;
         foreach (var view in _views)
         {
+            if (_targetSearchDepth != 0)
+            {
+                if (!view.SearchAvailable) continue;
+                float searchX = view.SearchEmerging ? view.SearchEndX : view.SearchGroundX;
+                if (SideOf(searchX, center.x, view.DisplaySequence) == side)
+                    occupied += view.SearchHalfWidth * 2f + padding;
+                continue;
+            }
             if (view.Brain == null || view.Root == null || !view.Root.gameObject.activeInHierarchy) continue;
             float x = view.HouseMotion == HouseMotion.Emerging ? view.HouseEnd.x : view.Brain.GroundPosition.x;
             if (SideOf(x, center.x, view.DisplaySequence) == side)
@@ -334,6 +409,14 @@ public sealed partial class EnhancementFairyHabitat
     }
 
     private bool TryChooseOutwardTarget(View owner, float halfWidth, Vector2 origin, int side,
+        bool newEmergence, out Vector2 selected)
+    {
+        BeginTargetSearch();
+        try { return TryChooseOutwardTargetCore(owner, halfWidth, origin, side, newEmergence, out selected); }
+        finally { EndTargetSearch(); }
+    }
+
+    private bool TryChooseOutwardTargetCore(View owner, float halfWidth, Vector2 origin, int side,
         bool newEmergence, out Vector2 selected)
     {
         Rect bounds = _settings.SafeGroundArea;
@@ -380,11 +463,17 @@ public sealed partial class EnhancementFairyHabitat
     {
         get
         {
-            float half = 0f;
-            foreach (string id in _houseRequests)
-                if (_catalog.TryGetValue(id, out var entry)) half = Mathf.Max(half, EstimateHalfWidth(entry.Sprite));
-            return half;
+            return _targetSearchDepth != 0 ? _searchPendingHalfWidth : PendingExitHalfWidthUncached();
         }
+    }
+
+    private float PendingExitHalfWidthUncached()
+    {
+        if (_spacingPass != 0) return _spacingExitHalfWidth;
+        float half = 0f;
+        foreach (string id in _houseRequests)
+            if (_catalog.TryGetValue(id, out var entry)) half = Mathf.Max(half, EstimateHalfWidth(entry.Sprite));
+        return half;
     }
 
     private bool BlocksPendingExit(View view)
@@ -396,7 +485,19 @@ public sealed partial class EnhancementFairyHabitat
         return Mathf.Abs(distance - _houseSettings.SafeEntranceSpread) < gap;
     }
 
-    private bool SpacingEligible(View view) => !PhysicsOwns(view) && view.Brain != null && view.Root != null && view.Body != null
+    private bool SpacingEligible(View view)
+    {
+        // Directed walks change only movement targets, not eligibility within this pass.
+        if (_spacingPass == 0) return CheckSpacingEligibility(view);
+        if (view.EligibilityPass != _spacingPass)
+        {
+            view.EligibleThisPass = CheckSpacingEligibility(view);
+            view.EligibilityPass = _spacingPass;
+        }
+        return view.EligibleThisPass;
+    }
+
+    private bool CheckSpacingEligibility(View view) => !PhysicsOwns(view) && view.Brain != null && view.Root != null && view.Body != null
         && view.Root.gameObject.activeInHierarchy && view.Body.enabled && view.Body.sprite != null
         && view.HouseMotion == HouseMotion.None
         && !view.Replacing && view.ArrivalRemaining <= 0f && view.PriorityUntil <= _clock
@@ -418,6 +519,8 @@ public sealed partial class EnhancementFairyHabitat
                 return;
             }
             if (++_spacingPassSerial == 0) _spacingPassSerial = 1;
+            _spacingCenter = HouseSpacingCenter;
+            _spacingExitHalfWidth = PendingExitHalfWidth;
             _spacingPass = _spacingPassSerial;
             try { UpdateHouseSpacingPass(deltaTime); }
             finally { _spacingPass = 0; }
@@ -525,6 +628,13 @@ public sealed partial class EnhancementFairyHabitat
     private Vector2 ResolveSpacedWalkingTarget(EnhancementFairyBrain brain, Vector2 proposed)
     {
         if (!HasActiveHouse || !IsVisible) return proposed;
+        BeginTargetSearch();
+        try { return ResolveSpacedWalkingTargetCore(brain, proposed); }
+        finally { EndTargetSearch(); }
+    }
+
+    private Vector2 ResolveSpacedWalkingTargetCore(EnhancementFairyBrain brain, Vector2 proposed)
+    {
         View owner = null;
         foreach (var view in _views) if (ReferenceEquals(view.Brain, brain)) { owner = view; break; }
         if (owner == null || !SpacingEligible(owner)) return proposed;
@@ -566,6 +676,7 @@ public sealed partial class EnhancementFairyHabitat
         bool found = false;
         float localRadius = Mathf.Max(Mathf.Abs(_settings.WalkRadius.x), _houseSettings.SafeMinimumFairySpacing * 2f);
         int side = SideOf(owner.Brain.GroundPosition.x, center.x, owner.DisplaySequence);
+        float exclusionDistance = excludeHouse ? NormalHouseExclusionDistance(owner) : 0f;
         // Fixed candidates and existing view/target reservations require no per-frame
         // arrays, physics, pathfinder, new fairies or repeated target re-rolls.
         const int samples = 65;
@@ -579,7 +690,7 @@ public sealed partial class EnhancementFairyHabitat
                 var candidate = new Vector2(x, Mathf.Clamp(owner.Brain.GroundPosition.y, bounds.yMin, bounds.yMax));
                 if (excludeHouse && side * (x - center.x) < 0f) continue;
                 if (excludeHouse && Mathf.Abs(x - center.x)
-                    <= NormalHouseExclusionDistance(owner)) continue;
+                    <= exclusionDistance) continue;
                 if (BlocksFurniture(owner, candidate)) continue;
                 float clearance = TargetClearance(owner, candidate);
                 float cost = Mathf.Abs(x - preferred.x) * .1f - Mathf.Min(3f, clearance) * .2f;
@@ -603,9 +714,24 @@ public sealed partial class EnhancementFairyHabitat
 
     private float TargetClearance(View owner, float halfWidth, Vector2 candidate)
     {
-        float clearance = _settings.SafeGroundArea.width;
+        float clearance = _targetSearchDepth != 0 ? _searchBounds.width : _settings.SafeGroundArea.width;
         foreach (var other in _views)
         {
+            if (_targetSearchDepth != 0)
+            {
+                if (ReferenceEquals(owner, other) || !other.SearchAvailable) continue;
+                float searchGap = Mathf.Max(_searchMinimumSpacing, halfWidth + other.SearchHalfWidth + _searchPadding);
+                clearance = Mathf.Min(clearance, Mathf.Abs(candidate.x - other.SearchGroundX) - searchGap);
+                if (other.SearchEmerging)
+                {
+                    clearance = Mathf.Min(clearance, Mathf.Abs(candidate.x - other.SearchEndX) - searchGap);
+                    if (other.SearchHasPlannedExit)
+                        clearance = Mathf.Min(clearance, Mathf.Abs(candidate.x - other.SearchTargetX) - searchGap);
+                }
+                else if (other.SearchHasTarget)
+                    clearance = Mathf.Min(clearance, Mathf.Abs(candidate.x - other.SearchTargetX) - searchGap);
+                continue;
+            }
             if (ReferenceEquals(owner, other) || other.Brain == null || other.Root == null
                 || !other.Root.gameObject.activeInHierarchy) continue;
             float separation = Mathf.Max(_houseSettings.SafeMinimumFairySpacing,
@@ -632,6 +758,15 @@ public sealed partial class EnhancementFairyHabitat
 
     private bool BlocksFurniture(float halfWidth, Vector2 candidate)
     {
+        if (_targetSearchDepth != 0)
+        {
+            float searchRadius = Mathf.Max(.6f, halfWidth + _searchPadding);
+            foreach (var point in _searchFurniture)
+                if (Mathf.Abs(candidate.x - point.x) < searchRadius
+                    || Mathf.Abs(candidate.x - point.y) < searchRadius
+                    || Mathf.Abs(candidate.x - point.z) < searchRadius) return true;
+            return false;
+        }
         if (_playArea == null || !_playArea.isActiveAndEnabled || _playArea.Points == null) return false;
         float radius = Mathf.Max(.6f, halfWidth + _houseSettings.SafeSpriteSpacingPadding);
         foreach (var point in _playArea.Points)

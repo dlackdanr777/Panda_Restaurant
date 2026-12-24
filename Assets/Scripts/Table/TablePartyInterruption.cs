@@ -8,9 +8,13 @@ public partial class TableManager
     {
         if (use == null || use.IsSingle || !use.IsPartyCurrent(use.Table) || use.CompletionStarted
             || use.PolicyPending || use.ServiceAborted || use.Orders == null) return;
-        foreach (var food in use.Orders.Orders)
+        var orders = use.Orders.Orders;
+        for (int i = 0; i < orders.Count; i++)
+        {
+            var food = orders[i];
             if (food.IsWaitingForDelivery && scaledNow - food.PreparedAt >= use.FoodWaitLimit)
             { AbortPartyService(use, "FoodWaitExpired"); return; }
+        }
     }
 
     private bool CheckPartyTendencies(TableUseIdentity use, IEnumerable<CustomerVisitMember> members)

@@ -143,13 +143,7 @@ public sealed class PopupStoreRewardRevealPreview : MonoBehaviour
             || !Finite(_minimumAlpha) || _minimumAlpha < 0 || _minimumAlpha > 1
             || _curve == null || _curve.length < 2)
             error = "Preview duration, scale, opacity and curve must be finite and valid.";
-        else
-        {
-            foreach (var key in _curve.keys)
-                if (!Finite(key.time) || !Finite(key.value) || !Finite(key.inTangent) || !Finite(key.outTangent)
-                    || !Finite(key.inWeight) || !Finite(key.outWeight))
-                { error = "Preview curve keys must be finite."; break; }
-        }
+        else if (!PopupStoreCurve.HasFiniteKeys(_curve)) error = "Preview curve keys must be finite.";
         return error == null;
     }
 

@@ -63,26 +63,34 @@ internal sealed class AP01PlayerGoldLedger : IDisposable
         finally { staffDebitScope = prior; }
     }
 
-    internal static void AddStaffUpgradeCost(long amount)
+    internal static bool TryAddStaffUpgradeCost(long amount)
     {
         var scope = staffDebitScope;
         if (scope == null || scope.consumed || scope.amount != amount || string.IsNullOrEmpty(scope.transactionId))
         {
             if (scope != null) scope.consumed = true; // A mismatch cannot later become attributed.
-            UserInfo.AddMoney(amount);
-            return;
+            return UserInfo.TryAddMoney(amount);
         }
         scope.consumed = true; // Claim before invoking game code, including exceptions and reentry.
-        AddObservedMoney(amount, "STAFF_UPGRADE", scope.reference, scope.transactionId);
+        return TryObserveMoney(amount, "STAFF_UPGRADE", scope.reference, scope.transactionId);
     }
 
     internal static void AddObservedMoney(long amount, string source, string reference, string transactionId = null)
+    {
+        if (!TryObserveMoney(amount, source, reference, transactionId))
+            Debug.LogError("[QA] Gold mutation rejected.");
+    }
+
+    internal static bool TrySpendObservedGold(long cost, string source, string reference, string transactionId)
+        => cost >= 0 && TryObserveMoney(-cost, source, reference, transactionId);
+
+    private static bool TryObserveMoney(long amount, string source, string reference, string transactionId)
     {
         var prior = pendingSource;
         var priorContext = AP01PlayerTransactionEvidence.Enter(transactionId, source, reference);
         var current = new SourceMarker { amount = amount, source = source, reference = reference, present = true };
         pendingSource = current;
-        try { UserInfo.AddMoney(amount); }
+        try { return UserInfo.TryAddMoney(amount); }
         finally { pendingSource = prior; AP01PlayerTransactionEvidence.Leave(priorContext); }
     }
 

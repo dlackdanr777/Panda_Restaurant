@@ -47,10 +47,16 @@ public partial class TableManager
         => GetMinDistanceObject(RestaurantType.Hall, position, _furnitureSystem.GetTableDataList(floor),
             table => table.transform.position, table => table.TableFurniture != null && table.TableFurniture.CanClean, 1f);
 
+    private System.Func<TableData, bool> _readyServingFilter;
+    private System.Func<TableData, bool> _pendingOrderFilter;
+
     internal TableData FindWaiterTable(Vector3 position, ERestaurantFloorType floor, bool serving)
     {
+        // Keep separate passes: a visit check can invalidate the party during selection.
+        if (_readyServingFilter == null) _readyServingFilter = table => GetReadyServingOrder(table) != null;
+        if (_pendingOrderFilter == null) _pendingOrderFilter = HasPendingOrder;
         return GetMinDistanceObject(RestaurantType.Hall, position, _furnitureSystem.GetTableDataList(floor),
-            table => table.transform.position, table => serving ? GetReadyServingOrder(table) != null : HasPendingOrder(table), 1f);
+            table => table.transform.position, serving ? _readyServingFilter : _pendingOrderFilter, 1f);
     }
 
     internal TableServiceReservation ReserveWaiterWork(TableData table, StaffWaiter staff, WaiterAction action, bool serving)

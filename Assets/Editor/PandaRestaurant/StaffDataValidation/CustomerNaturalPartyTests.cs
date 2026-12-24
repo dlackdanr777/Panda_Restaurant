@@ -47,6 +47,98 @@ public sealed class CustomerNaturalPartyTests
         Assert.Fail("No deterministic representative seed");
     }
 
+    [Test]
+    public void ReusedExceptionalWeightsKeepStableTiesAndDuplicateSums()
+    {
+        var weights = new Muks.WeightedRandom.WeightedRandom<string>();
+        var scratch = new List<KeyValuePair<string, float>>();
+        foreach (string first in new[] { "special", "gate" })
+        {
+            weights.GetList().Clear();
+            weights.Add("low", .25f);
+            weights.Add(first, .5f);
+            weights.Add("tie", 1f);
+            weights.Add("high", 2f);
+            weights.Add(first, .5f);
+            var expected = weights.GetList().OrderByDescending(pair => pair.Value).ToArray();
+            weights.SortForDraw(scratch);
+            CollectionAssert.AreEqual(expected, weights.GetList().ToArray());
+            Assert.That(weights.TotalWeight(), Is.EqualTo(4.25f));
+        }
+    }
+
+    [Test]
+    public void ReentrantFullQueueCall_DoesNotSuppressSuccessfulBellNotification()
+    {
+        using (var s = new Flow())
+        {
+            Setup(s);
+            Set(GameManager.Instance, "_maxWaitCustomerCount", 1);
+            int notifications = 0;
+            s.Controller.OnAddCustomerHandler += () => notifications++;
+            s.Controller.OnChangeCustomerHandler += () => Assert.That(s.Controller.TryAddCustomer(), Is.False);
+            for (int i = 0; i < GameManager.Instance.TotalTabCount; i++) s.Controller.AddTabCount();
+            Assert.That(s.Controller.Count, Is.EqualTo(1));
+            Assert.That(notifications, Is.EqualTo(1));
+            Assert.That(UserInfo.PromotionCount, Is.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void ReentrantCompanionDraw_PreservesOuterOrderAndUniqueIds()
+    {
+        using (var s = new Flow())
+        {
+            Setup(s);
+            var b = Candidate(s, "B", visits: 25);
+            int draws = 0;
+            s.Controller.NaturalCompanionIndex = count =>
+            {
+                if (++draws == 1)
+                {
+                    Assert.That(count, Is.EqualTo(2));
+                    Assert.That(Select(s, s.Data), Is.EqualTo(new[] { s.Data.Id, s.Data.Id }));
+                    return 1;
+                }
+                Assert.That(count, Is.EqualTo(1));
+                return 0;
+            };
+            Assert.That(Select(s, s.Data, b, b), Is.EqualTo(new[] { s.Data.Id, b.Id }));
+            Assert.That(draws, Is.EqualTo(2));
+        }
+    }
+
+    [Test]
+    public void EmptyExceptionalDraw_RetriesBeforeRepresentativeWithoutExtraRandomCalls()
+    {
+        using (var s = new Flow())
+        {
+            Setup(s);
+            Set(s.Controller, "_breakCustomerEnabled", true);
+            int seed = 0;
+            for (; seed < 1000; seed++)
+            {
+                UnityEngine.Random.InitState(seed);
+                if (UnityEngine.Random.Range(0, 100) < ConstValue.DEFAULT_EXCEPTIONAL_CUSTOMER_SPAWN_PERCENT
+                    && UnityEngine.Random.Range(0, 100) >= ConstValue.DEFAULT_EXCEPTIONAL_CUSTOMER_SPAWN_PERCENT) break;
+            }
+            Assert.That(seed, Is.LessThan(1000));
+            UnityEngine.Random.Range(0, 1);
+            var expected = UnityEngine.Random.state;
+            UnityEngine.Random.InitState(seed);
+            int rolls = 0;
+            s.Controller.NaturalPartyRoll = () =>
+            {
+                rolls++;
+                Assert.That(UnityEngine.Random.state, Is.EqualTo(expected));
+                return 1f;
+            };
+            Assert.That(s.Controller.TryAddCustomer(), Is.True);
+            Assert.That(rolls, Is.EqualTo(1));
+            Assert.That(s.Controller.WaitingPersonCount, Is.EqualTo(1));
+        }
+    }
+
     [TestCase(24, 1, 0)] [TestCase(25, 2, 1)] [TestCase(26, 2, 1)]
     public void CompletedVisits_AreReadBeforeSpawn_WithoutIncrement(int visits, int size, int draws)
     {

@@ -22,12 +22,12 @@ public sealed partial class PopupStoreResultPanel
         if (!isActiveAndEnabled || !Finite(delta) || delta < 0 || (!_ready && !Refresh())
             || !Validate(out _) || _view.VisibleState != VisibleState.Appeared) return true;
         if (!_accountRecovery.IsCurrent || !_clock.CanAdvanceVisuals)
-        { if (_confirmButton != null) _confirmButton.interactable = false; return true; }
+        { if (_confirmButton != null && _confirmButton.interactable) _confirmButton.interactable = false; return true; }
         if (Application.isPlaying) delta = _clock.FilterAutomaticVisualDelta(delta, ref _editorPhaseVisualResumeVersion);
         var reward = _accountRecovery.Reward;
         if (reward != null && reward.BeginCount != 0)
         {
-            EditorHideSummaryForReward(); reward.ResumePresentation(); reward.Tick(delta, true);
+            TickReward(reward, delta);
             return true;
         }
         if (!_shown)

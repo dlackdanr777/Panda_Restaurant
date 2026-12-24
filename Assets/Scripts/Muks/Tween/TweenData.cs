@@ -19,6 +19,8 @@ namespace Muks.Tween
         internal float ElapsedDuration; // 현재 경과 시간
         internal float TotalDuration; //총 시간
         internal bool IsLoop; //반복 여부
+        internal bool IsOwned { get; set; }
+        protected int ClearVersion { get; private set; }
 
         protected Ease _tweenMode;
         protected Queue<TweenDataSequence> _dataSequences = new Queue<TweenDataSequence>();
@@ -39,6 +41,7 @@ namespace Muks.Tween
         /// <summary>Tween의 모든 데이터를 초기화하는 함수</summary>
         public virtual void Clear()
         {
+            ++ClearVersion;
             _dataSequences.Clear();
             _onStartedDic.Clear();
             _onStarted = null;
@@ -87,6 +90,7 @@ namespace Muks.Tween
             _dataSequences.Enqueue(sequence);
             SetData(_dataSequences.Dequeue());
             _loopType = loopType;
+            _isRightMove = true;
             IsLoop = true;
         }
 
@@ -118,7 +122,10 @@ namespace Muks.Tween
             //해당 애니메이션 id값과 같은 id를 가진 대리자가 존재할 경우 시작 대리자 실행
             if (_onStartedDic.TryGetValue(_currentDataSequenceId, out _onStarted))
             {
+                int clearVersion = ClearVersion;
                 _onStarted?.Invoke();
+                if (!this || clearVersion != ClearVersion)
+                    return;
                 _onStartedDic.Remove(_currentDataSequenceId);
             }
 
@@ -192,7 +199,10 @@ namespace Muks.Tween
 
         protected virtual void Update()
         {
+            int clearVersion = ClearVersion;
             _onUpdated?.Invoke();
+            if (!this || clearVersion != ClearVersion)
+                return;
 
             //만약 반복 설정이 되어있다면?
             if (IsLoop)
@@ -240,6 +250,8 @@ namespace Muks.Tween
 
                 //총 경과시간을 넘었을 경우 콜백 함수 실행 및 초기화
                 _onCompleted?.Invoke();
+                if (!this || clearVersion != ClearVersion)
+                    return;
                 _onCompleted = null;
                 _onUpdated = null;
 

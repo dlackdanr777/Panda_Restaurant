@@ -226,11 +226,12 @@ public sealed class EnhancementFairyPhysicsSolver
                 for (int i = 0; i < count; i++)
                 {
                     Body a = bodies[i];
-                    if (a == null || !a.Enabled) continue;
+                    if (a == null || !a.Enabled || a.Mode == BodyMode.Dragging || a.Settling) continue;
                     for (int j = i + 1; j < count; j++)
                     {
                         Body b = bodies[j];
-                        if (b == null || !b.Enabled) continue;
+                        if (b == null || !b.Enabled || b.Mode == BodyMode.Dragging || b.Settling) continue;
+                        if (a.Mode == BodyMode.Autonomous && b.Mode == BodyMode.Autonomous) continue;
 #if UNITY_EDITOR
                         EditorLastPairChecks++;
 #endif
@@ -344,7 +345,6 @@ public sealed class EnhancementFairyPhysicsSolver
     private static void ResolvePair(Body a, Body b, Body[] bodies, int count,
         EnhancementFairyPhysicsSettings settings, bool allowImpulse, int collisionActivationLimit)
     {
-        if (a.Mode == BodyMode.Autonomous && b.Mode == BodyMode.Autonomous) return;
         // Grabbing is kinematic and does not push resting fairies until the player releases it.
         if (a.Mode == BodyMode.Dragging || b.Mode == BodyMode.Dragging || a.Settling || b.Settling) return;
         if (a.Mode == BodyMode.Autonomous && !a.Eligible || b.Mode == BodyMode.Autonomous && !b.Eligible) return;

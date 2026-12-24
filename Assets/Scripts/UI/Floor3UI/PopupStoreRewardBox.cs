@@ -1,4 +1,5 @@
 using System;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -6,6 +7,7 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public sealed class PopupStoreRewardBox : MonoBehaviour
 {
+    private static readonly ProfilerMarker PresentMarker = new ProfilerMarker("PopupStore.RewardBox.Present");
     [SerializeField] private Image _image;
     [SerializeField] private Sprite _cSprite, _bSprite, _aSprite, _sSprite, _ssSprite, _sssSprite;
     [SerializeField] private bool _showImage = true;
@@ -54,6 +56,7 @@ public sealed class PopupStoreRewardBox : MonoBehaviour
 
     public bool Present(PopupStoreGradeResult result)
     {
+        using var marker = PresentMarker.Auto();
         var panel = GetComponent<PopupStoreResultPanel>();
         if (!isActiveAndEnabled || panel == null || !panel.IsVisible || result == null
             || !ReferenceEquals(panel.ShownResult, result) || !result.IsFinalized
@@ -71,8 +74,7 @@ public sealed class PopupStoreRewardBox : MonoBehaviour
         if (!Finite(_baseScale) || _baseScale <= 0 || !Finite(_peakScale) || _peakScale < _baseScale
             || !Finite(_duration) || _duration < 0 || _scaleCurve == null || _scaleCurve.length == 0)
             return Reject("Reward scale and duration must be finite and valid.");
-        foreach (var key in _scaleCurve.keys)
-            if (!Finite(key.time) || !Finite(key.value)) return Reject("Reward curve keys must be finite.");
+        if (!PopupStoreCurve.HasFiniteKeys(_scaleCurve)) return Reject("Reward curve keys must be finite.");
         var sprite = SpriteFor(result.Grade);
         // Repeated calls during one presentation must not restart an in-progress pulse.
         if (_displayedImage == _image && IsVisible && _image.sprite == sprite) return true;

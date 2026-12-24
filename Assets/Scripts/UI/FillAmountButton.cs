@@ -22,6 +22,12 @@ public class FillAmountButton : MonoBehaviour
         
     }
 
+    /// <summary>Removes only the listener this owner registered, leaving other owners' listeners intact.</summary>
+    public void RemoveListener(UnityAction action)
+    {
+        if (_button != null) _button.onClick.RemoveListener(action);
+    }
+
     public void RemoveAllListeners()
     {
         _button.onClick.RemoveAllListeners();

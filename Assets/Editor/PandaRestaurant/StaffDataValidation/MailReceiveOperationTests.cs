@@ -13,6 +13,621 @@ using NUnit.Framework;
 public partial class StaffStageMigrationCollectionTests
 {
     [Test]
+    public void MailHistoryPages_AllSizesWaitForFinalPage()
+    {
+        foreach (int total in new[] { 0, 1, 10, 11, 100, 101, 250 })
+        {
+            var h = CreateHistoryRace();
+            try
+            {
+                int completed = 0, refreshed = 0;
+                h.Manager.OnMailListLoadCompleted += () => completed++;
+                h.Manager.OnMailListRefreshed += () => refreshed++;
+                BeginHistoryLookup(h, true);
+                int pages = Math.Max(1, (total + 99) / 100);
+                for (int page = 0; page < pages; page++)
+                {
+                    Assert.That(h.HistoryGets.Count, Is.EqualTo(page + 1), total.ToString());
+                    Assert.That(h.HistoryLimits[page], Is.EqualTo(100));
+                    if (page == 0) Assert.That(h.HistoryKeys[page], Is.Null.Or.Empty);
+                    else Assert.That(JToken.DeepEquals(JToken.Parse(h.HistoryKeys[page]), HistoryCursor(page)), Is.True);
+                    int start = page * 100;
+                    int count = Math.Min(100, total - start);
+                    var entries = Enumerable.Range(start, count)
+                        .Select(i => PageHistoryRow(i, i == total - 1)).ToArray();
+                    var reply = h.HistoryGets[page];
+                    reply(Bro("200", HistoryPage(entries, page + 1 < pages ? HistoryCursor(page + 1) : null)));
+                    reply(Bro("200", Rows()));
+                    if (page + 1 < pages)
+                    {
+                        Assert.That(h.Manager.IsMailListLoading, Is.True);
+                        Assert.That(h.Manager.MailList.Single().HistoryInDate, Is.Null.Or.Empty);
+                        Assert.That(h.Inserts, Is.Empty); Assert.That(h.Updates, Is.Empty); Assert.That(h.Deletes, Is.Empty);
+                        Assert.That(completed + refreshed, Is.Zero);
+                    }
+                }
+                Assert.That(h.HistoryGets.Count, Is.EqualTo(pages));
+                Assert.That(completed, Is.EqualTo(1)); Assert.That(refreshed, Is.EqualTo(1));
+                Assert.That(h.Inserts.Count, Is.EqualTo(total == 0 ? 1 : 0));
+                Assert.That(h.Updates, Is.Empty); Assert.That(h.Deletes, Is.Empty);
+                if (total > 0) Assert.That(h.Manager.MailList.First(m => m.InDate == "TEST_ONLY-mail").HistoryInDate,
+                    Is.EqualTo("TEST_ONLY-row-" + (total - 1)));
+            }
+            finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
+    [Test]
+    public void MailHistoryPages_LateHiddenAndExpiredRowsApplyOnlyAtEnd()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            BeginHistoryLookup(h, true);
+            var expired = PageHistoryRow(1, false);
+            expired["expirationDate"] = S("2000-01-01T00:00:00Z");
+            h.HistoryGets[0](Bro("200", HistoryPage(new[] { expired }, HistoryCursor(1))));
+            var hidden = HistoryLookupRow();
+            hidden["isHidden"] = N("1");
+            Assert.That(h.Deletes, Is.Empty); Assert.That(h.Manager.MailList.Count, Is.EqualTo(1));
+            h.HistoryGets[1](Bro("200", HistoryPage(new[] { hidden }, null)));
+            Assert.That(h.Deletes.Count, Is.EqualTo(1));
+            Assert.That(h.Manager.MailList, Is.Empty);
+            Assert.That(h.Inserts, Is.Empty); Assert.That(h.Updates, Is.Empty);
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryPages_InvalidCursorsAndCrossPageDuplicatesFailClosed()
+    {
+        foreach (string scenario in new[] { "scalar", "empty", "bad-attribute", "repeat", "cycle", "duplicate", "duplicate-row" })
+        {
+            var h = CreateHistoryRace();
+            try
+            {
+                int completed = 0;
+                h.Manager.OnMailListLoadCompleted += () => completed++;
+                BeginHistoryLookup(h, true);
+                if (scenario == "scalar" || scenario == "empty" || scenario == "bad-attribute")
+                {
+                    JToken bad = scenario == "scalar" ? (JToken)new JValue("bad")
+                        : scenario == "empty" ? new JObject() : new JObject { ["inDate"] = new JObject { ["S"] = "" } };
+                    ExpectHistoryParseError();
+                    h.HistoryGets[0](Bro("200", HistoryPage(new[] { PageHistoryRow(0, false) }, bad)));
+                }
+                else
+                {
+                    h.HistoryGets[0](Bro("200", HistoryPage(new[] { PageHistoryRow(0, false) }, HistoryCursor(1))));
+                    if (scenario == "cycle")
+                    {
+                        h.HistoryGets[1](Bro("200", HistoryPage(new[] { PageHistoryRow(1, false) }, HistoryCursor(2))));
+                        ExpectHistoryParseError();
+                        h.HistoryGets[2](Bro("200", HistoryPage(new[] { PageHistoryRow(2, false) }, HistoryCursor(1))));
+                    }
+                    else
+                    {
+                        ExpectHistoryParseError();
+                        var duplicate = PageHistoryRow(scenario == "duplicate" ? 0 : 1, false);
+                        if (scenario == "duplicate-row") duplicate["inDate"] = S("TEST_ONLY-row-0");
+                        h.HistoryGets[1](Bro("200", HistoryPage(
+                            new[] { duplicate },
+                            scenario == "repeat" ? HistoryCursor(1) : null)));
+                    }
+                }
+                Assert.That(completed, Is.EqualTo(1), scenario);
+                Assert.That(h.Manager.IsMailListLoading, Is.False);
+                Assert.That(h.Manager.MailList.Single().HistoryInDate, Is.Null.Or.Empty);
+                Assert.That(h.Inserts, Is.Empty); Assert.That(h.Updates, Is.Empty); Assert.That(h.Deletes, Is.Empty);
+            }
+            finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
+    [Test]
+    public void MailHistoryPages_MiddleFailureThenRecoveryPreservesReceivedMail()
+    {
+        foreach (string scenario in new[] { "second-error", "third-error", "second-malformed", "third-malformed" })
+        {
+            var h = CreateHistoryRace();
+            try
+            {
+                BeginHistoryLookup(h, true);
+                var mail = h.Manager.MailList.Single();
+                mail.LinkHistoryRecord("previous-row");
+                h.HistoryGets[0](Bro("200", HistoryPage(new[] { PageHistoryRow(0, false) }, HistoryCursor(1))));
+                h.Manager.ReceiveMailAsync(mail);
+                h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+                Assert.That(h.Inserts, Is.Empty); Assert.That(h.Updates, Is.Empty); Assert.That(h.Deletes, Is.Empty);
+                if (scenario.StartsWith("third", StringComparison.Ordinal))
+                    h.HistoryGets[1](Bro("200", HistoryPage(new[] { PageHistoryRow(1, false) }, HistoryCursor(2))));
+                if (scenario.EndsWith("error", StringComparison.Ordinal))
+                {
+                    UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+                        new System.Text.RegularExpressions.Regex(@"\[BackendManager\].*실패:"));
+                    h.HistoryGets.Last()(Bro("503", ""));
+                }
+                else
+                {
+                    ExpectHistoryParseError();
+                    h.HistoryGets.Last()(Bro("200", Rows(new JObject { ["inDate"] = S("bad") })));
+                }
+                Assert.That(h.Manager.IsMailListLoading, Is.False);
+                Assert.That(h.Inserts, Is.Empty); Assert.That(h.Updates, Is.Empty); Assert.That(h.Deletes, Is.Empty);
+                int history = h.HistoryGets.Count;
+                BeginHistoryLookup(h, false);
+                h.HistoryGets[history](Bro("200", HistoryPage(new[] { PageHistoryRow(0, false) }, HistoryCursor(3))));
+                h.HistoryGets[history + 1](Bro("200", HistoryPage(new[] { HistoryLookupRow() }, null)));
+                h.HistoryGets[history + 1](Bro("200", Rows()));
+                Assert.That(mail.HistoryInDate, Is.EqualTo("TEST_ONLY-history"));
+                Assert.That(h.Inserts, Is.Empty); Assert.That(h.Updates.Count, Is.EqualTo(1)); Assert.That(h.Deletes, Is.Empty);
+                Assert.That((int)h.Updates.Single().Values["isReceived"], Is.EqualTo(1));
+                Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+                Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+            }
+            finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
+    [Test]
+    public void MailHistoryPages_AccountAndRefreshRejectLatePageCallbacks()
+    {
+        foreach (bool switchAccount in new[] { false, true })
+        {
+            var h = CreateHistoryRace();
+            try
+            {
+                BeginHistoryLookup(h, true);
+                h.HistoryGets[0](Bro("200", HistoryPage(new[] { PageHistoryRow(0, false) }, HistoryCursor(1))));
+                var stale = h.HistoryGets[1];
+                if (switchAccount)
+                {
+                    Authenticate(h.Mail.Fixture, Unique("page-account"));
+                    RestoreGameData(h.Mail.Fixture, true);
+                }
+                BeginHistoryLookup(h, true);
+                stale(Bro("200", Rows()));
+                stale(Bro("200", Rows()));
+                Assert.That(h.Inserts, Is.Empty);
+                h.HistoryGets[2](Bro("200", Rows(HistoryLookupRow())));
+                Assert.That(h.Manager.MailList.Single().HistoryInDate, Is.EqualTo("TEST_ONLY-history"));
+                Assert.That(h.Inserts, Is.Empty); Assert.That(h.Updates, Is.Empty); Assert.That(h.Deletes, Is.Empty);
+                Assert.That(h.HistoryGets.Count, Is.EqualTo(3));
+            }
+            finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
+    private static JObject PageHistoryRow(int index, bool target) => new JObject {
+        ["inDate"] = S("TEST_ONLY-row-" + index),
+        ["originalInDate"] = S(target ? "TEST_ONLY-mail" : "TEST_ONLY-other-" + index),
+        ["postType"] = S("Admin"), ["isReceived"] = N("0")
+    };
+
+    private static JObject HistoryCursor(int page) => new JObject { ["inDate"] = S("TEST_ONLY-cursor-" + page) };
+
+    private static string HistoryPage(IEnumerable<JObject> rows, JToken cursor) => new JObject {
+        ["rows"] = new JArray(rows.Select(row => row.DeepClone())),
+        ["firstKey"] = cursor == null ? JValue.CreateNull() : cursor.DeepClone()
+    }.ToString(Formatting.None);
+
+    private static void ExpectHistoryParseError() => UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+        new System.Text.RegularExpressions.Regex(@"\[MailManager\].*:"));
+
+    [Test]
+    public void MailHistoryLookup_FailuresAndMalformedRowsNeverInsert()
+    {
+        foreach (string status in new[] { "408", "429", "500", "502", "503" })
+        {
+            var h = CreateHistoryRace();
+            try
+            {
+                BeginHistoryLookup(h, true);
+                UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+                    new System.Text.RegularExpressions.Regex(@"\[BackendManager\].*실패:"));
+                h.HistoryGets.Single()(Bro(status, ""));
+                Assert.That(h.Manager.IsMailListLoading, Is.False, status);
+                Assert.That(h.Inserts.Count, Is.Zero, status);
+                h.Manager.ReceiveMailAsync(h.Manager.MailList.Single());
+                h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+                Assert.That(h.Inserts.Count, Is.Zero, status);
+                Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+                Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+            }
+            finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+        }
+        foreach (string raw in new[] {
+            "{\"rows\":",
+            Rows(HistoryLookupRow(), new JObject { ["inDate"] = S("invalid") }),
+            Rows(HistoryLookupRow(), new JObject {
+                ["inDate"] = S("bad-row"), ["originalInDate"] = S("other"),
+                ["postType"] = S("Admin"), ["items"] = S("[1]")
+            }),
+            Rows(HistoryLookupRow(), new JObject {
+                ["inDate"] = S("bad-row"), ["originalInDate"] = S("other"),
+                ["postType"] = S("Admin"), ["items"] = S("[{\"name\":\"x\",\"count\":99999999999999999999}]")
+            })
+        })
+        {
+            var h = CreateHistoryRace();
+            try
+            {
+                BeginHistoryLookup(h, true);
+                UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+                    new System.Text.RegularExpressions.Regex(@"\[MailManager\].*:"));
+                h.HistoryGets.Single()(Bro("200", raw));
+                Assert.That(h.Manager.IsMailListLoading, Is.False);
+                Assert.That(h.Inserts.Count, Is.Zero);
+                Assert.That(h.Manager.MailList.Single().HistoryInDate, Is.Null.Or.Empty);
+            }
+            finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
+    [Test]
+    public void MailHistoryLookup_HiddenAndTypeIdentityPreventWrongInsertOrDisplay()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            BeginHistoryLookup(h, true);
+            var hidden = HistoryLookupRow();
+            hidden["isHidden"] = N("1");
+            h.HistoryGets.Single()(Bro("200", Rows(hidden)));
+            Assert.That(h.Inserts.Count, Is.Zero);
+            Assert.That(h.Manager.MailList, Is.Empty);
+
+            BeginHistoryLookup(h, true);
+            var coupon = HistoryLookupRow();
+            coupon["postType"] = S("Coupon");
+            coupon["isHidden"] = N("1");
+            h.HistoryGets.Last()(Bro("200", Rows(coupon)));
+            Assert.That(h.Manager.MailList.Single().PostType, Is.EqualTo(PostType.Admin));
+            Assert.That(h.Inserts.Count, Is.EqualTo(1));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryLookup_EmptyAndRecoveryReconcileReceiptOnce()
+    {
+        foreach (bool existing in new[] { false, true })
+        {
+            var h = CreateHistoryRace();
+            try
+            {
+                BeginHistoryLookup(h, true);
+                UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+                    new System.Text.RegularExpressions.Regex(@"\[BackendManager\].*실패:"));
+                h.HistoryGets.Last()(Bro("503", ""));
+                var mail = h.Manager.MailList.Single();
+                h.Manager.ReceiveMailAsync(mail);
+                h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+                Assert.That(h.Inserts, Is.Empty);
+                BeginHistoryLookup(h, false);
+                var reply = h.HistoryGets.Last();
+                reply(Bro("200", existing ? Rows(HistoryLookupRow()) : Rows()));
+                reply(Bro("200", Rows()));
+                Assert.That(h.Manager.IsMailListLoading, Is.False);
+                Assert.That(h.Inserts.Count, Is.EqualTo(existing ? 0 : 1));
+                Assert.That(h.Updates.Count, Is.EqualTo(existing ? 1 : 0));
+                if (existing)
+                {
+                    Assert.That(mail.HistoryInDate, Is.EqualTo("TEST_ONLY-history"));
+                    Assert.That((int)h.Updates.Single().Values["isReceived"], Is.EqualTo(1));
+                }
+                else Assert.That((int)h.Inserts.Single().Values["isReceived"], Is.EqualTo(1));
+                Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+                Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+            }
+            finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+        }
+        var empty = CreateHistoryRace();
+        try
+        {
+            CompleteHistoryRaceLoad(empty);
+            Assert.That(empty.Inserts.Count, Is.EqualTo(1));
+        }
+        finally { empty.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryLookup_StaleAndDuplicateRepliesCannotAffectNewSession()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            BeginHistoryLookup(h, true);
+            var old = h.HistoryGets.Last();
+            Authenticate(h.Mail.Fixture, Unique("lookup-account"));
+            RestoreGameData(h.Mail.Fixture, true);
+            BeginHistoryLookup(h, true);
+            var current = h.HistoryGets.Last();
+            old(Bro("200", Rows()));
+            Assert.That(h.Inserts, Is.Empty);
+            current(Bro("200", Rows(HistoryLookupRow())));
+            current(Bro("200", Rows()));
+            Assert.That(h.Inserts, Is.Empty);
+            Assert.That(h.Manager.MailList.Single().HistoryInDate, Is.EqualTo("TEST_ONLY-history"));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryLookup_FailedThenExistingRowLinksAndOldPendingReceiptStaysInOldSession()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            BeginHistoryLookup(h, true);
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+                new System.Text.RegularExpressions.Regex(@"\[BackendManager\].*실패:"));
+            h.HistoryGets.Last()(Bro("500", ""));
+            BeginHistoryLookup(h, true);
+            h.HistoryGets.Last()(Bro("200", Rows(HistoryLookupRow())));
+            Assert.That(h.Manager.MailList.Single().HistoryInDate, Is.EqualTo("TEST_ONLY-history"));
+            Assert.That(h.Inserts, Is.Empty);
+
+            BeginHistoryLookup(h, true);
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error,
+                new System.Text.RegularExpressions.Regex(@"\[BackendManager\].*실패:"));
+            h.HistoryGets.Last()(Bro("503", ""));
+            h.Manager.ReceiveMailAsync(h.Manager.MailList.Single());
+            h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+            Assert.That(h.Inserts, Is.Empty);
+            Authenticate(h.Mail.Fixture, Unique("pending-account"));
+            RestoreGameData(h.Mail.Fixture, true);
+            CompleteHistoryRaceLoad(h);
+            Assert.That(h.Inserts.Count, Is.EqualTo(1));
+            Assert.That((int)h.Inserts.Single().Values["isReceived"], Is.Zero);
+            Assert.That(h.Manager.MailList.Single().IsReceived, Is.False);
+            Assert.That(h.Updates, Is.Empty);
+            Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+            Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    private static JObject HistoryLookupRow() => new JObject {
+        ["inDate"] = S("TEST_ONLY-history"), ["originalInDate"] = S("TEST_ONLY-mail"),
+        ["postType"] = S("Admin"), ["isReceived"] = N("0")
+    };
+
+    private void BeginHistoryLookup(HistoryRace h, bool includeMail)
+    {
+        int posts = h.Posts.Count;
+        h.Manager.LoadMailListAsync();
+        h.Posts[posts].Reply(HistoryRacePostList(includeMail));
+        h.Posts[posts + 1].Reply(HistoryRacePostList(false));
+    }
+
+    [Test]
+    public void MailHistoryRace_QueriedRowThenReceiveAndLateInsertCoalesce()
+    {
+        foreach (bool acknowledgeUpdateFirst in new[] { false, true })
+        {
+            var h = CreateHistoryRace();
+            try
+            {
+                int clock = 0;
+                Field(typeof(MailManager), "_editorHistoryTime").SetValue(h.Manager,
+                    new Func<DateTime>(() => new DateTime(2026, 1, 1).AddSeconds(++clock)));
+                CompleteHistoryRaceLoad(h);
+                CompleteHistoryRaceLoadWithRow(h);
+                int completed = 0, received = 0;
+                h.Manager.OnMailReceived += _ => received++;
+                var receiving = h.Manager.MailList.Single();
+                h.Manager.ReceiveMailAsync(receiving, _ => completed++);
+                h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+                Assert.That(h.Updates.Count, Is.EqualTo(1));
+                if (acknowledgeUpdateFirst) h.Updates[0].Reply(Bro("200", ""));
+                CompleteHistoryRaceLoadWithRow(h);
+                Assert.That(h.Manager.MailList.Single(), Is.Not.SameAs(receiving));
+                h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"TEST_ONLY-history\"}"));
+                h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"TEST_ONLY-history\"}"));
+                Assert.That(h.Updates.Count, Is.EqualTo(1));
+                if (!acknowledgeUpdateFirst) h.Updates[0].Reply(Bro("200", ""));
+                h.Updates[0].Reply(Bro("200", ""));
+                Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+                Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+                Assert.That(completed, Is.EqualTo(1));
+                Assert.That(received, Is.EqualTo(1));
+            }
+            finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
+    [Test]
+    public void MailHistoryRace_HideWaitsForReceiptUpdateAndIgnoresOldReplies()
+    {
+        foreach (bool insertAfterHidden in new[] { false, true })
+        {
+            var h = CreateHistoryRace();
+            try
+            {
+                CompleteHistoryRaceLoad(h);
+                CompleteHistoryRaceLoadWithRow(h);
+                var mail = h.Manager.MailList.Single();
+                h.Manager.ReceiveMailAsync(mail);
+                h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+                h.Manager.DeleteMailAsync(mail);
+                Assert.That(h.Updates.Count, Is.EqualTo(1), "Hide must not race the receipt update.");
+                if (!insertAfterHidden) h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"TEST_ONLY-history\"}"));
+                Assert.That(h.Updates.Count, Is.EqualTo(1));
+                h.Updates[0].Reply(Bro("200", ""));
+                Assert.That(h.Updates.Count, Is.EqualTo(2));
+                Assert.That((int)h.Updates[1].Values["isReceived"], Is.EqualTo(1));
+                Assert.That((int)h.Updates[1].Values["isHidden"], Is.EqualTo(1));
+                h.Updates[1].Reply(Bro("200", ""));
+                if (insertAfterHidden) h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"TEST_ONLY-history\"}"));
+                h.Updates[0].Reply(Bro("200", ""));
+                h.Updates[1].Reply(Bro("200", ""));
+                Assert.That(h.Updates.Count, Is.EqualTo(2));
+            }
+            finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
+    [Test]
+    public void MailHistoryRace_UnansweredOrFailedUpdateIsNotConfirmed()
+    {
+        foreach (string outcome in new[] { "missing", "server-error", "rejected" })
+        {
+            var h = CreateHistoryRace();
+            try
+            {
+                CompleteHistoryRaceLoad(h);
+                CompleteHistoryRaceLoadWithRow(h);
+                var mail = h.Manager.MailList.Single();
+                h.Manager.ReceiveMailAsync(mail);
+                h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+                if (outcome == "server-error")
+                {
+                    h.Updates[0].Reply(Bro("503", ""));
+                    Assert.That(h.Updates.Count, Is.EqualTo(2), "The common retry is a second transport attempt.");
+                    UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error, "[BackendManager] 우편 이력 갱신 실패: ");
+                    h.Updates[1].Reply(Bro("503", ""));
+                }
+                if (outcome == "rejected")
+                {
+                    UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error, "[BackendManager] 우편 이력 갱신 실패: ");
+                    h.Updates[0].Reply(Bro("400", ""));
+                }
+                Assert.That(mail.IsFromHistory, Is.False, "An error or missing reply must not be confirmed.");
+                int attempts = outcome == "server-error" ? 2 : 1;
+                Assert.That(h.Updates.Count, Is.EqualTo(attempts));
+                h.Manager.DeleteMailAsync(mail);
+                h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"TEST_ONLY-history\"}"));
+                if (outcome == "rejected")
+                {
+                    Assert.That(h.Updates.Count, Is.EqualTo(2), "A definite rejection allows the distinct hidden update.");
+                    Assert.That((int)h.Updates[1].Values["isReceived"], Is.EqualTo(1));
+                    Assert.That((int)h.Updates[1].Values["isHidden"], Is.EqualTo(1));
+                }
+                else Assert.That(h.Updates.Count, Is.EqualTo(attempts), "Uncertain receipt must not release a later update.");
+            }
+            finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
+    [Test]
+    public void MailHistoryRace_RetryIsOneLogicalUpdateAndOldAttemptCannotCompleteIt()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            CompleteHistoryRaceLoad(h);
+            CompleteHistoryRaceLoadWithRow(h);
+            var mail = h.Manager.MailList.Single();
+            h.Manager.ReceiveMailAsync(mail);
+            h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+            h.Updates[0].Reply(Bro("503", ""));
+            Assert.That(h.Updates.Count, Is.EqualTo(2), "The common handler may retry the same logical update.");
+            h.Updates[0].Reply(Bro("200", ""));
+            h.Manager.DeleteMailAsync(mail);
+            Assert.That(h.Updates.Count, Is.EqualTo(2));
+            h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"TEST_ONLY-history\"}"));
+            Assert.That(h.Updates.Count, Is.EqualTo(2));
+            h.Updates[1].Reply(Bro("200", ""));
+            Assert.That(h.Updates.Count, Is.EqualTo(2), "An ambiguous earlier attempt can still race a later state.");
+            h.Updates[0].Reply(Bro("200", ""));
+            h.Updates[1].Reply(Bro("200", ""));
+            Assert.That(h.Updates.Count, Is.EqualTo(2));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryRace_AccountSwitchSeparatesSameRowAndRejectsOldResponse()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            CompleteHistoryRaceLoad(h);
+            CompleteHistoryRaceLoadWithRow(h);
+            h.Manager.ReceiveMailAsync(h.Manager.MailList.Single());
+            h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+            string accountA = h.Updates[0].Account;
+            Authenticate(h.Mail.Fixture, Unique("new-history-account"));
+            RestoreGameData(h.Mail.Fixture, true);
+            CompleteHistoryRaceLoadWithRow(h);
+            var second = h.Manager.MailList.Single();
+            second.SetReceived();
+            typeof(MailManager).GetMethod("UpdateMailHistory",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(h.Manager, new object[] { second, second.SourceQuery });
+            Assert.That(h.Updates.Count, Is.EqualTo(2));
+            Assert.That(h.Updates[1].Account, Is.Not.EqualTo(accountA));
+            h.Updates[0].Reply(Bro("200", ""));
+            h.Manager.DeleteMailAsync(second);
+            Assert.That(h.Updates.Count, Is.EqualTo(2));
+            h.Updates[1].Reply(Bro("200", ""));
+            Assert.That(h.Updates.Count, Is.EqualTo(3));
+            Assert.That(h.Updates[2].Account, Is.EqualTo(h.Updates[1].Account));
+            Assert.That((int)h.Updates[2].Values["isReceived"], Is.EqualTo(1));
+            Assert.That((int)h.Updates[2].Values["isHidden"], Is.EqualTo(1));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryRace_MailTypeAndHistoryRowSeparateUpdates()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            CompleteHistoryRaceLoad(h);
+            CompleteHistoryRaceLoadWithRow(h);
+            h.Manager.ReceiveMailAsync(h.Manager.MailList.Single());
+            h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+            var update = typeof(MailManager).GetMethod("UpdateMailHistory",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            var otherType = MailDataFor(h.Mail, "TEST_ONLY-mail", PostType.Coupon, "Gold");
+            otherType.LinkHistoryRecord("TEST_ONLY-history");
+            otherType.SetReceived();
+            update.Invoke(h.Manager, new object[] { otherType, otherType.SourceQuery });
+            var otherRow = MailDataFor(h.Mail, "TEST_ONLY-mail", PostType.Admin, "Gold");
+            otherRow.LinkHistoryRecord("TEST_ONLY-other-history");
+            otherRow.SetReceived();
+            update.Invoke(h.Manager, new object[] { otherRow, otherRow.SourceQuery });
+            Assert.That(h.Updates.Count, Is.EqualTo(3));
+            Assert.That((string)h.Updates[1].Values["postType"], Is.EqualTo("Coupon"));
+            Assert.That(h.Updates[2].Row, Is.EqualTo("TEST_ONLY-other-history"));
+            foreach (var call in h.Updates) call.Reply(Bro("200", ""));
+            h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"TEST_ONLY-history\"}"));
+            Assert.That(h.Updates.Count, Is.EqualTo(3));
+            Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+            Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryRace_SynchronousDuplicateUpdateReplyCompletesOnce()
+    {
+        var h = CreateHistoryRace();
+        try
+        {
+            CompleteHistoryRaceLoad(h);
+            CompleteHistoryRaceLoadWithRow(h);
+            int updates = 0;
+            Field(typeof(MailManager), "_editorHistoryUpdate").SetValue(h.Manager,
+                new Action<string, string, Param, Action<BackendReturnObject>>((row, account, values, reply) =>
+                {
+                    updates++;
+                    reply(Bro("200", ""));
+                    reply(Bro("200", ""));
+                }));
+            h.Manager.ReceiveMailAsync(h.Manager.MailList.Single());
+            h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+            h.Inserts[0].Reply(Bro("200", "{\"inDate\":\"TEST_ONLY-history\"}"));
+            Assert.That(updates, Is.EqualTo(1));
+            Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
     public void SingleWriteWatch_HistoryLateSuccessUpdatesReceivedStateOnceWithoutResending()
     {
         var h = CreateHistoryRace();
@@ -226,19 +841,80 @@ public partial class StaffStageMigrationCollectionTests
         finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
     }
 
-    private HistoryRace CreateHistoryRace()
+    [Test]
+    public void MailHistoryInsert_PreSendRejectionRetainsReceiptUntilConfirmed()
     {
-        var h = new HistoryRace { Mail = CreateMailCase() };
+        var h = CreateHistoryRace();
+        try
+        {
+            Field(typeof(BackendManager), "_isSaveEnabled", true).SetValue(null, false);
+            CompleteHistoryRaceLoad(h);
+            Assert.That(h.Inserts, Is.Empty);
+            Field(typeof(BackendManager), "_isSaveEnabled", true).SetValue(null, true);
+            BeginHistoryLookup(h, true);
+            h.Manager.ReceiveMailAsync(h.Manager.MailList.Single());
+            h.Mail.Transport.Calls.Single().Reply(MailSuccess("Gold", 1));
+            Field(typeof(BackendManager), "_isSaveEnabled", true).SetValue(null, false);
+            h.HistoryGets.Last()(Bro("200", Rows()));
+            Assert.That(h.Inserts, Is.Empty);
+            Field(typeof(BackendManager), "_isSaveEnabled", true).SetValue(null, true);
+            BeginHistoryLookup(h, false);
+            h.HistoryGets.Last()(Bro("200", Rows()));
+            Assert.That((int)h.Inserts.Single().Values["isReceived"], Is.EqualTo(1));
+            h.Inserts.Single().Reply(Bro("200", "{\"inDate\":\"confirmed\"}"));
+            h.Inserts.Single().Reply(Bro("200", "{\"inDate\":\"duplicate\"}"));
+            Assert.That(h.Mail.Environment.ApplyCalls, Is.EqualTo(1));
+            Assert.That(h.Mail.Transport.Calls.Count, Is.EqualTo(1));
+            Assert.That(h.Updates, Is.Empty);
+        }
+        finally { h.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+    }
+
+    [Test]
+    public void MailHistoryInsert_UncertainSendSurvivesOwnerReplacement()
+    {
+        foreach (bool missing in new[] { false, true })
+        {
+            var first = CreateHistoryRace();
+            try
+            {
+                CompleteHistoryRaceLoad(first);
+                var sent = first.Inserts.Single();
+                if (!missing) sent.Reply(Bro("503", ""));
+                Field(typeof(MailManager), "_destroyed").SetValue(first.Manager, true);
+                var second = CreateHistoryRace(first.Mail);
+                CompleteHistoryRaceLoad(second);
+                sent.Reply(Bro("200", "{\"inDate\":\"old\"}"));
+                Assert.That(second.Inserts, Is.Empty);
+                Assert.That(second.Manager.MailList.Single().HistoryInDate, Is.Null.Or.Empty);
+                CompleteHistoryRaceLoadWithRow(second);
+                Assert.That(second.Manager.MailList.Single().HistoryInDate, Is.EqualTo("TEST_ONLY-history"));
+                Assert.That(second.Inserts, Is.Empty);
+            }
+            finally { first.Mail.Fixture.Manager.InvalidateGameDataRestore(); }
+        }
+    }
+
+    private HistoryRace CreateHistoryRace(MailCase existing = null)
+    {
+        var h = new HistoryRace { Mail = existing ?? CreateMailCase() };
         h.Manager = (MailManager)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(MailManager));
         Field(typeof(MailManager), "_mailList").SetValue(h.Manager, new List<MailData>());
-        Field(typeof(MailManager), "_historyOrigInDates").SetValue(h.Manager, new HashSet<string>());
-        Field(typeof(MailManager), "_hiddenOrigInDates").SetValue(h.Manager, new HashSet<string>());
+        Field(typeof(MailManager), "_historyOrigInDates").SetValue(h.Manager, new HashSet<Tuple<PostType, string>>());
+        Field(typeof(MailManager), "_hiddenOrigInDates").SetValue(h.Manager, new HashSet<Tuple<PostType, string>>());
         Field(typeof(MailManager), "_editorWriteOwner").SetValue(h.Manager, h.Mail.Fixture.Manager);
         Field(typeof(MailManager), "_editorHistoryTime").SetValue(h.Manager, new Func<DateTime>(() => new DateTime(2026, 1, 1)));
         Field(typeof(MailManager), "_editorPostList").SetValue(h.Manager,
             new Action<PostType, Action<BackendReturnObject>>((type, reply) => h.Posts.Add(new HistoryPost { Type = type, Reply = reply })));
         Field(typeof(MailManager), "_editorHistoryGet").SetValue(h.Manager,
-            new Action<Where, Action<BackendReturnObject>>((_, reply) => h.HistoryGets.Add(reply)));
+            new Action<Where, int, string, Action<BackendReturnObject>>((_, limit, key, reply) =>
+            {
+                h.HistoryLimits.Add(limit);
+                h.HistoryKeys.Add(key);
+                h.HistoryGets.Add(reply);
+            }));
+        Field(typeof(MailManager), "_editorHistoryDelete").SetValue(h.Manager,
+            new Action<string>(row => h.Deletes.Add(row)));
         Field(typeof(MailManager), "_editorHistoryInsert").SetValue(h.Manager,
             new Action<Param, Action<BackendReturnObject>>((values, reply) =>
                 h.Inserts.Add(new HistoryWrite { Values = JObject.Parse(values.GetJson()), Reply = reply })));
@@ -267,6 +943,18 @@ public partial class StaffStageMigrationCollectionTests
         h.HistoryGets[history](Bro("200", Rows()));
     }
 
+    private void CompleteHistoryRaceLoadWithRow(HistoryRace h)
+    {
+        int posts = h.Posts.Count, history = h.HistoryGets.Count;
+        h.Manager.LoadMailListAsync();
+        h.Posts[posts].Reply(HistoryRacePostList(true));
+        h.Posts[posts + 1].Reply(HistoryRacePostList(false));
+        h.HistoryGets[history](Bro("200", Rows(new JObject {
+            ["inDate"] = S("TEST_ONLY-history"), ["originalInDate"] = S("TEST_ONLY-mail"),
+            ["postType"] = S("Admin"), ["isReceived"] = N("0")
+        })));
+    }
+
     private BackendReturnObject HistoryRacePostList(bool includeMail)
     {
         var posts = new JArray();
@@ -281,6 +969,9 @@ public partial class StaffStageMigrationCollectionTests
         public MailManager Manager;
         public readonly List<HistoryPost> Posts = new List<HistoryPost>();
         public readonly List<Action<BackendReturnObject>> HistoryGets = new List<Action<BackendReturnObject>>();
+        public readonly List<int> HistoryLimits = new List<int>();
+        public readonly List<string> HistoryKeys = new List<string>();
+        public readonly List<string> Deletes = new List<string>();
         public readonly List<HistoryWrite> Inserts = new List<HistoryWrite>();
         public readonly List<HistoryWrite> Updates = new List<HistoryWrite>();
     }

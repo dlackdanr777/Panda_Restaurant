@@ -825,6 +825,24 @@ namespace Muks.BackEnd
         private float _serverTimeCachedAt = -9999f;
         private const float ServerTimeCacheSeconds = 60f;
 
+        // The QA clock is injected and read directly. There is no SDK query to poll.
+        internal void PollServerClock() { }
+
+        public bool TryGetServerUtc(out DateTime utc)
+        {
+            utc = default;
+#if !UNITY_EDITOR
+            if (!_qaOfflineOwner || _qaOwnerCurrent == null || !_qaOwnerCurrent() || _qaUtcClock == null)
+                return false;
+            var sample = _qaUtcClock();
+            if (sample.Kind != DateTimeKind.Utc || !_qaOwnerCurrent()) return false;
+            utc = sample;
+            return true;
+#else
+            return false;
+#endif
+        }
+
         public DateTime ServerTime
         {
             get
@@ -3950,7 +3968,7 @@ namespace Muks.BackEnd
             public bool GameplaySaveAllowed => UserInfo.IsFirstTutorialClear && !UserInfo.IsTutorialStart;
             public IReadOnlyList<StaffData> ReadCatalog() => Resources.LoadAll<StaffData>("StaffData");
             public bool Restore(BackendReturnObject response) => UserInfo.TryLoadGameData(response);
-            public Param InitialValues() => LoadUserData.CreateInitialGameData(_owner.ServerTime);
+            public Param InitialValues() => LoadUserData.CreateInitialGameData(ServerUtcClock.KoreaTime(_owner.ServerTime));
         }
 
         private sealed class SdkStageDataLoadTransport : IStageDataLoadTransport, IStageDataWriteTransport
@@ -4341,51 +4359,69 @@ namespace Muks.BackEnd
 
         public DateTime LocalTime = DateTime.Now;
 
-        // ServerTime 캐시 (동기 네트워크 호출 빈도 제한)
-        private DateTime _cachedServerTime;
-        private float _serverTimeCachedAt = -9999f;
-        private const float ServerTimeCacheSeconds = 60f;
+        private ServerUtcClock _serverClock;
+        private long _serverClockGeneration;
+        private string _serverClockAccount;
 
-        public DateTime ServerTime
+        private bool CurrentServerClock(ServerUtcClock clock) => clock != null && clock == _serverClock
+            && !_destroyCleanupDone && IsLogin && !IsSessionExpiryBlocked
+            && _serverClockGeneration == GameDataRestore.AuthenticationGeneration
+            && string.Equals(_serverClockAccount, GameDataTransport.AccountInDate, StringComparison.Ordinal);
+
+        private ServerUtcClock GetServerClock()
         {
-            get
-            {
+            RequireLiveBackendOwner();
 #if UNITY_EDITOR
-                if (_editorOfflineOwner)
-                {
-                    if (_editorOfflineUtcClock == null) throw new InvalidOperationException("Offline UTC clock was not injected.");
-                    DateTime utc = _editorOfflineUtcClock();
-                    if (utc.Kind != DateTimeKind.Utc) throw new InvalidOperationException("Offline clock must return UTC.");
-                    return utc;
-                }
+            bool fakeGame = _gameDataTransport != null && !(_gameDataTransport is SdkGameDataBackendTransport);
+            if (fakeGame != (_editorServerTimeQuery != null) || (!fakeGame && !ReferenceEquals(_instance, this)))
+                throw new InvalidOperationException("An isolated backend requires both game and server time transports.");
 #endif
-                RequireLiveBackendOwner();
-                if (Time.realtimeSinceStartup - _serverTimeCachedAt < ServerTimeCacheSeconds)
-                    return _cachedServerTime;
-
-                BackendReturnObject bro = Backend.Utils.GetServerTime();
-
-                if (bro != null && bro.IsSuccess())
-                {
-                    string time = bro.GetReturnValuetoJSON()["utcTime"].ToString();
-                    _cachedServerTime = DateTime.Parse(time);
-                    _serverTimeCachedAt = Time.realtimeSinceStartup;
-                    RecordGachaEconomyServerUtc(DateTime.Parse(time, null,
-                        System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal));
-                    return _cachedServerTime;
-                }
-                else
-                {
-                    // 캐시된 서버 시간이 있으면 사용, 없으면 로컬 시간 반환
-                    if (_serverTimeCachedAt > 0)
-                    {
-                        float elapsed = Time.realtimeSinceStartup - _serverTimeCachedAt;
-                        return _cachedServerTime.AddSeconds(elapsed);
-                    }
-                    return LocalTime;
-                }
-            }
+            if (CurrentServerClock(_serverClock)) return _serverClock;
+            InvalidateServerClock();
+            if (_destroyCleanupDone || !IsLogin || IsSessionExpiryBlocked) return null;
+            _serverClockAccount = GameDataTransport.AccountInDate;
+            if (string.IsNullOrWhiteSpace(_serverClockAccount)) return null;
+            _serverClockGeneration = GameDataRestore.AuthenticationGeneration;
+            return _serverClock = new ServerUtcClock(() => Time.realtimeSinceStartupAsDouble,
+                SendServerTimeQuery, RecordGachaEconomyServerUtc);
         }
+
+        internal void PollServerClock()
+        {
+            if (_serverClock?.Pending != true) return;
+            if (!CurrentServerClock(_serverClock)) InvalidateServerClock();
+            else _serverClock.Poll();
+        }
+
+        internal void InvalidateServerClock()
+        {
+            _serverClock?.Cancel();
+            _serverClock = null;
+        }
+
+        internal void ResumeServerClock()
+        {
+            if (_serverClock != null && CurrentServerClock(_serverClock)) _serverClock.TryRead(out _);
+        }
+
+        public bool TryGetServerUtc(out DateTime utc)
+        {
+            utc = default;
+#if UNITY_EDITOR
+            if (_editorOfflineOwner || _editorOfflineUtcClock != null)
+            {
+                if (_editorOfflineUtcClock == null) throw new InvalidOperationException("Offline UTC clock was not injected.");
+                utc = _editorOfflineUtcClock();
+                if (utc.Kind != DateTimeKind.Utc) throw new InvalidOperationException("Offline clock must return UTC.");
+                return true;
+            }
+#endif
+            var clock = GetServerClock();
+            return clock != null && clock.TryRead(out utc);
+        }
+
+        public DateTime ServerTime => TryGetServerUtc(out var utc) ? utc
+            : throw new InvalidOperationException("Server UTC is not available yet.");
 
         private void Awake()
         {
@@ -4424,6 +4460,8 @@ namespace Muks.BackEnd
         {
             if (_destroyCleanupDone) return;
             _destroyCleanupDone = true;
+            CancelResumeTokenCheck();
+            InvalidateServerClock();
             UnregisterSessionExpiryHandler();
             if (_expiryDisabledEventSystem != null)
             {
@@ -4773,6 +4811,9 @@ namespace Muks.BackEnd
                 catch (Exception ex)
                 {
                     if (responseClaimed) throw;
+#if UNITY_EDITOR
+                    if (ex is MissingTransportException) throw;
+#endif
                     Debug.LogWarning($"[BackendManager] {operationName} 전송 예외: {ex.GetType().Name}");
                     callback(null);
                 }
@@ -4849,11 +4890,39 @@ namespace Muks.BackEnd
         private static bool IsStageDataTable(string tableId) =>
             tableId == "Stage1Data" || tableId == "Stage2Data" || tableId == "Stage3Data";
 
-        private HashSet<Tuple<string, string>> _ordinaryUpsertInsertAttempts;
-        private bool TryBeginOrdinaryUpsertInsert(string account, string tableId)
+        // Only singleton upserts. An owner/session ending is not evidence that the server rejected a write.
+        private static readonly HashSet<Tuple<string, string>> OrdinaryUpsertInsertAttempts = new HashSet<Tuple<string, string>>();
+
+        private GameDataRestoreQuery _ordinaryObservedQuery;
+        private HashSet<string> _ordinaryObservedTables;
+
+        private bool ReadOrdinaryTarget(BackendReturnObject response, string account, string tableId, out string row)
         {
-            if (_ordinaryUpsertInsertAttempts == null) _ordinaryUpsertInsertAttempts = new HashSet<Tuple<string, string>>();
-            return _ordinaryUpsertInsertAttempts.Add(Tuple.Create(account, tableId));
+            row = null;
+            string raw = response.GetReturnValue();
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            Newtonsoft.Json.Linq.JObject root;
+            try { root = WaitingPartySaveData.ParseRawObject(raw); }
+            catch (Newtonsoft.Json.JsonException) { return false; }
+            if (!(root["rows"] is Newtonsoft.Json.Linq.JArray rows) || rows.Count > 1
+                || (root["firstKey"] != null && root["firstKey"].Type != Newtonsoft.Json.Linq.JTokenType.Null)) return false;
+            var query = GameDataRestore.LegacyQuery;
+            if (!ReferenceEquals(query, _ordinaryObservedQuery))
+            {
+                _ordinaryObservedQuery = query;
+                _ordinaryObservedTables = new HashSet<string>(StringComparer.Ordinal);
+            }
+            // An older empty GET can arrive after another GET proved the row exists.
+            if (rows.Count == 0) return !_ordinaryObservedTables.Contains(tableId);
+            if (!(rows[0] is Newtonsoft.Json.Linq.JObject item)
+                || !(item["inDate"] is Newtonsoft.Json.Linq.JObject id) || id.Count != 1
+                || id["S"]?.Type != Newtonsoft.Json.Linq.JTokenType.String || string.IsNullOrWhiteSpace((string)id["S"])
+                || !(item["owner_inDate"] is Newtonsoft.Json.Linq.JObject owner) || owner.Count != 1
+                || owner["S"]?.Type != Newtonsoft.Json.Linq.JTokenType.String || (string)owner["S"] != account) return false;
+            row = (string)id["S"];
+            _ordinaryObservedTables.Add(tableId);
+            OrdinaryUpsertInsertAttempts.Remove(Tuple.Create(account, tableId));
+            return true;
         }
 
         private static void NotifyOrdinaryInsert(BackendReturnObject response, Func<bool> isCurrent)
@@ -4870,11 +4939,21 @@ namespace Muks.BackEnd
 #if UNITY_EDITOR
         private Action<string, Param, Action<BackendReturnObject>> _editorOrdinaryInsert;
         private Action<string, Where, Action<BackendReturnObject>> _editorOrdinaryGet;
+        private Action<string, string, string, Param, Action<BackendReturnObject>> _editorOrdinaryUpdate;
 #endif
+        private void SendOrdinaryUpdate(string table, string row, string account, Param values, Action<BackendReturnObject> reply)
+        {
+#if UNITY_EDITOR
+            if (_editorOrdinaryUpdate != null) { _editorOrdinaryUpdate(table, row, account, values, reply); return; }
+            RequireOrdinaryTransport();
+#endif
+            Backend.GameData.UpdateV2(table, row, account, values, bro => reply(bro));
+        }
         private void SendOrdinaryGet(string tableId, Where where, Action<BackendReturnObject> callback)
         {
 #if UNITY_EDITOR
             if (_editorOrdinaryGet != null) { _editorOrdinaryGet(tableId, where, callback); return; }
+            RequireOrdinaryTransport();
             CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Backend.Ordinary.Get");
 #endif
             Backend.GameData.Get(tableId, where, bro => callback(bro));
@@ -4884,10 +4963,24 @@ namespace Muks.BackEnd
         {
 #if UNITY_EDITOR
             if (_editorOrdinaryInsert != null) { _editorOrdinaryInsert(tableId, param, callback); return; }
+            RequireOrdinaryTransport();
             CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Backend.Ordinary.Insert");
 #endif
             Backend.GameData.Insert(tableId, param, bro => callback(bro));
         }
+
+#if UNITY_EDITOR
+        internal sealed class MissingTransportException : InvalidOperationException
+        {
+            internal MissingTransportException(string dependency) : base("Missing isolated dependency: " + dependency) { }
+        }
+
+        private void RequireOrdinaryTransport()
+        {
+            if (!ReferenceEquals(this, _instance) || !(_gameDataTransport is SdkGameDataBackendTransport))
+                throw new MissingTransportException("ordinary write transport");
+        }
+#endif
 
         /// <summary>
         /// 백엔드 API 호출을 처리하는 중앙 함수 (동기)
@@ -5016,20 +5109,19 @@ namespace Muks.BackEnd
 
         internal void QueryServerTime(Action<DateTime> onSuccess, Action<BackendState> onFail, Func<bool> isCurrent)
         {
-            RequireLiveBackendOwner();
+            if (isCurrent != null && !isCurrent()) return;
+            var clock = GetServerClock();
+            if (clock == null) { onFail?.Invoke(BackendState.NotLogin); return; }
             var query = GameDataRestore.LegacyQuery;
-            string account = GameDataTransport.AccountInDate;
-            bool completed = false;
-            bool Current() => !completed && !_destroyCleanupDone && (isCurrent == null || isCurrent())
+            clock.Query(onSuccess, onFail, () => CurrentServerClock(clock)
                 && (query == null || IsCurrentGameDataQuery(query))
-                && string.Equals(account, GameDataTransport.AccountInDate, StringComparison.Ordinal);
-            void Fail(BackendState state)
-            {
-                if (!Current()) return;
-                completed = true;
-                onFail?.Invoke(state);
-            }
+                && (isCurrent == null || isCurrent()));
+        }
 
+        private void SendServerTimeQuery(Action<DateTime> onSuccess, Action<BackendState> Fail, Func<bool> active)
+        {
+            var clock = _serverClock;
+            bool Current() => active() && CurrentServerClock(clock);
             ProcessBackendAPI(
                 "서버 시간 조회",
                 cb =>
@@ -5039,12 +5131,21 @@ namespace Muks.BackEnd
                     {
                         if (responded || !Current()) return;
                         responded = true;
+                        // Background refresh (including resume) must not enter HandleError's synchronous token refresh.
+                        if (response != null && !response.IsSuccess() &&
+                            (response.GetStatusCode() == "401" || response.IsBadAccessTokenError()))
+                        {
+                            Fail(BackendState.Failure);
+                            return;
+                        }
                         cb(response);
                     }
                     try
                     {
 #if UNITY_EDITOR
                         if (_editorServerTimeQuery != null) _editorServerTimeQuery(Receive);
+                        else if (!(_gameDataTransport is SdkGameDataBackendTransport))
+                            throw new InvalidOperationException("Server time transport is missing.");
                         else
 #endif
                         // SDK 5.15 queues this overload through CallbackUpdateManager.Update.
@@ -5062,9 +5163,10 @@ namespace Muks.BackEnd
                     try
                     {
                         string time = bro.GetReturnValuetoJSON()["utcTime"].ToString();
-                        dt = DateTime.Parse(time, null,
+                        dt = DateTime.Parse(time, System.Globalization.CultureInfo.InvariantCulture,
                             System.Globalization.DateTimeStyles.AssumeUniversal |
-                            System.Globalization.DateTimeStyles.AdjustToUniversal);
+                            System.Globalization.DateTimeStyles.AdjustToUniversal |
+                            System.Globalization.DateTimeStyles.NoCurrentDateDefault);
                     }
                     catch (Exception ex)
                     {
@@ -5072,8 +5174,6 @@ namespace Muks.BackEnd
                         Fail(BackendState.Failure);
                         return;
                     }
-                    completed = true;
-                    RecordGachaEconomyServerUtc(dt);
                     onSuccess?.Invoke(dt);
                 },
                 Fail,
@@ -6154,21 +6254,28 @@ namespace Muks.BackEnd
                     if (isCurrent != null && !isCurrent()) return;
                     if (singleInsert && queryCompleted) return;
                     queryCompleted = true;
-                    var rows = getBro.FlattenRows();
+                    string inDate = null;
+                    if (singleInsert && (!ReadOrdinaryTarget(getBro, writeAccount, tableId, out inDate) || !_isSaveEnabled))
+                    {
+                        Debug.LogWarning($"[BackendManager] {tableId} 저장 대상 또는 저장 허용 상태를 확인하지 못했습니다.");
+                        onFail?.Invoke(_isSaveEnabled ? BackendState.Failure : BackendState.NotSave);
+                        return;
+                    }
+                    var rows = singleInsert ? null : getBro.FlattenRows();
                     
                     // 결과에 따라 삽입 또는 업데이트
-                    if (rows != null && rows.Count > 0)
+                    if (singleInsert ? inDate != null : rows != null && rows.Count > 0)
                     {
-                        string inDate = getBro.GetInDate();
+                        if (!singleInsert) inDate = getBro.GetInDate();
                         
                         // 업데이트 수행
                         ProcessBackendAPI(
                             $"{tableId} 데이터 업데이트",
-                            (callback) => ObserveOrdinaryStageWrite(tableId, reply => Backend.GameData.UpdateV2(tableId, inDate, Backend.UserInDate, param, bro => reply(bro)), callback),
+                            (callback) => ObserveOrdinaryStageWrite(tableId, reply => SendOrdinaryUpdate(tableId, inDate, writeAccount ?? Backend.UserInDate, param, reply), callback),
                             onSuccess,
                             onFail,
                             3,
-                            true,
+                            singleInsert ? usePopup : true,
                             isCurrent
                         );
                     }
@@ -6179,7 +6286,7 @@ namespace Muks.BackEnd
                         ProcessBackendAPI(
                             $"{tableId} 데이터 삽입",
                             (callback) => {
-                                if (singleInsert && !TryBeginOrdinaryUpsertInsert(writeAccount, tableId))
+                                if (singleInsert && !OrdinaryUpsertInsertAttempts.Add(Tuple.Create(writeAccount, tableId)))
                                 {
                                     Debug.LogWarning($"[BackendManager] {tableId} 이전 삽입 결과 확인 필요; 재전송하지 않습니다.");
                                     callback(null);
@@ -6209,7 +6316,7 @@ namespace Muks.BackEnd
                 },
                 onFail,
                 2,
-                true,
+                singleInsert ? usePopup : true,
                 isCurrent
             );
         }
@@ -6387,6 +6494,9 @@ namespace Muks.BackEnd
             where.Equal("owner_inDate", singleInsert ? writeAccount : Backend.UserInDate);
             
             // 데이터 존재 확인
+#if UNITY_EDITOR
+            RequireOrdinaryTransport();
+#endif
             BackendReturnObject getBro = ProcessBackendAPISync(
                 $"{tableId} 데이터 확인",
                 () => Backend.GameData.Get(tableId, where),
@@ -6403,17 +6513,23 @@ namespace Muks.BackEnd
                 return false;
             }
             
-            var rows = getBro.FlattenRows();
+            string inDate = null;
+            if (singleInsert && (!ReadOrdinaryTarget(getBro, writeAccount, tableId, out inDate) || !_isSaveEnabled))
+            {
+                Debug.LogWarning($"[BackendManager] {tableId} 저장 대상 또는 저장 허용 상태를 확인하지 못했습니다.");
+                return false;
+            }
+            var rows = singleInsert ? null : getBro.FlattenRows();
             
             // 결과에 따라 삽입 또는 업데이트
-            if (rows != null && rows.Count > 0)
+            if (singleInsert ? inDate != null : rows != null && rows.Count > 0)
             {
-                string inDate = getBro.GetInDate();
+                if (!singleInsert) inDate = getBro.GetInDate();
                 
                 // 업데이트 수행
                 BackendReturnObject updateBro = ProcessBackendAPISync(
                     $"{tableId} 데이터 업데이트",
-                    () => ObserveOrdinaryStageWrite(tableId, () => Backend.GameData.UpdateV2(tableId, inDate, Backend.UserInDate, param)),
+                    () => ObserveOrdinaryStageWrite(tableId, () => Backend.GameData.UpdateV2(tableId, inDate, writeAccount ?? Backend.UserInDate, param)),
                     3,
                     true,
                     isCurrent
@@ -6427,7 +6543,7 @@ namespace Muks.BackEnd
                 BackendReturnObject insertBro = ProcessBackendAPISync(
                     $"{tableId} 데이터 삽입",
                     () => {
-                        if (singleInsert && !TryBeginOrdinaryUpsertInsert(writeAccount, tableId))
+                        if (singleInsert && !OrdinaryUpsertInsertAttempts.Add(Tuple.Create(writeAccount, tableId)))
                         {
                             Debug.LogWarning($"[BackendManager] {tableId} 이전 삽입 결과 확인 필요; 재전송하지 않습니다.");
                             return null;
@@ -6842,26 +6958,12 @@ namespace Muks.BackEnd
 
         private void CheckTokenValidity()
         {
-            if (IsOfflineOwner) return;
-            if (IsSessionExpiryBlocked) return;
-            // 광고 재생 중에는 토큰 검사 생략 (ad 오버레이로 인한 일시적 네트워크 실패 → 오탐 방지)
-            if (AdManager.HasInstance && AdManager.IsAdPlaying)
-            {
-                Debug.Log("[BackendManager] 광고 재생 중 - 토큰 유효성 검사 건너뜀");
-                return;
-            }
-
-            if (_isLogin)
-            {
-                // 토큰 유효성 검사를 위한 API 호출
-                ProcessBackendAPISync(
-                    "토큰 유효성 검사",
-                    () => Backend.BMember.GetUserInfo(),
-                    1,  // 한 번만 시도
-                    false // 팝업 표시 안 함
-                );
-
-            }
+            if (IsOfflineOwner || !_isLogin || IsSessionExpiryBlocked || _destroyCleanupDone) return;
+            _resumeTokenCheck ??= new ResumeTokenCheck(() => Time.realtimeSinceStartupAsDouble,
+                ResumeSession, SendResumeRequest, OnOtherDeviceLoginDetected);
+            bool adPlaying = AdManager.HasInstance && AdManager.IsAdPlaying;
+            _resumeTokenCheck.Start(adPlaying);
+            if (!adPlaying) ResumeServerClock();
         }
 
         #endregion

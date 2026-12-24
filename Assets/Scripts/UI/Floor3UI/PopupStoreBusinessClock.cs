@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using TMPro;
+using Unity.Profiling;
 using UnityEngine;
 
 public enum PopupStoreBusinessState { NotStarted, Running, Paused, Ended, Abandoned }
@@ -10,6 +11,7 @@ public enum PopupStoreBusinessState { NotStarted, Running, Paused, Ended, Abando
 [DisallowMultipleComponent]
 public sealed class PopupStoreBusinessClock : MonoBehaviour
 {
+    private static readonly ProfilerMarker ConsumeElapsedMarker = new ProfilerMarker("PopupStore.BusinessClock.ConsumeElapsed");
     [SerializeField, Min(0)] private double _initialSeconds = 90d;
     [SerializeField, Min(0)] private double _entryCutoffSeconds = 10d;
     [SerializeField] private TMP_Text _timeText;
@@ -130,7 +132,16 @@ public sealed class PopupStoreBusinessClock : MonoBehaviour
     public bool CanAdvanceVisuals => _accountRecovery != null
         ? _accountRecovery.IsCurrent && IsViewContextAvailable()
         : _state != PopupStoreBusinessState.NotStarted && IsContextAvailable();
-    public bool HasStartApproval => GetComponent<PopupStoreStartController>()?.IsApproved == true;
+    private PopupStoreStartController _startController;
+    private UIPopupStore _popup;
+    public bool HasStartApproval
+    {
+        get
+        {
+            if (_startController == null) _startController = GetComponent<PopupStoreStartController>();
+            return _startController != null && _startController.IsApproved;
+        }
+    }
     internal bool CanPrepareForAdmission => _accountRecovery == null && _state == PopupStoreBusinessState.NotStarted && IsViewContextAvailable()
         && ValidateConfiguration(out _) && _timeText.isActiveAndEnabled;
     public int EndedCount { get; private set; }
@@ -364,6 +375,7 @@ public sealed class PopupStoreBusinessClock : MonoBehaviour
 
     private void ConsumeElapsed(double elapsed)
     {
+        using var marker = ConsumeElapsedMarker.Auto();
         if (_state != PopupStoreBusinessState.Running) return;
         if (_phasePreview != null)
         {
@@ -517,9 +529,9 @@ public sealed class PopupStoreBusinessClock : MonoBehaviour
     private bool ValidateConfiguration(out string error)
     {
         error = null;
-        var popup = GetComponent<UIPopupStore>();
-        if (popup == null || _timeText == null || !_timeText.enabled
-            || _timeText.GetComponentInParent<UIPopupStore>(true) != popup)
+        if (_popup == null) _popup = GetComponent<UIPopupStore>();
+        if (_popup == null || _timeText == null || !_timeText.enabled
+            || _timeText.GetComponentInParent<UIPopupStore>(true) != _popup)
             error = "The time label must belong to this popup store and remain enabled.";
         else if (!Finite(_initialSeconds) || _initialSeconds < 0d
             || !Finite(_entryCutoffSeconds) || _entryCutoffSeconds < 0d)
@@ -545,12 +557,14 @@ public sealed class PopupStoreBusinessClock : MonoBehaviour
 
     private void UpdateHud()
     {
-        if (!ValidateConfiguration(out _)) return;
         bool notStarted = _state == PopupStoreBusinessState.NotStarted;
         double seconds = Math.Ceiling(_remainingSeconds);
-        if (!_hasDisplayedTime || _displayedTimeText != _timeText || _displayedSeconds != seconds
+        bool changed = !_hasDisplayedTime || _displayedTimeText != _timeText || _displayedSeconds != seconds
             || _displayedNotStarted != notStarted || _displayedFormat != _timeFormat
-            || _displayedPlaceholder != _notStartedText)
+            || _displayedPlaceholder != _notStartedText;
+        if (!changed && _timeText != null && _timeText.text == _displayedTimeLabel) return;
+        if (!ValidateConfiguration(out _)) return;
+        if (changed)
         {
             _displayedTimeLabel = notStarted ? _notStartedText ?? string.Empty
                 : string.Format(CultureInfo.InvariantCulture, _timeFormat, Math.Floor(seconds / 60d), seconds % 60d);

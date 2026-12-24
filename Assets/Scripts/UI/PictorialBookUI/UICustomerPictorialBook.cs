@@ -18,6 +18,7 @@ public class UICustomerPictorialBook : MonoBehaviour
     private readonly List<UICustomerSlot> _slotList = new List<UICustomerSlot>();
     private CustomerData _selectedCustomer;
     private bool _initialized;
+    private bool _prepared;
     private bool _tabVisible;
     private bool _listDirty = true;
     private bool _sortDirty;
@@ -28,9 +29,8 @@ public class UICustomerPictorialBook : MonoBehaviour
     public void Init()
     {
         if (_initialized) return;
-        _view.Init(this);
-        _skinView.Init(this);
-        BindSortedCustomers();
+        using var sample = new BookSample("Customer.Init");
+        _customerList = CustomerDataManager.Instance.GetCustomerDataList();
         _initialized = true;
         ResetData();
         UserInfo.OnChangeCustomerSortTypeHandler += OnChangeCustomerSortTypeEvent;
@@ -51,9 +51,20 @@ public class UICustomerPictorialBook : MonoBehaviour
     internal void PrepareForOpen()
     {
         _tabVisible = false;
+        if (!_prepared) return;
         if (_sortDirty) BindSortedCustomers();
         ResetData();
         HideSkinView();
+    }
+
+    internal void PrepareTab()
+    {
+        if (_prepared) return;
+        using var sample = new BookSample("Customer.Prepare");
+        _view.Init(this);
+        BindSortedCustomers();
+        ResetData();
+        _prepared = true;
     }
 
     internal void SetTabVisible(bool visible)
@@ -103,12 +114,14 @@ public class UICustomerPictorialBook : MonoBehaviour
 
     private void BindSortedCustomers()
     {
-        _customerList = CustomerDataManager.Instance.GetSortCustomerList();
+        using (new BookSample("Customer.Sort"))
+            _customerList = CustomerDataManager.Instance.GetSortCustomerList();
         for (int i = 0; i < _customerList.Count; i++)
         {
             if (i == _slotList.Count)
             {
-                var slot = Instantiate(_slotPrefab, _slotParent);
+                UICustomerSlot slot;
+                using (new BookSample("Customer.Instantiate")) slot = Instantiate(_slotPrefab, _slotParent);
                 slot.Init();
                 slot.SetButtonEvent(OnSlotClicked);
                 _slotList.Add(slot);
@@ -121,6 +134,7 @@ public class UICustomerPictorialBook : MonoBehaviour
 
     public void ShowSkinView(NormalCustomerData customerData)
     {
+        _skinView.Init(this);
         _customerScrollView.gameObject.SetActive(false);
         _skinDirty = false;
         _skinView.Show(customerData);
@@ -142,6 +156,7 @@ public class UICustomerPictorialBook : MonoBehaviour
 
     private void CheckCustomerNotification(string id)
     {
+        using var sample = new BookSample("Customer.Notification");
         bool alarm = false;
         foreach (var customer in _customerList)
             if (UserInfo.IsAddNotification(customer.Id)) { alarm = true; break; }

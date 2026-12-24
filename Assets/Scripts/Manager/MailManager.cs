@@ -1379,9 +1379,9 @@ public class MailManager : MonoBehaviour
     }
 
     private GameDataRestoreQuery ReadReceiveQuery() => _readReceiveQuery != null
-        ? _readReceiveQuery() : BackendManager.Instance.CurrentMailReceiveQuery;
+        ? _readReceiveQuery() : WriteOwner.CurrentMailReceiveQuery;
     private bool IsReceiveCurrent(GameDataRestoreQuery query) => query != null &&
-        !_destroyed && (_isReceiveQueryCurrent != null ? _isReceiveQueryCurrent(query) : BackendManager.Instance.IsCurrentGameDataQuery(query));
+        !_destroyed && (_isReceiveQueryCurrent != null ? _isReceiveQueryCurrent(query) : WriteOwner.IsCurrentGameDataQuery(query));
     private bool IsReceiveExpired(MailData mail) => _isReceiveExpired != null ? _isReceiveExpired(mail) : mail.IsExpired;
 
     public bool CanReceive(MailData mail)
@@ -1422,17 +1422,51 @@ public class MailManager : MonoBehaviour
     }
 
     /// <summary>이미 MailHistory에 저장된 우편의 originalInDate 모음</summary>
-    private HashSet<string> _historyOrigInDates = new HashSet<string>();
-    private HashSet<Tuple<string, PostType, string>> _historyInsertAttempts = new HashSet<Tuple<string, PostType, string>>();
+    private HashSet<Tuple<PostType, string>> _historyOrigInDates = new HashSet<Tuple<PostType, string>>();
+    private static readonly HashSet<Tuple<string, PostType, string>> HistoryInsertAttempts = new HashSet<Tuple<string, PostType, string>>();
+    private Dictionary<Tuple<string, PostType, string, string>, HistoryUpdateState> _historyUpdates;
+    private Dictionary<Tuple<string, PostType, string>, MailData> _pendingHistoryReceipts;
+    private GameDataRestoreQuery _historyQuery;
+    private HistoryLoadResult _historyLoadResult;
+
+    private enum HistoryLoadResult { Pending, Success, Empty, QueryFailed, ParseFailed }
+
+    private sealed class HistoryRow
+    {
+        public MailData Mail;
+        public bool ServerExpired, UiExpired, ServerReceived;
+    }
+
+    private sealed class HistoryUpdateState
+    {
+        public bool Received, Hidden, Blocked;
+        public string Confirmed;
+        public HistoryUpdate Active, Pending;
+    }
+
+    private sealed class HistoryUpdate
+    {
+        public GameDataRestoreQuery Query;
+        public string Account, Row, Fingerprint;
+        public Param Values;
+        public MailData Mail;
+        public bool AmbiguousAttempt, Rejected, Received;
+    }
 
 #if UNITY_EDITOR
     private BackendManager _editorWriteOwner;
     private Action<Param, Action<BackendReturnObject>> _editorHistoryInsert;
     private Action<string, PostItem, Action<BackendReturnObject>> _editorRewardSend;
     private Action<PostType, Action<BackendReturnObject>> _editorPostList;
-    private Action<Where, Action<BackendReturnObject>> _editorHistoryGet;
+    private Action<Where, int, string, Action<BackendReturnObject>> _editorHistoryGet;
+    private Action<string> _editorHistoryDelete;
     private Action<string, string, Param, Action<BackendReturnObject>> _editorHistoryUpdate;
     private Func<DateTime> _editorHistoryTime;
+    private void RequireHistoryFake(string name)
+    {
+        if (!ReferenceEquals(_editorWriteOwner, null) || _readReceiveQuery != null)
+            throw new BackendManager.MissingTransportException(name);
+    }
 #endif
     private BackendManager WriteOwner
     {
@@ -1440,6 +1474,7 @@ public class MailManager : MonoBehaviour
         {
 #if UNITY_EDITOR
             if (!ReferenceEquals(_editorWriteOwner, null)) return _editorWriteOwner;
+            RequireHistoryFake(nameof(_editorWriteOwner));
 #endif
             return BackendManager.Instance;
         }
@@ -1449,6 +1484,7 @@ public class MailManager : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (_editorHistoryInsert != null) { _editorHistoryInsert(param, callback); return; }
+        RequireHistoryFake(nameof(_editorHistoryInsert));
         CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Mail.History.Insert");
 #endif
         Backend.GameData.Insert(HISTORY_TABLE, param, bro => callback(bro));
@@ -1458,32 +1494,45 @@ public class MailManager : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (_editorHistoryTime != null) return mail.ToHistoryParam(_editorHistoryTime);
+        RequireHistoryFake(nameof(_editorHistoryTime));
 #endif
         return mail.ToHistoryParam();
+    }
+
+    private DateTime HistoryTime()
+    {
+#if UNITY_EDITOR
+        if (_editorHistoryTime != null) return _editorHistoryTime();
+        RequireHistoryFake(nameof(_editorHistoryTime));
+#endif
+        return UserInfo.GetKoreanTime();
     }
 
     private void SendHistoryUpdate(string row, string account, Param param, Action<BackendReturnObject> callback)
     {
 #if UNITY_EDITOR
         if (_editorHistoryUpdate != null) { _editorHistoryUpdate(row, account, param, callback); return; }
+        RequireHistoryFake(nameof(_editorHistoryUpdate));
         CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Mail.History.Update");
 #endif
         Backend.GameData.UpdateV2(HISTORY_TABLE, row, account, param, bro => callback(bro));
     }
 
-    private void SendHistoryGet(Where where, Action<BackendReturnObject> callback)
+    private void SendHistoryGet(Where where, string firstKey, Action<BackendReturnObject> callback)
     {
 #if UNITY_EDITOR
-        if (_editorHistoryGet != null) { _editorHistoryGet(where, callback); return; }
+        if (_editorHistoryGet != null) { _editorHistoryGet(where, 100, firstKey, callback); return; }
+        RequireHistoryFake(nameof(_editorHistoryGet));
         CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Mail.History.Get");
 #endif
-        Backend.GameData.Get(HISTORY_TABLE, where, bro => callback(bro));
+        Backend.GameData.Get(HISTORY_TABLE, where, 100, firstKey, bro => callback(bro));
     }
 
     private void SendPostList(PostType type, Action<BackendReturnObject> callback)
     {
 #if UNITY_EDITOR
         if (_editorPostList != null) { _editorPostList(type, callback); return; }
+        RequireHistoryFake(nameof(_editorPostList));
         CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Mail.Post.List");
 #endif
         Backend.UPost.GetPostList(type, 100, bro => callback(bro));
@@ -1493,20 +1542,35 @@ public class MailManager : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (_editorRewardSend != null) { _editorRewardSend(receiver, item, callback); return; }
+        RequireHistoryFake(nameof(_editorRewardSend));
         CustomerPartyManualPlayBootstrap.RequireApExternalAllowed("Mail.Post.Send");
 #endif
         Backend.UPost.SendUserPost(receiver, item, bro => callback(bro));
     }
 
-    private bool TryBeginHistoryInsert(MailData mail, GameDataRestoreQuery query)
+    private bool CanInsertHistory(MailData mail, GameDataRestoreQuery query)
     {
-        if (!IsReceiveCurrent(query) || string.IsNullOrEmpty(mail.InDate)) return false;
-        if (_historyInsertAttempts == null) _historyInsertAttempts = new HashSet<Tuple<string, PostType, string>>();
-        return _historyInsertAttempts.Add(Tuple.Create(query.AccountInDate, mail.PostType, mail.InDate));
+        if (!IsReceiveCurrent(query) || !ReferenceEquals(_historyQuery, query)
+            || (_historyLoadResult != HistoryLoadResult.Success && _historyLoadResult != HistoryLoadResult.Empty)
+            || string.IsNullOrEmpty(mail.InDate)
+            || _historyOrigInDates.Contains(Tuple.Create(mail.PostType, mail.InDate))) return false;
+        return !HistoryInsertAttempts.Contains(Tuple.Create(query.AccountInDate, mail.PostType, mail.InDate));
+    }
+
+    private void BeginHistoryInsert(MailData mail, GameDataRestoreQuery query, Param values, Action<BackendReturnObject> callback)
+    {
+        // Claim only inside the transport delegate, after login/save/session admission.
+        if (!HistoryInsertAttempts.Add(Tuple.Create(query.AccountInDate, mail.PostType, mail.InDate)))
+        {
+            Debug.LogWarning("[MailManager] 이전 이력 삽입 결과 확인 필요");
+            callback(null);
+            return;
+        }
+        SendHistoryInsert(values, callback);
     }
 
     /// <summary>사용자가 삭제(숨김) 처리한 우편의 originalInDate 모음</summary>
-    private HashSet<string> _hiddenOrigInDates = new HashSet<string>();
+    private HashSet<Tuple<PostType, string>> _hiddenOrigInDates = new HashSet<Tuple<PostType, string>>();
 
     /// <summary>愿由ъ옄 ?고렪 以??섎졊 媛?ν븳(誘몄닔?뮤룸?留뚮즺) 媛쒖닔</summary>
     public int UnreceivedCount
@@ -1550,6 +1614,8 @@ public class MailManager : MonoBehaviour
         Func<bool> current = () => serial == _mailListLoadSerial && IsReceiveCurrent(query);
         if (!current()) { CompleteMailListLoad(serial); onFail?.Invoke(); return; }
         IsMailListLoading = true;
+        _historyQuery = query;
+        _historyLoadResult = HistoryLoadResult.Pending;
         _mailList.Clear();
         _historyOrigInDates.Clear();
         _hiddenOrigInDates.Clear();
@@ -1601,107 +1667,281 @@ public class MailManager : MonoBehaviour
     {
         Where where = new Where();
         where.Equal("owner_inDate", query.AccountInDate);
+        var rows = new List<HistoryRow>();
+        var identities = new HashSet<Tuple<PostType, string>>();
+        var rowIds = new HashSet<string>(StringComparer.Ordinal);
+        var cursors = new HashSet<string>(StringComparer.Ordinal);
+        const int maxPages = 1000;
+        int pageCount = 0;
 
-        WriteOwner.ProcessBackendAPI(
-            $"{HISTORY_TABLE} 議고쉶",
-            callback => {
-                bool replied = false;
-                SendHistoryGet(where, bro => {
-                    if (replied) return;
-                    replied = true;
-                    callback(bro);
-                });
-            },
-            bro =>
-            {
-                try
+        void RequestPage(string firstKey)
+        {
+            if (!current()) return;
+            pageCount++;
+            WriteOwner.ProcessBackendAPI(
+                $"{HISTORY_TABLE} 議고쉶",
+                callback => {
+                    bool replied = false;
+                    SendHistoryGet(where, firstKey, bro => {
+                        if (replied) return;
+                        replied = true;
+                        callback(bro);
+                    });
+                },
+                bro =>
                 {
-                    JsonData rows = bro.FlattenRows();
-                    for (int i = 0; i < rows.Count; i++)
+                    string nextKey;
+                    try
                     {
-                        JsonData row = rows[i];
-                        string histInDate = row.ContainsKey("inDate") ? row["inDate"].ToString() : string.Empty;
-                        string origInDate = row.ContainsKey("originalInDate") ? row["originalInDate"].ToString() : string.Empty;
-
-                        // 서버 만료일 초과 → 서버에서 삭제
-                        string expStr = row.ContainsKey("expirationDate") ? row["expirationDate"].ToString() : string.Empty;
-                        bool isServerExpired = !string.IsNullOrEmpty(expStr) &&
-                                               DateTime.TryParse(expStr, out DateTime expDate) &&
-                                               expDate < UserInfo.GetKoreanTime();
-
-                        if (isServerExpired)
-                        {
-                            if (!string.IsNullOrEmpty(histInDate))
-                                DeleteHistoryRecord(histInDate);
-                            continue;
-                        }
-
-                        // 도착일+30일 초과 → UI에서만 숨김, 서버 데이터 유지
-                        bool isUiExpired = DateTime.TryParse(origInDate, out DateTime arrivedDate) &&
-                                           UserInfo.GetKoreanTime() > arrivedDate.AddDays(30);
-
-                        if (isUiExpired) continue;
-
-                        // 사용자가 삭제(숨김) 처리한 이력은 UI에 표시하지 않음
-                        bool isHidden = row.ContainsKey("isHidden") && row["isHidden"].ToString() == "1";
-                        if (isHidden)
-                        {
-                            _hiddenOrigInDates.Add(origInDate);
-                            continue;
-                        }
-
-                        // UPost 목록에 이미 있는 메일은 중복 추가 방지, HistoryInDate 연결
-                        bool exists = false;
-                        for (int j = 0; j < _mailList.Count; j++)
-                        {
-                            if (_mailList[j].InDate == origInDate)
-                            {
-                                exists = true;
-                                _mailList[j].LinkHistoryRecord(histInDate);
-                                break;
-                            }
-                        }
-                        _historyOrigInDates.Add(origInDate);
-
-                        if (!exists)
-                        {
-                            MailData histMail = MailData.CreateFromHistory(histInDate, row, query);
-                            RestoreAppliedReceipt(histMail);
-                            _mailList.Add(histMail);
-                        }
+                        rows.AddRange(ParseHistoryRows(bro, query, identities, rowIds, out nextKey, out string canonicalKey));
+                        if (nextKey != null && (!cursors.Add(canonicalKey) || pageCount >= maxPages))
+                            throw new FormatException("Repeated or excessive history page cursor.");
                     }
-                    Debug.Log($"[MailManager] ?섎졊 ?대젰 濡쒕뱶 ?꾨즺 ({rows.Count}嫄?");
-                }
-                catch (Exception ex)
+                    catch (Exception ex)
+                    {
+#if UNITY_EDITOR
+                        if (ex is BackendManager.MissingTransportException) throw;
+#endif
+                        _historyLoadResult = HistoryLoadResult.ParseFailed;
+                        Debug.LogError($"[MailManager] ?섎졊 ?대젰 ?뚯떛 ?ㅻ쪟: {ex.Message}");
+                        onDone?.Invoke();
+                        return;
+                    }
+                    if (!current()) return;
+                    if (nextKey != null)
+                    {
+                        RequestPage(nextKey);
+                        return;
+                    }
+                    ApplyHistoryRows(query, current, onDone, rows);
+                },
+                state =>
                 {
-                    Debug.LogError($"[MailManager] ?섎졊 ?대젰 ?뚯떛 ?ㅻ쪟: {ex.Message}");
-                }
-                onDone?.Invoke();
-            },
-            state =>
+                    _historyLoadResult = HistoryLoadResult.QueryFailed;
+                    Debug.LogWarning($"[MailManager] MailHistory 조회 실패: {state}");
+                    onDone?.Invoke();
+                },
+                maxRetries: 0,
+                usePopup: false,
+                isCurrent: current
+            );
+        }
+
+        RequestPage(null);
+    }
+
+    private void ApplyHistoryRows(GameDataRestoreQuery query, Func<bool> current, Action onDone, List<HistoryRow> rows)
+    {
+        var matchesByKey = new Dictionary<Tuple<PostType, string>, List<MailData>>();
+        var visibleKeys = new HashSet<Tuple<PostType, string>>();
+        foreach (var mail in _mailList)
+        {
+            var key = Tuple.Create(mail.PostType, mail.InDate);
+            visibleKeys.Add(key);
+            if (!matchesByKey.TryGetValue(key, out var matches))
+                matchesByKey.Add(key, matches = new List<MailData>());
+            matches.Add(mail);
+        }
+        if (_receivingMails != null)
+        {
+            foreach (var mail in _receivingMails)
             {
-                // NotFoundException = ?뚯씠釉?誘몄깮???????앹뾽 ?놁씠 臾댁떆
-                Debug.LogWarning($"[MailManager] ?섎졊 ?대젰 濡쒕뱶 ?ㅽ뙣(?뚯씠釉??놁쓣 ???덉쓬): {state}");
-                onDone?.Invoke();
-            },
-            maxRetries: 0,
-            usePopup: false,
-            isCurrent: current
-        );
+                if (!IsReceiveCurrent(mail.SourceQuery)) continue;
+                var key = Tuple.Create(mail.PostType, mail.InDate);
+                if (!matchesByKey.TryGetValue(key, out var matches))
+                    matchesByKey.Add(key, matches = new List<MailData>());
+                matches.Add(mail);
+            }
+        }
+        var rowsByKey = new Dictionary<Tuple<PostType, string>, HistoryRow>();
+        foreach (var row in rows)
+        {
+            if (!current()) return;
+            var historyMail = row.Mail;
+            var key = Tuple.Create(historyMail.PostType, historyMail.InDate);
+            rowsByKey.Add(key, row);
+            HistoryInsertAttempts.Remove(Tuple.Create(query.AccountInDate, historyMail.PostType, historyMail.InDate));
+            _historyOrigInDates.Add(key);
+            if (historyMail.IsHidden) _hiddenOrigInDates.Add(key);
+            if (matchesByKey.TryGetValue(key, out var matches))
+            {
+                foreach (var mail in matches)
+                {
+                    mail.LinkHistoryRecord(historyMail.HistoryInDate);
+                    if (historyMail.IsReceived) mail.SetReceived();
+                    if (historyMail.IsHidden) mail.SetHidden();
+                }
+            }
+            if (row.ServerExpired)
+            {
+                DeleteHistoryRecord(historyMail.HistoryInDate);
+                continue;
+            }
+            if (!row.UiExpired && !historyMail.IsHidden && visibleKeys.Add(key))
+            {
+                RestoreAppliedReceipt(historyMail);
+                _mailList.Add(historyMail);
+            }
+        }
+        if (!current()) return;
+        _historyLoadResult = rows.Count == 0 ? HistoryLoadResult.Empty : HistoryLoadResult.Success;
+        ReconcilePendingHistoryReceipts(query, rowsByKey, current);
+        if (!current()) return;
+        onDone?.Invoke();
+    }
+
+    private List<HistoryRow> ParseHistoryRows(BackendReturnObject bro, GameDataRestoreQuery query,
+        HashSet<Tuple<PostType, string>> keys, HashSet<string> rowIds, out string nextKey, out string canonicalKey)
+    {
+        JObject root;
+        using (var text = new StringReader(bro.GetReturnValue()))
+        using (var reader = new JsonTextReader(text) { DateParseHandling = DateParseHandling.None })
+        {
+            root = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+            if (reader.Read()) throw new FormatException("Unexpected history response content.");
+        }
+        if (!(root["rows"] is JArray rows) || rows.Count > 100)
+            throw new FormatException("Invalid history response rows.");
+        nextKey = null;
+        canonicalKey = null;
+        var rawKey = root["firstKey"];
+        bool hasKey = rawKey != null && rawKey.Type != JTokenType.Null;
+        if (bro.HasFirstKey() != hasKey) throw new FormatException("Inconsistent history page cursor.");
+        if (hasKey)
+        {
+            nextKey = bro.FirstKeystring();
+            if (!(rawKey is JObject keyObject) || keyObject.Count == 0 || string.IsNullOrWhiteSpace(nextKey))
+                throw new FormatException("Invalid history page cursor.");
+            foreach (var property in keyObject.Properties())
+            {
+                if (string.IsNullOrWhiteSpace(property.Name) || !IsHistoryCursorAttribute(property.Value))
+                    throw new FormatException("Invalid history page cursor attribute.");
+            }
+            if (!JToken.DeepEquals(rawKey, JToken.Parse(nextKey)))
+                throw new FormatException("Inconsistent history page cursor value.");
+            canonicalKey = new JObject(keyObject.Properties().OrderBy(p => p.Name, StringComparer.Ordinal)
+                .Select(p => new JProperty(p.Name, p.Value.DeepClone()))).ToString(Formatting.None);
+        }
+        var result = new List<HistoryRow>();
+        foreach (var token in rows)
+        {
+            if (!(token is JObject row)) throw new FormatException("Invalid history row.");
+            string id = HistoryString(row, "inDate", true);
+            if (!rowIds.Add(id)) throw new FormatException("Duplicate history row.");
+            string original = HistoryString(row, "originalInDate", true);
+            string type = HistoryString(row, "postType", true);
+            string owner = HistoryString(row, "owner_inDate", false);
+            if (owner != null && owner != query.AccountInDate) throw new FormatException("History account mismatch.");
+            if (type != "Admin" && type != "Coupon") throw new FormatException("Invalid history post type.");
+            PostType postType = type == "Coupon" ? PostType.Coupon : PostType.Admin;
+            if (!keys.Add(Tuple.Create(postType, original))) throw new FormatException("Duplicate history identity.");
+            foreach (string field in new[] { "title", "content", "author", "expirationDate", "receivedAt", "items" })
+                HistoryString(row, field, false);
+            foreach (string field in new[] { "isReceived", "isHidden" })
+            {
+                if (row[field] == null) continue;
+                if (!(row[field] is JObject number) || number.Count != 1 || number["N"]?.Type != JTokenType.String
+                    || ((string)number["N"] != "0" && (string)number["N"] != "1"))
+                    throw new FormatException("Invalid history flag: " + field);
+            }
+            string items = HistoryString(row, "items", false);
+            if (!string.IsNullOrEmpty(items))
+            {
+                JArray itemList;
+                using (var text = new StringReader(items))
+                using (var reader = new JsonTextReader(text) { DateParseHandling = DateParseHandling.None })
+                {
+                    itemList = JArray.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+                    if (reader.Read()) throw new FormatException("Unexpected history items content.");
+                }
+                if (itemList.Any(item => !(item is JObject itemObject)
+                        || itemObject["name"]?.Type != JTokenType.String
+                        || itemObject["count"]?.Type != JTokenType.Integer
+                        || !int.TryParse(itemObject["count"].ToString(), out _)))
+                    throw new FormatException("Invalid history items.");
+                JsonMapper.ToObject(items);
+            }
+            string expiry = HistoryString(row, "expirationDate", false);
+            if (!string.IsNullOrEmpty(expiry) && !DateTime.TryParse(expiry, out _))
+                throw new FormatException("Invalid history expiration.");
+            JsonData flat = BackendReturnObject.Flatten(JsonMapper.ToObject(new JArray(row.DeepClone()).ToString(Formatting.None)));
+            var mail = MailData.CreateFromHistory(id, flat[0], query);
+            result.Add(new HistoryRow
+            {
+                Mail = mail,
+                ServerReceived = mail.IsReceived,
+                ServerExpired = !string.IsNullOrEmpty(expiry) && DateTime.Parse(expiry) < HistoryTime(),
+                UiExpired = DateTime.TryParse(original, out DateTime arrived) && HistoryTime() > arrived.AddDays(30)
+            });
+        }
+        return result;
+    }
+
+    private static bool IsHistoryCursorAttribute(JToken token)
+    {
+        if (!(token is JObject attribute) || attribute.Count != 1) return false;
+        var property = attribute.Properties().First();
+        if (property.Value.Type != JTokenType.String) return false;
+        string value = (string)property.Value;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        if (property.Name == "S") return true;
+        if (property.Name == "N")
+            return System.Text.RegularExpressions.Regex.IsMatch(value, @"^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$");
+        if (property.Name != "B") return false;
+        try { return Convert.FromBase64String(value).Length != 0; }
+        catch (FormatException) { return false; }
+    }
+
+    private static string HistoryString(JObject row, string field, bool required)
+    {
+        var token = row[field];
+        if (token == null && !required) return null;
+        if (!(token is JObject wrapper) || wrapper.Count != 1 || wrapper["S"]?.Type != JTokenType.String
+            || (required && string.IsNullOrWhiteSpace((string)wrapper["S"])))
+            throw new FormatException("Invalid history field: " + field);
+        return (string)wrapper["S"];
+    }
+
+    private void ReconcilePendingHistoryReceipts(GameDataRestoreQuery query,
+        Dictionary<Tuple<PostType, string>, HistoryRow> rows, Func<bool> current)
+    {
+        if (_pendingHistoryReceipts == null) return;
+        foreach (var pair in _pendingHistoryReceipts.ToArray())
+        {
+            if (!current()) return;
+            var mail = pair.Value;
+            if (!IsReceiveCurrent(mail.SourceQuery)) continue;
+            if (rows.TryGetValue(Tuple.Create(mail.PostType, mail.InDate), out var row))
+            {
+                mail.LinkHistoryRecord(row.Mail.HistoryInDate);
+                if (row.Mail.IsHidden) mail.SetHidden();
+                if (!row.ServerReceived && !row.ServerExpired) UpdateMailHistory(mail, query);
+                if (row.ServerReceived) _pendingHistoryReceipts.Remove(pair.Key);
+            }
+            else SaveMailToHistory(mail, query);
+        }
     }
 
     private void SaveMailToHistory(MailData mail, GameDataRestoreQuery expectedQuery = null)
     {
         var query = expectedQuery ?? mail.SourceQuery;
-        if (!TryBeginHistoryInsert(mail, query)) return;
+        if (!CanInsertHistory(mail, query)) return;
         Param param = CreateHistoryParam(mail);
         WriteOwner.ProcessBackendAPI(
             "수령 이력 저장",
-            callback => SendHistoryInsert(param, callback),
+            callback => BeginHistoryInsert(mail, query, param, callback),
             bro =>
             {
                 string histInDate = bro.GetInDate();
+                if (string.IsNullOrEmpty(histInDate))
+                {
+                    Debug.LogWarning("[MailManager] 우편 이력 삽입 응답에 이력 ID가 없습니다. 서버 상태를 확인해야 합니다.");
+                    return;
+                }
                 mail.SetHistoryInDate(histInDate);
+                _pendingHistoryReceipts?.Remove(Tuple.Create(query.AccountInDate, mail.PostType, mail.InDate));
+                foreach (var item in MatchingCurrentMails(mail))
+                    item.LinkHistoryRecord(histInDate);
                 Debug.Log($"[MailManager] ?섎졊 ?대젰 ????꾨즺: {mail.Title}");
             },
             state => Debug.LogWarning($"[MailManager] 메일 이력 저장 결과: {state}"),
@@ -1714,21 +1954,83 @@ public class MailManager : MonoBehaviour
     /// <summary>이미 저장된 이력 레코드를 수령 완료로 갱신합니다.</summary>
     private void UpdateMailHistory(MailData mail, GameDataRestoreQuery expectedQuery = null)
     {
-        if (string.IsNullOrEmpty(mail.HistoryInDate)) return;
-        Param param = CreateHistoryParam(mail);
+        var query = expectedQuery ?? mail.SourceQuery;
+        if (!IsReceiveCurrent(query) || string.IsNullOrEmpty(mail.HistoryInDate)
+            || string.IsNullOrEmpty(mail.InDate)) return;
+        string row = mail.HistoryInDate;
+        string account = query.AccountInDate;
+        if (_historyUpdates == null)
+            _historyUpdates = new Dictionary<Tuple<string, PostType, string, string>, HistoryUpdateState>();
+        var key = Tuple.Create(account, mail.PostType, mail.InDate, row);
+        if (!_historyUpdates.TryGetValue(key, out HistoryUpdateState state))
+            _historyUpdates.Add(key, state = new HistoryUpdateState());
+
+        state.Received |= mail.IsReceived;
+        state.Hidden |= mail.IsHidden;
+        if (state.Received) mail.SetReceived();
+        if (state.Hidden) mail.SetHidden();
+        Param values = CreateHistoryParam(mail);
+        var comparable = JObject.Parse(values.GetJson());
+        comparable.Remove("receivedAt");
+        string fingerprint = comparable.ToString(Formatting.None);
+        if (state.Active != null && state.Active.Fingerprint == fingerprint) return;
+        if (state.Active == null && state.Confirmed == fingerprint) return;
+        state.Pending = new HistoryUpdate
+        {
+            Query = query, Account = account, Row = row, Values = values,
+            Fingerprint = fingerprint, Mail = mail, Received = mail.IsReceived
+        };
+        SendNextHistoryUpdate(state);
+    }
+
+    private void SendNextHistoryUpdate(HistoryUpdateState state)
+    {
+        if (state.Blocked || state.Active != null || state.Pending == null) return;
+        var update = state.Pending;
+        if (!IsReceiveCurrent(update.Query)) return;
+        state.Pending = null;
+        state.Active = update;
         WriteOwner.ProcessBackendAPI(
             "우편 이력 갱신",
-            callback => SendHistoryUpdate(mail.HistoryInDate,
-                expectedQuery == null ? Backend.UserInDate : expectedQuery.AccountInDate, param, callback),
+            callback =>
+            {
+                bool replied = false;
+                SendHistoryUpdate(update.Row, update.Account, update.Values, bro =>
+                {
+                    if (replied) return;
+                    replied = true;
+                    if (bro == null || !bro.IsSuccess())
+                    {
+                        update.Rejected = bro != null && bro.GetStatusCode() == "400" && !bro.IsClientRequestFailError();
+                        if (!update.Rejected) update.AmbiguousAttempt = true;
+                    }
+                    callback(bro);
+                });
+            },
             bro =>
             {
-                mail.SetHistoryInDate(mail.HistoryInDate); // IsFromHistory = true 갱신
-                Debug.Log($"[MailManager] 우편 이력 갱신 완료: {mail.Title}");
+                state.Active = null;
+                state.Confirmed = update.Fingerprint;
+                update.Mail.SetHistoryInDate(update.Row);
+                if (update.Received)
+                    _pendingHistoryReceipts?.Remove(Tuple.Create(update.Account, update.Mail.PostType, update.Mail.InDate));
+                Debug.Log($"[MailManager] 우편 이력 갱신 완료: {update.Mail.Title}");
+                state.Blocked = update.AmbiguousAttempt;
+                if (state.Blocked)
+                    Debug.LogWarning("[MailManager] 이전 이력 갱신 시도의 결과가 불명확하여 후속 갱신을 보류합니다.");
+                else SendNextHistoryUpdate(state);
             },
-            state => Debug.LogWarning($"[MailManager] 우편 이력 갱신 실패: {state}"),
+            result =>
+            {
+                state.Active = null;
+                // A transport/server error may still have changed the row.
+                state.Blocked = !update.Rejected || update.AmbiguousAttempt;
+                Debug.LogWarning($"[MailManager] 우편 이력 갱신 결과 확인 필요: {result}");
+                if (!state.Blocked) SendNextHistoryUpdate(state);
+            },
             maxRetries: 1,
             usePopup: false,
-            isCurrent: expectedQuery == null ? (Func<bool>)null : () => IsReceiveCurrent(expectedQuery)
+            isCurrent: () => ReferenceEquals(state.Active, update) && IsReceiveCurrent(update.Query)
         );
     }
 
@@ -1737,12 +2039,12 @@ public class MailManager : MonoBehaviour
     {
         if (!IsReceiveCurrent(mail.SourceQuery)) return;
         if (!string.IsNullOrEmpty(mail.HistoryInDate)) return; // 이미 저장됨
-        if (!TryBeginHistoryInsert(mail, mail.SourceQuery)) return;
+        if (!CanInsertHistory(mail, mail.SourceQuery)) return;
         bool alreadyReceived = mail.IsReceived;
         Param param = CreateHistoryParam(mail);
         WriteOwner.ProcessBackendAPI(
             "우편 이력 사전 저장",
-            callback => SendHistoryInsert(param, callback),
+            callback => BeginHistoryInsert(mail, mail.SourceQuery, param, callback),
             bro =>
             {
                 string histInDate = bro.GetInDate();
@@ -1763,6 +2065,8 @@ public class MailManager : MonoBehaviour
                     if (received) item.SetReceived();
                 }
                 if (received) mail.SetReceived();
+                if (alreadyReceived)
+                    _pendingHistoryReceipts?.Remove(Tuple.Create(mail.SourceQuery.AccountInDate, mail.PostType, mail.InDate));
                 if (!alreadyReceived && received)
                     UpdateMailHistory(matching.FirstOrDefault() ?? mail, mail.SourceQuery);
                 Debug.Log($"[MailManager] 우편 이력 사전 저장 완료: {mail.Title}");
@@ -1780,7 +2084,7 @@ public class MailManager : MonoBehaviour
     {
         foreach (var mail in _mailList)
         {
-            if (!mail.IsFromHistory && !_historyOrigInDates.Contains(mail.InDate))
+            if (!mail.IsFromHistory && !_historyOrigInDates.Contains(Tuple.Create(mail.PostType, mail.InDate)))
                 SaveMailRecordToHistory(mail);
         }
     }
@@ -1788,7 +2092,7 @@ public class MailManager : MonoBehaviour
     /// <summary>isHidden으로 마킹된 UPost 메일을 _mailList에서 제거합니다.</summary>
     private void RemoveHiddenMailsFromList()
     {
-        _mailList.RemoveAll(m => !m.IsFromHistory && _hiddenOrigInDates.Contains(m.InDate));
+        _mailList.RemoveAll(m => !m.IsFromHistory && _hiddenOrigInDates.Contains(Tuple.Create(m.PostType, m.InDate)));
     }
     private void LoadByTypeAsync(PostType postType, GameDataRestoreQuery query, Func<bool> current, Action onSuccess, Action onFail)
     {
@@ -1931,7 +2235,7 @@ public class MailManager : MonoBehaviour
             // Only the memory-applied state is recorded here. Neither request proves that rewards were saved.
             RecordReceivedMailHistory(mail, entry.Target.SourceQuery);
             if (!IsReceiveCurrent(entry.Target.SourceQuery)) throw new InvalidOperationException("Account changed during mail history request.");
-            CurrentReceiveSaveRequest = BackendManager.Instance.RequestGameDataAutosave(); // queued behind the mail lease, never a success claim
+            CurrentReceiveSaveRequest = WriteOwner.RequestGameDataAutosave(); // queued behind the mail lease, never a success claim
         }
         if (!IsReceiveCurrent(entry.Target.SourceQuery)) throw new InvalidOperationException("Account changed during mail completion.");
         if (OnMailReceived != null)
@@ -1942,6 +2246,12 @@ public class MailManager : MonoBehaviour
     private void RecordReceivedMailHistory(MailData mail, GameDataRestoreQuery query)
     {
         var currentMail = _mailList.FirstOrDefault(item => IsSameCurrentMail(mail, item));
+        if (!IsReceiveCurrent(query)) return;
+        if (_pendingHistoryReceipts == null)
+            _pendingHistoryReceipts = new Dictionary<Tuple<string, PostType, string>, MailData>();
+        _pendingHistoryReceipts[Tuple.Create(query.AccountInDate, mail.PostType, mail.InDate)] = mail;
+        if (!ReferenceEquals(_historyQuery, query)
+            || (_historyLoadResult != HistoryLoadResult.Success && _historyLoadResult != HistoryLoadResult.Empty)) return;
         if (!string.IsNullOrEmpty(mail.HistoryInDate)) UpdateMailHistory(currentMail ?? mail, query);
         else SaveMailToHistory(mail, query);
     }
@@ -2035,6 +2345,10 @@ public class MailManager : MonoBehaviour
     /// <summary>만료일이 지난 MailHistory 레코드를 서버에서 삭제합니다.</summary>
     private void DeleteHistoryRecord(string histInDate)
     {
+#if UNITY_EDITOR
+        if (_editorHistoryDelete != null) { _editorHistoryDelete(histInDate); return; }
+        RequireHistoryFake(nameof(_editorHistoryDelete));
+#endif
         BackendManager.Instance.ProcessBackendAPI(
             "만료 이력 서버 삭제",
             callback =>

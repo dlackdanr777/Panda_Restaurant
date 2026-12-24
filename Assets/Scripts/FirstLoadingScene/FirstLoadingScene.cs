@@ -15,6 +15,7 @@ public class FirstLoadingScene : MonoBehaviour
         enabled = false;
 #else
 #if UNITY_EDITOR
+        if (CustomerPartyManualPlayBootstrap.BlockExternalStartup) return;
         if (!EditorAccountSafety.RequireFreshAuthentication()) return;
 #endif
         _uiFirstLoadingScene.Init();
@@ -148,6 +149,15 @@ public class FirstLoadingScene : MonoBehaviour
         }
 
         BackendManager backend = BackendManager.Instance;
+        // Restoration calculates elapsed timers and reset boundaries synchronously.
+        // Do not let a missing first sample turn the device clock into a saved timestamp.
+        if (backend.TryGetServerUtc(out _)) RestoreAfterClock(backend);
+        else backend.QueryServerTime(_ => RestoreAfterClock(backend),
+            state => ShowGameDataLoadFailure("서버 시간 확인 실패: " + state), () => this != null);
+    }
+
+    private void RestoreAfterClock(BackendManager backend)
+    {
         backend.GetAndRestoreGameDataAsync((query, result) =>
         {
             bool IsCurrent() => this != null && backend.IsCurrentGameDataQuery(query);

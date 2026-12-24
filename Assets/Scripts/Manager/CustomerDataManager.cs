@@ -63,6 +63,13 @@ public class CustomerDataManager : MonoBehaviour
     public List<NormalCustomerData> GetAppearNormalCustomerList()
     {
         List<NormalCustomerData> returnList = new List<NormalCustomerData>();
+        FillAppearNormalCustomers(returnList);
+        return returnList;
+    }
+
+    internal void FillAppearNormalCustomers(List<NormalCustomerData> returnList)
+    {
+        returnList.Clear();
         for(int i = 0, cnt = _normalCustomerDataList.Count; i < cnt; ++i)
         {
             var candidate = _normalCustomerDataList[i];
@@ -70,15 +77,26 @@ public class CustomerDataManager : MonoBehaviour
                 || !ReferenceEquals(candidate, canonical) || !UserInfo.GetCustomerEnableState(candidate))
                 continue;
 
-            returnList.Add(_normalCustomerDataList[i]);
+            returnList.Add(candidate);
         }
+    }
 
-        return returnList;
+    internal void FillExceptionalCustomers(List<SpecialCustomerData> special, List<GatecrasherCustomerData> gatecrashers)
+    {
+        FillSpecialCustomers(special);
+        FillGatecrashers(gatecrashers);
     }
 
     public List<SpecialCustomerData> GetAppearSpecialCustomerDataList()
     {
         List<SpecialCustomerData> returnList = new List<SpecialCustomerData>();
+        FillSpecialCustomers(returnList);
+        return returnList;
+    }
+
+    private void FillSpecialCustomers(List<SpecialCustomerData> returnList)
+    {
+        returnList.Clear();
         for (int i = 0, cnt = _specialCustomerDataList.Count; i < cnt; ++i)
         {
             if (!UserInfo.GetCustomerEnableState(_specialCustomerDataList[i].Id))
@@ -86,13 +104,18 @@ public class CustomerDataManager : MonoBehaviour
 
             returnList.Add(_specialCustomerDataList[i]);
         }
-
-        return returnList;
     }
 
     public List<GatecrasherCustomerData> GetAppearGatecrasherCustomerDataList()
     {
         List<GatecrasherCustomerData> returnList = new List<GatecrasherCustomerData>();
+        FillGatecrashers(returnList);
+        return returnList;
+    }
+
+    private void FillGatecrashers(List<GatecrasherCustomerData> returnList)
+    {
+        returnList.Clear();
         for (int i = 0, cnt = _gatecrasherCustomerDataList.Count; i < cnt; ++i)
         {
             if (!UserInfo.GetCustomerEnableState(_gatecrasherCustomerDataList[i].Id))
@@ -100,8 +123,6 @@ public class CustomerDataManager : MonoBehaviour
 
             returnList.Add(_gatecrasherCustomerDataList[i]);
         }
-
-        return returnList;
     }
 
 
@@ -380,18 +401,22 @@ public class CustomerDataManager : MonoBehaviour
         {
             string[] row = Utility.SplitCsvLine(data[i]);
 
+            if (Utility.IsCsvDataEndRow(row))
+                break;
+
+            string id = row.Length == 0 ? string.Empty : row[0].Trim();
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                Debug.LogError("Id값이 이상합니다: " + id);
+                break;
+            }
+
             if (row.Length < 18)
             {
                 DebugLog.LogWarning($"NormalCustomerData row {i}: 컬럼 수 부족 ({row.Length}/18)");
                 continue;
             }
 
-            string id = row[0].Trim();
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                Debug.LogError("Id값이 이상합니다: " + id);
-                break;
-            }
             DebugLog.Log("CSV 데이터:" + id);
             string name = row[1].Trim();
             string attribute = row[2].Trim(); //사용하지 않음
@@ -455,18 +480,22 @@ public class CustomerDataManager : MonoBehaviour
         {
             string[] row = data[i].Split(',');
 
+            if (Utility.IsCsvDataEndRow(row))
+                break;
+
+            string id = row.Length == 0 ? string.Empty : row[0].Trim();
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                Debug.LogError("Id값이 이상합니다: " + id);
+                break;
+            }
+
             if (row.Length < 13)
             {
                 DebugLog.LogWarning($"SpecialCustomerData row {i}: 컬럼 수 부족 ({row.Length}/13)");
                 continue;
             }
 
-            string id = row[0].Trim();
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                Debug.LogError("Id값이 이상합니다: " + id);
-                break;
-            }
             DebugLog.Log("CSV 데이터:" + id);
             string name = row[1].Trim();
             string attribute = row[2].Trim(); //사용하지 않음
@@ -528,18 +557,22 @@ public class CustomerDataManager : MonoBehaviour
         {
             string[] row = data[i].Split(',');
 
+            if (Utility.IsCsvDataEndRow(row))
+                break;
+
+            string id = row.Length == 0 ? string.Empty : row[0].Trim();
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                Debug.LogError("Id값이 이상합니다: " + id);
+                break;
+            }
+
             if (row.Length < 12)
             {
                 DebugLog.LogWarning($"GatecrasherCustomerData row {i}: 컬럼 수 부족 ({row.Length}/12)");
                 continue;
             }
 
-            string id = row[0].Trim();
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                Debug.LogError("Id값이 이상합니다: " + id);
-                break;
-            }
             DebugLog.Log("CSV 데이터:" + id);
             string name = row[1].Trim();
             string attribute = row[2].Trim();

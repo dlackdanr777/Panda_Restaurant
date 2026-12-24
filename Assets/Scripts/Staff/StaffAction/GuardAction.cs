@@ -109,6 +109,11 @@ public class GuardAction : IStaffAction
         if (target == null || !target.gameObject.activeInHierarchy || target.IsEndEvent
             || target.VisitFloor != staff.EquipFloorType || target.IsInDisguise) return;
 
+        StartWork(staff, target, speedMul);
+    }
+
+    private void StartWork(Staff staff, GatecrasherCustomer target, float speedMul)
+    {
         _owner = staff;
         _staffLifetime = staff.WorkLifetime;
         _assignedFloor = staff.EquipFloorType;

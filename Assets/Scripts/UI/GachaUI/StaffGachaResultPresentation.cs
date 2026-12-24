@@ -403,16 +403,23 @@ public sealed class StaffGachaPurchaseDisplay
         if (button == null) return;
         bool show = IsVisible && canShow && ((_phase == Phase.Summary && _sequence?.Count == 1) ||
             ((_phase == Phase.Machine || _phase == Phase.Card) && _sequence?.Count == 11));
-        button.gameObject.SetActive(show);
-        button.interactable = show;
+        if (button.gameObject.activeSelf != show) button.gameObject.SetActive(show);
+        if (button.interactable != show) button.interactable = show;
         if (show && button.transform is RectTransform rect)
         {
             GachaMachineParent.AlignResultButton(rect, (RectTransform)_view.transform, _buttonCorners);
         }
-        TextMeshProUGUI label = button.GetComponentInChildren<TextMeshProUGUI>(true);
-        if (label != null) label.text = _phase == Phase.Summary ? "닫기" : "건너뛰기";
-        if (show) button.transform.SetAsLastSibling();
+        if (_labelButton != button) { _labelButton = button; _label = button.GetComponentInChildren<TextMeshProUGUI>(true); }
+        if (_label != null)
+        {
+            string text = _phase == Phase.Summary ? "닫기" : "건너뛰기";
+            if (!string.Equals(_label.text, text)) _label.text = text;
+        }
+        if (show && button.transform.GetSiblingIndex() != button.transform.parent.childCount - 1) button.transform.SetAsLastSibling();
     }
+
+    private Button _labelButton;
+    private TextMeshProUGUI _label;
 
     public void AcknowledgeResult(bool notify = true)
     {

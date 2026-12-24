@@ -93,7 +93,8 @@ public class ChefAction : IStaffAction
             return;
         }
 
-        List<KitchenBurnerData> burnerDataList = _kitchenSystem.GetCookingBurnerDataList(staff.EquipFloorType);
+        using var lease = UnityEngine.Pool.ListPool<KitchenBurnerData>.Get(out var burnerDataList);
+        _kitchenSystem.FillCookingBurners(staff.EquipFloorType, burnerDataList);
         int bowlCount = UserInfo.GetSinkBowlCount(UserInfo.CurrentStage, staff.EquipFloorType);
         if (burnerDataList.Count <= 0 && bowlCount <= 0)
         {
@@ -104,7 +105,7 @@ public class ChefAction : IStaffAction
         _isUsed = true;
         if(!_sink.IsStaffWashing && !UserInfo.GetBowlAddEnabled(UserInfo.CurrentStage, staff.EquipFloorType) && _sink.UseStaff == null)
         {
-            SinkAction(staff, () => UserInfo.GetSinkBowlCount(UserInfo.CurrentStage, staff.EquipFloorType) <= 0);
+            SinkAction(staff, SinkEmpty);
             return;
         }
 
@@ -116,12 +117,7 @@ public class ChefAction : IStaffAction
 
         if (0 < bowlCount && _sink.UseStaff == null)
         {
-            SinkAction(staff, () =>
-            {
-                int bowlCount = UserInfo.GetSinkBowlCount(UserInfo.CurrentStage, staff.EquipFloorType);
-                List<KitchenBurnerData> burnerDataList = _kitchenSystem.GetCookingBurnerDataList(staff.EquipFloorType);
-                return (0 < burnerDataList.Count) || (bowlCount <= 0);
-            });
+            SinkAction(staff, SinkEmptyOrBurnerReady);
 
             return;
         }
@@ -130,6 +126,16 @@ public class ChefAction : IStaffAction
         return;
     }
 
+
+    private bool SinkEmpty() => UserInfo.GetSinkBowlCount(UserInfo.CurrentStage, _staff.EquipFloorType) <= 0;
+
+    private bool SinkEmptyOrBurnerReady()
+    {
+        if (SinkEmpty()) return true;
+        using var lease = UnityEngine.Pool.ListPool<KitchenBurnerData>.Get(out var burners);
+        _kitchenSystem.FillCookingBurners(_staff.EquipFloorType, burners);
+        return burners.Count > 0;
+    }
 
     private void ResetStaffState(Staff staff)
     {
@@ -170,8 +176,10 @@ public class ChefAction : IStaffAction
             ResetStaffState(_staff);
             return;
         }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         Debug.Log(data.KitchenUtensil.transform.position);
         DebugLog.Log(data);
+#endif
 
         if (1 < Mathf.Abs(data.KitchenUtensil.transform.position.y - _staff.transform.position.y) && !_notEqulsFloor)
         {
@@ -318,7 +326,7 @@ public class ChefAction : IStaffAction
                 _time = 0;
                 
                 // Match the full-sink priority used by PerformAction before resuming cooking.
-                SinkAction(_staff, () => UserInfo.GetSinkBowlCount(UserInfo.CurrentStage, _staff.EquipFloorType) <= 0);
+                SinkAction(_staff, SinkEmpty);
                 return;
             } else {
                 ResetStaffState(_staff);

@@ -98,16 +98,17 @@ public class UIRecipeUpgrade : MobileUIView
 
             if (UserInfo.IsScoreValid(_currentData.GetUpgradeMinScore(level)))
             {
-                if (UserInfo.IsMoneyValid(_currentData.GetUpgradePrice(level)))
+                if (!_currentData.TryGetUpgradePrice(level, out int price)) return;
+                if (UserInfo.IsMoneyValid(price))
                 {
                     _upgradeButton.gameObject.SetActive(true);
-                    _upgradeButton.SetText(Utility.ConvertToMoney(_currentData.GetUpgradePrice(level)));
+                    _upgradeButton.SetText(Utility.ConvertToMoney(price));
                     return;
                 }
                 else
                 {
                     _notEnoughMoneyButton.gameObject.SetActive(true);
-                    _notEnoughMoneyButton.SetText(Utility.ConvertToMoney(_currentData.GetUpgradePrice(level)));
+                    _notEnoughMoneyButton.SetText(Utility.ConvertToMoney(price));
                     return;
                 }
             }
@@ -145,14 +146,14 @@ public class UIRecipeUpgrade : MobileUIView
         {
             if (UserInfo.IsScoreValid(_currentData.GetUpgradeMinScore(level)))
             {
-                int price = _currentData.GetUpgradePrice(level);
+                if (!_currentData.TryGetUpgradePrice(level, out int price)) return;
                 if (UserInfo.IsMoneyValid(price))
                 {
                     if (_currentData.MiniGameNeeded)
                     {
                         _miniGameController.StartMiniGame1(_currentData, () =>
                         {                  
-                            UserInfo.AddMoney(-price);
+                            if (!UserInfo.TrySpendGold(price)) return;
                             UserInfo.UpgradeRecipe(_currentData);
                             PopupManager.Instance.ShowDisplayText("레시피 업그레이드를 완료했어요!");
                             SoundManager.Instance.PlayEffectAudio(EffectType.UI, _upgradeSound);
@@ -162,7 +163,7 @@ public class UIRecipeUpgrade : MobileUIView
                     }
                     else
                     {
-                        UserInfo.AddMoney(-price);
+                        if (!UserInfo.TrySpendGold(price)) return;
                         UserInfo.UpgradeRecipe(_currentData);
                         PopupManager.Instance.ShowDisplayText("레시피 업그레이드를 완료했어요!");
                         SoundManager.Instance.PlayEffectAudio(EffectType.UI, _upgradeSound);

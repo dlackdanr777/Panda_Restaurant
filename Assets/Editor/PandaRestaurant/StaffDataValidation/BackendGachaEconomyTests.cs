@@ -294,6 +294,12 @@ public partial class StaffStageMigrationCollectionTests
                     host.Move(RestaurantType.Hall);
                     host.Advance(1f / 30f);
                     Assert.That(host.Habitat.ArrivalPresentationCount, Is.EqualTo(1));
+                    Assert.That(EnhancementFairyAcquisitionEvents.Queue.PendingCount, Is.EqualTo(1));
+                    // A paused birth resumes at its original wall, not at a new camera position.
+                    host.Move(RestaurantType.Kitchen);
+                    host.Advance(1f / 30f);
+                    Assert.That(host.Habitat.ActiveBirthCount, Is.EqualTo(1));
+                    Assert.That(host.Habitat.ArrivalPresentationCount, Is.EqualTo(1));
                     host.RecordBirth();
                     Assert.That(EnhancementFairyAcquisitionEvents.Queue.PendingCount, Is.Zero, "Landing consumes the confirmed birth once");
                     host.Advance(.25f);

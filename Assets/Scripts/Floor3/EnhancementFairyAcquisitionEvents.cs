@@ -14,6 +14,7 @@ public sealed class EnhancementFairyArrivalQueue
     private readonly HashSet<string> _voicePresented = new HashSet<string>(StringComparer.Ordinal);
     public int PendingCount => _pendingItems.Count;
     public IEnumerable<string> PendingItems => _pendingOrder;
+    internal IReadOnlyList<string> PendingItemsInOrder => _pendingOrder;
     public string FirstPending => _pendingOrder.Count == 0 ? null : _pendingOrder[0];
 
     public bool Confirm(string transactionId, string itemId)

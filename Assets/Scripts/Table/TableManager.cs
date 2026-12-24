@@ -4,6 +4,7 @@ using Muks.WeightedRandom;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -23,6 +24,9 @@ public struct ManagerCustomerGuideDiagnostic
 
 public partial class TableManager : MonoBehaviour
 {
+    private static readonly ProfilerMarker UpdateTableMarker =
+        new ProfilerMarker("Restaurant.TableManager.UpdateTable");
+
     public event Action OnTableUpdateHandler;
 
     private object _executionIdentity;
@@ -157,8 +161,6 @@ public partial class TableManager : MonoBehaviour
     {
         if (!TrySelectManagerGuideTable(manager, source, out TableData table))
             return false;
-        if (_customerController.IsEmpty())
-            return CompleteManagerGuideDiagnostic("NoWaitingCustomer");
         NormalCustomer customer = _customerController.GetFirstCustomer();
         if (customer == null)
             return CompleteManagerGuideDiagnostic("NoWaitingCustomer");
@@ -424,10 +426,9 @@ public partial class TableManager : MonoBehaviour
     private bool OnCustomerGuide(NormalCustomer customer, TableData data, int sitPos = -1)
     {
         if (data == null || data.CurrentUse != null || data.CurrentCustomer != null
-            || data.TableState != ETableState.Empty || _executionIdentity == null
-            || _customerController.IsEmpty() || !ReferenceEquals(_customerController.GetFirstCustomer(), customer)
-            || _customerController.FirstReadyParty == null) return false;
+            || data.TableState != ETableState.Empty || _executionIdentity == null) return false;
         CustomerVisitParty party = _customerController.FirstReadyParty;
+        if (party == null || !ReferenceEquals(party.Members[0].Customer, customer)) return false;
         CustomerVisitMember member = party.Members[0];
         if (!party.IsActive || party.CurrentUse != null || data.ChairTrs == null || data.ChairTrs.Length < party.Members.Count
             || data.ChairTrs[0] == null || (party.Members.Count == 2 && (data.ChairTrs[1] == null || data.ChairTrs[0] == data.ChairTrs[1]))) return false;
@@ -1020,6 +1021,7 @@ public partial class TableManager : MonoBehaviour
 
     public void UpdateTable()
     {
+        using var marker = UpdateTableMarker.Auto();
         OnTableUpdateHandler?.Invoke();
         if (_customerController.IsEmpty())
         {
@@ -1194,12 +1196,12 @@ public KitchenBurnerData GetMinDistanceBurner(Vector3 startPos, List<KitchenBurn
     private T GetMinDistanceObject<T>(
         RestaurantType restaurantType,
         Vector3 startPos,
-        IEnumerable<T> objects,
+        List<T> objects,
         Func<T, Vector3> positionGetter,
         Func<T, bool> validationCheck = null,
         float doorThreshold = 0.5f) where T : class
     {
-        Vector3 targetDoorPos = GetDoorPos(restaurantType, startPos);
+        float? targetDoorY = null;
         T minEqualObject = null;
         T minNotEqualObject = null;
 
@@ -1212,20 +1214,22 @@ public KitchenBurnerData GetMinDistanceBurner(Vector3 startPos, List<KitchenBurn
             if (validationCheck != null && !validationCheck(obj))
                 continue;
 
+            if (!targetDoorY.HasValue)
+                targetDoorY = GetDoorPos(restaurantType, startPos).y;
             Vector3 objPosition = positionGetter(obj);
             Vector3 doorPos = GetDoorPos(restaurantType, objPosition);
-            float doorDistance = Mathf.Abs(targetDoorPos.y - doorPos.y);
-            float startDistance = Vector3.Distance(objPosition, startPos);
+            float doorDistance = Mathf.Abs(targetDoorY.Value - doorPos.y);
 
             if (doorDistance <= doorThreshold)
             {
+                float startDistance = Vector3.Distance(objPosition, startPos);
                 if (startDistance < minEqualDist)
                 {
                     minEqualDist = startDistance;
                     minEqualObject = obj;
                 }
             }
-            else
+            else if (minEqualObject == null)
             {
                 float objDoorDistance = Vector3.Distance(objPosition, doorPos);
                 if (objDoorDistance < minNotEqualDist)

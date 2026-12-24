@@ -77,22 +77,11 @@ public sealed class ThirdFloorFairyHouse : MonoBehaviour
         _habitat = floor.GetComponent<EnhancementFairyHabitat>();
         // Floor3Controller.Start owns runtime initialization. Waiting for it avoids
         // accessing account/singleton state here and keeps item-card taps first.
-        if (_habitat == null || _habitat.Settings == null) return;
-        if (_cameraController == null)
-        {
-            foreach (var root in gameObject.scene.GetRootGameObjects())
-            {
-                foreach (var candidate in root.GetComponentsInChildren<CameraController>(true))
-                {
-                    if (!candidate.isActiveAndEnabled) continue;
-                    _cameraController = candidate;
-                    break;
-                }
-                if (_cameraController != null) break;
-            }
-        }
-        if (_cameraController == null || _cameraController.gameObject.scene != gameObject.scene) return;
-        _worldCamera = _cameraController.GetComponent<Camera>();
+        if (_habitat == null || _habitat.Settings == null || !_habitat.EnsureFurnitureCamera()) return;
+        if (_cameraController == null || _cameraController.gameObject.scene != gameObject.scene)
+            _cameraController = _habitat.FurnitureInputCamera;
+        _worldCamera = _cameraController == _habitat.FurnitureInputCamera
+            ? _habitat.FurnitureWorldCamera : _cameraController.GetComponent<Camera>();
         if (_worldCamera == null) return;
         _runtimeBound = true;
         RegisterAndSubscribe();
@@ -270,9 +259,9 @@ public sealed class ThirdFloorFairyHouse : MonoBehaviour
     private void RestoreRestPose()
     {
         if (!_hasRestPose || _visual == null) return;
-        _visual.localPosition = _restPosition;
-        _visual.localScale = _restScale;
-        _visual.localRotation = _restRotation;
+        if (!_visual.localPosition.Equals(_restPosition)) _visual.localPosition = _restPosition;
+        if (!_visual.localScale.Equals(_restScale)) _visual.localScale = _restScale;
+        if (!_visual.localRotation.Equals(_restRotation)) _visual.localRotation = _restRotation;
     }
 
     private void ResetSequence()

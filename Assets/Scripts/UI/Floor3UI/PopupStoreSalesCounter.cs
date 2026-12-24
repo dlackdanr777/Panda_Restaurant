@@ -104,11 +104,10 @@ public sealed class PopupStoreSalesCounter : MonoBehaviour
         if (_editorInputBound && (material == null || !_editorMaterialAllowed(material))) return false;
         if (_packingLocked || !isActiveAndEnabled || !IsReady || material == null || _materials.Count >= Capacity)
             return false;
-        if (!_catalog.TryGetMaterials(material.Kind, out var approved, out _)) return false;
-        bool registered = false;
-        foreach (var entry in approved)
-            if (ReferenceEquals(entry, material)) { registered = true; break; }
-        return registered;
+        if (!_catalog.TryGetSortedMaterials(material.Kind, out var approved, out _)) return false;
+        for (int i = 0; i < approved.Count; i++)
+            if (ReferenceEquals(approved[i], material)) return true;
+        return false;
     }
 
     public bool TryAdd(PopupStoreMaterialEntry material)

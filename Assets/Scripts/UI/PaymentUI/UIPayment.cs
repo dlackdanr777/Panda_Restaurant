@@ -121,12 +121,11 @@ public class UIPayment : MobileUIView
             }
             else
             {
-                if (!UserInfo.TrySpendDia(price, out string error))
+                if (!UserInfo.TryBuyGold(price, value, out string error))
                 {
                     ShowPurchaseRejected(error);
                     return;
                 }
-                UserInfo.AddMoney(value);
             }
         }
         CompleteGoldPurchasePresentationAndSave(moneyType, value, price);
@@ -146,14 +145,9 @@ public class UIPayment : MobileUIView
         }
     }
 
-    public void AddDia(int dia)
+    public void PresentDiaPurchase(int dia)
     {
-        UserInfo.AddDia(dia);
-        GameManager.Instance.SaveGameData();
-        PaymentInfo.AddPaymentData($"MoenyType: {MoneyType.Dia} | Value: {dia}");
-        PaymentInfo.SavePaymentData();
-
-        StartDiaAnime(dia / 10);
+        if (isActiveAndEnabled) StartDiaAnime(dia / 10);
     }
 
     public void ShowGoldUI()

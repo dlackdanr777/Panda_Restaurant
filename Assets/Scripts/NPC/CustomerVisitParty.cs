@@ -90,8 +90,11 @@ public sealed class CustomerVisitParty
             || !ReferenceEquals(_backend, BackendManager.ExistingInstance)
             || (!ReferenceEquals(_backend, null) && (_backend == null || _accountQuery == null
                 || !_backend.IsCurrentGameDataQuery(_accountQuery)))) return false;
-        foreach (var member in Members)
+        for (int i = 0; i < Members.Count; i++)
+        {
+            var member = Members[i];
             if (!_departed.Contains(member) && !member.IsVisitCurrent) return false;
+        }
         return true;
     }
 

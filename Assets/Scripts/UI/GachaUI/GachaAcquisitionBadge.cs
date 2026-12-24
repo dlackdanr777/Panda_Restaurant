@@ -8,6 +8,7 @@ public sealed class GachaAcquisitionBadge : MonoBehaviour
 {
     private RectTransform _rect;
     private RectTransform _frame;
+    private TextMeshProUGUI _label;
     private float _started;
     public bool IsNew { get; private set; }
 
@@ -48,15 +49,18 @@ public sealed class GachaAcquisitionBadge : MonoBehaviour
         badge._rect.anchorMin = badge._rect.anchorMax = Vector2.one;
         badge._rect.pivot = new Vector2(.5f, .5f);
         badge._frame = frame;
-        badge._rect.sizeDelta = frame == null ? new Vector2(116, 50) : new Vector2(80, 34);
-        badge.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = frame == null ? 30 : 22;
+        Vector2 size = frame == null ? new Vector2(116, 50) : new Vector2(80, 34);
+        if (badge._rect.sizeDelta != size) badge._rect.sizeDelta = size;
+        if (badge._label == null) badge._label = badge.GetComponentInChildren<TextMeshProUGUI>(true);
+        float fontSize = frame == null ? 30 : 22;
+        if (badge._label.fontSize != fontSize) badge._label.fontSize = fontSize;
         badge.PositionOverFrame();
         badge.IsNew = isNew;
         badge._started = Time.unscaledTime;
         badge._rect.localScale = Vector3.one;
         badge.enabled = isNew;
-        badge.gameObject.SetActive(isNew);
-        badge.transform.SetAsLastSibling();
+        if (badge.gameObject.activeSelf != isNew) badge.gameObject.SetActive(isNew);
+        if (badge.transform.GetSiblingIndex() != card.childCount - 1 && badge.transform.parent == card) badge.transform.SetAsLastSibling();
         return badge;
     }
 
@@ -93,17 +97,25 @@ public static class GachaCardHaloPolicy
         Set(specialFrame, HasHalo(rank));
     }
 
+    private static readonly System.Collections.Generic.List<RotationGameObject> RotationBuffer = new System.Collections.Generic.List<RotationGameObject>(4);
+    private static readonly System.Collections.Generic.List<TweenData> TweenBuffer = new System.Collections.Generic.List<TweenData>(4);
+
     private static void Set(Image frame, bool active)
     {
         if (frame == null) return;
-        foreach (RotationGameObject rotation in frame.GetComponentsInChildren<RotationGameObject>(true))
+        frame.GetComponentsInChildren(true, RotationBuffer);
+        for (int i = 0; i < RotationBuffer.Count; i++)
         {
+            RotationGameObject rotation = RotationBuffer[i];
             rotation.Stop();
-            foreach (TweenData tween in rotation.GetComponents<TweenData>()) tween.Clear();
+            rotation.GetComponents(TweenBuffer);
+            for (int t = 0; t < TweenBuffer.Count; t++) TweenBuffer[t].Clear();
             rotation.transform.localRotation = Quaternion.identity;
             rotation.enabled = active;
             rotation.gameObject.SetActive(active);
             if (active) rotation.Play();
         }
+        RotationBuffer.Clear();
+        TweenBuffer.Clear();
     }
 }

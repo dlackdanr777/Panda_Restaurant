@@ -12,29 +12,45 @@ public class UIStatus : MonoBehaviour
     [SerializeField] private UIStatusSlot _slotPrefab;
 
     private List<UIStatusSlot> _slots = new List<UIStatusSlot>();
+    private bool _initialized;
 
 
     public void Init()
     {
+        if (_initialized) return;
+        using var sample = new BookSample("Status.Init");
         _statusPreview.Init();
         for (int i = 0; i < (int)UpgradeType.Length; ++i)
         {
             UpgradeType upgradeType = (UpgradeType)i;
-            UIStatusSlot slot = Instantiate(_slotPrefab, _slotParent);
+            UIStatusSlot slot;
+            using (new BookSample("Status.Instantiate")) slot = Instantiate(_slotPrefab, _slotParent);
             slot.Init(OnButtonClicked);
-            slot.SetData(upgradeType);
+            using (new BookSample("Status.SetData")) slot.SetData(upgradeType);
 
             _slots.Add(slot);
         }
+        _initialized = true;
+    }
+
+    internal void PrepareTab()
+    {
+        if (!_initialized) Init();
+        else RefreshSlots();
     }
 
 
     public void UpdateUI()
     {
         _statusPreview.UpdateUI();
+        RefreshSlots();
+    }
+
+    private void RefreshSlots()
+    {
         for (int i = 0, cnt = _slots.Count; i < cnt; ++i)
         {
-            _slots[i].UpdateUI();
+            using (new BookSample("Status.UpdateUI")) _slots[i].UpdateUI();
         }
     }
 

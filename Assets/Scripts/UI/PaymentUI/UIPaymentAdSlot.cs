@@ -23,7 +23,7 @@ public class UIPaymentAdSlot : MonoBehaviour
         string valueText = DiamondRewardAmount.ToString();
         if (_moneyType == MoneyType.Gold)
         {
-            long hourMoney = GameManager.Instance.AddScore <= 200 ? 2000 : GameManager.Instance.TipPerMinute * 50;
+            long hourMoney = GameManager.Instance.AddScore <= 200 ? 2000 : GameManager.Instance.TipPerMinute * 50L;
             valueText = Utility.ConvertToMoney(hourMoney);
         }
         _valueText.SetText(valueText);
@@ -66,10 +66,10 @@ public class UIPaymentAdSlot : MonoBehaviour
     {
         if(_moneyType == MoneyType.Gold)
         {
+            long hourMoney = GameManager.Instance.AddScore <= 200 ? 2000 : GameManager.Instance.TipPerMinute * 50L;
+            if (!UserInfo.TryGrantCurrency(MoneyType.Gold, hourMoney)) return;
             UserInfo.AddDailyAdGoldRewardCount();
-            long hourMoney = GameManager.Instance.AddScore <= 200 ? 2000 :  GameManager.Instance.TipPerMinute * 50; // 50 minutes worth of tips
-            UserInfo.AddMoney(hourMoney);
-            _uIPayment.StartCoinAnime((int)hourMoney / 10000);
+            _uIPayment.StartCoinAnime((int)(hourMoney / 10000));
         }
 
         else if(_moneyType == MoneyType.Dia)
@@ -77,8 +77,8 @@ public class UIPaymentAdSlot : MonoBehaviour
             if (!_diamondRewardPending || UserInfo.DailyAdDiaRewardCount >= ConstValue.DAILY_AD_DIA_REWARD_COUNT) return;
             // Close can arrive before Rewarded. Only failure or the first reward consumes this latch.
             _diamondRewardPending = false;
+            if (!UserInfo.TryGrantCurrency(MoneyType.Dia, DiamondRewardAmount)) return;
             UserInfo.AddDailyAdDiaRewardCount();
-            UserInfo.AddDia(DiamondRewardAmount);
             CompleteDiamondReward(DiamondRewardAmount);
             Show();
             return;

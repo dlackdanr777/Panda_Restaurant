@@ -162,7 +162,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
         UpdateUIOptimized();
     }
 
-    // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½È­ï¿½ï¿½ UpdateUI (ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½)
+    // ´ëÆø ÃÖÀûÈ­µÈ UpdateUI (Á¤·Ä ¾øÀÌ ±âÁ¸ ¼ø¼­´ë·Î)
     private void UpdateUIOptimized()
     {
         if (_foodDataList == null || _foodDataList.Count == 0)
@@ -173,7 +173,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
 
         int dataCount = _foodDataList.Count;
         
-        // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Æ® ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½
+        // ±âÁ¸ ¸®½ºÆ® ¼ø¼­´ë·Î ½½·Ô Ã³¸®
         for (int i = 0; i < dataCount; i++)
         {
             var data = _foodDataList[i];
@@ -195,14 +195,14 @@ public class UIRecipeTab : UIRestaurantAdminTab
 
     private void ProcessBuyableSlot(FoodData data, UIRestaurantAdminFoodTypeSlot slot)
     {
-        // ï¿½ï¿½ï¿½ï¿½ Ã¼Å©
+        // ÆòÆÇ Ã¼Å©
         if (!UserInfo.IsScoreValid(data))
         {
             slot.SetLowReputation(data.ThumbnailSprite, data.Name, data.BuyScore.ToString());
             return;
         }
 
-        // ï¿½Ê¿ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Ã¼Å©
+        // ÇÊ¿ä ¾ÆÀÌÅÛ Ã¼Å©
         if (!string.IsNullOrWhiteSpace(data.NeedItem))
         {
             if (!UserInfo.IsGiveGachaItem(data.NeedItem))
@@ -216,8 +216,8 @@ public class UIRecipeTab : UIRestaurantAdminTab
             return;
         }
 
-        // ï¿½ï¿½ï¿½ï¿½ Ã¼Å© ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
-        string priceText = data.BuyPrice <= 0 ? "ï¿½ï¿½ï¿½ï¿½" : Utility.ConvertToMoney(data.BuyPrice);
+        // °¡°Ý Ã¼Å© ¹× ½½·Ô ¼³Á¤
+        string priceText = data.BuyPrice <= 0 ? "¹«·á" : Utility.ConvertToMoney(data.BuyPrice);
 
         switch (data.MoneyType)
         {
@@ -243,7 +243,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
 
     public override void SetNotAttention()
     {
-        // ï¿½Ê¿ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+        // ÇÊ¿ä½Ã ±¸Çö
     }
 
     private bool _buyInProgress;
@@ -263,25 +263,25 @@ public class UIRecipeTab : UIRestaurantAdminTab
             || !FoodDataManager.Instance.GetFoodDataList().Contains(data)) return;
         if (UserInfo.IsGiveRecipe(data.Id))
         {
-            ShowPurchaseRejected("ï¿½Ù½ï¿½ ï¿½Ãµï¿½ï¿½ï¿½ ï¿½Ö¼ï¿½ï¿½ï¿½.");
+            ShowPurchaseRejected("´Ù½Ã ½ÃµµÇØ ÁÖ¼¼¿ä.");
             return;
         }
 
         if (!UserInfo.IsScoreValid(data))
         {
-            ShowPurchaseRejected("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½...");
+            ShowPurchaseRejected("ÆòÁ¡ÀÌ ºÎÁ·ÇÕ´Ï´Ù...");
             return;
         }
 
         if (data.MoneyType == MoneyType.Gold && !UserInfo.IsMoneyValid(data))
         {
-            ShowPurchaseRejected("ï¿½ï¿½å°¡ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½...");
+            ShowPurchaseRejected("°ñµå°¡ ºÎÁ·ÇÕ´Ï´Ù...");
             return;
         }
 
         if (data.MoneyType == MoneyType.Dia && !UserInfo.IsDiaValid(data))
         {
-            ShowPurchaseRejected("ï¿½ï¿½ï¿½Ì¾Æ°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½...");
+            ShowPurchaseRejected("´ÙÀÌ¾Æ°¡ ºÎÁ·ÇÕ´Ï´Ù...");
             return;
         }
 
@@ -291,9 +291,9 @@ public class UIRecipeTab : UIRestaurantAdminTab
         if (data.MoneyType == MoneyType.Gold)
         {
 #if PANDA_QA_PLAYER && !UNITY_EDITOR
-            AP01PlayerGoldLedger.AddObservedMoney(-data.BuyPrice, "RECIPE_PURCHASE", data.Id, qaRecipeTransaction);
+            if (!AP01PlayerGoldLedger.TrySpendObservedGold(data.BuyPrice, "RECIPE_PURCHASE", data.Id, qaRecipeTransaction)) return;
 #else
-            UserInfo.AddMoney(-data.BuyPrice);
+            if (!UserInfo.TrySpendGold(data.BuyPrice)) { ShowPurchaseRejected("°ñµå°¡ ºÎÁ·ÇÏ°Å³ª °¡°ÝÀÌ ¿Ã¹Ù¸£Áö ¾Ê½À´Ï´Ù."); return; }
 #endif
         }
         else if (data.MoneyType == MoneyType.Dia)
@@ -317,7 +317,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
 
     protected virtual void CompletePurchasePresentation()
     {
-        PopupManager.Instance.ShowDisplayText("ï¿½ï¿½ï¿½Î¿ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ç¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½!");
+        PopupManager.Instance.ShowDisplayText("»õ·Î¿î ·¹½ÃÇÇ¸¦ ¹è¿ü¾î¿ä!");
         OnBuyEvent?.Invoke();
     }
 
@@ -513,7 +513,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
         UpdateUIOptimized();
     }
 
-    // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½È­ï¿½ï¿½ UpdateUI (ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½)
+    // ´ëÆø ÃÖÀûÈ­µÈ UpdateUI (Á¤·Ä ¾øÀÌ ±âÁ¸ ¼ø¼­´ë·Î)
     private void UpdateUIOptimized()
     {
         if (_foodDataList == null || _foodDataList.Count == 0)
@@ -524,7 +524,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
 
         int dataCount = _foodDataList.Count;
         
-        // ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½Æ® ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ Ã³ï¿½ï¿½
+        // ±âÁ¸ ¸®½ºÆ® ¼ø¼­´ë·Î ½½·Ô Ã³¸®
         for (int i = 0; i < dataCount; i++)
         {
             var data = _foodDataList[i];
@@ -546,14 +546,14 @@ public class UIRecipeTab : UIRestaurantAdminTab
 
     private void ProcessBuyableSlot(FoodData data, UIRestaurantAdminFoodTypeSlot slot)
     {
-        // ï¿½ï¿½ï¿½ï¿½ Ã¼Å©
+        // ÆòÆÇ Ã¼Å©
         if (!UserInfo.IsScoreValid(data))
         {
             slot.SetLowReputation(data.ThumbnailSprite, data.Name, data.BuyScore.ToString());
             return;
         }
 
-        // ï¿½Ê¿ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Ã¼Å©
+        // ÇÊ¿ä ¾ÆÀÌÅÛ Ã¼Å©
         if (!string.IsNullOrWhiteSpace(data.NeedItem))
         {
             if (!UserInfo.IsGiveGachaItem(data.NeedItem))
@@ -567,8 +567,8 @@ public class UIRecipeTab : UIRestaurantAdminTab
             return;
         }
 
-        // ï¿½ï¿½ï¿½ï¿½ Ã¼Å© ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
-        string priceText = data.BuyPrice <= 0 ? "ï¿½ï¿½ï¿½ï¿½" : Utility.ConvertToMoney(data.BuyPrice);
+        // °¡°Ý Ã¼Å© ¹× ½½·Ô ¼³Á¤
+        string priceText = data.BuyPrice <= 0 ? "¹«·á" : Utility.ConvertToMoney(data.BuyPrice);
 
         switch (data.MoneyType)
         {
@@ -594,7 +594,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
 
     public override void SetNotAttention()
     {
-        // ï¿½Ê¿ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½
+        // ÇÊ¿ä½Ã ±¸Çö
     }
 
     private bool _buyInProgress;
@@ -614,30 +614,32 @@ public class UIRecipeTab : UIRestaurantAdminTab
             || !FoodDataManager.Instance.GetFoodDataList().Contains(data)) return;
         if (UserInfo.IsGiveRecipe(data.Id))
         {
-            ShowPurchaseRejected("ï¿½Ù½ï¿½ ï¿½Ãµï¿½ï¿½ï¿½ ï¿½Ö¼ï¿½ï¿½ï¿½.");
+            ShowPurchaseRejected("´Ù½Ã ½ÃµµÇØ ÁÖ¼¼¿ä.");
             return;
         }
 
         if (!UserInfo.IsScoreValid(data))
         {
-            ShowPurchaseRejected("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½...");
+            ShowPurchaseRejected("ÆòÁ¡ÀÌ ºÎÁ·ÇÕ´Ï´Ù...");
             return;
         }
 
         if (data.MoneyType == MoneyType.Gold && !UserInfo.IsMoneyValid(data))
         {
-            ShowPurchaseRejected("ï¿½ï¿½å°¡ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½...");
+            ShowPurchaseRejected("°ñµå°¡ ºÎÁ·ÇÕ´Ï´Ù...");
             return;
         }
 
         if (data.MoneyType == MoneyType.Dia && !UserInfo.IsDiaValid(data))
         {
-            ShowPurchaseRejected("ï¿½ï¿½ï¿½Ì¾Æ°ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Õ´Ï´ï¿½...");
+            ShowPurchaseRejected("´ÙÀÌ¾Æ°¡ ºÎÁ·ÇÕ´Ï´Ù...");
             return;
         }
 
         if (data.MoneyType == MoneyType.Gold)
-            UserInfo.AddMoney(-data.BuyPrice);
+        {
+            if (!UserInfo.TrySpendGold(data.BuyPrice)) { ShowPurchaseRejected("°ñµå°¡ ºÎÁ·ÇÏ°Å³ª °¡°ÝÀÌ ¿Ã¹Ù¸£Áö ¾Ê½À´Ï´Ù."); return; }
+        }
         else if (data.MoneyType == MoneyType.Dia)
         {
             if (!UserInfo.TrySpendDia(data.BuyPrice, out string error))
@@ -655,7 +657,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
 
     protected virtual void CompletePurchasePresentation()
     {
-        PopupManager.Instance.ShowDisplayText("ï¿½ï¿½ï¿½Î¿ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ç¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½!");
+        PopupManager.Instance.ShowDisplayText("»õ·Î¿î ·¹½ÃÇÇ¸¦ ¹è¿ü¾î¿ä!");
         OnBuyEvent?.Invoke();
     }
 

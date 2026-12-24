@@ -1,6 +1,4 @@
-using Unity.VisualScripting;
 using UnityEngine;
-using System;
 using System.Collections;
 
 public class UIParticleEffect : MonoBehaviour
@@ -9,8 +7,10 @@ public class UIParticleEffect : MonoBehaviour
     [SerializeField] private UIEffectType _type;
     public UIEffectType Type => _type;
 
-    private IEnumerator _ienumerator;
-    private Coroutine _coroutine;
+    private ObjectPoolManager _pool;
+    private Coroutine _hideCoroutine;
+    private int _playVersion;
+    private bool _rented;
 
 #if UNITY_EDITOR
     private bool _apOwned, _apLeaseBound;
@@ -18,13 +18,13 @@ public class UIParticleEffect : MonoBehaviour
     private Coroutine _apRoutine;
     internal void ApBindOwnership()
     {
-        if (_particleSystem == null) throw new InvalidOperationException("AP UI effect particle system is missing.");
+        if (_particleSystem == null) throw new System.InvalidOperationException("AP UI effect particle system is missing.");
         _apOwned = true;
     }
     internal void ApBindLease(ObjectPoolManager.ApLeaseToken lease)
     {
         if (!_apOwned || _apLeaseBound || !ObjectPoolManager.IsApLeaseCurrent(this, lease))
-            throw new InvalidOperationException("AP UI effect lease is unavailable.");
+            throw new System.InvalidOperationException("AP UI effect lease is unavailable.");
         _apLease = lease; _apLeaseBound = true;
     }
     internal void ApSuspend()
@@ -43,11 +43,34 @@ public class UIParticleEffect : MonoBehaviour
     }
 #endif
 
-    [Obsolete]
-    public void Init(UIEffectType type)
+    internal void Init(ObjectPoolManager pool)
     {
-        _ienumerator = StartHide(_particleSystem.duration);
-        _type = type;
+        _pool = pool;
+        foreach (ParticleSystem particle in _particleSystem.GetComponentsInChildren<ParticleSystem>(true))
+        {
+            ParticleSystem.MainModule main = particle.main;
+            main.playOnAwake = false;
+        }
+    }
+
+    internal void Rent(Vector3 pos, Quaternion rot)
+    {
+        transform.SetPositionAndRotation(pos, rot);
+        enabled = true;
+        _rented = true;
+        gameObject.SetActive(true);
+        if (!isActiveAndEnabled)
+            _pool.DespawnUIEffect(_type, this);
+    }
+
+    internal bool TryReturn(ObjectPoolManager pool)
+    {
+        if (!_rented || _pool != pool)
+            return false;
+
+        _rented = false;
+        StopPlayback();
+        return true;
     }
 
     private void OnEnable()
@@ -60,11 +83,12 @@ public class UIParticleEffect : MonoBehaviour
             return;
         }
 #endif
-        if (_coroutine != null)
-            StopCoroutine(_coroutine);
+        if (!_rented)
+            return;
 
-        if (_ienumerator != null)
-            StartCoroutine(_ienumerator);
+        _particleSystem.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        _particleSystem.Play(true);
+        _hideCoroutine = StartCoroutine(StartHide(_playVersion));
     }
 
     private void OnDisable()
@@ -76,20 +100,45 @@ public class UIParticleEffect : MonoBehaviour
             return;
         }
 #endif
-        if(_coroutine != null)
-            StopCoroutine(_coroutine);
+        if (!_rented)
+            return;
 
-        ObjectPoolManager.Instance.DespawnUIEffect(_type, this);
+        if (_pool)
+            _pool.OnUIEffectDisabled(this);
+        else
+            TryReturn(_pool);
     }
 
-    private IEnumerator StartHide(float duration)
+    private void OnDestroy()
     {
-        _particleSystem.Play();
-        yield return YieldCache.WaitForSeconds(duration);
-        gameObject.SetActive(false);
-        ObjectPoolManager.Instance.DespawnUIEffect(_type, this);
+        StopPlayback();
     }
 
+    private void StopPlayback()
+    {
+        ++_playVersion;
+        if (_hideCoroutine != null)
+        {
+            StopCoroutine(_hideCoroutine);
+            _hideCoroutine = null;
+        }
 
-    
+        if (_particleSystem)
+            _particleSystem.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+    }
+
+    private IEnumerator StartHide(int playVersion)
+    {
+        do
+        {
+            yield return null;
+            if (!_rented || playVersion != _playVersion)
+                yield break;
+        }
+        while (_particleSystem.IsAlive(true));
+
+        _hideCoroutine = null;
+        if (_pool)
+            _pool.DespawnUIEffect(_type, this);
+    }
 }

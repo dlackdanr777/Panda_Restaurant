@@ -85,19 +85,20 @@ public sealed class GachaResultCardPopup : IDisposable
     private void Show()
     {
         _root.SetActive(true);
-        Canvas.ForceUpdateCanvases();
         BringToFront();
     }
 
     public void BringToFront()
     {
         if (!IsOpen) return;
-        _root.transform.SetAsLastSibling();
-        Vector2 viewport = ((RectTransform)_root.transform).rect.size;
+        Transform rootTransform = _root.transform;
+        if (rootTransform.GetSiblingIndex() != rootTransform.parent.childCount - 1) rootTransform.SetAsLastSibling();
+        Vector2 viewport = ((RectTransform)rootTransform).rect.size;
         Vector2 size = _content.rect.size;
         float scale = Mathf.Min(viewport.x * 0.85f / Mathf.Max(1f, size.x), viewport.y * 0.85f / Mathf.Max(1f, size.y));
-        _content.localScale = Vector3.one * Mathf.Max(0.01f, scale);
-        _content.anchoredPosition = Vector2.zero;
+        Vector3 target = Vector3.one * Mathf.Max(0.01f, scale);
+        if (_content.localScale != target) _content.localScale = target;
+        if (_content.anchoredPosition != Vector2.zero) _content.anchoredPosition = Vector2.zero;
     }
 
     private void OnBackgroundClicked()

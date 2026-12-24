@@ -89,6 +89,27 @@ public sealed class PopupStoreUnorderedPackingTests
             "Strict snapshot comparison must not adopt unordered fulfilment semantics.");
     }
 
+    [Test]
+    public void ThreeConcurrentOrdersPackOneRecipientAndRejectReentry()
+    {
+        using (var h = new Host(ThreeIdentical(), true))
+        {
+            h.SetRemaining(0, 9); h.SetRemaining(1, 4); h.SetRemaining(2, 7);
+            h.Fill("RIBBON_YELLOW", "BOX_PINK", "STAFF01");
+            var before = h.Display.QueryExactMatches(h.Counter);
+            Assert.That(before.Candidates.Count, Is.EqualTo(3));
+            PopupStorePackingStatus nested = PopupStorePackingStatus.None;
+            h.Packing.SucceededCommitted += _ => nested = h.Packing.TryPack().Status;
+            var result = h.Packing.TryPack();
+            Assert.That(result.Success, Is.True);
+            Assert.That(result.Receipt.SlotIndex, Is.EqualTo(1));
+            Assert.That(nested, Is.EqualTo(PopupStorePackingStatus.Busy));
+            Assert.That(h.Orders.Count(order => order.IsPacked), Is.EqualTo(1));
+            Assert.That(h.Counter.Count, Is.Zero);
+            Assert.That(before.Candidates.Count, Is.EqualTo(3));
+        }
+    }
+
     [TestCase(0)]
     [TestCase(1)]
     [TestCase(2)]

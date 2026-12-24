@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Globalization;
 using System.Linq;
 using UnityEngine;
 
@@ -72,13 +71,27 @@ public sealed class PopupStoreMaterialCatalog : ScriptableObject
         error = null;
         if ((uint)kind > (uint)PopupStoreMaterialKind.Ribbon)
         { error = "Unknown material list category."; return false; }
-        if (!IsCacheCurrent())
-        {
-            _sortedByKind = null;
-            if (!TryValidate(out error)) return false;
-            RebuildCache();
-        }
+        if (!EnsureCache(out error)) return false;
         materials = _sortedByKind[(int)kind];
+        return true;
+    }
+
+    internal bool TryGetRegisteredKinds(out IReadOnlyDictionary<string, PopupStoreMaterialKind> registered)
+    {
+        registered = null;
+        if (!EnsureCache(out _)) return false;
+        registered = _registeredKinds;
+        return true;
+    }
+
+    private bool EnsureCache(out string error)
+    {
+        error = null;
+        if (IsCacheCurrent()) return true;
+        _sortedByKind = null;
+        _registeredKinds = null;
+        if (!TryValidate(out error)) return false;
+        RebuildCache();
         return true;
     }
 
@@ -89,6 +102,7 @@ public sealed class PopupStoreMaterialCatalog : ScriptableObject
     private Sprite[] _cachedSprites;
     private int[] _cachedKinds, _cachedOrders;
     private ReadOnlyCollection<PopupStoreMaterialEntry>[] _sortedByKind;
+    private ReadOnlyDictionary<string, PopupStoreMaterialKind> _registeredKinds;
 
     private bool IsCacheCurrent()
     {
@@ -115,6 +129,7 @@ public sealed class PopupStoreMaterialCatalog : ScriptableObject
         _cachedSprites = new Sprite[count];
         _cachedKinds = new int[count];
         _cachedOrders = new int[count];
+        var registered = new Dictionary<string, PopupStoreMaterialKind>(count, StringComparer.Ordinal);
         for (int i = 0; i < count; i++)
         {
             var entry = _entries[i];
@@ -122,6 +137,7 @@ public sealed class PopupStoreMaterialCatalog : ScriptableObject
             _cachedSprites[i] = entry.Sprite;
             _cachedKinds[i] = (int)entry.Kind;
             _cachedOrders[i] = entry.DisplayOrder;
+            registered.Add(entry.Id, entry.Kind);
         }
         var lists = new ReadOnlyCollection<PopupStoreMaterialEntry>[3];
         for (int k = 0; k < lists.Length; k++)
@@ -130,6 +146,7 @@ public sealed class PopupStoreMaterialCatalog : ScriptableObject
             lists[k] = Array.AsReadOnly(_entries.Where(entry => entry.Kind == kind)
                 .OrderBy(entry => entry.DisplayOrder).ThenBy(entry => entry.Id, StringComparer.Ordinal).ToArray());
         }
+        _registeredKinds = new ReadOnlyDictionary<string, PopupStoreMaterialKind>(registered);
         _sortedByKind = lists;
     }
 
@@ -140,8 +157,9 @@ public sealed class PopupStoreMaterialCatalog : ScriptableObject
         {
             case PopupStoreMaterialKind.Plush:
                 return id.Length == 7 && id.StartsWith("STAFF", StringComparison.Ordinal)
-                    && int.TryParse(id.Substring(5), NumberStyles.None, CultureInfo.InvariantCulture, out int number)
-                    && number >= 1 && number <= 32;
+                    && id[5] >= '0' && id[5] <= '9' && id[6] >= '0' && id[6] <= '9'
+                    && (id[5] - '0') * 10 + (id[6] - '0') >= 1
+                    && (id[5] - '0') * 10 + (id[6] - '0') <= 32;
             case PopupStoreMaterialKind.Box:
                 return id == "BOX_PINK" || id == "BOX_BLUE" || id == "BOX_MINT";
             case PopupStoreMaterialKind.Ribbon:

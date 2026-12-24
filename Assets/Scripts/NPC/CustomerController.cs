@@ -1,11 +1,10 @@
 using Muks.PathFinding.AStar;
 using Muks.WeightedRandom;
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
-using Unity.VisualScripting;
+using Unity.Profiling;
 using UnityEngine;
+using UnityEngine.Pool;
 using UnityEngine.UI;
 
 public partial class CustomerController : MonoBehaviour
@@ -102,6 +101,7 @@ public partial class CustomerController : MonoBehaviour
                 party.End(); ReturnPartyMembers(party);
             }
             _waitingTeams.Clear();
+            InvalidateWaitingSnapshots();
         }
         finally { _restoringWaiting = restoring; }
     }
@@ -139,10 +139,14 @@ public partial class CustomerController : MonoBehaviour
 
     private void OnDestroy() { OnDisable(); }
 
-    private void RefreshVisitParties()
+    private bool RefreshVisitParties()
     {
-        // Existing account query identity also covers logout/authentication replacement.
-        for (int i = _visitParties.Count - 1; i >= 0; i--) _ = _visitParties[i].IsActive;
+        using var lease = ListPool<CustomerVisitParty>.Get(out var visits);
+        visits.AddRange(_visitParties);
+        bool current = true;
+        for (int i = visits.Count - 1; i >= 0; i--)
+            if (!visits[i].IsActive) current = false; // EndCore may reenter and change either list.
+        return current;
     }
 
     public Transform[] _GatecrasherCustomer2TargetPos => _gatecrasherCustomer2TargetPos;
@@ -151,6 +155,9 @@ public partial class CustomerController : MonoBehaviour
 
 
     //// UI관련 변수
+    private static readonly ProfilerMarker UpdateMarker =
+        new ProfilerMarker("Restaurant.CustomerController.Update");
+
     public event Action OnAddCustomerHandler;
     public event Action OnAddTabCountHandler;
     public event Action OnMaxCustomerHandler;
@@ -170,47 +177,54 @@ public partial class CustomerController : MonoBehaviour
             }
 
             _tabCount = 0; // Consume the existing complete call opportunity even on allocation failure.
-            TryAddCustomer();
-            if (_createdInLastCall) OnAddCustomerHandler?.Invoke();
+            TryAddCustomerCore(out bool created);
+            if (created) OnAddCustomerHandler?.Invoke();
             return;
         }
         _tabCount++;
         OnAddTabCountHandler?.Invoke();
     }
 
-    private bool _createdInLastCall;
+    private static readonly ProfilerMarker CandidateMarker = new ProfilerMarker("CustomerController.BuildCandidates");
     public void AddCustomer() => TryAddCustomer();
 
     // False also stops a fill operation after a technical failure: never redraw
     // a representative or companion to conceal a failed team allocation.
-    public bool TryAddCustomer()
+    public bool TryAddCustomer() => TryAddCustomerCore(out _);
+
+    private bool TryAddCustomerCore(out bool created)
     {
-        _createdInLastCall = false;
+        created = false;
         if (IsMaxCount || _visitExecution == null)
             return false;
-        bool created = false;
-
-        List<NormalCustomerData> normalCustomerDataList = CustomerDataManager.Instance.GetAppearNormalCustomerList();
-        List<NormalCustomerData> normalCustomerDataListCopy = new List<NormalCustomerData>(normalCustomerDataList);
-        if (!_satisfactionSystem.CheckCustomerTendency(CustomerTendencyType.Sensitive))
+        using var normalLease = ListPool<NormalCustomerData>.Get(out var normalCustomerDataList);
+        using var specialLease = ListPool<SpecialCustomerData>.Get(out var specialCustomerDataList);
+        using var gateLease = ListPool<GatecrasherCustomerData>.Get(out var gatecrasherCustomerDataList);
+        int cnt = GameManager.Instance.AddPromotionCustomer;
+        // Promotions must snapshot eligibility before the first spawn can change it.
+        bool exceptionalReady = cnt > 1;
+        using (CandidateMarker.Auto())
         {
-            normalCustomerDataListCopy.RemoveAll(data => data.TendencyType == CustomerTendencyType.Sensitive);
+            CustomerDataManager.Instance.FillAppearNormalCustomers(normalCustomerDataList);
+            bool sensitive = _satisfactionSystem.CheckCustomerTendency(CustomerTendencyType.Sensitive);
+            bool highlySensitive = _satisfactionSystem.CheckCustomerTendency(CustomerTendencyType.HighlySensitive);
+            if (!sensitive || !highlySensitive)
+            {
+                int kept = 0;
+                for (int i = 0; i < normalCustomerDataList.Count; i++)
+                {
+                    var candidate = normalCustomerDataList[i];
+                    if ((!sensitive && candidate.TendencyType == CustomerTendencyType.Sensitive)
+                        || (!highlySensitive && candidate.TendencyType == CustomerTendencyType.HighlySensitive)) continue;
+                    normalCustomerDataList[kept++] = candidate;
+                }
+                // No writes when none qualify: keep the original fallback population.
+                if (kept > 0) normalCustomerDataList.RemoveRange(kept, normalCustomerDataList.Count - kept);
+            }
+            if (exceptionalReady)
+                CustomerDataManager.Instance.FillExceptionalCustomers(specialCustomerDataList, gatecrasherCustomerDataList);
         }
-
-        if (!_satisfactionSystem.CheckCustomerTendency(CustomerTendencyType.HighlySensitive))
-        {
-            normalCustomerDataListCopy.RemoveAll(data => data.TendencyType == CustomerTendencyType.HighlySensitive);
-        }
-        if (0 < normalCustomerDataListCopy.Count)
-        {
-            normalCustomerDataList = normalCustomerDataListCopy;
-        }
-
-        List<SpecialCustomerData> specialCustomerDataList = CustomerDataManager.Instance.GetAppearSpecialCustomerDataList();
-        List<GatecrasherCustomerData> gatecrasherCustomerDataList = CustomerDataManager.Instance.GetAppearGatecrasherCustomerDataList();
-        int randInt = 0;
-
-        for (int i = 0, cnt = GameManager.Instance.AddPromotionCustomer; i < cnt; i++)
+        for (int i = 0; i < cnt; i++)
         {
             if (IsMaxCount)
                 break;
@@ -219,21 +233,28 @@ public partial class CustomerController : MonoBehaviour
             float timer = TimeManager.Instance.GetTime(TIME_TAG);
             if (!UserInfo.IsTutorialStart && !GameManager.Instance.IsMiniGameStart && _breakCustomerEnabled && timer <= 0 && randSpawnProbability < ConstValue.DEFAULT_EXCEPTIONAL_CUSTOMER_SPAWN_PERCENT)
             {
-                WeightedRandom<CustomerData> randomDataList = new WeightedRandom<CustomerData>();
-                for (int j = 0, cntJ = specialCustomerDataList.Count; j < cntJ; ++j)
-                    randomDataList.Add(specialCustomerDataList[j], specialCustomerDataList[j].SpawnChance * GameManager.Instance.AddSpecialCustomerSpawnMul);
-
-                for (int j = 0, cntJ = gatecrasherCustomerDataList.Count; j < cntJ; ++j)
-                    randomDataList.Add(gatecrasherCustomerDataList[j], gatecrasherCustomerDataList[j].SpawnChance);
-
-                if (randomDataList.Count <= 0)
+                CustomerData getData;
+                using (CandidateMarker.Auto())
                 {
-                    i--;
-                    continue;
+                    if (!exceptionalReady)
+                    {
+                        CustomerDataManager.Instance.FillExceptionalCustomers(specialCustomerDataList, gatecrasherCustomerDataList);
+                        exceptionalReady = true;
+                    }
+                    using var weightedLease = GenericPool<WeightedRandom<CustomerData>>.Get(out var weights);
+                    try
+                    {
+                        foreach (var special in specialCustomerDataList)
+                            weights.Add(special, special.SpawnChance * GameManager.Instance.AddSpecialCustomerSpawnMul);
+                        foreach (var gate in gatecrasherCustomerDataList)
+                            weights.Add(gate, gate.SpawnChance);
+                        // Keep the original probability redraw; substituting a normal spawn changes RNG.
+                        if (weights.Count == 0) { i--; continue; }
+                        using var sortLease = ListPool<KeyValuePair<CustomerData, float>>.Get(out var scratch);
+                        getData = weights.GetRamdomItem(scratch);
+                    }
+                    finally { weights.GetList().Clear(); }
                 }
-
-
-                CustomerData getData = randomDataList.GetRamdomItem();
                 ERestaurantFloorType visitFloor = (ERestaurantFloorType)UnityEngine.Random.Range(0, (int)UserInfo.GetUnlockFloor(UserInfo.CurrentStage) + 1);
                 //TODO: 나중에 삭제 후 위에꺼 쓰기(임시로 1층만 사용)
                 //ERestaurantFloorType visitFloor = ERestaurantFloorType.Floor1;
@@ -275,13 +296,13 @@ public partial class CustomerController : MonoBehaviour
             else
             {
                 if (normalCustomerDataList.Count == 0) { LastVisitDiagnostic = "NoAvailableGeneralCustomer"; return false; }
-                randInt = UnityEngine.Random.Range(0, normalCustomerDataList.Count);
+                int randInt = UnityEngine.Random.Range(0, normalCustomerDataList.Count);
                 NormalCustomerData customerData = normalCustomerDataList[randInt];
                 var members = SelectNaturalPartyMembers(customerData, normalCustomerDataList);
                 if (!SpawnWaitingParty(members, false, out _, false)) return false;
                 UserInfo.AddPromotionCount();
             }
-            created = true; _createdInLastCall = true;
+            created = true;
             OnChangeCustomerHandler?.Invoke();
         }
         return created;
@@ -303,9 +324,12 @@ public partial class CustomerController : MonoBehaviour
 
     private void Update()
     {
-        RefreshVisitParties();
-        TickPartyClocks(Time.timeAsDouble);
-        CheckGatecrasherCustomer();
+        using (UpdateMarker.Auto())
+        {
+            bool visitsCurrent = RefreshVisitParties();
+            TickPartyClocksCore(Time.timeAsDouble, visitsCurrent);
+            CheckGatecrasherCustomer();
+        }
     }
 
 

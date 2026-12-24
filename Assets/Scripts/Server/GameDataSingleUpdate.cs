@@ -288,7 +288,12 @@ namespace Muks.BackEnd
     public sealed class GameDataSavePayload
     {
         public string Json { get; }
-        private GameDataSavePayload(string json) { Json = json; }
+        private readonly Dictionary<string, object> _capturedValues;
+        private GameDataSavePayload(string json, Dictionary<string, object> capturedValues)
+        {
+            Json = json;
+            _capturedValues = capturedValues;
+        }
 
         public static bool TryCapture(Param values, out GameDataSavePayload payload, out string error)
         {
@@ -299,6 +304,7 @@ namespace Muks.BackEnd
                 string json = UserInfo.ParamJsonForApOrSdk(values);
                 JObject root = ReadObject(json);
                 if (!root.HasValues) { error = "저장할 필드가 없습니다."; return false; }
+                var capturedValues = new Dictionary<string, object>(StringComparer.Ordinal);
                 foreach (JProperty field in root.Properties())
                 {
                     // SortedList의 indexer로 SDK Add 검사를 우회한 입력도 전체 거절한다.
@@ -309,10 +315,9 @@ namespace Muks.BackEnd
                     if (field.Value is JObject operation &&
                         operation.Property("operator") != null && operation.Property("number") != null)
                     { error = "증분 연산 자료는 단발 최종 값 저장에 사용할 수 없습니다: " + field.Name; return false; }
+                    capturedValues.Add(field.Name, PlainValue(field.Value));
                 }
-                var candidate = new GameDataSavePayload(json);
-                candidate.CreateParamCopy(); // 변환할 수 없는 값은 전송 이전에 전체 거절한다.
-                payload = candidate;
+                payload = new GameDataSavePayload(json, capturedValues);
                 return true;
             }
             catch (Exception ex) { error = "저장 값 고정 실패: " + ex.Message; return false; }
@@ -339,9 +344,29 @@ namespace Muks.BackEnd
             }
 #endif
             var result = new Param();
-            foreach (JProperty field in ReadObject(Json).Properties()) result.Add(field.Name, PlainValue(field.Value));
+            foreach (KeyValuePair<string, object> field in _capturedValues)
+                result.Add(field.Key, ClonePlainValue(field.Value));
             return result;
 #endif
+        }
+
+        private static object ClonePlainValue(object value)
+        {
+            if (value is Dictionary<string, object> fields)
+            {
+                var result = new Dictionary<string, object>(StringComparer.Ordinal);
+                foreach (KeyValuePair<string, object> field in fields)
+                    result.Add(field.Key, ClonePlainValue(field.Value));
+                return result;
+            }
+            if (value is object[] items)
+            {
+                var result = new object[items.Length];
+                for (int i = 0; i < items.Length; i++)
+                    result[i] = ClonePlainValue(items[i]);
+                return result;
+            }
+            return value;
         }
 
         private static JObject ReadObject(string json)

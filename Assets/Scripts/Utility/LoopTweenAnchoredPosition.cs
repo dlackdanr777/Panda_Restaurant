@@ -1,5 +1,4 @@
 using Muks.Tween;
-using System;
 using UnityEngine;
 
 
@@ -15,22 +14,36 @@ public class LoopTweenAnchoredPosition : MonoBehaviour
     [SerializeField] private Ease _ease;
 
     private Vector2 _startPos;
-    private TweenData _tweenData;
+    private TweenRectTransformAnchoredPosition _tweenData;
 
     public void Awake()
     {
         if(_target == null)
             _target = GetComponent<RectTransform>();
 
-        _startPos = _target.anchoredPosition;
+        if (_target)
+            _startPos = _target.anchoredPosition;
     }
 
     public void OnEnable()
     {
-        _tweenData?.Clear();
+        if (!_target)
+            return;
 
         _target.anchoredPosition = _startPos;
-        _tweenData = _target.TweenAnchoredPosition(_startPos + _movePos, _duration, _ease);
+        _tweenData = _target.TweenOwnedAnchoredPosition(_tweenData, _startPos + _movePos, _duration, _ease);
         _tweenData.Loop(LoopType.Yoyo);
+    }
+
+    private void OnDisable()
+    {
+        if (_tweenData)
+            _tweenData.Clear();
+    }
+
+    private void OnDestroy()
+    {
+        if (_tweenData)
+            Destroy(_tweenData);
     }
 }
