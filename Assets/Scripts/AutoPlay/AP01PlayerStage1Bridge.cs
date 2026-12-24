@@ -236,6 +236,9 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         public APObservation Observe()
         {
             RequireActionReady();
+#if PANDA_QA_REPLAY_DIAGNOSTICS
+            ChipDiagnostic?.ObserveNewProductProgress();
+#endif
             if (customers == null || tableManager == null || customerButton == null)
                 throw new InvalidOperationException("원본 Stage1 행동 대상이 사라졌습니다.");
             int bowlCount = UserInfo.GetSinkBowlCount(UserInfo.CurrentStage, ERestaurantFloorType.Floor1);

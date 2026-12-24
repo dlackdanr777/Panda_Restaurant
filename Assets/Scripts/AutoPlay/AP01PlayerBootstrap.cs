@@ -216,7 +216,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 throw new ArgumentException("Controlled chip compatibility currently uses the TABLE01_02 slice and the unchanged OFF policy.");
             if (bootstrap.runtimeDiagnostic?.Purpose == "growth-stall" && AP01PlayerPolicies.FixedTraits(selectedDecisionPolicy) == null)
                 throw new ArgumentException("Growth-stall diagnostic requires an actual persona policy that declares its target intent.");
-            if (bootstrap.chipDiagnostic?.Kind == "DATA_V1" && AP01PlayerPolicies.FixedTraits(selectedDecisionPolicy) == null)
+            if (bootstrap.chipDiagnostic?.ChangesCatalog == true && AP01PlayerPolicies.FixedTraits(selectedDecisionPolicy) == null)
                 throw new ArgumentException("Data compatibility diagnostic requires the actual persona candidate admission scope.");
 #endif
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
@@ -632,7 +632,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             if (chipDiagnostic != null)
             {
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
-                if (chipDiagnostic.Kind == "DATA_V1")
+                if (chipDiagnostic.ChangesCatalog)
                 {
                     // Read the same real candidate admission before changing only
                     // this process's memory catalog. This bridge never dispatches.
@@ -651,7 +651,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
 #if PANDA_QA_REPLAY_DIAGNOSTICS
             bridge.ChipDiagnostic = chipDiagnostic;
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
-            if (chipDiagnostic != null && chipDiagnostic.Kind == "DATA_V1")
+            if (chipDiagnostic != null && chipDiagnostic.ChangesCatalog)
                 chipDiagnostic.RecordCandidateComparison(originalDiagnosticCandidates, bridge.CaptureDiagnosticFurnitureCandidates());
 #endif
 #endif

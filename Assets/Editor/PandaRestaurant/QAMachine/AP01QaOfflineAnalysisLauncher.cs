@@ -21,7 +21,7 @@ namespace PandaRestaurant.Editor.QAMachine
         private const string NodeHash = "c817b866ab733d09e1a996acda3ce713fb6aa57cb950a276f94da5836998bd62";
         // Thirteen complete local require-closure files plus the Node binary.
         private static readonly Dictionary<string, string> Pins = new Dictionary<string, string> {
-            { "qa-analyze.js", "a71f11c8a5e87a5293ee44a3f631641a661c2216002d083b073e92665180d838" },
+            { "qa-analyze.js", "d4851eee4591ed72854e9e64e890d536ddbba447daa17e6be0ca5f8b7e25b07c" },
             { "qa-defined-rules.js", "a4a8992b86c074de030898832685b893c7598bb31bea504519cb1ea3df161a2c" },
             { "qa-economy.js", "a7cc8ee4d1f1e20e8d4731baec30719699e43fead07f0098be249f9325dcf610" },
             { "qa-performance.js", "0cab18950e40c9e88ec2ee9536487c91d6c06071aeff98974ed2a9f5d2e0270c" },

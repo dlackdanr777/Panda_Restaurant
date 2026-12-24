@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using UnityEngine.SceneManagement;
 
 namespace PandaRestaurant.Editor.QAMachine.AutoPlay
 {
@@ -31,6 +32,12 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         private readonly MethodInfo cloneMethod = typeof(object).GetMethod("MemberwiseClone", BindingFlags.NonPublic | BindingFlags.Instance);
         private int emitted;
         internal string Kind { get; }
+        internal bool ChangesCatalog => Kind == "DATA_V1" || Kind == "NEW_PRODUCT_V1";
+        private FurnitureData addedProduct;
+        private string addedProductState;
+        private readonly FieldInfo liveFurnitureData = typeof(Furniture).GetField("_data", BindingFlags.NonPublic | BindingFlags.Instance);
+        private readonly FieldInfo liveTableFurnitureData = typeof(TableFurniture).GetField("_tableFurnitureData", BindingFlags.NonPublic | BindingFlags.Instance);
+        private readonly FieldInfo liveFurnitureRenderer = typeof(Furniture).GetField("_spriteRenderer", BindingFlags.NonPublic | BindingFlags.Instance);
 
         private AP01QaChipDiagnostic(string id, string name, string sha, JObject configuration, Action<JObject> sink)
         { runId = id; inputName = name; inputSha256 = sha; input = configuration; Kind = (string)input["changeKind"]; emit = sink; }
@@ -64,7 +71,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             }
             if (configuration["schemaVersion"]?.Type != JTokenType.Integer || (int?)configuration["schemaVersion"] != 1 ||
                 (string)configuration["recordClass"] != "DIAGNOSTIC" ||
-                !new[] { "DATA_V1", "BRIDGE_V1", "UNSUPPORTED_V1" }.Contains((string)configuration["changeKind"], StringComparer.Ordinal))
+                !new[] { "DATA_V1", "NEW_PRODUCT_V1", "BRIDGE_V1", "UNSUPPORTED_V1" }.Contains((string)configuration["changeKind"], StringComparer.Ordinal))
                 throw new ArgumentException("Unsupported chip diagnostic input schema.");
             return new AP01QaChipDiagnostic(runId, fileName, hash, configuration, sink);
         }
@@ -79,6 +86,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             if (current != null || isCurrent == null || !isCurrent()) throw new InvalidOperationException("Current chip diagnostic owner is required.");
             current = isCurrent;
             if (Kind == "DATA_V1") InstallCatalog();
+            if (Kind == "NEW_PRODUCT_V1") InstallNewProduct();
             if (Kind == "UNSUPPORTED_V1") RecordUnsupportedActions();
             Record("ADAPTER_INPUT_BOUND", null);
         }
@@ -94,7 +102,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             return new Adapter(this, actual);
         }
 
-        private void InstallCatalog()
+        private FurnitureDataManager ReadActualCatalog()
         {
             RequireCurrent();
             // Force the game's normal CSV parser to have initialized its memory catalog.
@@ -110,6 +118,12 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                 originalAll.Any(item => item == null || string.IsNullOrWhiteSpace(item.Id)) ||
                 originalAll.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() != originalAll.Count)
                 throw new InvalidOperationException("The actual catalog is incomplete or ambiguous.");
+            return manager;
+        }
+
+        private void InstallCatalog()
+        {
+            var manager = ReadActualCatalog();
             if (!(input["furniturePrices"] is JObject prices) || prices.Count == 0 || prices.Count > 16 ||
                 !(input["furnitureIds"] is JArray ids) || ids.Count == 0 || ids.Count > 64 || ids.Any(value => value.Type != JTokenType.String))
                 throw new ArgumentException("DATA_V1 requires bounded existing prices and an existing-format product subset.");
@@ -150,9 +164,91 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                 ["source"] = "ACTUAL_FURNITURE_DATA_MANAGER_MEMORY_COLLECTIONS", ["assetFilesModified"] = false });
         }
 
+        private void InstallNewProduct()
+        {
+            var manager = ReadActualCatalog();
+            if (!(input["newFurniture"] is JArray rows) || rows.Count != 1 || !(rows[0] is JObject row) ||
+                row.Count != 3 || row.Properties().Any(property => property.Name != "id" && property.Name != "name" && property.Name != "templateId") ||
+                row.Properties().Any(property => property.Value.Type != JTokenType.String))
+                throw new ArgumentException("NEW_PRODUCT_V1 requires one new identity and a current-format asset/economy template; overrides are not supported.");
+            string id = (string)row["id"], name = (string)row["name"], templateId = (string)row["templateId"];
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name) || name.Length > 96 || name.Any(char.IsControl) ||
+                string.IsNullOrWhiteSpace(templateId) || originalById.ContainsKey(id) ||
+                !originalById.TryGetValue(templateId, out var source) || !(source is TableFurnitureData table) ||
+                source.GetType() != typeof(TableFurnitureData) || !Regex.IsMatch(id, @"^TABLE[0-9]{2}_0[1-5]$", RegexOptions.CultureInvariant) ||
+                !Regex.IsMatch(templateId, @"^TABLE[0-9]{2}_0[1-5]$", RegexOptions.CultureInvariant) ||
+                id.Substring(id.Length - 2) != templateId.Substring(templateId.Length - 2) ||
+                source.FloorType != ERestaurantFloorType.Floor1 || source.MoneyType != MoneyType.Gold || source.BuyPrice <= 0 ||
+                source.UnlockData == null || source.Sprite == null || source.ThumbnailSprite == null || table.ChairSprite == null ||
+                originalAll.Count >= 2048 || liveFurnitureData?.FieldType != typeof(FurnitureData) ||
+                liveTableFurnitureData?.FieldType != typeof(TableFurnitureData) || liveFurnitureRenderer?.FieldType != typeof(UnityEngine.SpriteRenderer) ||
+                originalTypes[(int)source.Type] == null ||
+                originalTypes[(int)source.Type].Count(item => ReferenceEquals(item, source)) != 1)
+                throw new ArgumentException("New product must be a unique supported TableData identity with matching placement type and complete existing assets.");
+            // Use the game's TableFurnitureData format and constructor. Only the
+            // QA row's identity/display name are new. Prices, unlocks, set and
+            // visual bindings remain those of the declared real template.
+            addedProduct = new TableFurnitureData(source.Sprite, source.ThumbnailSprite, source.AnimationSpriteList,
+                id, source.SetId, name, source.MoneyType, source.BuyScore, source.BuyPrice, source.Type,
+                source.FoodType, source.AddScore, source.EquipEffectType, source.EffectValue,
+                source.UnlockData.UnlockType, source.UnlockData.UnlockId, source.UnlockData.UnlockCount,
+                table.ChairSprite, table.RightChairSprite, table.LeftChairArmrestSprite, table.RightChairArmrestSprite,
+                table.IsChairForward, source.FloorType);
+            if (addedProduct.Id != id || addedProduct.GetType() != source.GetType() || ReferenceEquals(addedProduct, source))
+                throw new InvalidOperationException("New diagnostic product identity was not created.");
+            installedAll = new List<FurnitureData>(originalAll) { addedProduct };
+            installedTypes = originalTypes.Select(list => list == null ? new List<FurnitureData>() : new List<FurnitureData>(list)).ToArray();
+            installedTypes[(int)source.Type].Add(addedProduct);
+            installedById = new Dictionary<string, FurnitureData>(originalById, StringComparer.Ordinal) { { id, addedProduct } };
+            RequireCurrent();
+            allField.SetValue(null, installedAll); typesField.SetValue(null, installedTypes); byIdField.SetValue(null, installedById);
+            installed = true;
+            if (!ReferenceEquals(manager.GetFurnitureData(id), addedProduct) || manager.GetFurnitureDataList().Count != originalAll.Count + 1 ||
+                !originalAll.All(item => ReferenceEquals(manager.GetFurnitureData(item.Id), item)))
+                throw new InvalidOperationException("New product publication changed an existing catalog row.");
+            Record("ACTUAL_GAME_MEMORY_PRODUCT_ADDED", new JObject {
+                ["id"] = id, ["name"] = name, ["templateId"] = templateId, ["dataType"] = addedProduct.GetType().Name,
+                ["originalListCount"] = originalAll.Count, ["diagnosticListCount"] = installedAll.Count,
+                ["price"] = addedProduct.BuyPrice, ["requiredScore"] = addedProduct.BuyScore, ["addScore"] = addedProduct.AddScore,
+                ["setId"] = addedProduct.SetId, ["placementType"] = addedProduct.Type.ToString(),
+                ["assetSource"] = "EXISTING_TEMPLATE_SPRITES_AND_SERIALIZED_PLACEMENT_TYPE",
+                ["existingProductsChanged"] = false, ["assetFilesModified"] = false, ["newArtworkImportTested"] = false });
+        }
+
+        internal void ObserveNewProductProgress()
+        {
+            if (Kind != "NEW_PRODUCT_V1" || addedProduct == null) return;
+            RequireCurrent();
+            bool owned = UserInfo.IsGiveFurniture(UserInfo.CurrentStage, addedProduct.Id);
+            var equipped = UserInfo.GetEquipFurniture(UserInfo.CurrentStage, addedProduct.FloorType, addedProduct.Type);
+            bool selected = equipped != null && ReferenceEquals(equipped, addedProduct);
+            var scene = SceneManager.GetSceneByPath("Assets/Scenes/Stage1.unity");
+            if (!scene.IsValid() || !scene.isLoaded) throw new InvalidOperationException("New product placement scene is unavailable.");
+            var placements = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Furniture>(true))
+                .Where(item => item != null && item.gameObject.activeInHierarchy && item.Type == addedProduct.Type &&
+                    item.GetComponentInParent<FurnitureGroup>()?.FloorType == addedProduct.FloorType &&
+                    // TableFurniture overrides SetFurnitureData and keeps its
+                    // actual row in _tableFurnitureData rather than base._data.
+                    ReferenceEquals(item is TableFurniture ? liveTableFurnitureData.GetValue(item) : liveFurnitureData.GetValue(item), addedProduct)).ToArray();
+            int rendered = placements.Count(item => liveFurnitureRenderer.GetValue(item) is UnityEngine.SpriteRenderer renderer &&
+                renderer.enabled && renderer.gameObject.activeInHierarchy && renderer.sprite == addedProduct.Sprite);
+            string state = owned + "/" + selected + "/" + placements.Length + "/" + rendered;
+            if (state == addedProductState) return;
+            addedProductState = state;
+            Record("ACTUAL_NEW_PRODUCT_STATE_CHANGED", new JObject {
+                ["id"] = addedProduct.Id, ["owned"] = owned, ["equipped"] = selected,
+                ["equippedId"] = equipped?.Id, ["activeScenePlacementCount"] = placements.Length,
+                ["activeScenePlacementInstances"] = new JArray(placements.Select(item => item.GetInstanceID())),
+                ["activeMatchingSpriteRendererCount"] = rendered,
+                ["placementDataField"] = "TableFurniture._tableFurnitureData",
+                ["catalogReferenceMatches"] = ReferenceEquals(FurnitureDataManager.Instance.GetFurnitureData(addedProduct.Id), addedProduct),
+                ["gold"] = UserInfo.Money, ["score"] = UserInfo.Score,
+                ["source"] = "ACTUAL_USERINFO_AND_ACTIVE_STAGE1_FURNITURE_DATA_REFERENCES" });
+        }
+
         internal void RecordUiPurchase(FurnitureData selected, string targetId, long beforeGold, bool after)
         {
-            if (Kind != "DATA_V1") return;
+            if (!ChangesCatalog) return;
             RequireCurrent();
             bool sameData = selected != null && selected.Id == targetId &&
                 ReferenceEquals(selected, FurnitureDataManager.Instance.GetFurnitureData(targetId));
@@ -168,7 +264,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         internal void RecordCandidateComparison(JArray before, JArray after)
         {
             RequireCurrent();
-            if (Kind != "DATA_V1" || before == null || after == null) throw new InvalidOperationException("Actual catalog candidate comparison is unavailable.");
+            if (!ChangesCatalog || before == null || after == null) throw new InvalidOperationException("Actual catalog candidate comparison is unavailable.");
             Record("ACTUAL_ELIGIBLE_CANDIDATE_LIST_COMPARISON", new JObject {
                 ["beforeCount"] = before.Count, ["afterCount"] = after.Count,
                 ["source"] = "SAME_GAME_BRIDGE_ADMISSION_BEFORE_AND_AFTER_QA_MEMORY_INPUT",

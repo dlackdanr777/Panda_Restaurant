@@ -635,9 +635,23 @@ function issuesHtml(summary) {
   return legacyIssuesHtml(summary).replace('</h1>','</h1>'+diagnostic+chipHtml+ruleChecksHtml(summary.ruleChecks));
 }
 function issueCsvRows(summary) {
-  return [['runId','code','category','evidence','rowType','support','status','opportunities','evaluations','incidents','affectedRuns','opportunityUnit','countScope'],
-    ...summary.issues.map(i=>[summary.runId,i.code,i.category,i.evidence,'ISSUE_EPISODE',null,null,null,null,null,null,null,null]),
-    ...(summary.ruleChecks||[]).map(r=>[summary.runId,r.code,null,r.reason||r.scope,'RULE_SUPPORT',r.support,r.status,r.opportunities,r.evaluations,r.incidents,r.affectedRuns,r.opportunityUnit,r.countScope])];
+  // Keep declarations outside issues/rule incident counts. Empty numeric cells
+  // mean unknown/not applicable, never zero findings or a successful check.
+  const columns=['runId','code','category','evidence','rowType','support','status','opportunities','evaluations','incidents','affectedRuns','opportunityUnit','countScope',
+    'statusMeaning','declaredAction','affectedScope','recordClass','evaluated','passed','judgementStatus','executionStatus','inputName','inputSha256','bindingMatched'];
+  const chip=summary.gameChipDiagnostic;
+  const rows=[
+    ...summary.issues.map(i=>({runId:summary.runId,code:i.code,category:i.category,evidence:i.evidence,rowType:'ISSUE_EPISODE'})),
+    ...(summary.ruleChecks||[]).map(r=>({runId:summary.runId,code:r.code,evidence:r.reason||r.scope,rowType:'RULE_SUPPORT',support:r.support,status:r.status,
+      opportunities:r.opportunities,evaluations:r.evaluations,incidents:r.incidents,affectedRuns:r.affectedRuns,opportunityUnit:r.opportunityUnit,countScope:r.countScope,
+      statusMeaning:ruleStatusNames[r.status]||r.status})),
+    ...(chip?.unsupportedFeatures||[]).map(f=>({runId:summary.runId,evidence:f.progressForDeclaredFeature,rowType:'GAME_CHIP_FEATURE_SUPPORT',support:'UNSUPPORTED',status:'UNSUPPORTED',
+      evaluations:0,countScope:'DECLARATION_ONLY_NOT_ISSUE_COUNT',statusMeaning:'미지원 · 검사하지 않음 · 판정 없음',declaredAction:f.declaredAction,
+      affectedScope:f.affectedScope,recordClass:chip.recordClass,evaluated:false,passed:null,judgementStatus:'NOT_EVALUATED',
+      executionStatus:f.progressForDeclaredFeature==='BLOCKED_UNSUPPORTED_ACTION_NOT_ATTEMPTED'?'NOT_ATTEMPTED_UNSUPPORTED':'NOT_EVALUATED',
+      inputName:chip.inputName,inputSha256:chip.inputSha256,bindingMatched:chip.bindingMatched}))
+  ];
+  return [columns,...rows.map(row=>columns.map(column=>row[column]??null))];
 }
 function minuteTimelineHtml(t,reference) {
   const seconds=x=>x===null||x===undefined?'미수집':Number(x).toFixed(1)+'초';
