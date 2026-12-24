@@ -26,6 +26,7 @@ public class TimeManager : MonoBehaviour
     private static TimeManager _instance;
     private Dictionary<string, int> _timeDic = new Dictionary<string, int>();
     private List<string> _removeList = new List<string>();
+    private readonly List<string> _keyList = new List<string>();
 
 
     public void SetTime(string key, int time)
@@ -107,15 +108,16 @@ public class TimeManager : MonoBehaviour
         
         while (true) // 지속적으로 실행
         {
-            // 1. 복사본 생성하여 안전하게 순회
-            string[] keys = new string[_timeDic.Count];
-            _timeDic.Keys.CopyTo(keys, 0);
+            // 1. 재사용 목록으로 안전하게 순회
+            _keyList.Clear();
+            foreach (string key in _timeDic.Keys) _keyList.Add(key);
             
             // 2. 시간 감소 및 만료된 타이머 표시
-            foreach (var key in keys)
+            for (int i = 0; i < _keyList.Count; i++)
             {
+                string key = _keyList[i];
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                DebugLog.Log($"Key: {key}, Time: {_timeDic[key]}");
+                if (_timeDic[key] == 0) DebugLog.Log("Timer expired: " + key);
 #endif
                 if (_timeDic[key] <= 0)
                 {

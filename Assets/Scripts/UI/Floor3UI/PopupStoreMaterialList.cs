@@ -12,6 +12,7 @@ public sealed class PopupStoreMaterialList : MonoBehaviour, IBeginDragHandler, I
     private static readonly ProfilerMarker SlotCreateMarker = new ProfilerMarker("PopupStore.MaterialList.SlotCreate");
     private static readonly ProfilerMarker SlotBindMarker = new ProfilerMarker("PopupStore.MaterialList.SlotBind");
     private static readonly ProfilerMarker LayoutMarker = new ProfilerMarker("PopupStore.MaterialList.Layout");
+    private static readonly ProfilerMarker RefreshMarker = new ProfilerMarker("PopupStore.MaterialList.Refresh");
     [SerializeField] private PopupStoreMaterialCatalog _catalog;
     [SerializeField] private PopupStoreSalesCounter _counter;
     [SerializeField] private PopupStoreMaterialKind _kind;
@@ -99,6 +100,7 @@ public sealed class PopupStoreMaterialList : MonoBehaviour, IBeginDragHandler, I
 
     public bool Refresh()
     {
+        using var marker = RefreshMarker.Auto();
         CancelPendingClick(true);
         IsReady = false;
         MaterialCount = 0;

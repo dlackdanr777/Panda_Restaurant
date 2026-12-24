@@ -366,6 +366,22 @@ public sealed partial class EnhancementFairyHabitat : IWorldPointerGestureHandle
     private void AdvancePhysics(float dt)
     {
         using var marker = PhysicsMarker.Auto();
+        bool hasPhysical = false;
+        for (int i = 0; i < _views.Count; i++)
+            if (IsPhysical(_views[i])) { hasPhysical = true; break; }
+        if (_settings?.Physics != null && _settings.Physics.Enabled
+            && !hasPhysical && _gestureView == null)
+        {
+            float decay = Mathf.Exp(-Mathf.Min(dt, .25f) * 13f);
+            for (int i = 0; i < _views.Count; i++)
+            {
+                var body = _views[i].PhysicsBody;
+                if (body != null && body.Mode == EnhancementFairyPhysicsSolver.BodyMode.Autonomous)
+                    body.Squash *= decay;
+            }
+            _physics.Reset();
+            return;
+        }
         if (!CanRunPhysics()) { CancelAllPhysics(); return; }
         if (_gestureView != null && _clock - _gestureStartedAt >= _settings.Physics.SafeMaximumDragSeconds)
         { CancelAllPhysics(); return; }

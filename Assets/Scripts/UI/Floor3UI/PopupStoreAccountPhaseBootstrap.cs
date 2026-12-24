@@ -1,15 +1,27 @@
 using System;
+using Unity.Profiling;
 using UnityEngine;
 
 /// <summary>Explicit account binding. A disabled configuration, missing owner or Editor review never creates an account authority.</summary>
 public static class PopupStoreAccountPhaseBootstrap
 {
     public const string ConfigurationResource = "UI/PopupStore/Account/PopupStoreAccountPhaseConfiguration";
+    private static readonly ProfilerMarker PrepareMarker = new ProfilerMarker("PopupStore.AccountPhaseBootstrap.Prepare");
     public static Func<UIPopupStore, IPopupStoreAccountPhaseBridge> BridgeFactory { get; set; }
 
     public static bool TryPrepare(UIPopupStore popup, out string error)
     {
+        using var marker = PrepareMarker.Auto();
         error = null;
+        if (popup == null || BridgeFactory == null)
+            return false;
+        var start = popup.GetComponent<PopupStoreStartController>();
+        var clock = popup.GetComponent<PopupStoreBusinessClock>();
+        if (start == null || !start.enabled || start.Host?.IsEditorReview == true || start.IsApproved
+            || clock == null || clock.State != PopupStoreBusinessState.NotStarted
+            || popup.GetComponent<PopupStorePhasePreview>() != null
+            || popup.GetComponent<PopupStoreAccountRecoveryPresentation>() != null)
+            return false;
         var configuration = Resources.Load<PopupStoreAccountPhaseConfiguration>(ConfigurationResource);
         if (configuration == null || !configuration.EnableAccountMode) return false;
         return TryPrepare(popup, configuration, out error);
@@ -60,6 +72,7 @@ public static class PopupStoreAccountPhaseBootstrap
                 return true;
             }
             var phase = popup.gameObject.AddComponent<PopupStorePhasePreview>();
+            popup.GetComponent<PopupStoreResultPanel>()?.RefreshPhasePreviewBinding();
             if (!phase.InitializeAccount(profile, scoring, bridge, out error)) throw new InvalidOperationException(error);
             var tutorial = UnityEngine.Object.Instantiate(configuration.TutorialPrefab, popup.transform, false)
                 .GetComponent<PopupStorePhasePreviewView>();

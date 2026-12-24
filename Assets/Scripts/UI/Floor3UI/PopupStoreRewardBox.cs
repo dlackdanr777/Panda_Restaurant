@@ -1,4 +1,5 @@
 using System;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -6,6 +7,7 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public sealed class PopupStoreRewardBox : MonoBehaviour
 {
+    private static readonly ProfilerMarker PresentMarker = new ProfilerMarker("PopupStore.RewardBox.Present");
     [SerializeField] private Image _image;
     [SerializeField] private Sprite _cSprite, _bSprite, _aSprite, _sSprite, _ssSprite, _sssSprite;
     [SerializeField] private bool _showImage = true;
@@ -54,6 +56,7 @@ public sealed class PopupStoreRewardBox : MonoBehaviour
 
     public bool Present(PopupStoreGradeResult result)
     {
+        using var marker = PresentMarker.Auto();
         var panel = GetComponent<PopupStoreResultPanel>();
         if (!isActiveAndEnabled || panel == null || !panel.IsVisible || result == null
             || !ReferenceEquals(panel.ShownResult, result) || !result.IsFinalized

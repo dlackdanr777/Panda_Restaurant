@@ -39,14 +39,17 @@ internal static class PerformanceVerification
 {
     private const string Root = "Temp/PerformanceVerification/";
     private const string RestaurantRoot = Root + "RestaurantMemory/";
+    private const string PopupRoot = Root + "PopupPerformance/";
     private const string Key = CustomerPartyManualPlayBootstrap.PerformanceKey;
     private const string ModeKey = Key + ".Mode";
     private static string Mode => SessionState.GetString(ModeKey, "run");
     private static bool BookMode => Mode.StartsWith("book-", StringComparison.Ordinal);
     private static bool RestaurantMode => Mode.StartsWith("restaurant-", StringComparison.Ordinal);
+    private static bool PopupMode => Mode.StartsWith("popup-", StringComparison.Ordinal);
     private static bool RestaurantSmoke => Mode == "restaurant-smoke";
     private static string RestaurantPhase => RestaurantMode ? Mode.Substring("restaurant-".Length) : string.Empty;
-    private static string Dir => RestaurantMode ? RestaurantRoot : Mode == "run" ? Root
+    private static string PopupPhase => PopupMode ? Mode.Substring("popup-".Length) : string.Empty;
+    private static string Dir => RestaurantMode ? RestaurantRoot : PopupMode ? PopupRoot : Mode == "run" ? Root
         : BookMode ? Root + "PictorialBook/" : Root + Mode + "/";
     private const int Capacity = 32768;
     private const int ProfilerRecorderCapacity = 16384;
@@ -90,7 +93,8 @@ internal static class PerformanceVerification
     private static int _lastGc0;
     private static long _lastAllocatedBytes;
     private static int _frameMetricWrite, _frameMetricCount;
-    private static int _pendingSpikeIndex, _triggeredTraceRemaining, _triggeredTraceCount, _triggeredTraceStart;
+    private static int _pendingSpikeIndex = -1;
+    private static int _triggeredTraceRemaining, _triggeredTraceCount, _triggeredTraceStart;
     private static int _postTraceFrames;
     private static string _triggeredTracePhase;
     private static int _triggeredTraceFrame;
@@ -265,7 +269,11 @@ internal static class PerformanceVerification
         if (CustomerPartyManualPlayBootstrap.Performance && File.Exists(Dir + "result.json"))
         {
             var prior = JsonUtility.FromJson<Report>(File.ReadAllText(Dir + "result.json"));
-            if (prior.id == SessionState.GetString(Key, "")) _report = prior;
+            if (prior != null && prior.id == SessionState.GetString(Key, ""))
+            {
+                NormalizeReport(prior);
+                _report = prior;
+            }
         }
     }
 
@@ -302,6 +310,8 @@ internal static class PerformanceVerification
         string request = File.ReadAllText(Root + "request.txt").Trim();
         if (request != "run" && request != "fairies" && request != "empty"
             && request != "book-before" && request != "book-after" && request != "book-first"
+            && request != "popup-trace" && request != "popup-smoke"
+            && request != "popup-before" && request != "popup-after"
             && request != "restaurant-smoke" && request != "restaurant-before"
             && request != "restaurant-after") return;
         File.Delete(Root + "request.txt");
@@ -312,7 +322,9 @@ internal static class PerformanceVerification
             mode = request,
             scenario = RestaurantMode
                 ? "Stage1 Floor1/Floor2 restaurant operation; excluded Floor3, fairies and popup store"
-                : string.Empty
+                : PopupMode
+                    ? "Stage1 popup first entry, ten reentries, operation, result and exit"
+                    : string.Empty
         };
         _restaurantFrameCount = 0;
         _created = _guided = 0;
@@ -326,6 +338,8 @@ internal static class PerformanceVerification
         _nextRestaurantCall = 0;
         if (RestaurantMode)
             _report.limitations.Add("Unity public APIs do not expose a global active coroutine count; targeted lifecycle regressions cover coroutine cancellation.");
+        else if (PopupMode)
+            _report.limitations.Add("Popup first entry is measured once per Play session; repeat entry uses ten close/reopen operations in that same session.");
         if (!CustomerPartyStage1Preview.CanStart(out var refusal) || EditorUtility.scriptCompilationFailed
             || EditorAccountSafety.IsArmed || CustomerPartyManualPlayBootstrap.Lifecycle || CustomerPartyManualPlayBootstrap.Performance
             || SessionState.GetBool(CustomerPartyManualPlayBootstrap.SessionKey, false)
@@ -431,6 +445,12 @@ internal static class PerformanceVerification
                 WriteRestaurantArtifacts();
                 ArchiveRestaurantRun();
             }
+            if (PopupMode && _report.restored && (_report.status == "COMPLETE" || _report.status == "PARTIAL"))
+            {
+                File.Copy(Dir + "result.json", Dir + PopupPhase + ".json", true);
+                WritePopupComparison();
+                ArchivePopupRun();
+            }
         }
         finally
         {
@@ -466,6 +486,19 @@ internal static class PerformanceVerification
         }
         if (RestaurantMode)
             WriteRestaurantArtifacts();
+    }
+
+    private static void NormalizeReport(Report report)
+    {
+        if (report.errors == null) report.errors = new List<string>();
+        if (report.unavailable == null) report.unavailable = new List<string>();
+        if (report.available == null) report.available = new List<string>();
+        if (report.limitations == null) report.limitations = new List<string>();
+        if (report.rows == null) report.rows = new List<Row>();
+        if (report.traces == null) report.traces = new List<Trace>();
+        if (report.bookCosts == null) report.bookCosts = new List<BookCost>();
+        if (report.timeline == null) report.timeline = new List<TimelinePoint>();
+        if (report.frameSpikes == null) report.frameSpikes = new List<FrameSpike>();
     }
 
     private static void WriteRestaurantArtifacts()
@@ -547,6 +580,76 @@ internal static class PerformanceVerification
             if (File.Exists(source))
                 File.Copy(source, Path.Combine(directory, name), true);
         }
+    }
+
+    private static void WritePopupComparison()
+    {
+        if (_report == null || !PopupMode)
+            return;
+
+        Directory.CreateDirectory(PopupRoot);
+        string beforePath = PopupRoot + "before.json";
+        string afterPath = PopupRoot + "after.json";
+        if (!File.Exists(beforePath) || !File.Exists(afterPath))
+            return;
+
+        var before = JsonUtility.FromJson<Report>(File.ReadAllText(beforePath));
+        var after = JsonUtility.FromJson<Report>(File.ReadAllText(afterPath));
+        NormalizeReport(before);
+        NormalizeReport(after);
+        using var writer = new StreamWriter(PopupRoot + "comparison.csv");
+        writer.WriteLine("row,metric,before,after,delta,deltaPercent");
+        foreach (string rowName in new[] {
+            "PopupEntryFirst", "PopupRepeatEntry", "PopupStartAndCustomer",
+            "PopupPacking", "PopupToResult", "PopupExit"
+        })
+        {
+            Row oldRow = before.rows.Find(x => x.name == rowName);
+            Row newRow = after.rows.Find(x => x.name == rowName);
+            if (oldRow == null || newRow == null)
+                continue;
+            WritePopupComparison(writer, rowName, "average_ms", oldRow.average, newRow.average);
+            WritePopupComparison(writer, rowName, "p95_ms", oldRow.p95, newRow.p95);
+            WritePopupComparison(writer, rowName, "p99_ms", oldRow.p99, newRow.p99);
+            WritePopupComparison(writer, rowName, "max_ms", oldRow.max, newRow.max);
+            WritePopupComparison(writer, rowName, "over_33.33_ms", oldRow.over33, newRow.over33);
+            WritePopupComparison(writer, rowName, "over_50_ms", oldRow.over50, newRow.over50);
+            WritePopupCounterComparison(writer, rowName, "GC Allocated In Frame", oldRow, newRow);
+        }
+    }
+
+    private static void ArchivePopupRun()
+    {
+        string directory = Path.Combine(PopupRoot, "runs", PopupPhase + "-" + _report.id);
+        Directory.CreateDirectory(directory);
+        foreach (string name in new[] {
+            "result.json", PopupPhase + ".json", "progress.json", "summary.csv"
+        })
+        {
+            string source = Path.Combine(PopupRoot, name);
+            if (File.Exists(source))
+                File.Copy(source, Path.Combine(directory, name), true);
+        }
+    }
+
+    private static void WritePopupCounterComparison(StreamWriter writer, string rowName, string counterName,
+        Row before, Row after)
+    {
+        Metric oldMetric = before.counters.Find(x => x.name == counterName);
+        Metric newMetric = after.counters.Find(x => x.name == counterName);
+        if (oldMetric == null || newMetric == null)
+            return;
+        WritePopupComparison(writer, rowName, "gc_alloc_average_bytes", oldMetric.avg, newMetric.avg);
+        WritePopupComparison(writer, rowName, "gc_alloc_max_bytes", oldMetric.peak, newMetric.peak);
+    }
+
+    private static void WritePopupComparison(StreamWriter writer, string rowName, string metric,
+        double before, double after)
+    {
+        double delta = after - before;
+        double percent = Math.Abs(before) > double.Epsilon ? delta / before * 100d : 0d;
+        writer.WriteLine(FormattableString.Invariant(
+            $"{rowName},{metric},{before:F5},{after:F5},{delta:F5},{percent:F5}"));
     }
 
     private static void WriteComparison(StreamWriter writer, string name, double before, double after)
@@ -927,6 +1030,8 @@ internal static class PerformanceVerification
 
     private static void Sample()
     {
+        if (_row == null)
+            throw new InvalidOperationException("Performance frame sample has no active row. Domain Reload state was not restored.");
         double now = Time.realtimeSinceStartupAsDouble;
         float ms = (float)((now - _last) * 1000);
         _last = now;
@@ -991,6 +1096,8 @@ internal static class PerformanceVerification
 
     private static void End()
     {
+        if (_row == null)
+            throw new InvalidOperationException("Performance row ended without a matching Begin.");
         if (_triggeredTraceRemaining > 0)
             FinishTriggeredTrace();
         foreach (var c in Counters) c.recorder.Stop();
@@ -1001,11 +1108,19 @@ internal static class PerformanceVerification
         for (int i = 0; i < _frameCount; i++)
             performanceMs += Frames[i];
         _row.seconds = performanceMs / 1000;
-        Array.Sort(Frames, 0, _frameCount);
-        _row.average = _frameCount > 0 ? performanceMs / _frameCount : 0;
-        _row.p95 = Frames[(int)Math.Ceiling(_frameCount * .95) - 1];
-        _row.p99 = Frames[(int)Math.Ceiling(_frameCount * .99) - 1];
-        _row.max = Frames[_frameCount - 1];
+        if (_frameCount == 0)
+        {
+            string message = "No measured frames: " + _row.name;
+            if (!_report.unavailable.Contains(message)) _report.unavailable.Add(message);
+        }
+        else
+        {
+            Array.Sort(Frames, 0, _frameCount);
+            _row.average = performanceMs / _frameCount;
+            _row.p95 = Frames[(int)Math.Ceiling(_frameCount * .95) - 1];
+            _row.p99 = Frames[(int)Math.Ceiling(_frameCount * .99) - 1];
+            _row.max = Frames[_frameCount - 1];
+        }
         foreach (var c in Counters)
         {
             int count = c.recorder.Count;
@@ -1205,9 +1320,13 @@ internal static class PerformanceVerification
 
         if (_restaurantFrameCount == 0)
             throw new InvalidOperationException("No steady-state restaurant frames were measured.");
+        List<Row> minuteRows = _report.rows.Where(x => x.name.StartsWith(
+            "Minute", StringComparison.Ordinal)).ToList();
+        if (minuteRows.Count == 0)
+            throw new InvalidOperationException("No completed steady-state restaurant windows were measured.");
         Array.Sort(RestaurantFrames, 0, _restaurantFrameCount);
-        Row first = _report.rows.First(x => x.name.StartsWith("Minute", StringComparison.Ordinal));
-        Row last = _report.rows.Last(x => x.name.StartsWith("Minute", StringComparison.Ordinal));
+        Row first = minuteRows[0];
+        Row last = minuteRows[minuteRows.Count - 1];
         double sumMs = 0;
         for (int i = 0; i < _restaurantFrameCount; i++)
             sumMs += RestaurantFrames[i];
@@ -1279,6 +1398,11 @@ internal static class PerformanceVerification
             yield break;
         }
         ValidateEffects();
+        if (PopupMode)
+        {
+            yield return Drive(PopupPerformanceRun());
+            yield break;
+        }
         if (RestaurantMode)
         {
             yield return Drive(RestaurantMemoryRun());
@@ -1624,7 +1748,7 @@ internal static class PerformanceVerification
         }
         yield return Wait(() => _fairies && _fairies.ActiveCount > 0);
         yield return Window("FairyBase", 31);
-        yield return Drive(TraceCpu("FairyBase"));
+        if (Mode == "run") yield return Drive(TraceCpu("FairyBase"));
         var house = Object.FindFirstObjectByType<ThirdFloorFairyHouse>();
         if (!house) throw new InvalidOperationException("No Stage1 house");
         _report.phase = "FairyHouse";
@@ -1641,11 +1765,14 @@ internal static class PerformanceVerification
         yield return Begin("PopupEntry");
         _canvas.OnShowFloor3UI();
         yield return Wait(() => _nav.FirstView is UIFloor3 map && map.VisibleState == VisibleState.Appeared);
+        if (!_nav.TryGetRegisteredView(UIPopupStore.ViewName, out var registeredPopup)
+            || !(registeredPopup is UIPopupStore))
+            throw new InvalidOperationException("Missing registered popup store.");
+        _shop = new PopupStoreAccessReviewOwner("performance");
+        _shop.Bind((UIPopupStore)registeredPopup);
         ((Button)Field(_nav.FirstView, "_popupStoreButton")).onClick.Invoke();
         yield return Wait(() => _nav.FirstView is UIPopupStore store && store.VisibleState == VisibleState.Appeared);
         var popup = (UIPopupStore)_nav.FirstView;
-        _shop = new PopupStoreAccessReviewOwner("performance");
-        _shop.Bind(popup);
         var clock = popup.GetComponent<PopupStoreBusinessClock>();
         var start = popup.GetComponent<PopupStoreStartController>();
         var entrance = popup.GetComponent<PopupStoreCustomerEntrance>();
@@ -1676,6 +1803,98 @@ internal static class PerformanceVerification
         yield return Begin("PopupExit");
         if (!panel.TryConfirm()) throw new InvalidOperationException("Result not confirmed");
         yield return Wait(() => _nav.FirstView is UIFloor3 map && map.VisibleState == VisibleState.Appeared && _nav.ViewsVisibleStateCheck());
+        _nav.Pop("UIFloor3");
+        yield return Wait(() => !(_nav.FirstView is UIFloor3));
+        End();
+    }
+
+    private static IEnumerator PopupPerformanceRun()
+    {
+        _report.phase = "Popup first entry";
+        _camera.MoveCamera(ERestaurantFloorType.Floor3, RestaurantType.Hall);
+        yield return Wait(() => !_camera.IsCameraMoving);
+        if (!_nav.TryGetRegisteredView(UIPopupStore.ViewName, out var registeredPopup)
+            || !(registeredPopup is UIPopupStore))
+            throw new InvalidOperationException("Missing registered popup store.");
+        yield return Begin("PopupAccountPrepare");
+        _shop = new PopupStoreAccessReviewOwner("performance-" + PopupPhase + "-" + _report.id.Substring(0, 8));
+        _shop.Bind((UIPopupStore)registeredPopup);
+        yield return null;
+        Sample();
+        End();
+        yield return Begin("PopupEntryFirst");
+        _canvas.OnShowFloor3UI();
+        yield return Wait(() => _nav.FirstView is UIFloor3 map && map.VisibleState == VisibleState.Appeared);
+        ((Button)Field(_nav.FirstView, "_popupStoreButton")).onClick.Invoke();
+        yield return Wait(() => _nav.FirstView is UIPopupStore store && store.VisibleState == VisibleState.Appeared);
+        var popup = (UIPopupStore)_nav.FirstView;
+        End();
+
+        _report.phase = "Popup repeat entry";
+        yield return Begin("PopupRepeatEntry");
+        for (int i = 0; i < 10; i++)
+        {
+            if (!popup.TryClose())
+                throw new InvalidOperationException("Popup repeat close was rejected at pass " + (i + 1));
+            yield return Wait(() => _nav.FirstView is UIFloor3 map && map.VisibleState == VisibleState.Appeared
+                && _nav.ViewsVisibleStateCheck());
+            ((Button)Field(_nav.FirstView, "_popupStoreButton")).onClick.Invoke();
+            yield return Wait(() => ReferenceEquals(_nav.FirstView, popup)
+                && popup.VisibleState == VisibleState.Appeared);
+            _row.operations++;
+        }
+        End();
+
+        var clock = popup.GetComponent<PopupStoreBusinessClock>();
+        var start = popup.GetComponent<PopupStoreStartController>();
+        var entrance = popup.GetComponent<PopupStoreCustomerEntrance>();
+        _report.phase = "Popup start and first customer";
+        yield return Begin("PopupStartAndCustomer");
+        if (!start.RequestStart())
+            throw new InvalidOperationException("Popup start approval was rejected.");
+        yield return Wait(() => clock.State == PopupStoreBusinessState.Running && entrance.IsWaiting(0), 20);
+        End();
+
+        var orders = popup.GetComponent<PopupStoreOrderDisplay>();
+        var counter = popup.GetComponentInChildren<PopupStoreSalesCounter>(true);
+        var packing = popup.GetComponent<PopupStorePacking>();
+        var catalog = (PopupStoreMaterialCatalog)Field(orders, "_catalog");
+        double next = 0;
+        _report.phase = "Popup operation";
+        yield return Window("PopupPacking", PopupPhase == "smoke" ? 15 : 31, () =>
+        {
+            if (_last < next || !clock.CanCommitPacking || counter.Count != 0) return;
+            next = _last + .5;
+            if (!entrance.IsWaiting(0) || !orders.TryGetEntryBinding(0, out var order, out _)) return;
+            if (!order.TryResolve(catalog, out var items, out string reason))
+                throw new InvalidOperationException(reason);
+            foreach (var item in items)
+                if (!counter.TryAdd(item)) throw new InvalidOperationException("Material rejected");
+            if (!packing.TryPack().Success) throw new InvalidOperationException("Packing rejected");
+            _row.operations++;
+        });
+        var panel = popup.GetComponent<PopupStoreResultPanel>();
+        _report.phase = "Popup result";
+        if (PopupPhase == "trace")
+        {
+            if (clock.RemainingSeconds > 2d && !clock.AdvanceTime(clock.RemainingSeconds - 2d))
+                throw new InvalidOperationException("Popup result trace could not advance to the terminal boundary.");
+            yield return Drive(TraceCpu("PopupResult",
+                () => clock.AdvanceTime(Math.Max(.001d, clock.RemainingSeconds))));
+            yield return Wait(() => panel.IsVisible && !panel.IsAppearing, 20);
+        }
+        else
+        {
+            yield return Begin("PopupToResult");
+            yield return Wait(() => panel.IsVisible && !panel.IsAppearing, 105);
+            _row.operations = packing.SuccessfulPackCount;
+            End();
+        }
+        _report.phase = "Popup exit";
+        yield return Begin("PopupExit");
+        if (!panel.TryConfirm()) throw new InvalidOperationException("Result not confirmed");
+        yield return Wait(() => _nav.FirstView is UIFloor3 map && map.VisibleState == VisibleState.Appeared
+            && _nav.ViewsVisibleStateCheck());
         _nav.Pop("UIFloor3");
         yield return Wait(() => !(_nav.FirstView is UIFloor3));
         End();
@@ -1713,6 +1932,9 @@ internal static class PerformanceVerification
         finally { ProfilerDriver.enabled = false; _profiling = false; }
         int last = ProfilerDriver.lastFrameIndex;
         CaptureTrace(phase, Math.Max(first + 1, last - 30), last, true);
+        double cooldownUntil = Time.realtimeSinceStartupAsDouble + 1d;
+        while (Time.realtimeSinceStartupAsDouble < cooldownUntil)
+            yield return null;
     }
 
     private static void CaptureTrace(string phase, int firstFrame, int lastFrame, bool save)

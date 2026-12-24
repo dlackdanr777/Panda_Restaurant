@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using Muks.UI;
 using TMPro;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -10,6 +11,7 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public sealed partial class PopupStoreResultPanel : MonoBehaviour
 {
+    private static readonly ProfilerMarker OpenMarker = new ProfilerMarker("PopupStore.ResultPanel.Open");
     [SerializeField] private PopupStoreGradeSession _grade;
     [SerializeField] private PopupStoreBusinessClock _clock;
     [SerializeField] private PopupStorePacking _packing;
@@ -140,6 +142,7 @@ public sealed partial class PopupStoreResultPanel : MonoBehaviour
 
     private bool Open(PopupStoreGradeResult result)
     {
+        using var marker = OpenMarker.Auto();
         // Format every string before showing/locking anything. A broken Inspector format cannot partially open UI.
         try
         {
@@ -262,6 +265,11 @@ public sealed partial class PopupStoreResultPanel : MonoBehaviour
         && !ContainsControl(text, _titleText) && !ContainsControl(text, _scoreText) && !ContainsControl(text, _gradeText)
         && !ContainsControl(text, _countText) && !ContainsControl(text, _confirmText)
         && text.gameObject != _panel.gameObject && text.GetComponent<Image>() == null;
+    internal void RefreshPhasePreviewBinding()
+    {
+        _phasePreview = null;
+        _phasePreviewResolved = false;
+    }
     private static bool ContainsControl(Component parent, Component child) => child != null && child.transform.IsChildOf(parent.transform);
     private bool InPanel(Component component) => component != null && _panel != null && component.transform.IsChildOf(_panel);
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
@@ -302,8 +310,20 @@ public sealed partial class PopupStoreResultPanel : MonoBehaviour
         if (_boundButton != null) _boundButton.onClick.RemoveListener(OnConfirmClicked);
         _boundButton = null;
     }
-    private void OnEnable() { HidePanel(); Refresh(); }
+    private void OnEnable()
+    {
+        _phasePreview = null;
+        _phasePreviewResolved = false;
+        HidePanel();
+        Refresh();
+    }
     private void LateUpdate() { if (Application.isPlaying) TickResult(Time.unscaledDeltaTime); }
-    private void OnDisable() { HidePanel(); Unbind(); _ready = false; }
+    private void OnDisable()
+    {
+        HidePanel();
+        Unbind();
+        _ready = false;
+        _phasePreviewResolved = false;
+    }
     private void OnDestroy() { HidePanel(); Unbind(); }
 }

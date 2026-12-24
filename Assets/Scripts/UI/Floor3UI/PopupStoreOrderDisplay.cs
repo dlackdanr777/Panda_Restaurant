@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -29,6 +30,7 @@ public sealed class PopupStoreOrderCustomerVisual
 [DisallowMultipleComponent]
 public sealed class PopupStoreOrderDisplay : MonoBehaviour
 {
+    private static readonly ProfilerMarker RefreshMarker = new ProfilerMarker("PopupStore.OrderDisplay.Refresh");
     [SerializeField] private PopupStoreMaterialCatalog _catalog;
     [SerializeField] private PopupStoreOrderSlot[] _slots = new PopupStoreOrderSlot[3];
     [SerializeField] private PopupStoreOrderCustomerVisual[] _customerVisuals = Array.Empty<PopupStoreOrderCustomerVisual>();
@@ -572,6 +574,7 @@ public sealed class PopupStoreOrderDisplay : MonoBehaviour
 
     public bool Refresh()
     {
+        using var marker = RefreshMarker.Auto();
         if (_packingLocked) return IsReady;
         IsReady = false;
         DisplayedCount = 0;

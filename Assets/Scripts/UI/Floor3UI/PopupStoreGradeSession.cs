@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using TMPro;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -82,6 +83,7 @@ public sealed class PopupStoreGradeResult
 [DisallowMultipleComponent]
 public sealed class PopupStoreGradeSession : MonoBehaviour
 {
+    private static readonly ProfilerMarker RefreshMarker = new ProfilerMarker("PopupStore.GradeSession.Refresh");
     [SerializeField] private PopupStoreScore _score;
     [SerializeField] private PopupStoreBusinessClock _clock;
     [SerializeField] private TMP_Text _gradeText;
@@ -110,6 +112,7 @@ public sealed class PopupStoreGradeSession : MonoBehaviour
 
     public bool Refresh()
     {
+        using var marker = RefreshMarker.Auto();
         if (_refreshing) return _current.IsValid;
         if (IsFinalized) { RefreshHud(); return true; }
         _refreshing = true;

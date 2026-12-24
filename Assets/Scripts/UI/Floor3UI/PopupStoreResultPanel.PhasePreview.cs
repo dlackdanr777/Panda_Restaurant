@@ -34,12 +34,17 @@ public sealed partial class PopupStoreResultPanel
     private uint _editorPhaseVisualResumeVersion;
     private Action _editorRestoreSummary;
     private PopupStorePhasePreview _phasePreview;
+    private bool _phasePreviewResolved;
 
     // Reuses the authored panel and approved sprites. It never constructs a score-grade result,
     // invokes RewardBox.Present/Reveal, decides a reward, or consumes a receipt.
     private bool EditorTickPhasePreview(float delta)
     {
-        if (_phasePreview == null) _phasePreview = GetComponent<PopupStorePhasePreview>();
+        if (!_phasePreviewResolved)
+        {
+            TryGetComponent(out _phasePreview);
+            _phasePreviewResolved = true;
+        }
         var preview = _phasePreview;
         if (preview == null || !preview.IsInitialized) return false;
         if (!isActiveAndEnabled || !Finite(delta) || delta < 0 || (!_ready && !Refresh())
@@ -153,7 +158,7 @@ public sealed partial class PopupStoreResultPanel
 
     private void EditorHidePhaseReward()
     {
-        GetComponent<PopupStorePhasePreview>()?.RewardPresentation?.HidePresentation();
+        _phasePreview?.RewardPresentation?.HidePresentation();
         _editorRestoreSummary?.Invoke(); _editorRestoreSummary = null;
         _editorPhaseScoreStyle?.Restore(); _editorPhaseScoreStyle = null;
         _editorPhaseGradeStyle?.Restore(); _editorPhaseGradeStyle = null;

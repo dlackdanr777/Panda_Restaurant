@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using TMPro;
+using Unity.Profiling;
 using UnityEngine;
 
 public enum PopupStoreBusinessState { NotStarted, Running, Paused, Ended, Abandoned }
@@ -10,6 +11,7 @@ public enum PopupStoreBusinessState { NotStarted, Running, Paused, Ended, Abando
 [DisallowMultipleComponent]
 public sealed class PopupStoreBusinessClock : MonoBehaviour
 {
+    private static readonly ProfilerMarker ConsumeElapsedMarker = new ProfilerMarker("PopupStore.BusinessClock.ConsumeElapsed");
     [SerializeField, Min(0)] private double _initialSeconds = 90d;
     [SerializeField, Min(0)] private double _entryCutoffSeconds = 10d;
     [SerializeField] private TMP_Text _timeText;
@@ -373,6 +375,7 @@ public sealed class PopupStoreBusinessClock : MonoBehaviour
 
     private void ConsumeElapsed(double elapsed)
     {
+        using var marker = ConsumeElapsedMarker.Auto();
         if (_state != PopupStoreBusinessState.Running) return;
         if (_phasePreview != null)
         {

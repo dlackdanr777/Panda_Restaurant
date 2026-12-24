@@ -1,6 +1,7 @@
 using BackEnd;
 using Muks.BackEnd;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -28,6 +29,8 @@ public class GameManager : MonoBehaviour
         }
     }
     private static GameManager _instance;
+    private Coroutine _stageAutosaveRoutine;
+    private bool _stageAutosavePending;
     public static bool HasInstance => _instance != null;
 
     public static bool TryGetExistingInstance(out GameManager instance)
@@ -444,17 +447,42 @@ public class GameManager : MonoBehaviour
 
     public void AsyncSaveGameData()
     {
-        if (!BackendManager.Instance.CanSaveLegacyGameData) return;
-        if (!UserInfo.IsFirstTutorialClear || UserInfo.IsTutorialStart)
-            return;
-
-        BackendManager.Instance.RequestGameDataAutosave((bro) =>{
-            UserInfo.SaveStageDataAsync();
-            DebugLog.Log("[GameManager] GameData 저장 성공. StageData 비동기 저장을 요청했습니다.");
-        }, (state) =>
+        using (SaveDataPreparationMarker.Auto())
         {
-            DebugLog.LogError("[GameManager] GameData 저장 완료가 확인되지 않아 StageData 저장을 시작하지 않습니다.");
-        }, requireGameplay: true);
+            if (!BackendManager.Instance.CanSaveLegacyGameData) return;
+            if (!UserInfo.IsFirstTutorialClear || UserInfo.IsTutorialStart)
+                return;
+
+            BackendManager.Instance.RequestGameDataAutosave((bro) =>{
+                QueueStageAutosave();
+                DebugLog.Log("[GameManager] GameData 저장 성공. StageData 비동기 저장을 요청했습니다.");
+            }, (state) =>
+            {
+                DebugLog.LogError("[GameManager] GameData 저장 완료가 확인되지 않아 StageData 저장을 시작하지 않습니다.");
+            }, requireGameplay: true);
+        }
+    }
+
+    private void QueueStageAutosave()
+    {
+        _stageAutosavePending = true;
+        if (_stageAutosaveRoutine == null)
+            _stageAutosaveRoutine = StartCoroutine(SaveStagesForAutosave());
+    }
+
+    private IEnumerator SaveStagesForAutosave()
+    {
+        yield return null;
+        do
+        {
+            _stageAutosavePending = false;
+            for (int i = 0; i < (int)EStage.Length; i++)
+            {
+                UserInfo.SaveStageDataAsync((EStage)i);
+                yield return null;
+            }
+        } while (_stageAutosavePending);
+        _stageAutosaveRoutine = null;
     }
 
     public void ChanceScene()

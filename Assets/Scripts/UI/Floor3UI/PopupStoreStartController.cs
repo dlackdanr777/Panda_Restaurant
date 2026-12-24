@@ -1,9 +1,12 @@
+using Unity.Profiling;
 using UnityEngine;
 
 /// <summary>View adapter only. The scene/review owner must inject a host; Player has no fake fallback.</summary>
 [DisallowMultipleComponent]
 public sealed class PopupStoreStartController : MonoBehaviour
 {
+    private static readonly ProfilerMarker ViewShownMarker = new ProfilerMarker("PopupStore.Start.OnViewShown");
+    private static readonly ProfilerMarker PresentationMarker = new ProfilerMarker("PopupStore.Start.RefreshPresentation");
     [SerializeField] private PopupStoreStartPanel _panel;
     [Header("Approved entry presentation — independent of account permission")]
     [SerializeField] private GameObject _unavailableTutorialPrefab;
@@ -82,6 +85,7 @@ public sealed class PopupStoreStartController : MonoBehaviour
 
     public void OnViewShown()
     {
+        using var marker = ViewShownMarker.Auto();
         BindPanel();
         if (Host != null)
         {
@@ -110,6 +114,7 @@ public sealed class PopupStoreStartController : MonoBehaviour
 
     private void RefreshPresentation()
     {
+        using var marker = PresentationMarker.Auto();
         if (Panel == null || Clock == null) return;
         if (GetComponent<PopupStoreAccountRecoveryPresentation>()?.IsBound == true)
         { ReleaseUnavailablePresentation(); Panel.Render(false, false, false, 0, 1, string.Empty, false); return; }

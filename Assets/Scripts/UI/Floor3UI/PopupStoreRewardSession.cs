@@ -1,4 +1,5 @@
 using System;
+using Unity.Profiling;
 using UnityEngine;
 
 /// <summary>Observes one popup's immutable final grade and keeps one local reward preview in memory.
@@ -6,6 +7,7 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class PopupStoreRewardSession : MonoBehaviour
 {
+    private static readonly ProfilerMarker DecideMarker = new ProfilerMarker("PopupStore.RewardSession.TryDecide");
     [SerializeField] private PopupStoreGradeSession _grade;
     [SerializeField] private PopupStoreRewardTable _table;
 
@@ -62,6 +64,7 @@ public sealed class PopupStoreRewardSession : MonoBehaviour
 
     public bool TryDecide(PopupStoreGradeResult finalResult)
     {
+        using var marker = DecideMarker.Auto();
         // Phase mode owns its separate result/reward authority; the ordinary observer must not draw again.
         if (GetComponent<PopupStoreBusinessClock>()?.IsPhasePreview == true) return false;
         // Reserve the entry before invoking an injectable provider or an external log observer.
