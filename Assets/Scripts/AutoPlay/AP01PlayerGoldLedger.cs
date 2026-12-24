@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Newtonsoft.Json.Linq;
+using PandaRestaurant.Editor.QAMachine.AutoPlay;
 
 // QA-only observation. Profile initialization and direct state replacement are not covered.
 internal sealed class AP01PlayerGoldLedger : IDisposable
@@ -310,5 +312,176 @@ internal static class AP01PlayerTransactionEvidence
         catch { failed = true; }
         finally { active = false; }
     }
+}
+
+// Immutable execution-local OR goals. This observes actual committed game
+// effects; it cannot offer actions, change policy scores or mutate game data.
+internal sealed class AP01TerminationConditions
+{
+    private static AP01TerminationConditions active;
+    private readonly JObject conditions;
+    private readonly int timeSeconds, customerCount, maximum;
+    private readonly long goldAmount;
+    private readonly string purchaseId, goldBasis;
+    private readonly HashSet<CustomerVisitMember> settledVisits = new HashSet<CustomerVisitMember>();
+    private readonly Dictionary<string, AP01PlayerTransactionEvidence.Event> purchaseDebits = new Dictionary<string, AP01PlayerTransactionEvidence.Event>(StringComparer.Ordinal);
+    private AP01PlayerStage1Bridge bridge;
+    private bool started, detached, initiallyOwned, purchaseConfirmed;
+    private string purchaseTransactionId;
+    private long businessIncome;
+    private int unknownGrowthCredits;
+    private JObject startSnapshot, targetSnapshot, finalSnapshot;
+    private JObject lastCustomerCompletion;
+    private JArray matched = new JArray();
+    internal string Outcome { get; private set; } = "RUNNING";
+    internal Action<JObject> ProgressObserved;
+    internal JObject Configuration => (JObject)conditions.DeepClone();
+
+    private AP01TerminationConditions(JObject value)
+    {
+        conditions = (JObject)value.DeepClone();
+        timeSeconds = (int)value["timeSeconds"]; customerCount = (int)value["customerCount"];
+        maximum = (int)value["maxObservationSeconds"]; goldAmount = (long)value["goldAmount"];
+        purchaseId = (string)value["purchaseId"]; goldBasis = (string)value["goldBasis"];
+    }
+
+    internal static AP01TerminationConditions Parse(string json, double runLimit)
+    {
+        if (json == null) return null; // Preserve established legacy requests.
+        if (json.Length > 4096) throw new ArgumentException("Termination configuration is too large.");
+        var value = JObject.Parse(json, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+        var names = new HashSet<string>(new[] { "schemaVersion", "combination", "timeSeconds", "purchaseId", "customerCount", "goldBasis", "goldAmount", "maxObservationSeconds" }, StringComparer.Ordinal);
+        foreach (var property in value.Properties())
+            if (!names.Remove(property.Name)) throw new ArgumentException("Unknown or duplicate termination field.");
+        if (names.Count != 0 || Integer(value, "schemaVersion", 1, 1) != 1 || (string)value["combination"] != "OR")
+            throw new ArgumentException("Termination requires complete schema version 1 OR conditions.");
+        long time = Integer(value, "timeSeconds", 0, 3600), customers = Integer(value, "customerCount", 0, 10000);
+        long amount = Integer(value, "goldAmount", 0, 1000000000), max = Integer(value, "maxObservationSeconds", 1, 3600);
+        if (time > max || max != runLimit) throw new ArgumentException("Termination maximum and actual run limit must agree.");
+        if (value["purchaseId"].Type != JTokenType.String || value["goldBasis"].Type != JTokenType.String)
+            throw new ArgumentException("Termination product and Gold basis must be strings.");
+        string id = (string)value["purchaseId"], basis = (string)value["goldBasis"];
+        if (id.Length > 96) throw new ArgumentException("Termination product ID is too long.");
+        foreach (char c in id) if (!char.IsLetterOrDigit(c) && c != '_' && c != '-') throw new ArgumentException("Invalid termination product ID.");
+        if (basis != "business-income" && basis != "current-balance") throw new ArgumentException("Unknown termination Gold basis.");
+        if (time == 0 && customers == 0 && amount == 0 && id.Length == 0) throw new ArgumentException("Select at least one termination condition.");
+        return new AP01TerminationConditions(value);
+    }
+
+    private static long Integer(JObject value, string key, long min, long max)
+    {
+        if (value[key] == null || value[key].Type != JTokenType.Integer) throw new ArgumentException("Termination integer required: " + key);
+        long number = (long)value[key];
+        if (number < min || number > max) throw new ArgumentException("Termination value out of range: " + key);
+        return number;
+    }
+
+    internal void Begin(AP01PlayerStage1Bridge ownedBridge)
+    {
+        if (started || active != null || ownedBridge == null || !ownedBridge.IsExactOwnedSession())
+            throw new InvalidOperationException("Termination observation requires one exact owned growth session.");
+        bridge = ownedBridge;
+        if (purchaseId.Length != 0)
+        {
+            var item = FurnitureDataManager.Instance.GetFurnitureData(purchaseId);
+            if (item == null || item.FloorType != ERestaurantFloorType.Floor1 || item.MoneyType != MoneyType.Gold || item.BuyPrice < 0 || item.UnlockData == null)
+                throw new ArgumentException("Purchase termination supports real Stage1 Gold furniture only: " + purchaseId);
+            initiallyOwned = UserInfo.IsGiveFurniture(UserInfo.CurrentStage, purchaseId);
+        }
+        started = true; active = this;
+        startSnapshot = Capture(0, 0);
+        ProgressObserved?.Invoke((JObject)startSnapshot.DeepClone());
+    }
+
+    internal void ObserveLedger(AP01PlayerGoldLedger.Entry entry)
+    {
+        if (!CanObserve() || entry == null) return;
+        if (entry.source == "COIN_COLLECTION" && entry.observed > 0 && entry.observed == entry.requested)
+            businessIncome = checked(businessIncome + entry.observed);
+        else if (entry.source == "UNATTRIBUTED" && entry.observed > 0) unknownGrowthCredits++;
+    }
+
+    internal void ObserveTransaction(AP01PlayerTransactionEvidence.Event item)
+    {
+        if (!CanObserve() || item == null || purchaseId.Length == 0 || initiallyOwned || item.afterStop || item.reference != purchaseId || string.IsNullOrEmpty(item.id)) return;
+        if (item.kind == "BALANCE_MUTATION" && item.source == "FURNITURE_PURCHASE" && item.amount <= 0 && item.after - item.before == item.amount)
+            purchaseDebits[item.id] = item;
+        else if (item.kind == "GAME_CONFIRMATION" && item.source == "FURNITURE_OWNERSHIP" && item.condition && item.amount >= 0 &&
+            purchaseDebits.TryGetValue(item.id, out var debit) && debit.amount == -item.amount && UserInfo.IsGiveFurniture(UserInfo.CurrentStage, purchaseId))
+        { purchaseConfirmed = true; purchaseTransactionId = item.id; }
+    }
+
+    // Called only after the existing normal settlement path has committed.
+    // A member is a runtime visit identity, unlike a reusable customer type ID.
+    internal static void ObserveSettledVisit(TableUseIdentity use, CustomerVisitMember member, string source = "NORMAL_SETTLEMENT_CALLBACK")
+    {
+        var observer = active;
+        if (observer == null || !observer.CanObserve() || use == null || member == null || !use.SettlementCompleted ||
+            use.ServiceAborted || !ReferenceEquals(member.Party, use.Party) || use.Stage != EStage.Stage1) return;
+        if (observer.settledVisits.Add(member))
+        {
+            observer.lastCustomerCompletion = new JObject { ["source"] = source,
+                ["visitCompletionSequence"] = observer.settledVisits.Count,
+                ["identityBasis"] = "DISTINCT_CUSTOMER_VISIT_MEMBER_OBJECT_NOT_CUSTOMER_TYPE_ID",
+                ["playSeconds"] = observer.bridge.CurrentPlaySeconds };
+            observer.ProgressObserved?.Invoke(observer.Capture(observer.bridge.CurrentPlaySeconds, observer.bridge.CurrentProcessingSeconds));
+        }
+    }
+
+    private bool CanObserve() => started && !detached && bridge != null && bridge.IsExactOwnedSession();
+
+    internal bool Evaluate(APObservation observation)
+    {
+        if (Outcome != "RUNNING") return true;
+        if (!CanObserve() || observation == null || double.IsNaN(observation.PlaySeconds) || double.IsInfinity(observation.PlaySeconds) || observation.PlaySeconds < 0)
+            throw new InvalidOperationException("Termination observation unavailable.");
+        var snapshot = Capture(observation.PlaySeconds, observation.ProcessingSeconds);
+        var reached = new JArray();
+        if (timeSeconds > 0 && observation.PlaySeconds >= timeSeconds) reached.Add("time");
+        if (purchaseId.Length > 0 && (bool)snapshot["purchaseNewlyOwned"] && purchaseConfirmed) reached.Add("purchase");
+        if (customerCount > 0 && settledVisits.Count >= customerCount) reached.Add("customers");
+        if (goldAmount > 0 && (goldBasis == "current-balance" ? (long)snapshot["gold"] : businessIncome) >= goldAmount) reached.Add("gold");
+        if (reached.Count > 0 || observation.PlaySeconds >= maximum)
+        {
+            Outcome = reached.Count > 0 ? "TARGET_REACHED" : "MAX_OBSERVATION_REACHED";
+            matched = reached; targetSnapshot = snapshot;
+            ProgressObserved?.Invoke((JObject)snapshot.DeepClone());
+            return true;
+        }
+        return false;
+    }
+
+    private JObject Capture(double play, double processing)
+    {
+        long gold = UserInfo.Money;
+        return new JObject { ["utc"] = DateTime.UtcNow.ToString("O"), ["playSeconds"] = play, ["processingSeconds"] = processing,
+            ["gold"] = gold, ["businessIncome"] = businessIncome, ["completedCustomers"] = settledVisits.Count,
+            ["businessIncomeUnknownSourceCount"] = unknownGrowthCredits,
+            ["lastCustomerCompletion"] = lastCustomerCompletion?.DeepClone(),
+            ["businessIncomeBasis"] = "ATTRIBUTED_GROWTH_COIN_COLLECTION_ONLY_STARTING_BALANCE_AND_REWARDS_EXCLUDED",
+            ["purchaseId"] = purchaseId, ["purchaseOwnedAtStart"] = initiallyOwned,
+            ["purchaseNewlyOwned"] = purchaseId.Length > 0 && !initiallyOwned && UserInfo.IsGiveFurniture(UserInfo.CurrentStage, purchaseId),
+            ["purchaseTransactionConfirmed"] = purchaseConfirmed, ["purchaseTransactionId"] = purchaseTransactionId,
+            ["initialGoldConditionSatisfied"] = goldAmount > 0 && goldBasis == "current-balance" && (startSnapshot == null ? gold : (long)startSnapshot["gold"]) >= goldAmount };
+    }
+
+    internal JObject CurrentSnapshot() => CanObserve() ? Capture(bridge.CurrentPlaySeconds, bridge.CurrentProcessingSeconds) : finalSnapshot == null ? null : (JObject)finalSnapshot.DeepClone();
+    internal void RecordExternalEnd(string outcome)
+    {
+        if (Outcome != "RUNNING") return;
+        Outcome = outcome;
+        if (CanObserve()) targetSnapshot = Capture(bridge.CurrentPlaySeconds, bridge.CurrentProcessingSeconds);
+    }
+    internal void FinishObservation()
+    {
+        if (detached) return;
+        if (CanObserve()) finalSnapshot = Capture(bridge.CurrentPlaySeconds, bridge.CurrentProcessingSeconds);
+        detached = true;
+        if (ReferenceEquals(active, this)) active = null;
+    }
+    internal JObject Snapshot() => new JObject { ["schemaVersion"] = 1, ["conditions"] = Configuration, ["outcome"] = Outcome,
+        ["matchedConditions"] = matched.DeepClone(), ["startSnapshot"] = startSnapshot?.DeepClone(),
+        ["targetSnapshot"] = targetSnapshot?.DeepClone(), ["finalSnapshot"] = finalSnapshot?.DeepClone(),
+        ["customerCompletionBasis"] = "NORMAL_SETTLEMENT_COMPLETED_DISTINCT_RUNTIME_VISIT_MEMBERS_NOT_CALLS_OR_TEAMS" };
 }
 #endif

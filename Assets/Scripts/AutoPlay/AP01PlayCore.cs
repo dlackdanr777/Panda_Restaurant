@@ -36,7 +36,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         , CameraKitchen, CameraHall, RecipeOpen, RecipeSelect, RecipeBuy, RecipeClose, StaffUpgrade, StaffEquip, QuestStaffGrant
 #endif
     }
-    internal enum APEnd { None, TimeLimit, UserStop, InvalidObservation, WallClockTimeout }
+    internal enum APEnd { None, TimeLimit, UserStop, InvalidObservation, WallClockTimeout, ConfiguredGoal }
 
     // A cooperative limit: it runs only when the Player main loop advances.
     // This cannot interrupt a blocked engine call or enforce process termination.
@@ -411,6 +411,14 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             End = APEnd.UserStop;
             pending = null;
             Add(state ?? lastState, automaticTest ? "자동 시험 중단" : "사용자 중단", "신규 행동 차단; 자원 정리는 별도 확인 필요");
+        }
+
+        internal void CompleteConfiguredGoal(APObservation state, string outcome)
+        {
+            if (End != APEnd.None) return;
+            End = APEnd.ConfiguredGoal;
+            pending = null;
+            Add(state ?? lastState, "설정 종료", outcome + "; 신규 행동 차단; 기존 정상 정리 진행");
         }
 
         internal void TimeoutWallClock()

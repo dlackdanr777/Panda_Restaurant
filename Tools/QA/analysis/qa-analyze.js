@@ -15,6 +15,7 @@ const { summarize: summarizeMinuteTimeline } = require('./qa-minute-timeline');
 const { summarize: summarizeCollection, html: collectionHtml } = require('./qa-collection');
 const { aggregateIssueStatistics } = require('./qa-issue-statistics');
 const { createDefinedChecks } = require('./qa-defined-rules');
+const { buildOverview, overviewHtml, batchOverviewHtml, executionCsvRows } = require('./qa-overview');
 
 const MAX_JSON = 8 * 1024 * 1024;
 const MAX_RECORDS = 20000;
@@ -27,6 +28,23 @@ function inside(root, value) {
   const normalize = s => process.platform === 'win32' ? path.resolve(s).toLowerCase() : path.resolve(s);
   const r=normalize(root), p=normalize(value);
   return p===r || p.startsWith(r+path.sep);
+}
+function validateBatchOutputLocation(out,file,runs) {
+  const same=(a,b)=>inside(a,b)&&inside(b,a);
+  const batchFolder=path.dirname(file);
+  if(inside(out,file)||inside(out,runs)||inside(batchFolder,out)||inside(out,batchFolder))
+    fail('Output and batch/run inputs must be separate.');
+  if(inside(runs,out)) {
+    // QARuns is an input container, not one run. The existing Editor contract
+    // writes new reports beside sequential-* evidence, never into an input.
+    const match=/^sequential-([a-f0-9]{32})$/.exec(path.basename(batchFolder));
+    const evidence=path.join(runs,'evidence');
+    const outputName=match&&new RegExp('^ui-batch-analysis-'+match[1]+'-[a-f0-9]{32}$');
+    if(!same(runs,path.join(WORKSPACE,'QARuns'))||!match||path.basename(file)!=='batch-summary.json'||
+      !same(batchFolder,path.join(evidence,'sequential-'+match[1]))||!same(path.dirname(out),evidence)||!outputName.test(path.basename(out)))
+      fail('Output inside QARuns is not a bound new UI batch analysis directory.');
+  }
+  if(fs.existsSync(out))fail('Output directory already exists; select a new location.');
 }
 function workspacePath(value) {
   const target=path.resolve(value);
@@ -178,7 +196,7 @@ function diagnosticPerformance(dir,runId) {
 function streamEvidence(dir,runId,requestPolicy,requestSeed,observeDefined) {
   const file=workspacePath(path.join(dir,'simulation-events-v1.jsonl'));
   const result={available:false,startObserved:false,endObserved:false,abnormalFinishObserved:false,
-    records:0,malformedLines:0,incomplete:false,acceptedRecords:0,actions:[],progressSamples:0,transactionSamples:0,unclassifiedExceptions:[],observedEffects:[],effectActionRecords:0,effectCapableRecords:0,lastProgress:null,lastValidRecord:null,lastObservedAction:null,purchaseDebitObservations:0,purchaseDebitsWithoutTarget:0,purchaseOwnershipCandidates:[],initialRecordCount:0,initialRowsFingerprint:null,sourceExecutionKind:null,sourceProfileKind:null,sourceStart:null,policyComparisonSummary:null,policyComparisonSummaryRecords:0,gameChipDiagnostics:[],policyCounterfactual:{recordsSeen:0,legacyRecords:0,invalidRecords:0,captureLimitReached:false,endRecords:0,endOmittedRegularRecords:null,endHadFailure:null,records:[]}};
+    records:0,malformedLines:0,incomplete:false,acceptedRecords:0,actions:[],progressSamples:0,transactionSamples:0,unclassifiedExceptions:[],observedEffects:[],effectActionRecords:0,effectCapableRecords:0,lastProgress:null,lastValidRecord:null,lastObservedAction:null,purchaseDebitObservations:0,purchaseDebitsWithoutTarget:0,purchaseOwnershipCandidates:[],initialRecordCount:0,initialRowsFingerprint:null,sourceExecutionKind:null,sourceProfileKind:null,sourceStart:null,firstUtc:null,appliedTermination:null,termination:null,soundEnabled:null,randomConfigurationSeed:null,policyComparisonSummary:null,policyComparisonSummaryRecords:0,gameChipDiagnostics:[],policyCounterfactual:{recordsSeen:0,legacyRecords:0,invalidRecords:0,captureLimitReached:false,endRecords:0,endOmittedRegularRecords:null,endHadFailure:null,records:[]}};
   if (!fs.existsSync(file)) return result;
   result.available=true;
   const fd=fs.openSync(file,'r'), chunk=Buffer.alloc(16384), pendingPurchases=new Map(); let pending=Buffer.alloc(0), sequence=0;
@@ -199,6 +217,10 @@ function streamEvidence(dir,runId,requestPolicy,requestSeed,observeDefined) {
       result.sourceProfileKind=['fresh-temporary-no-slots','SLOT_PROFILE'].includes(d.profileKind)?d.profileKind:null;
       result.sourceStart={buildHash:text(d.buildSha256),contentHash:text(d.contentSha256),policyId:safeId(d.policy),policyVersion:text(d.policyVersion),
         seed:number(d.seed),goalId:safeId(d.goalId),seconds:number(d.durationSeconds),tutorialMode:safeId(d.tutorialMode)};
+      result.firstUtc=text(d.utc);
+      result.appliedTermination=d.appliedTermination&&typeof d.appliedTermination==='object'&&!Array.isArray(d.appliedTermination)?d.appliedTermination:null;
+      result.soundEnabled=typeof d.soundEnabled==='boolean'?d.soundEnabled:null;
+      result.randomConfigurationSeed=typeof d.randomConfigurationSeed==='string'?text(d.randomConfigurationSeed):null;
     } else if (!result.startObserved) {result.incomplete=true;return;}
     if (observeDefined) observeDefined(d);
     if (d.type==='INITIAL_OBSERVATION') {
@@ -214,6 +236,7 @@ function streamEvidence(dir,runId,requestPolicy,requestSeed,observeDefined) {
     result.lastValidRecord={sequence:d.sequence,type:knownTypes.includes(d.type)?d.type:null,
       utc:typeof d.utc==='string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?Z$/.test(d.utc) ? d.utc : null};
     if (d.type==='END') result.endObserved=true;
+    if ((d.type==='FINISH_REQUESTED'||d.type==='END')&&d.termination&&typeof d.termination==='object'&&!Array.isArray(d.termination)) result.termination=d.termination;
     if (d.type==='ABNORMAL_FINISH') result.abnormalFinishObserved=true;
     if (d.type==='END') {
       const c=result.policyCounterfactual;c.endRecords++;
@@ -308,11 +331,13 @@ function streamEvidence(dir,runId,requestPolicy,requestSeed,observeDefined) {
 }
 function unityExceptionEvidence(dir) {
   const file=workspacePath(path.join(dir,'player.log'));
-  const result={available:false,scanIncomplete:false,exceptions:[],scope:'Header and adjacent stack-shaped line only; text may itself be logged. Full message and stack are omitted; game responsibility unknown.'};
+  const result={available:false,scanIncomplete:false,exceptions:[],bootstrapBlockedEvidence:null,scope:'Header and adjacent stack-shaped line only; text may itself be logged. Full message and stack are omitted; game responsibility unknown. One bounded AP01_BOOT_BLOCKED message is preserved separately as recorded Player startup evidence, not a game diagnosis.'};
   if (!fs.existsSync(file)) return result;
   if (fs.statSync(file).size>MAX_JSON) {result.scanIncomplete=true;return result;}
   const lines=fs.readFileSync(file,'utf8').split(/\r?\n/); result.available=true;
   for (let i=0;i<lines.length;i++) {
+    if(!result.bootstrapBlockedEvidence && /^AP01_BOOT_BLOCKED [^\x00-\x1f]+$/.test(lines[i]))
+      result.bootstrapBlockedEvidence={source:'PLAYER_RECORDED_STARTUP_BLOCK',file:'player.log',line:i+1,message:lines[i].slice(0,512),truncated:lines[i].length>512,scope:'Recorded text only; not an inferred cause or a game defect verdict.'};
     const m=/^((?:[A-Za-z_][A-Za-z0-9_]*\.)*(?:[A-Za-z_][A-Za-z0-9_]*Exception|Exception)):(?:\s|$)/.exec(lines[i]);
     if (!m) continue;
     const adjacent=lines.slice(i+1,i+4).some(s=>/^\s*at\s+\S/.test(s) || /^\s*\S[^\r\n]*\(at\s+Assets\//.test(s));
@@ -370,6 +395,7 @@ function analyze(dir) {
   const { request, result, report, hashes } = sourceRecord(dir);
   const runId = safeId(request.runId); if (!runId) fail('Missing or invalid runId');
   if ((result && result.runId && result.runId !== runId) || (report && report.runId && report.runId !== runId)) fail('runId mismatch among records');
+  if (request.requestId && result?.requestId && request.requestId !== result.requestId) fail('requestId mismatch among request and result');
   const events = Array.isArray(report?.events) ? report.events : [];
   if (events.length > MAX_RECORDS) fail('Too many report events');
   const ledger = report?.ledger && typeof report.ledger === 'object' ? report.ledger : null;
@@ -504,6 +530,7 @@ function analyze(dir) {
     status: useStream ? (unparsedAcceptedCount ? 'INCOMPLETE_UNPARSED_ACTIONS' : stream.incomplete || !stream.endObserved ? 'INCOMPLETE_STREAM_ONLY' : timeline.length ? 'OBSERVED_ACCEPTED_ACTIONS_ONLY' : 'INSUFFICIENT_NO_ACCEPTED_ACTIONS') : !report ? 'INSUFFICIENT_NO_COLLECTED_REPORT' : report.eventLimitReached ? 'INCOMPLETE_EVENT_LIMIT' : unparsedAcceptedCount ? 'INCOMPLETE_UNPARSED_ACTIONS' : timeline.length ? 'OBSERVED_ACCEPTED_ACTIONS_ONLY' : 'INSUFFICIENT_NO_ACCEPTED_ACTIONS',
     executionCapability: 'NOT_IMPLEMENTED',
     limitations: ['Recorded accepted dispatch is not verified action completion.', 'Initial state and all timing, callback and random state are not captured.', 'Same seed or matching recorded actions do not guarantee error reproduction.'] };
+  summary.executionOverview=buildOverview({request,result,report,summary,plan,economy:growthEconomy,stream});
   return { summary, plan, growthEconomy };
 }
 function compare(expected, actual) {
@@ -571,7 +598,12 @@ function output(out, data) {
   out=workspacePath(out);
   if (fs.existsSync(out)) fail('Output directory already exists; select a new location.');
   fs.mkdirSync(out, {recursive:true});
-  for (const [name, content] of Object.entries(data)) fs.writeFileSync(path.join(out,name), content, {encoding:'utf8',flag:'wx'});
+  for (const [name, content] of Object.entries(data)) {
+    const target=workspacePath(path.join(out,name));
+    if(!inside(out,target))fail('Output member outside the new analysis directory.');
+    fs.mkdirSync(path.dirname(target),{recursive:true});
+    fs.writeFileSync(target, content, {encoding:'utf8',flag:'wx'});
+  }
 }
 function json(x) { return JSON.stringify(x,null,2)+'\n'; }
 function htmlEscape(x) { return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -685,11 +717,7 @@ function psychologyFiles(summary,growthEconomy,implementation) {
       'psychology-config.json':json({status:'UNAVAILABLE_OR_INVALID'})};
   }
 }
-function run() {
-  const [mode, ...args] = process.argv.slice(2);
-  if (mode === 'analyze' && args.length === 2) {
-    const dir=path.resolve(args[0]), out=path.resolve(args[1]);
-    if (inside(dir,out) || inside(out,dir)) fail('Output and input directories must be separate.');
+function analysisFiles(dir) {
     const {summary,plan,growthEconomy}=analyze(dir);
     const rows=issueCsvRows(summary);
     const reference=currentQaNames();
@@ -731,17 +759,27 @@ function run() {
     const streamSummary=summary.stream, lastRecord=streamSummary.lastValidRecord, lastAction=streamSummary.lastObservedAction;
     const terminationNote=summary.execution.directExitRecorded ? '직접 소유 프로세스 종료 기록 확인' : '직접 소유 프로세스 종료를 확인할 증거가 없거나 불일치';
     const continuityHtml='<!doctype html><html lang="ko"><meta charset="utf-8"><title>마지막 관측 기록</title><style>body{font-family:system-ui;max-width:900px;margin:40px auto;padding:0 24px;color:#17304b}p,td,th{line-height:1.6}td,th{padding:12px;border-bottom:1px solid #ddd;text-align:left}.note{background:#fff6df;padding:15px}</style><h1>마지막 관측 기록</h1><p>실행 '+htmlEscape(summary.runId)+'</p><p class="note">기록이 남은 부분만 표시합니다. 마지막 행동 접수는 완료가 아니며, 이후 행동이나 종료 원인을 추정하지 않습니다.</p><table><tr><th>실행기 결과</th><td>'+htmlEscape(koreanStatus(summary.execution.runnerStatus))+'</td></tr><tr><th>프로세스 종료</th><td>'+htmlEscape(terminationNote)+'</td></tr><tr><th>끝 기록</th><td>'+htmlEscape(!streamSummary.available?'스트림 미수집':streamSummary.incomplete?'일부 손상·누락 · 정상 구간까지만 표시':'읽은 구간에 형식 손상 없음')+'</td></tr><tr><th>마지막 정상 행</th><td>'+htmlEscape(lastRecord?(lastRecord.sequence+' · '+(lastRecord.type||'종류 미확인')+' · '+(lastRecord.utc||'시각 미수집')):'미수집')+'</td></tr><tr><th>마지막 행동 관측</th><td>'+htmlEscape(lastAction?((lastAction.kind==='ACCEPTED'?'접수':'실패 관측')+' · '+(lastAction.action||'행동 미확인')+' · '+(lastAction.targetId||'대상 미확인')+' · 게임 시간 '+(lastAction.playSeconds??'미수집')+'초'):'미수집')+'</td></tr><tr><th>종료 원인</th><td>미확정 · 실행기 상태만으로 게임 원인을 판정하지 않습니다.</td></tr></table><p>행동 상세 원문은 노출하지 않습니다. 별도의 플레이어 로그 및 직접 프로세스 종료 증거를 함께 확인하세요.</p>';
-    output(out, {'summary.json':json(summary),'replay-plan.json':json(plan),'issues.csv':csv(rows),'issues.html':issuesHtml(summary),'continuity.html':continuityHtml,
+    return {summary,plan,files:{'summary.json':json(summary),'overview.json':json(summary.executionOverview),'overview.html':overviewHtml(summary.executionOverview,reference.names),
+      'execution-summary.csv':csv(executionCsvRows(summary.executionOverview)),
+      'replay-plan.json':json(plan),'issues.csv':csv(rows),'issues.html':issuesHtml(summary),'continuity.html':continuityHtml,
       'persona-observed.json':json(persona),'persona-observed.csv':csv(personaRows),'persona-observed.html':personaHtml+goalNote+counterNote,
       'persona-counterfactual.csv':csv(counterRows),
       'growth-economy.json':json(growthEconomy),'growth-economy.csv':csv(ledgerRows),'growth-economy.html':economyHtml(summary,growthEconomy,reference),
       'collection-observed.json':json(collection),'collection-observed.csv':csv(collectionRows),'collection-observed.html':collectionHtml(collection),
       'minute-timeline.json':json(minuteTimeline),'minute-timeline.csv':csv(minuteRows),'minute-purchases.csv':csv(purchaseRows),
-      'minute-timeline.html':minuteTimelineHtml(minuteTimeline,reference),...psychology});
+      'minute-timeline.html':minuteTimelineHtml(minuteTimeline,reference),...psychology}};
+}
+function run() {
+  const [mode, ...args] = process.argv.slice(2);
+  if (mode === 'analyze' && args.length === 2) {
+    const dir=path.resolve(args[0]), out=path.resolve(args[1]);
+    if (inside(dir,out) || inside(out,dir)) fail('Output and input directories must be separate.');
+    const {summary,plan,files}=analysisFiles(dir);
+    output(out,files);
     console.log(json({status:'OK',runId:summary.runId,issues:summary.issues.length,recordedAcceptedActions:plan.actions.length,output:out}));
   } else if (mode === 'batch' && args.length === 3) {
     const file=workspacePath(args[0]), runs=workspacePath(args[1]), out=workspacePath(args[2]);
-    if (inside(out,file) || inside(runs,out) || inside(out,runs)) fail('Output and batch/run inputs must be separate.');
+    validateBatchOutputLocation(out,file,runs);
     if (!fs.existsSync(runs) || !fs.statSync(runs).isDirectory()) fail('Run directory is missing.');
     const batch=readJSON(file,true), batchMatch=/^sequential-([a-f0-9]{32})$/.exec(path.basename(path.dirname(file))), batchId=batchMatch?batchMatch[1]:null;
     const result=summarizeBatch(batch,id=>{
@@ -758,6 +796,10 @@ function run() {
         hashes:{request:digest(requestFile),result:digest(resultFile),job:digest(jobFile),memory:memory?.status==='INVALID_OR_OVERSIZED'?null:digest(memoryFile)}};
     });
     result.batchHash=digest(file);
+    for(const row of result.rows) {
+      const inputDirectory=workspacePath(path.join(runs,row.runId));
+      if(inside(inputDirectory,out)||inside(out,inputDirectory))fail('Output overlaps a batch member run directory.');
+    }
     const lines=[['runId','runnerStatus','classification','sourceVerdict','exitCode','directExitRecorded','jobEmpty','remainingOwnedJobMembers','memoryStatus','memorySamples','sampledWorkingSetPeakBytes','sampledPrivatePeakBytes'],...result.rows.map(x=>[x.runId,x.runnerStatus,x.classification,x.sourceVerdict,x.exitCode,x.directExitRecorded,x.jobEmpty,x.remainingOwnedJobMembers,x.memory.status,x.memory.samples,x.memory.observedWorkingSetPeakBytes??null,x.memory.observedPrivatePeakBytes??null])];
     const classes={RUNNER_COMPLETE_WITH_EXIT_AND_JOB_ZERO:'실행기 완료 · 종료·Job 0 확인',TIMEOUT_RECORDED:'시간 초과 기록',NONZERO_EXIT_RECORDED:'비0 종료 기록',NOT_STARTED_RECORDED:'미시작 기록',STOP_RECORDED:'중단 기록',UNCONFIRMED:'미확정'};
     const boolText=x=>x===true?'확인':x===false?'미확인 또는 아니요':'미수집';
@@ -765,7 +807,23 @@ function run() {
     const table=result.rows.map(x=>'<tr>'+[x.runId,koreanStatus(x.runnerStatus),classes[x.classification]||'미확인',koreanStatus(x.sourceVerdict),x.exitCode??'미수집',boolText(x.directExitRecorded),boolText(x.jobEmpty),x.remainingOwnedJobMembers??'미수집',memoryText(x.memory)].map(v=>'<td>'+htmlEscape(v)+'</td>').join('')+'</tr>').join('');
     const headers=['회차','실행기 기록','확인 범위','원본 판정','종료 코드','직접 종료 증거','소유 Job 비움','소유 Job 잔여','Player 메모리 표본'];
     const doc='<!doctype html><html lang="ko"><meta charset="utf-8"><title>순차 실행 관측</title><style>body{font-family:system-ui;margin:35px;color:#17304b}td,th{border-bottom:1px solid #ddd;padding:9px;text-align:left}.note{background:#fff6df;padding:15px}</style><h1>순차 실행 관측</h1><p>요청 '+result.requestedRuns+'회 · 기록된 회차 '+result.recordedRuns+'회 · 미기록 '+result.unrecordedRuns+'회</p><p class="note">실행기 완료는 게임 PASS가 아닙니다. 미기록 회차가 시작되지 않았다고 단정하지 않습니다. 메모리는 직접 소유 Player의 기록된 표본만 나타내며 최고점·누수·호스트 전체 사용량을 입증하지 않습니다. Job 범위의 0은 PC 전체 프로세스의 부재를 뜻하지 않습니다.</p><table><tr>'+headers.map(x=>'<th>'+htmlEscape(x)+'</th>').join('')+'</tr>'+table+'</table>';
-    output(out,{'batch-observation.json':json(result),'batch-observation.csv':csv(lines),'batch-observation.html':doc});
+    const reports=[], childFiles={};
+    for(const row of result.rows){
+      const runDir=workspacePath(path.join(runs,row.runId));
+      if(!fs.existsSync(path.join(runDir,'request.json'))){reports.push({runId:row.runId,overview:null,reportPath:null,error:'실행 요청 미수집'});continue;}
+      try{
+        const analyzed=analysisFiles(runDir), relative='runs/'+row.runId;
+        for(const [name,content]of Object.entries(analyzed.files))childFiles[relative+'/'+name]=content;
+        reports.push({runId:row.runId,overview:analyzed.summary.executionOverview,reportPath:relative+'/overview.html',error:null});
+      }catch(e){reports.push({runId:row.runId,overview:null,reportPath:null,error:'회차 보고서 생성 실패: '+String(e.message).slice(0,200)});}
+    }
+    result.executionReports=reports.map(x=>({runId:x.runId,reportPath:x.reportPath,error:x.error,overview:x.overview}));
+    lines[0].push('requestId','terminationConditions','terminationOutcome','matchedConditions','growthGameSeconds','growthBusinessIncome','completedCustomers','finalGold','reportPath','reportError');
+    reports.forEach((entry,i)=>{const v=entry.overview;lines[i+1].push(v?.requestId??null,v?.configuration.conditionsRequested?JSON.stringify(v.configuration.conditionsRequested):null,
+      v?.outcome.code??null,v?.outcome.matchedConditions?.join('|')??null,v?.timing.growthGameSeconds??null,v?.economy.growthBusinessIncome??null,
+      v?.finalSnapshot?.completedCustomers??null,v?.economy.finalBalance??null,entry.reportPath,entry.error);});
+    output(out,{'batch-observation.json':json(result),'batch-observation.csv':csv(lines),'batch-observation.html':doc,
+      'overview.html':batchOverviewHtml(result,reports),'overview.json':json({schemaVersion:1,tool:'qa-batch-execution-overview-v1',batchHash:result.batchHash,requestedRuns:result.requestedRuns,recordedRuns:result.recordedRuns,executionReports:result.executionReports}),...childFiles});
     console.log(json({status:'OK',recordedRuns:result.recordedRuns,output:out}));
   } else if (mode === 'compare-persona' && args.length === 3) {
     const a=path.resolve(args[0]),b=path.resolve(args[1]),out=path.resolve(args[2]);
@@ -812,4 +870,4 @@ function run() {
   } else fail('Usage: node qa-analyze.js analyze RUN_DIRECTORY NEW_OUTPUT_DIRECTORY | batch BATCH_SUMMARY RUNS_DIRECTORY NEW_OUTPUT_DIRECTORY | compare PLAN_A PLAN_B NEW_OUTPUT_DIRECTORY | compare-persona OBSERVATION_A OBSERVATION_B NEW_OUTPUT_DIRECTORY | compare-growth SUMMARY_A SUMMARY_B NEW_OUTPUT_DIRECTORY | aggregate NEW_OUTPUT_DIRECTORY SUMMARY...');
 }
 if (require.main === module) { try { run(); } catch(e) { console.error(e.message); process.exitCode=1; } }
-module.exports = { analyze, compare, aggregate, action, csv, psychologyFiles, issueCsvRows, issuesHtml };
+module.exports = { analyze, compare, aggregate, action, csv, psychologyFiles, issueCsvRows, issuesHtml, analysisFiles, validateBatchOutputLocation };

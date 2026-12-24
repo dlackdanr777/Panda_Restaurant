@@ -19,9 +19,10 @@ namespace PandaRestaurant.Editor.QAMachine
         private static string Qa => AP01QaProjectPaths.ProjectRoot;
         private static string Node => AP01QaProjectPaths.Node;
         private const string NodeHash = "c817b866ab733d09e1a996acda3ce713fb6aa57cb950a276f94da5836998bd62";
-        // Thirteen complete local require-closure files plus the Node binary.
+        // Complete local require-closure files plus the Node binary.
         private static readonly Dictionary<string, string> Pins = new Dictionary<string, string> {
-            { "qa-analyze.js", "d4851eee4591ed72854e9e64e890d536ddbba447daa17e6be0ca5f8b7e25b07c" },
+            { "qa-analyze.js", "7030bf03b7bfe97d0919b275cd495ca9464ae728e9fb9f451cce7f2f45f7fa34" },
+            { "qa-overview.js", "90d31a13150fbaed2eabca4840f6f1e7bf2aecff18ed39ada40f0762a4308093" },
             { "qa-defined-rules.js", "a4a8992b86c074de030898832685b893c7598bb31bea504519cb1ea3df161a2c" },
             { "qa-economy.js", "a7cc8ee4d1f1e20e8d4731baec30719699e43fead07f0098be249f9325dcf610" },
             { "qa-performance.js", "0cab18950e40c9e88ec2ee9536487c91d6c06071aeff98974ed2a9f5d2e0270c" },
@@ -118,6 +119,40 @@ namespace PandaRestaurant.Editor.QAMachine
                 Status = reason = "분석 시작 실패 · " + ex.Message;
                 PreserveOrReleaseFailedStart();
                 return false;
+            }
+        }
+
+        // A current request can produce a useful partial report even when the
+        // Player never wrote its collected report. This is read-only analysis;
+        // it does not release reservations or infer current process ownership.
+        public static bool TryStartBoundRun(string selectedRunId, string selectedRequestId, out string reason)
+        {
+            if (Busy || !AP01QaPlayerLaunchController.IsQaProject() || AP01QaPlayerLaunchController.Busy)
+            { reason = "실행과 수집이 끝난 뒤 이번 기록을 분석할 수 있습니다."; return false; }
+            try
+            {
+                if (!CanonicalId(selectedRunId) || !CanonicalId(selectedRequestId)) throw new IOException("요청·실행 ID 형식 불일치");
+                string intentPath = Path.Combine(Qa, "QARuns", "ui-requests", selectedRequestId + ".json");
+                var intent = ReadJson(intentPath);
+                if (!AP01SharedUiReservation.MatchesCurrentRequest(intent, selectedRequestId)) throw new IOException("고정 UI 요청 검증 실패");
+                string selectedDirectory = Path.Combine(Qa, "QARuns", selectedRunId);
+                var request = ReadJson(Path.Combine(selectedDirectory, "request.json"));
+                var result = ReadJson(Path.Combine(selectedDirectory, "run-result.json"));
+                if ((string)request["runId"] != selectedRunId || (string)request["requestId"] != selectedRequestId ||
+                    (string)result["runId"] != selectedRunId || (string)result["requestId"] != selectedRequestId ||
+                    string.IsNullOrEmpty((string)result["status"]) || (string)result["status"] == "RUNNING")
+                    throw new IOException("이번 고정 요청과 종료 기록의 실행 관계 불일치");
+                string tool = VerifiedToolDirectory();
+                batchAnalysis = false; runId = selectedRunId; runDirectory = selectedDirectory;
+                inputHashes = Snapshot(runDirectory);
+                string metadata = Path.Combine(runDirectory, "collected", "collection.json");
+                metadataHash = File.Exists(metadata) ? Hash(metadata) : null;
+                return StartOwnedAnalysis(tool, "analyze", Quote(runDirectory), out reason);
+            }
+            catch (Exception ex)
+            {
+                Status = reason = "이번 기록 분석 시작 실패 · " + ex.Message;
+                PreserveOrReleaseFailedStart(); return false;
             }
         }
 
@@ -242,7 +277,8 @@ namespace PandaRestaurant.Editor.QAMachine
                 string memoryPath = Path.Combine(directory, "owned-process-memory-v1.jsonl");
                 var analyzerHashes = (JObject)hashes.DeepClone();
                 if (File.Exists(memoryPath) && new FileInfo(memoryPath).Length > 8 * 1024 * 1024) analyzerHashes["memory"] = JValue.CreateNull();
-                inputs.Add(new JObject { ["runId"] = run, ["hashes"] = hashes, ["analyzerHashes"] = analyzerHashes });
+                inputs.Add(new JObject { ["runId"] = run, ["hashes"] = hashes, ["analyzerHashes"] = analyzerHashes,
+                    ["reportInputs"] = File.Exists(requestPath) ? (JToken)Snapshot(directory) : JValue.CreateNull() });
             }
             // This is historical evidence validation only. It never releases or claims current occupancy.
             return new JObject { ["batchId"] = id, ["plan"] = Hash(planPath), ["summary"] = summaryHash,
@@ -261,6 +297,18 @@ namespace PandaRestaurant.Editor.QAMachine
             for (int i = 0; i < rows.Count; i++)
                 if ((string)rows[i]["runId"] != (string)inputs[i]["runId"] || !JToken.DeepEquals(rows[i]["hashes"], inputs[i]["analyzerHashes"]))
                     throw new IOException("묶음 분석 회차 또는 입력 해시 불일치");
+            if (summary["executionReports"] is JArray reports)
+            {
+                if (reports.Count != inputs.Count) throw new IOException("묶음 상세 보고서 개수 불일치");
+                for (int i = 0; i < reports.Count; i++)
+                {
+                    if ((string)reports[i]["runId"] != (string)inputs[i]["runId"]) throw new IOException("묶음 상세 보고서 실행 ID 불일치");
+                    if (reports[i]["overview"] is JObject overview &&
+                        ((string)overview["runId"] != (string)inputs[i]["runId"] ||
+                        !JToken.DeepEquals(overview["sourceHashes"], inputs[i]["reportInputs"])))
+                        throw new IOException("묶음 상세 보고서 입력 해시 불일치");
+                }
+            }
         }
 
         public static bool TryStartSuite(string resultPath, out string reason)
@@ -566,7 +614,7 @@ namespace PandaRestaurant.Editor.QAMachine
                 else if ((int?)summary["schemaVersion"] != 1 || (string)summary["tool"] != "qa-offline-analysis-v1" ||
                     (string)summary["source"] != "EXISTING_QA_RECORDS" || (string)summary["runId"] != runId ||
                     !JToken.DeepEquals(summary["hashes"], inputHashes) || !JToken.DeepEquals(Snapshot(runDirectory), inputHashes) ||
-                    Hash(Path.Combine(runDirectory, "collected", "collection.json")) != metadataHash)
+                    !OptionalMetadataMatches())
                     throw new IOException("분석 결과의 회차 또는 입력 파일 해시 불일치");
                 if (suiteSelection != null)
                 {
@@ -594,6 +642,12 @@ namespace PandaRestaurant.Editor.QAMachine
             if (completedBatch) { path = id = null; hashes = null; return false; }
             path = completedPath; id = completedId; hashes = path == null ? null : (JObject)inputHashes.DeepClone();
             completedPath = completedId = null; return path != null;
+        }
+
+        private static bool OptionalMetadataMatches()
+        {
+            string file = Path.Combine(runDirectory, "collected", "collection.json");
+            return metadataHash == null ? !File.Exists(file) : File.Exists(file) && Hash(file) == metadataHash;
         }
 
         public static bool TryTakeCompletedBatch(out string path, out string id, out JObject hashes)
@@ -667,6 +721,25 @@ namespace PandaRestaurant.Editor.QAMachine
             {
                 string file = Path.Combine(run, InputNames[i]); NoReparse(file);
                 hashes[InputKeys[i]] = File.Exists(file) ? (JToken)Hash(file) : JValue.CreateNull();
+            }
+            string requestPath = Path.Combine(run, "request.json");
+            if (File.Exists(requestPath))
+            {
+                var request = ReadJson(requestPath);
+                int? slot = (int?)request["saveSlot"]; string id = (string)request["runId"], scope = (string)request["verificationSlotScope"] ?? "";
+                bool validScope = scope.Length == 0 || CanonicalId(scope);
+                if (slot >= 1 && slot <= 3 && CanonicalId(id) && validScope && Same(run, Path.Combine(Qa, "QARuns", id)))
+                {
+                    string root = scope.Length == 0 ? Path.Combine(Qa, "QASlots") : Path.Combine(Qa, "QASlots", "verification", scope);
+                    string artifact = Path.Combine(root, "pending", "slot-" + slot + "-" + id + ".json");
+                    NoReparse(artifact);
+                    if (!File.Exists(artifact))
+                    {
+                        string published = Path.Combine(root, "slot-" + slot + ".json"); NoReparse(published);
+                        if (File.Exists(published) && (string)ReadJson(published)["sourceRunId"] == id) artifact = published;
+                    }
+                    if (File.Exists(artifact) && new FileInfo(artifact).Length <= 8 * 1024 * 1024) hashes["slotArtifact"] = Hash(artifact);
+                }
             }
             return hashes;
         }

@@ -3,7 +3,7 @@ param(
  [ValidateScript({ $_ -cmatch '^(?!0{32}$)[0-9a-f]{32}$' })][string]$BatchId,
  [ValidateRange(1,100)][int]$RunCount=2,
  [ValidateRange(1,2147483647)][int]$Seed=20261215,
- [ValidateRange(30,3600)][int]$DurationSeconds=45,
+ [ValidateRange(1,3600)][int]$DurationSeconds=45,
  [ValidateSet('fixed','increment')][string]$SeedMode='fixed',
  [ValidateSet('TABLE01_01','TABLE01_02','TABLE01_05')][string]$GoalId='TABLE01_02',
  [ValidateSet('goal','operations','slow','saving','explore','persona-efficient','persona-random-buy','persona-saver','persona-spender','persona-collector','persona-staff','persona-active','persona-relaxed','persona-explorer','persona-stress')][string]$PolicyId='goal',
@@ -20,6 +20,9 @@ param(
  [string]$VerificationSlotScope='',
  [string]$ChipDiagnosticInput='',
  [string]$ChipDiagnosticSha256='',
+ [string]$TerminationJson='',
+ [ValidateSet('true','false')][string]$SoundEnabled='true',
+ [string]$RandomConfigurationSeed='',
  [switch]$OwnedWorker
 )
 $ErrorActionPreference='Stop'
@@ -29,6 +32,14 @@ if(!(Test-Path -LiteralPath $qaPaths -PathType Leaf) -or ((Get-Item -LiteralPath
 $toolchain=[ordered]@{projectRoot=(Get-QaIntegratedProjectRoot);powershell=(Assert-QaIntegratedTool 'powershell' (Join-Path $PSHOME 'pwsh.exe'))}
 
 $controlledDiagnostic=$RuntimeDiagnostic -cne 'none' -or ![string]::IsNullOrEmpty($ChipDiagnosticInput)
+$configuredRun=$TerminationJson -ne ''
+if(!$configuredRun -and ($DurationSeconds -lt 30 -or $RandomConfigurationSeed -ne '' -or $SoundEnabled -cne 'true')){throw 'New run options require explicit termination conditions; legacy duration remains at least 30 seconds.'}
+if($configuredRun -and ($controlledDiagnostic -or $VerificationSlotScope -ne '' -or $ExecutionManager -cne 'development-v4' -or $PlannedStopAfterSeconds -ne 0 -or $WatchdogTestAfterStage1Seconds -ne 0 -or $RunCount -gt 10 -or [long]$RunCount*$DurationSeconds -gt 3600)){
+ throw 'Configured runs require the existing development route without controlled diagnostic timers or inputs.'
+}
+if($configuredRun){foreach($flag in @('PANDA_QA_UI_INTEGRATION','PANDA_QA_DEVELOPMENT_VALIDATION','PANDA_QA_SUPPRESS_LEGACY_REQUESTS')){
+ if([Environment]::GetEnvironmentVariable($flag) -cne '1'){throw 'BLOCKED: configured QA execution arm missing.'}
+}}
 if($RuntimeDiagnostic -cnotin @('none','business-stall','growth-stall','model-end') -or
    ($VerificationSlotScope -ne '' -and ($VerificationSlotScope -cnotmatch '^(?!0{32}$)[a-f0-9]{32}$' -or $RunCount -ne 1 -or ($LoadSlot -eq 0 -and $SaveSlot -eq 0))) -or
    ($controlledDiagnostic -and ($ExecutionManager -cne 'development-v4' -or $RunCount -ne 1 -or $DurationSeconds -gt 240 -or $SeedMode -cne 'fixed' -or
@@ -51,9 +62,9 @@ if(($PsychologyMode -ceq 'on' -or $PsychologyScenario -cne 'base' -or $Psycholog
    ($PolicyId -cnotin $reviewedPersonaIds -or $ExecutionManager -cne 'development-v4' -or $TutorialMode -cne 'skip')){throw 'BLOCKED: runtime model settings require the supported development persona route.'}
 if($PolicyId -ilike 'persona-*' -and $PolicyId -cnotin $reviewedPersonaIds){throw 'BLOCKED: persona ID is unknown or differently cased.'}
 if($PolicyId -cin $reviewedPersonaIds){
- if($ExecutionManager -cne 'development-v4' -or $RunCount -notin @(1,3,10) -or ($DurationSeconds -notin @(60,600) -and !$controlledDiagnostic) -or
-    ($RunCount -eq 10 -and $DurationSeconds -eq 600) -or $SeedMode -cnotin @('fixed','increment') -or ($SeedMode -ceq 'increment' -and ([long]$Seed + $RunCount - 1) -gt [int]::MaxValue) -or $GoalId -cne 'TABLE01_02' -or
-    $TutorialMode -cne 'skip' -or !(($LoadSlot -eq 0 -and $SaveSlot -eq 0) -or ($RunCount -eq 1 -and $SeedMode -ceq 'fixed' -and (($LoadSlot -eq 0 -and $SaveSlot -ge 1 -and $SaveSlot -le 3) -or ($LoadSlot -ge 1 -and $LoadSlot -le 3 -and ($SaveSlot -eq 0 -or $SaveSlot -eq $LoadSlot))))) -or
+ if($ExecutionManager -cne 'development-v4' -or (!$configuredRun -and ($RunCount -notin @(1,3,10) -or ($DurationSeconds -notin @(60,600) -and !$controlledDiagnostic) -or
+    ($RunCount -eq 10 -and $DurationSeconds -eq 600) -or $TutorialMode -cne 'skip')) -or $SeedMode -cnotin @('fixed','increment') -or ($SeedMode -ceq 'increment' -and ([long]$Seed + $RunCount - 1) -gt [int]::MaxValue) -or $GoalId -cne 'TABLE01_02' -or
+    !(($LoadSlot -eq 0 -and $SaveSlot -eq 0) -or ($RunCount -eq 1 -and $SeedMode -ceq 'fixed' -and (($LoadSlot -eq 0 -and $SaveSlot -ge 1 -and $SaveSlot -le 3) -or ($LoadSlot -ge 1 -and $LoadSlot -le 3 -and ($SaveSlot -eq 0 -or $SaveSlot -eq $LoadSlot))))) -or
     $PlannedStopAfterSeconds -ne 0 -or $WatchdogTestAfterStage1Seconds -ne 0){
   throw 'BLOCKED: persona requires the bounded 1/3/10 x 60 or 1/3 x 600 development plan with eligible slot conditions.'
  }
@@ -73,7 +84,7 @@ if($GoalId -ceq 'TABLE01_05'){
  }
 }
 $script:QaPlayerCreationAttempted=$false
-$script:QaReviewedCoreSha256='52523764E1835092E16CB77C564ED59513BB89CFF51D8AAE9444C6E1204CAA4B'
+$script:QaReviewedCoreSha256='FC5A9FD6E9A1A9FE59D0F95DDBA08167C3659DE9A5AF94489E00B23404261896'
 $workspace=Get-QaIntegratedProjectRoot
 $evidence=Join-Path $workspace 'QARuns\evidence'
 $qa=$workspace
@@ -104,6 +115,7 @@ if(!$OwnedWorker){
    '-LoadSlot',$LoadSlot.ToString([Globalization.CultureInfo]::InvariantCulture),'-SaveSlot',$SaveSlot.ToString([Globalization.CultureInfo]::InvariantCulture),
    '-PlannedStopAfterSeconds',$PlannedStopAfterSeconds.ToString([Globalization.CultureInfo]::InvariantCulture),
    '-WatchdogTestAfterStage1Seconds',$WatchdogTestAfterStage1Seconds.ToString([Globalization.CultureInfo]::InvariantCulture),'-RuntimeDiagnostic',$RuntimeDiagnostic,'-VerificationSlotScope',$VerificationSlotScope,'-ChipDiagnosticInput',$ChipDiagnosticInput,'-ChipDiagnosticSha256',$ChipDiagnosticSha256,'-ExecutionManager',$ExecutionManager)){$worker.ArgumentList.Add($value)}
+  if($configuredRun){foreach($value in @('-TerminationJson',$TerminationJson,'-SoundEnabled',$SoundEnabled,'-RandomConfigurationSeed',$RandomConfigurationSeed)){$worker.ArgumentList.Add($value)}}
   $worker.Environment['PANDA_QA_SUPERVISED_MANAGER']='1'
   # Selecting an internal mode is not permission to weaken its prior gate.
   # The development arm must already have been explicitly present in parent.
@@ -163,7 +175,9 @@ $personaSlotTrial=$ExecutionManager -ceq 'development-v4' -and $PolicyId -cin $r
  $PlannedStopAfterSeconds -eq 0 -and $WatchdogTestAfterStage1Seconds -eq 0 -and
  (($LoadSlot -eq 0 -and $SaveSlot -ge 1 -and $SaveSlot -le 3) -or
   ($LoadSlot -ge 1 -and $LoadSlot -le 3 -and ($SaveSlot -eq 0 -or $SaveSlot -eq $LoadSlot)))
-if(($LoadSlot -ne 0 -or $SaveSlot -ne 0) -and !$initialSlotTrial -and !$personaSlotTrial -and !$goal05PreparationTrial){throw 'BLOCKED: only a scoped single development slot1-3 save/restore trial is eligible.'}
+$configuredSlot=$configuredRun -and $RunCount -eq 1 -and $TutorialMode -ceq 'skip' -and $SeedMode -ceq 'fixed' -and $GoalId -ceq 'TABLE01_02' -and
+ ($PolicyId -cin $reviewedPersonaIds -or $PolicyId -cin @('goal','operations','slow')) -and ($LoadSlot -eq 0 -or $SaveSlot -eq 0 -or $SaveSlot -eq $LoadSlot)
+if(($LoadSlot -ne 0 -or $SaveSlot -ne 0) -and !$initialSlotTrial -and !$personaSlotTrial -and !$goal05PreparationTrial -and !$configuredSlot){throw 'BLOCKED: only a scoped single development slot1-3 save/restore trial is eligible.'}
 if($PolicyId -cin @('saving','explore')){throw 'BLOCKED: policy implementation is not verified for the selected build.'}
 # Player launch gates remain independent of the new parent/worker handshake.
 # The per-request directory/claim above is evidence, not a live launch lease.
@@ -191,6 +205,13 @@ $corePath=Join-Path $PSScriptRoot 'qa-sequential-core-v2.ps1'
 if(!(Test-Path -LiteralPath $corePath -PathType Leaf) -or ((Get-Item -LiteralPath $corePath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
    (Get-FileHash -LiteralPath $corePath -Algorithm SHA256).Hash -cne $script:QaReviewedCoreSha256){throw 'Reviewed common core missing, reparse or changed.'}
 . $corePath
+$terminationConditions=$null
+if($configuredRun){
+ $terminationConditions=ConvertFrom-Json -InputObject $TerminationJson -AsHashtable
+ $terminationConditions=Get-QaTerminationConditions @{terminationConditions=$terminationConditions;seconds=$DurationSeconds;soundEnabled=($SoundEnabled -ceq 'true');randomConfigurationSeed=$RandomConfigurationSeed}
+ $TerminationJson=$terminationConditions|ConvertTo-Json -Compress
+ if($TutorialMode -ceq 'observe-complete' -and ($PsychologyMode -cne 'off' -or $PsychologyScenario -cne 'base' -or $PsychologyRiskMode -cne 'continue')){throw 'Natural tutorial currently supports default OFF psychology only.'}
+}
 $nativeOwnerSource=Join-Path $PSScriptRoot 'qa-native-owner-v4.cs'
 if(!(Test-Path -LiteralPath $nativeOwnerSource -PathType Leaf) -or ((Get-Item -LiteralPath $nativeOwnerSource -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Native owner source missing or reparse.'}
 if((Get-FileHash -LiteralPath $nativeOwnerSource -Algorithm SHA256).Hash -cne 'D63D1C15E0DD44C1BC8AF147E1098717641D53558DE6ED449DD4744FB75A55B0'){throw 'Native owner source changed.'}
@@ -204,8 +225,8 @@ $reviewedLegacy=[ordered]@{
 }
 foreach($name in $reviewedLegacy.Keys){$path=Join-Path $PSScriptRoot ('legacy\'+$name);if(!(Test-Path -LiteralPath $path -PathType Leaf) -or ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -cne $reviewedLegacy[$name]){throw 'Reviewed legacy source closure missing or changed.'}}
 . $transitionScript
-$plan=Get-QaTutorialPlan $TutorialMode $RunCount $DurationSeconds $PlannedStopAfterSeconds $GoalId $PolicyId $WatchdogTestAfterStage1Seconds $LoadSlot $SaveSlot
-$seeds=@(Get-QaBatchSeeds $RunCount $Seed $DurationSeconds $SeedMode ($TutorialMode -ceq 'observe-complete'))
+$plan=Get-QaTutorialPlan $TutorialMode $RunCount $DurationSeconds $PlannedStopAfterSeconds $GoalId $PolicyId $WatchdogTestAfterStage1Seconds $LoadSlot $SaveSlot $configuredRun
+$seeds=@(Get-QaBatchSeeds $RunCount $Seed $DurationSeconds $SeedMode ($TutorialMode -ceq 'observe-complete') $configuredRun)
 $qaDisk=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($qa))
 $evidenceDisk=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($evidence))
 Assert-QaBatchResourceLimit $qaDisk.AvailableFreeSpace $evidenceDisk.AvailableFreeSpace 0
@@ -215,9 +236,9 @@ if($ExecutionManager -ceq 'development-v4'){
  $buildResult=Get-Content -LiteralPath (Join-Path $build 'build-result.json') -Raw|ConvertFrom-Json
  if($buildResult.developmentValidationBuild -ne $true -or $buildResult.playerExecutionApproved -ne $false -or
     $buildResult.status -cne 'Succeeded' -or $buildResult.errors -ne 0 -or
-    $RunCount -notin @(1,3,10) -or (($LoadSlot -ne 0 -or $SaveSlot -ne 0) -and !$initialSlotTrial -and !$personaSlotTrial -and !$goal05PreparationTrial) -or
-    ($RunCount -gt 1 -and $DurationSeconds -ne 30 -and $PolicyId -cnotin $reviewedPersonaIds) -or
-    ($RunCount -eq 1 -and $DurationSeconds -notin @(30,45,60,600) -and !$goal05PreparationTrial -and !$controlledDiagnostic) -or
+    (!$configuredRun -and ($RunCount -notin @(1,3,10) -or ($RunCount -gt 1 -and $DurationSeconds -ne 30 -and $PolicyId -cnotin $reviewedPersonaIds) -or
+    ($RunCount -eq 1 -and $DurationSeconds -notin @(30,45,60,600) -and !$goal05PreparationTrial -and !$controlledDiagnostic))) -or
+    (($LoadSlot -ne 0 -or $SaveSlot -ne 0) -and !$initialSlotTrial -and !$personaSlotTrial -and !$goal05PreparationTrial -and !$configuredSlot) -or
     $WatchdogTestAfterStage1Seconds -ne 0 -or $PlannedStopAfterSeconds -ne 0){throw 'Development validation requires an identified development build and bounded reviewed plan.'}
 }
 $manifestHash=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -235,17 +256,20 @@ if($ExecutionManager -cin @('observe-job-v3','joblist-v3')){
 $batchDirectory=Join-Path $evidence "sequential-$batchId"
 
 $steps=@(for($i=0;$i -lt $RunCount;$i++){
- [ordered]@{runId=[Guid]::NewGuid().ToString('N');requestId=$BatchId;buildId=$BuildId;exe=$exe;seed=$seeds[$i];seconds=$DurationSeconds;goalId=$GoalId;policyId=$PolicyId;buildHash=$buildHash;manifestHash=$manifestHash;logPath='';
+ $step=[ordered]@{runId=[Guid]::NewGuid().ToString('N');requestId=$BatchId;buildId=$BuildId;exe=$exe;seed=$seeds[$i];seconds=$DurationSeconds;goalId=$GoalId;policyId=$PolicyId;buildHash=$buildHash;manifestHash=$manifestHash;logPath='';
   tutorialMode=$TutorialMode;plannedStopAfterSeconds=$PlannedStopAfterSeconds;preparationLimitSeconds=$plan.preparationLimitSeconds;
   startupAndExitAllowanceSeconds=$plan.startupAndExitAllowanceSeconds;watchdogSeconds=$plan.watchdogSeconds;profile=$plan.profile;
   watchdogTestAfterStage1Seconds=$WatchdogTestAfterStage1Seconds;loadSlot=$LoadSlot;saveSlot=$SaveSlot;
   psychologyMode=$PsychologyMode;psychologyScenario=$PsychologyScenario;psychologyRiskMode=$PsychologyRiskMode;requestRunCount=$RunCount;recordKind=$recordKind;runtimeDiagnostic=$RuntimeDiagnostic;verificationSlotScope=$VerificationSlotScope;chipDiagnosticInput=$ChipDiagnosticInput;chipDiagnosticSha256=$ChipDiagnosticSha256;psychologyConfigSha256=$psychologyConfigSha256;toolchain=$toolchain}
+ if($configuredRun){$step.terminationConditions=$terminationConditions;$step.soundEnabled=$SoundEnabled -ceq 'true';$step.randomConfigurationSeed=$RandomConfigurationSeed}
+ $step
 })
 $uiIntentPath=Join-Path $script:QaUiRequestRoot ($BatchId+'.json')
 if([IO.File]::Exists($uiIntentPath)){
  if((Get-Item -LiteralPath $uiIntentPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'UI request reparse rejected.'}
  $ui=Get-Content -LiteralPath $uiIntentPath -Raw|ConvertFrom-Json
  $uiModel=Get-QaPsychologyOptions $ui
+ Assert-QaTerminationPlanMatches $steps[0] $ui
  if($uiModel.mode -cne $PsychologyMode -or $uiModel.scenario -cne $PsychologyScenario -or $uiModel.riskMode -cne $PsychologyRiskMode){throw 'UI runtime model settings differ from manager arguments.'}
  if($ui.schemaVersion -ne 2 -or $ui.requestId -cne $BatchId -or $ui.batchId -cne $BatchId -or
     $ui.buildId -cne $BuildId -or $ui.seed -ne $Seed -or $ui.seconds -ne $DurationSeconds -or
@@ -263,6 +287,7 @@ $preflight={
  if((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $s.manifestHash){throw 'Manifest changed.'}
  $out=@(& $checker -BuildId $s.buildId -CecilPath ([Environment]::GetEnvironmentVariable('PANDA_QA_CECIL_PATH')) -ValidateOnly)
  if($out.Count -ne 1 -or $out[0] -notmatch '^VALIDATION_ONLY_PASSED build='){throw 'Read-only build validation did not pass.'}
+ if($null -ne (Get-QaTerminationConditions $s)){Assert-QaTerminationCapability (Join-Path $build 'PandaRestaurant-Autoplay-QA_Data\Managed\Assembly-CSharp.dll')}
  if($manifest.paths.Count -ne $manifest.sha256.Count -or $manifest.paths.Count -eq 0){throw 'Manifest entries malformed.'}
  $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
  for($j=0;$j -lt $manifest.paths.Count;$j++){
@@ -293,6 +318,13 @@ $collect={
  if($report.runId -cne $s.runId -or $report.seed -ne $s.seed -or $report.durationSeconds -ne $s.seconds -or $report.goalId -cne $s.goalId){throw 'Collected report run configuration mismatch.'}
  if($report.policyId -cne $s.policyId -or $report.policyVersion -cne '1'){throw 'Collected report policy identity mismatch or absent.'}
  if($report.buildHashSupplied -cne $s.buildHash -or $report.contentHashSupplied -cne $s.manifestHash -or !$report.buildManifestMatchedAtStartup){throw 'Collected build evidence mismatch.'}
+ if($null -ne $s.terminationConditions){
+  $applied=@{terminationConditions=$report.termination.conditions;seconds=$report.durationSeconds;soundEnabled=$report.soundEnabled;randomConfigurationSeed=$report.randomConfigurationSeed}
+  Assert-QaTerminationPlanMatches $applied $s
+  if($null -eq $report.termination -or $report.termination.outcome -cnotin @('TARGET_REACHED','MAX_OBSERVATION_REACHED','USER_STOP','MODEL_END','EXECUTION_ERROR')){throw 'Configured termination result missing or not terminal.'}
+  if($report.end -ceq 'Complete' -and $report.termination.outcome -cnotin @('TARGET_REACHED','MAX_OBSERVATION_REACHED')){throw 'Normal completion has no normal termination reason.'}
+  if($report.termination.outcome -ceq 'TARGET_REACHED' -and @($report.termination.matchedConditions).Count -eq 0){throw 'Target completion has no matched condition.'}
+ }
  if($observeFailedReport){
   # This is source evidence, not successful execution or cleanup. The caller
   # independently retains the nonzero exit and the original release proof.
@@ -318,7 +350,7 @@ $collect={
   if($allowWatchdogStop -or $s.plannedStopAfterSeconds -ne 0 -or $s.tutorialMode -cne 'skip'){throw 'Model stop cannot replace a requested timer/editor stop or tutorial proof.'}
  } elseif($allowWatchdogStop){
   $null=Assert-QaEditorStopEvidence $report $s
- } elseif($s.tutorialMode -ceq 'observe-complete') {
+ } elseif($s.tutorialMode -ceq 'observe-complete' -and $null -eq $s.terminationConditions) {
   Assert-QaTutorialGrowthEvidence $report ($s.plannedStopAfterSeconds -gt 0) ($s.seconds -ge 600)
  } elseif($s.plannedStopAfterSeconds -gt 0) {
   Assert-QaShortOwnedStopEvidence $report
@@ -326,7 +358,7 @@ $collect={
  $slotOutcome=$null
  if($s.loadSlot -ne 0 -or $s.saveSlot -ne 0){$slotOutcome=Assert-QaSlotOutcome $s $report ($allowWatchdogStop -or $modelStop)}
  $outcome=if($modelStop -or (!$allowWatchdogStop -and $s.plannedStopAfterSeconds -gt 0)){'STOPPED_AS_PLANNED'}else{'COMPLETE'}
- return @{valid=$true;path=$path;sourceStatus=$report.status;cleanupConfirmed=$true;outcome=$outcome;slotOutcome=$slotOutcome;intentionalModelStop=$modelStop}
+ return @{valid=$true;path=$path;sourceStatus=$report.status;cleanupConfirmed=$true;outcome=$outcome;slotOutcome=$slotOutcome;intentionalModelStop=$modelStop;termination=$report.termination}
 }
 $pending=Join-Path $runRoot 'active-run.json'
 $ownerFactory={param($lockPath)

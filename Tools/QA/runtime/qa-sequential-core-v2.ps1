@@ -76,9 +76,10 @@ function Set-QaStartedReservation([string]$path,[string]$expectedHash,$marker) {
     [IO.File]::Replace($tmp,$path,[System.Management.Automation.Language.NullString]::Value)
 }
 
-function Get-QaBatchSeeds([int]$count,[long]$seed,[int]$seconds,[string]$mode,[bool]$tutorialExtended=$false) {
-    $maxSeconds=if($tutorialExtended){660}else{3600}
-    if($count -lt 1 -or $count -gt 100 -or $seconds -lt 30 -or $seconds -gt $maxSeconds -or
+function Get-QaBatchSeeds([int]$count,[long]$seed,[int]$seconds,[string]$mode,[bool]$tutorialExtended=$false,[bool]$configured=$false) {
+    $maxSeconds=if($tutorialExtended -and !$configured){660}else{3600}
+    if($count -lt 1 -or $count -gt 100 -or $seconds -lt $(if($configured){1}else{30}) -or $seconds -gt $maxSeconds -or
+       ($configured -and ($count -gt 10 -or [long]$count*$seconds -gt 3600)) -or
        $seed -lt 1 -or $seed -gt [int]::MaxValue -or
        $mode -cnotin @('fixed','increment')) { throw 'Invalid batch count, duration, seed or seed mode.' }
     $last=$seed + $(if($mode -ceq 'increment'){$count-1}else{0})
@@ -98,11 +99,11 @@ function Get-QaSlotPlan($loadSlot,$saveSlot,[int]$count,[string]$tutorialMode,[i
     return [ordered]@{loadSlot=[int]$loadSlot;saveSlot=[int]$saveSlot;profile=$(if($hasSlot){'SLOT_PROFILE'}else{'fresh-temporary-no-slots'})}
 }
 
-function Get-QaTutorialPlan([string]$tutorialMode,[int]$count,[int]$seconds,[int]$stopAfter,[string]$goal,[string]$policy,[int]$watchdogTestAfterStage1Seconds=0,[int]$loadSlot=0,[int]$saveSlot=0) {
+function Get-QaTutorialPlan([string]$tutorialMode,[int]$count,[int]$seconds,[int]$stopAfter,[string]$goal,[string]$policy,[int]$watchdogTestAfterStage1Seconds=0,[int]$loadSlot=0,[int]$saveSlot=0,[bool]$configured=$false) {
     if($tutorialMode -cnotin @('skip','observe-complete')){throw 'Tutorial mode not supported.'}
     $slot=Get-QaSlotPlan $loadSlot $saveSlot $count $tutorialMode $stopAfter $watchdogTestAfterStage1Seconds
     $operationsComparison=$policy -ceq 'operations' -and $count -eq 1 -and $seconds -eq 600 -and $stopAfter -eq 0 -and $watchdogTestAfterStage1Seconds -eq 0
-    if($tutorialMode -ceq 'observe-complete' -and ($goal -cne 'TABLE01_02' -or ($policy -cne 'goal' -and !$operationsComparison))){
+    if(!$configured -and $tutorialMode -ceq 'observe-complete' -and ($goal -cne 'TABLE01_02' -or ($policy -cne 'goal' -and !$operationsComparison))){
         throw 'Tutorial growth observation supports only the scoped table02 goal policy.'
     }
     if($stopAfter -ne 0){
@@ -188,6 +189,59 @@ function Get-QaPsychologyOptions($s) {
     return [ordered]@{mode=$mode;scenario=$scenario;riskMode=$risk}
 }
 
+function Get-QaTerminationConditions($s) {
+    $value=$s.terminationConditions
+    if($null -eq $value){
+        $partial=if($s -is [Collections.IDictionary]){$s.Contains('soundEnabled') -or $s.Contains('randomConfigurationSeed')}else{$null -ne $s.psobject.Properties['soundEnabled'] -or $null -ne $s.psobject.Properties['randomConfigurationSeed']}
+        if($partial){throw 'Per-run options without termination conditions are not a legacy request.'}
+        return $null
+    }
+    $names=@('schemaVersion','combination','timeSeconds','purchaseId','customerCount','goldBasis','goldAmount','maxObservationSeconds')
+    $properties=if($value -is [Collections.IDictionary]){@($value.Keys)}else{@($value.psobject.Properties.Name)}
+    if($properties.Count -ne $names.Count -or @($names|Where-Object {$_ -cnotin $properties}).Count -ne 0 -or
+       $value.schemaVersion -isnot [ValueType] -or $value.schemaVersion -ne 1 -or $value.combination -cne 'OR'){throw 'Termination schema or OR rule invalid.'}
+    foreach($name in @('schemaVersion','timeSeconds','customerCount','goldAmount','maxObservationSeconds')){
+        $item=if($value -is [Collections.IDictionary]){$value[$name]}else{$value.psobject.Properties[$name].Value}
+        if($item -isnot [int] -and $item -isnot [long]){throw 'Termination numbers must be integers.'}
+    }
+    if($value.maxObservationSeconds -lt 1 -or $value.maxObservationSeconds -gt 3600 -or $value.maxObservationSeconds -ne $s.seconds -or
+       $value.timeSeconds -lt 0 -or $value.timeSeconds -gt $value.maxObservationSeconds -or $value.customerCount -lt 0 -or $value.customerCount -gt 10000 -or
+       $value.goldAmount -lt 0 -or $value.goldAmount -gt 1000000000 -or $value.purchaseId -isnot [string] -or
+       ($value.purchaseId -ne '' -and $value.purchaseId -cnotmatch '^[A-Z][A-Z0-9_]{0,63}$') -or
+       $value.goldBasis -cnotin @('business-income','current-balance') -or
+       ($value.timeSeconds -eq 0 -and $value.purchaseId -eq '' -and $value.customerCount -eq 0 -and $value.goldAmount -eq 0)){
+        throw 'Termination targets are missing, invalid or differ from the observation budget.'
+    }
+    if($s.soundEnabled -isnot [bool] -or $s.randomConfigurationSeed -isnot [string] -or
+       ($s.randomConfigurationSeed -ne '' -and ($s.randomConfigurationSeed -cnotmatch '^[1-9][0-9]{0,9}$' -or [long]$s.randomConfigurationSeed -gt [int]::MaxValue))){throw 'Per-run sound or random-configuration seed invalid.'}
+    return [ordered]@{schemaVersion=1;combination='OR';timeSeconds=[int]$value.timeSeconds;purchaseId=[string]$value.purchaseId;
+        customerCount=[int]$value.customerCount;goldBasis=[string]$value.goldBasis;goldAmount=[long]$value.goldAmount;maxObservationSeconds=[int]$value.maxObservationSeconds}
+}
+
+function Assert-QaTerminationPlanMatches($actual,$expected) {
+    $a=Get-QaTerminationConditions $actual;$b=Get-QaTerminationConditions $expected
+    if(($null -eq $a) -ne ($null -eq $b)){throw 'Termination conditions missing from one bound plan.'}
+    if($null -ne $a -and (($a|ConvertTo-Json -Compress) -cne ($b|ConvertTo-Json -Compress) -or
+        $actual.soundEnabled -cne $expected.soundEnabled -or $actual.randomConfigurationSeed -cne $expected.randomConfigurationSeed)){
+        throw 'Termination, per-run sound or random-configuration seed differs from immutable request.'
+    }
+}
+
+function Assert-QaTerminationCapability([string]$assemblyPath) {
+    $assembly=[Mono.Cecil.AssemblyDefinition]::ReadAssembly($assemblyPath)
+    try{
+        $types=$assembly.MainModule.Types;$boot=@($types|Where-Object Name -ceq 'AP01PlayerBootstrap');$writer=@($types|Where-Object Name -ceq 'AP01PlayerRunReport')
+        if($boot.Count -ne 1 -or $writer.Count -ne 1 -or @($types|Where-Object Name -ceq 'AP01TerminationConditions').Count -ne 1){throw 'Build has no explicit termination capability.'}
+        $literals=@($boot[0].Methods|Where-Object HasBody|ForEach-Object {$_.Body.Instructions}|Where-Object {$_.OpCode.Code -ceq [Mono.Cecil.Cil.Code]::Ldstr}|ForEach-Object {[string]$_.Operand})
+        foreach($flag in @('-qaTerminationJson','-qaSoundEnabled','-qaRandomConfigurationSeed')){if($flag -cnotin $literals){throw 'Build does not parse a required configured-run argument.'}}
+        $emit=@($writer[0].Methods|Where-Object {$_.Name -ceq 'Emit' -and $_.HasBody})
+        if($emit.Count -ne 1){throw 'Build has no unique actual report emitter.'}
+        $reportKeys=@($emit[0].Body.Instructions|Where-Object {$_.OpCode.Code -ceq [Mono.Cecil.Cil.Code]::Ldstr}|ForEach-Object {[string]$_.Operand})
+        foreach($field in @('termination','soundEnabled','randomConfigurationSeed')){if($field -cnotin $reportKeys){throw 'Build does not emit a configured-run setting.'}}
+        if(@($emit[0].Body.Instructions|Where-Object {$_.Operand -is [Mono.Cecil.MethodReference] -and $_.Operand.DeclaringType.Name -ceq 'AP01TerminationConditions' -and $_.Operand.Name -ceq 'Snapshot'}).Count -ne 1){throw 'Report emitter does not capture the actual termination snapshot.'}
+    }finally{$assembly.Dispose()}
+}
+
 function Get-QaPlayerArguments($s) {
     if($s.runId -cnotmatch '^(?!0{32}$)[a-f0-9]{32}$' -or $s.tutorialMode -cnotin @('skip','observe-complete')){
         throw 'Invalid Player argument identity or tutorial mode.'
@@ -196,6 +250,8 @@ function Get-QaPlayerArguments($s) {
     $load=$s.loadSlot; $save=$s.saveSlot
     if($null -eq $load -and $null -eq $save){$load=0;$save=0}
     $slot=Get-QaSlotPlan $load $save 1 $s.tutorialMode $s.plannedStopAfterSeconds $s.watchdogTestAfterStage1Seconds
+    $termination=Get-QaTerminationConditions $s
+    $configured=$null -ne $termination
     if($s.profile -cne $slot.profile){throw 'Slot profile and Player arguments differ.'}
     $boundedControlled=$s.recordKind -ceq 'CONTROLLED_QA' -and $s.requestRunCount -eq 1 -and $s.seconds -ge 30 -and $s.seconds -le 240 -and
         $s.goalId -ceq 'TABLE01_02' -and $s.tutorialMode -ceq 'skip' -and $slot.loadSlot -eq 0 -and $slot.saveSlot -eq 0 -and
@@ -209,12 +265,17 @@ function Get-QaPlayerArguments($s) {
     $reviewedPersonaIds=@('persona-efficient','persona-random-buy','persona-saver','persona-spender','persona-collector','persona-staff','persona-active','persona-relaxed','persona-explorer','persona-stress')
     if($s.policyId -ilike 'persona-*' -and $s.policyId -cnotin $reviewedPersonaIds){throw 'Unreviewed or differently cased persona.'}
     if($s.policyId -cin $reviewedPersonaIds){
-        if(($s.seconds -notin @(60,600) -and !$boundedControlled) -or $s.goalId -cne 'TABLE01_02' -or ($s.seed -isnot [int] -and $s.seed -isnot [long]) -or $s.seed -lt 1 -or $s.seed -gt [int]::MaxValue -or
-           $s.tutorialMode -cne 'skip' -or !(($slot.loadSlot -eq 0 -and $slot.saveSlot -eq 0) -or ($slot.loadSlot -eq 0 -and $slot.saveSlot -ge 1 -and $slot.saveSlot -le 3) -or ($slot.loadSlot -ge 1 -and $slot.loadSlot -le 3 -and ($slot.saveSlot -eq 0 -or $slot.saveSlot -eq $slot.loadSlot))) -or
+        if((!$configured -and $s.seconds -notin @(60,600) -and !$boundedControlled) -or $s.goalId -cne 'TABLE01_02' -or ($s.seed -isnot [int] -and $s.seed -isnot [long]) -or $s.seed -lt 1 -or $s.seed -gt [int]::MaxValue -or
+           (!$configured -and $s.tutorialMode -cne 'skip') -or !(($slot.loadSlot -eq 0 -and $slot.saveSlot -eq 0) -or ($slot.loadSlot -eq 0 -and $slot.saveSlot -ge 1 -and $slot.saveSlot -le 3) -or ($slot.loadSlot -ge 1 -and $slot.loadSlot -le 3 -and ($slot.saveSlot -eq 0 -or $slot.saveSlot -eq $slot.loadSlot))) -or
            $s.plannedStopAfterSeconds -ne 0 -or $s.watchdogTestAfterStage1Seconds -ne 0){
             throw 'Experimental persona requires the bounded 60- or 600-second QA plan and scoped slot conditions.'
         }
         $argsList.Add('-qaExperimentalActionsRunId'); $argsList.Add([string]$s.runId)
+    }
+    if($configured){
+        if($boundedControlled -or $s.recordKind -cne 'OBSERVED_QA' -or $s.verificationSlotScope -or $s.runtimeDiagnostic -cne 'none' -or $s.chipDiagnosticInput){throw 'Configured conditions may not broaden a controlled diagnostic.'}
+        foreach($v in @('-qaTerminationJson',($termination|ConvertTo-Json -Compress),'-qaSoundEnabled',([string]$s.soundEnabled).ToLowerInvariant())){$argsList.Add([string]$v)}
+        if($s.randomConfigurationSeed -ne ''){$argsList.Add('-qaRandomConfigurationSeed');$argsList.Add([string]$s.randomConfigurationSeed)}
     }
     $model=Get-QaPsychologyOptions $s
     # Default OFF retains arguments understood by previous QA builds. New builds
@@ -780,6 +841,7 @@ function Invoke-QaSupervisedCurrentFinalization($lease,$record,$groups) {
             if($steps[$i].seconds -ne $ui.seconds -or $steps[$i].seed -ne ($ui.seed+$(if($ui.seedMode -ceq 'increment'){$i}else{0}))){throw 'Current UI/worker plan time or seed mismatch.'}
             $actualModel=Get-QaPsychologyOptions $steps[$i];$expectedModel=Get-QaPsychologyOptions $ui
             foreach($field in @('mode','scenario','riskMode')){if($actualModel[$field] -cne $expectedModel[$field]){throw 'Current UI/worker model plan mismatch.'}}
+            Assert-QaTerminationPlanMatches $steps[$i] $ui
         }
     }elseif($owner.owner -cne 'EXTERNAL_SEQUENTIAL' -or $owner.requestedRuns -ne $steps.Count){throw 'Current external request owner/plan mismatch.'}
     $groups=@($groups);$attempts=@($record.creationAttempts)
@@ -972,7 +1034,7 @@ function Invoke-QaSequentialCore($steps,[scriptblock]$preflight,[scriptblock]$st
         try {
             if($step.watchdogTestAfterStage1Seconds -gt 0){
                 if($steps.Count -ne 1){throw 'Watchdog test cannot use a batch.'}
-                $null=Get-QaTutorialPlan $step.tutorialMode 1 $step.seconds $step.plannedStopAfterSeconds $step.goalId $step.policyId $step.watchdogTestAfterStage1Seconds $step.loadSlot $step.saveSlot
+                $null=Get-QaTutorialPlan $step.tutorialMode 1 $step.seconds $step.plannedStopAfterSeconds $step.goalId $step.policyId $step.watchdogTestAfterStage1Seconds $step.loadSlot $step.saveSlot ($null -ne (Get-QaTerminationConditions $step))
             }
             $null=& $preflight $step $runDirectory
             if($batchId){$gate=Open-QaBatchControlGate $batchDirectory}
@@ -1195,6 +1257,7 @@ function Invoke-QaSequentialCore($steps,[scriptblock]$preflight,[scriptblock]$st
                     if($collection -isnot [Collections.IDictionary] -or !$collection.valid){throw 'Collection or result validation failed.'}
                     $result.collectionPath=$collection.path;$result.sourceStatus=$collection.sourceStatus
                     if($null -ne $collection.slotOutcome){$result.slotOutcome=$collection.slotOutcome}
+                    if($null -ne $collection.termination){$result.termination=$collection.termination}
                     if($collection.outcome -ceq 'STOPPED_AS_PLANNED'){
                         if($collection.intentionalModelStop -eq $true){
                             $modelReport=Get-Content -LiteralPath $collection.path -Raw|ConvertFrom-Json

@@ -12,7 +12,7 @@ using PandaRestaurant.Editor.QAMachine.AutoPlay;
 namespace PandaRestaurant.Editor.QAMachine
 {
     /// <summary>Draft selection, current execution, and read-only history have independent state.</summary>
-    public sealed class QAMachineWindow : EditorWindow
+    public sealed partial class QAMachineWindow : EditorWindow
     {
         [Serializable] private sealed class SelectionState
         {
@@ -176,9 +176,14 @@ namespace PandaRestaurant.Editor.QAMachine
                     if ((string)summary["runId"] != runId || !JToken.DeepEquals(summary["hashes"], hashes))
                         throw new InvalidOperationException("분석 회차 또는 입력 해시 불일치");
                     qaReportSummary = summary; qaReportSummaryPath = Path.GetFullPath(path); qaOfflineSummary = summary;
+                    AcceptSimpleAutoPlayAnalysis(path, runId, false);
                     message = "최근 회차 분석을 열었습니다. 원본 실행 판정과 미확인 범위는 그대로 유지합니다.";
                 }
-                catch (Exception ex) { message = "완료된 분석을 열지 못했습니다. 부분 출력은 보존됩니다. (" + ex.GetType().Name + ")"; }
+                catch (Exception ex)
+                {
+                    message = "완료된 분석을 열지 못했습니다. 부분 출력은 보존됩니다. (" + ex.GetType().Name + ")";
+                    RejectSimpleAutoPlayAnalysis(runId, false, "완료된 이번 분석 확인 실패: " + ex.Message);
+                }
             }
             if (AP01QaOfflineAnalysisLauncher.TryTakeCompletedBatch(out string batchPath, out string batchId, out JObject batchHashes))
             {
@@ -188,15 +193,21 @@ namespace PandaRestaurant.Editor.QAMachine
                     if ((string)batchHashes["batchId"] != batchId || (string)batch["batchHash"] != (string)batchHashes["summary"])
                         throw new InvalidOperationException("묶음 또는 입력 해시 불일치");
                     qaReportBatch = batch; qaReportBatchPath = Path.GetFullPath(batchPath);
+                    AcceptSimpleAutoPlayAnalysis(batchPath, batchId, true);
                     message = "묶음 실행 관측을 열었습니다. 원본 판정과 미수집 범위는 그대로 유지합니다.";
                 }
-                catch (Exception ex) { message = "완료된 묶음 분석을 열지 못했습니다. (" + ex.GetType().Name + ")"; }
+                catch (Exception ex)
+                {
+                    message = "완료된 묶음 분석을 열지 못했습니다. (" + ex.GetType().Name + ")";
+                    RejectSimpleAutoPlayAnalysis(batchId, true, "완료된 이번 묶음 분석 확인 실패: " + ex.Message);
+                }
             }
             if (AP01QaOfflineAnalysisLauncher.TryTakeCompletedSuite(out string suitePath))
             {
                 try { qaReportSuite = AP01QaOfflineAnalysisLauncher.ReadCompletedSuite(suitePath); qaReportSuitePath = suitePath; message = "묶음 오류 관측·개별 행동 보고서를 열었습니다. 원본 판정은 유지합니다."; }
                 catch (Exception ex) { message = "성향 묶음 분석을 열지 못했습니다. (" + ex.GetType().Name + ")"; }
             }
+            UpdateSimpleAutoPlay();
             if (area == 5 || AP01QaOfflineAnalysisLauncher.Busy) Repaint();
         }
 
@@ -213,6 +224,9 @@ namespace PandaRestaurant.Editor.QAMachine
                 ? GetWindow<QAMachineWindow>(typeof(SceneView)) : GetWindow<QAMachineWindow>();
             window.titleContent = new GUIContent("통합 QA 시뮬레이터");
             window.minSize = new Vector2(680, 620);
+            window.area = 5;
+            window.qaSimpleShowAdvanced = false;
+            window.bodyScroll = Vector2.zero;
             window.Show();
         }
 
@@ -253,6 +267,7 @@ namespace PandaRestaurant.Editor.QAMachine
             QAUiCenterController.Changed -= OnUiChanged;
             QAUiCenterController.Changed += OnUiChanged;
             QA04A0SafeUiVerification.LoadLatestToolEvidence();
+            InitializeSimpleAutoPlay();
         }
 
         private void OnDisable()
@@ -367,13 +382,14 @@ namespace PandaRestaurant.Editor.QAMachine
             }
             else if (area == 5)
             {
-                EditorGUILayout.LabelField("자동 플레이 준비 영역 · 기능 검사와 경제 실험은 기존 메뉴에서 사용합니다.", wrapLabel);
+                EditorGUILayout.LabelField("성향과 종료 조건을 고르고, 실제 플레이 결과를 확인합니다.", wrapLabel);
                 if (QAMachineController.IsRunning && GUILayout.Button("진행 중인 기능 QA 중단 요청 (Esc)")) QAMachineController.Stop();
             }
             else { DrawCurrentHeader(); DrawPlanBar(); }
             int nextArea = GUILayout.Toolbar(area, Areas, GUILayout.Height(28));
             if (nextArea != area) { GUI.FocusControl(null); area = nextArea; draftDirty = true; RefreshDraft(); }
-            if (!string.IsNullOrEmpty(message)) EditorGUILayout.HelpBox(message, MessageType.Warning);
+            if (area == 5) DrawSimpleAutoPlayToolbar();
+            if (area != 5 && !string.IsNullOrEmpty(message)) EditorGUILayout.HelpBox(message, MessageType.Warning);
             if (area == 1 || area == 2) DrawCatalog();
             else
             {
@@ -385,6 +401,11 @@ namespace PandaRestaurant.Editor.QAMachine
             }
         }
         private void DrawAutoPlayPreparation()
+        {
+            DrawSimpleAutoPlayBody();
+        }
+
+        private void DrawLegacyAutoPlayPreparation()
         {
             bool isQaProject = AP01QaPlayerLaunchController.IsQaProject();
             if (isQaProject)
@@ -841,6 +862,8 @@ namespace PandaRestaurant.Editor.QAMachine
                 EditorGUILayout.LabelField("게임 빌드 ID", OfflineValue(qaReportSummary["inputs"]?["gameBuildId"]), wrapLabel);
                 EditorGUILayout.LabelField("실행기 / 원본 판정", OfflineStatus(qaReportSummary["execution"]?["runnerStatus"]) + " / " + OfflineStatus(qaReportSummary["execution"]?["sourceVerdict"]), wrapLabel);
                 EditorGUILayout.LabelField("선택한 분석 폴더", Path.GetDirectoryName(qaReportSummaryPath), wrapLabel);
+                if (File.Exists(Path.Combine(Path.GetDirectoryName(qaReportSummaryPath), "overview.html")))
+                    DrawSelectedReportButton("전체 결과 보고서 · 설정과 실제 결과", qaReportSummaryPath, "overview.html", false);
                 DrawSelectedReportButton("수거 관측 보고서", qaReportSummaryPath, "collection-observed.html", false);
                 EditorGUILayout.LabelField("기록에서 관측된 수거만 표시합니다. 기록이 없으면 실제 행동이 없었다고 확정하지 않습니다.", wrapLabel);
                 DrawSelectedReportButton("플레이 심리 가설 보고서", qaReportSummaryPath, "psychology.html", false);
@@ -1009,6 +1032,8 @@ namespace PandaRestaurant.Editor.QAMachine
             EditorGUILayout.LabelField("요청 / 기록 / 미기록 회차", OfflineValue(qaReportBatch["requestedRuns"]) + " / " + OfflineValue(qaReportBatch["recordedRuns"]) + " / " + OfflineValue(qaReportBatch["unrecordedRuns"]), wrapLabel);
             EditorGUILayout.LabelField("실행기 완료·직접 종료·Job 0 기록", OfflineValue(qaReportBatch["counts"]?["runnerCompleteWithExitAndJobZero"]), wrapLabel);
             EditorGUILayout.LabelField("선택한 묶음 분석 폴더", Path.GetDirectoryName(qaReportBatchPath), wrapLabel);
+            if (File.Exists(Path.Combine(Path.GetDirectoryName(qaReportBatchPath), "overview.html")))
+                DrawSelectedReportButton("전체 순차 실행 결과 보고서", qaReportBatchPath, "overview.html", false, true);
             foreach (JObject row in (JArray)qaReportBatch["rows"])
             {
                 EditorGUILayout.LabelField(OfflineValue(row["runId"]) + " · 실행기 " + OfflineStatus(row["runnerStatus"]) + " · 원본 " + OfflineStatus(row["sourceVerdict"]), wrapLabel);
@@ -1157,7 +1182,8 @@ namespace PandaRestaurant.Editor.QAMachine
 
         private static string ValidateOfflineReportPath(string metadataPath, string workspace, string filename, bool aggregate, bool batch = false)
         {
-            bool allowed = batch ? filename == "batch-observation.html" || filename == "batch-observation.json" || filename == "batch-observation.csv" : aggregate ? filename == "index.html" :
+            bool allowed = batch ? filename == "batch-observation.html" || filename == "batch-observation.json" || filename == "batch-observation.csv" || filename == "overview.html" || filename == "overview.json" : aggregate ? filename == "index.html" :
+                filename == "overview.html" || filename == "overview.json" || filename == "execution-summary.csv" ||
                 filename == "collection-observed.html" || filename == "psychology.html" || filename == "issues.html" ||
                 filename == "growth-economy.html" || filename == "minute-timeline.html" || filename == "persona-observed.html" || filename == "continuity.html" ||
                 filename == "summary.json" || filename == "growth-economy.csv" || filename == "growth-economy.json" || filename == "minute-timeline.csv" ||
@@ -1184,7 +1210,7 @@ namespace PandaRestaurant.Editor.QAMachine
         {
             // Validate every existing source before creating any output.
             if (batch) ReadOfflineBatch(metadataPath, workspace); else ReadOfflineSummary(metadataPath, workspace);
-            string[] names = batch ? new[] { "batch-observation.json", "batch-observation.csv" } : new[] { "summary.json", "growth-economy.csv", "growth-economy.json", "minute-timeline.csv", "minute-purchases.csv",
+            string[] names = batch ? new[] { "batch-observation.json", "batch-observation.csv", "overview.json" } : new[] { "summary.json", "overview.json", "execution-summary.csv", "growth-economy.csv", "growth-economy.json", "minute-timeline.csv", "minute-purchases.csv",
                 "minute-timeline.json", "collection-observed.csv", "collection-observed.json", "persona-observed.csv", "persona-observed.json", "persona-counterfactual.csv",
                 "psychology.csv", "psychology.json", "issues.csv", "replay-plan.json" };
             var sources = new List<string>();
@@ -1195,7 +1221,7 @@ namespace PandaRestaurant.Editor.QAMachine
             }
             if (sources.Count == 0 || !sources.Any(p => Path.GetFileName(p) == (batch ? "batch-observation.json" : "summary.json")))
                 throw new IOException("Analysis summary unavailable.");
-            if (batch && sources.Count != 2) throw new IOException("묶음 CSV·JSON 두 파일이 모두 필요합니다.");
+            if (batch && !sources.Any(p => Path.GetFileName(p) == "batch-observation.csv")) throw new IOException("묶음 CSV·JSON 두 파일이 모두 필요합니다.");
             string root = Path.GetFullPath(workspace).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) throw new IOException("Workspace reparse point rejected.");
             string exports = Path.Combine(root, "QAExports");

@@ -47,17 +47,29 @@ internal static class AP01SharedUiReservation
             (mode != "none" && chip.Length != 0))) return false;
         return true;
     }
+    private static bool TerminationOptionsValid(JObject record)
+    {
+        bool any = record["terminationConditions"] != null || record["soundEnabled"] != null || record["randomConfigurationSeed"] != null;
+        if (!any) return true; // Preserve the exact meaning of older retained requests.
+        if (!(record["terminationConditions"] is JObject conditions) ||
+            !AP01QaPlayerLaunchController.ValidateTerminationConditions(conditions, out _) ||
+            !JToken.DeepEquals(conditions["maxObservationSeconds"], record["seconds"]) ||
+            record["soundEnabled"]?.Type != JTokenType.Boolean || record["randomConfigurationSeed"]?.Type != JTokenType.String) return false;
+        string seed = (string)record["randomConfigurationSeed"];
+        return seed.Length == 0 || (int.TryParse(seed, out int parsed) && parsed > 0 && parsed.ToString(System.Globalization.CultureInfo.InvariantCulture) == seed);
+    }
     internal static bool MatchesCurrentRequest(JObject record, string batchId)
     {
         if (record == null || !CanonicalId(batchId) || !Integer(record["schemaVersion"], 2) ||
             !Text(record["batchId"], batchId) || !Text(record["requestId"], batchId) ||
-            !CanonicalId((string)record["buildId"]) || !Hash(record["buildHash"]) || !Hash(record["manifestHash"]) || !ModelOptionsValid(record) || !VerificationOptionsValid(record)) return false;
+            !CanonicalId((string)record["buildId"]) || !Hash(record["buildHash"]) || !Hash(record["manifestHash"]) || !ModelOptionsValid(record) || !VerificationOptionsValid(record) || !TerminationOptionsValid(record)) return false;
         string route = (string)record["route"], mode = (string)record["seedMode"];
         int? count = (int?)record["runCount"], seconds = (int?)record["seconds"], seed = (int?)record["seed"];
         int? load = (int?)record["loadSlot"], save = (int?)record["saveSlot"];
         return (route == "SHARED_SINGLE_V2" || route == "SHARED_BATCH_V2") &&
             count >= 1 && count <= 10 && (route == "SHARED_SINGLE_V2" ? count == 1 : count >= 2) &&
-            seconds >= 30 && seconds <= 3600 && (long?)count * seconds <= 36000 && seed >= 1 &&
+            seconds >= (record["terminationConditions"] == null ? 30 : 1) && seconds <= 3600 &&
+            (long?)count * seconds <= (record["terminationConditions"] == null ? 36000 : 3600) && seed >= 1 &&
             (mode == "fixed" || mode == "increment") && (mode != "increment" || (long?)seed + count - 1 <= int.MaxValue) &&
             load >= 0 && load <= 3 && save >= 0 && save <= 3 &&
             (count == 1 || (load == 0 && save == 0)) &&
@@ -76,7 +88,7 @@ internal static class AP01SharedUiReservation
         for (int i = 0; i < steps.Count; i++)
         {
             if (!(steps[i] is JObject step) || !CanonicalId((string)step["runId"]) || !seen.Add((string)step["runId"])) return false;
-            foreach (string field in new[] { "buildId", "goalId", "policyId", "tutorialMode", "buildHash", "manifestHash", "loadSlot", "saveSlot", "recordKind", "runtimeDiagnostic", "verificationSlotScope", "chipDiagnosticInput", "chipDiagnosticSha256", "psychologyConfigSha256" })
+            foreach (string field in new[] { "buildId", "goalId", "policyId", "tutorialMode", "buildHash", "manifestHash", "loadSlot", "saveSlot", "recordKind", "runtimeDiagnostic", "verificationSlotScope", "chipDiagnosticInput", "chipDiagnosticSha256", "psychologyConfigSha256", "terminationConditions", "soundEnabled", "randomConfigurationSeed" })
                 if (!JToken.DeepEquals(step[field], reservation[field])) return false;
             if (!ModelOptionsValid(step) ||
                 ModelOption(step, "psychologyMode", "off") != ModelOption(reservation, "psychologyMode", "off") ||

@@ -25,6 +25,10 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     private AP01PlayerMemorySession memory;
     private APOwnedRunner runner;
     private AP01PlayerGoldLedger ledger;
+    private AP01TerminationConditions termination;
+    private bool soundEnabled = true;
+    private string randomConfigurationSeed;
+    private double nextTerminationProgress;
     private AP01RuntimePsychology psychology;
     private AP01PlayerStage1Bridge ruleBridge;
     private double observedPlaySeconds = -1, observedProcessingSeconds = -1;
@@ -132,6 +136,11 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 throw new InvalidOperationException("Configuration rejected: " + decision);
             var stopPlan = APAutomaticStopPlan.Create(config.RunId, OptionalArgument(args, "-qaStopRunId"),
                 OptionalArgument(args, "-qaStopAfterSeconds"), config.DurationSeconds);
+            var configuredTermination = AP01TerminationConditions.Parse(OptionalArgument(args, "-qaTerminationJson"), config.DurationSeconds);
+            string soundArgument = OptionalArgument(args, "-qaSoundEnabled");
+            if (soundArgument != null && soundArgument != "true" && soundArgument != "false") throw new ArgumentException("QA sound must be true or false.");
+            string configurationSeed = OptionalArgument(args, "-qaRandomConfigurationSeed") ?? "";
+            if (configurationSeed.Length > 64) throw new ArgumentException("Random configuration seed is too long.");
             string selectedPolicy = OptionalArgument(args, "-qaPolicy") ?? "goal";
             string psychologyMode = OptionalArgument(args, "-qaPsychologyMode") ?? "off";
             string psychologyScenario = OptionalArgument(args, "-qaPsychologyScenario") ?? "base";
@@ -165,7 +174,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             string tutorialMode = OptionalArgument(args, "-qaTutorialMode") ?? "skip";
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
             if (experimentalRun != null && (loadSlot != 0 || saveSlot != 0) &&
-                (!experimentalPersona || tutorialMode != "skip" || (config.DurationSeconds != 60 && config.DurationSeconds != 600) ||
+                (!experimentalPersona || tutorialMode != "skip" || (configuredTermination == null && config.DurationSeconds != 60 && config.DurationSeconds != 600) ||
                  !((loadSlot == 0 && saveSlot >= 1 && saveSlot <= 3) ||
                    (loadSlot >= 1 && loadSlot <= 3 && (saveSlot == 0 || saveSlot == loadSlot)))))
                 throw new InvalidOperationException("Experimental actions require a fresh profile except for scoped persona slot runs.");
@@ -201,6 +210,11 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             DontDestroyOnLoad(host);
             var bootstrap = host.AddComponent<AP01PlayerBootstrap>();
             bootstrap.contract = owner;
+            bootstrap.termination = configuredTermination;
+            bootstrap.soundEnabled = soundArgument != "false";
+            bootstrap.randomConfigurationSeed = configurationSeed;
+            // A process-local mixer gain only. No UserInfo/PlayerPrefs setting is written.
+            if (soundArgument != null) AudioListener.volume = bootstrap.soundEnabled ? 1f : 0f;
             bootstrap.RefreshObservedPause();
 #if PANDA_QA_REPLAY_DIAGNOSTICS
             bootstrap.runtimeDiagnostic = AP01RuntimeDiagnostic.Create(config.RunId,
@@ -214,6 +228,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 bootstrap.RecordPsychologySafely);
             if (bootstrap.chipDiagnostic != null && (config.GoalId != "TABLE01_02" || psychologyMode != "off"))
                 throw new ArgumentException("Controlled chip compatibility currently uses the TABLE01_02 slice and the unchanged OFF policy.");
+            if (configuredTermination != null && (bootstrap.chipDiagnostic != null || bootstrap.runtimeDiagnostic != null || replaySource != null || verificationSlotScope != null))
+                throw new ArgumentException("User termination settings cannot be combined with legacy diagnostic execution.");
             if (bootstrap.runtimeDiagnostic?.Purpose == "growth-stall" && AP01PlayerPolicies.FixedTraits(selectedDecisionPolicy) == null)
                 throw new ArgumentException("Growth-stall diagnostic requires an actual persona policy that declares its target intent.");
             if (bootstrap.chipDiagnostic?.ChangesCatalog == true && AP01PlayerPolicies.FixedTraits(selectedDecisionPolicy) == null)
@@ -276,6 +292,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 ["goalId"] = config.GoalId, ["durationSeconds"] = config.DurationSeconds,
                 ["initialState"] = initial == null ? "TEMPORARY_NOT_YET_OBSERVED" : "SLOT_NOT_YET_RESTORED",
                 ["tutorialMode"] = tutorialMode,
+                ["appliedTermination"] = configuredTermination?.Configuration,
+                ["soundEnabled"] = bootstrap.soundEnabled, ["randomConfigurationSeed"] = configurationSeed,
                 ["psychologyMode"] = psychologyMode, ["psychologyScenario"] = psychologyScenario,
                 ["psychologyRiskMode"] = psychologyRiskMode, ["psychology"] = bootstrap.psychology.Snapshot(),
                 ["qaRuleObservation"] = RuleObservationSupport()
@@ -354,7 +372,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     {
         string[] allowed = { "-qaRunId", "-qaBuildSha256", "-qaContentSha256", "-qaSeed", "-qaSeconds",
             "-qaGoalId", "-qaStopRunId", "-qaStopAfterSeconds", "-qaPolicy", "-qaLoadSlot", "-qaSaveSlot", "-qaTutorialMode",
-            "-qaPsychologyMode", "-qaPsychologyScenario", "-qaPsychologyRiskMode"
+            "-qaPsychologyMode", "-qaPsychologyScenario", "-qaPsychologyRiskMode",
+            "-qaTerminationJson", "-qaSoundEnabled", "-qaRandomConfigurationSeed"
 #if PANDA_QA_WATCHDOG_FIXTURE
             , "-qaWatchdogFixtureRunId"
 #endif
@@ -495,7 +514,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 contract.GameInitializationDecision() == AP01QaPlayerContract.Decision.Allowed &&
                 contract.ReadMemory(contract.Owner, contract.Config.RunId, contract.Profile, "stage1_bridge_owner", out var ownerMarker)
                     == AP01QaPlayerContract.Decision.Allowed && ownerMarker.Length == 1 && ownerMarker[0] == 1);
-            ledger.EntryObserved = entry => psychology.ObserveLedger(entry);
+            ledger.EntryObserved = entry => { termination?.ObserveLedger(entry); psychology.ObserveLedger(entry); };
             // Preserve the game's first-intro/tutorial route for a fresh profile.
             // Do not mark tutorials complete or grant items to make the bot run.
             // The isolated Player uses this seed from this point onward only;
@@ -673,6 +692,11 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             if (experimentalFurnitureRunId != null) bridge.EnableExperimentalFurniture(experimentalFurnitureRunId);
 #endif
 
+            if (termination != null)
+            {
+                termination.ProgressObserved = snapshot => WriteSimulation(new JObject { ["type"] = "TERMINATION_PROGRESS", ["terminationSnapshot"] = snapshot });
+                termination.Begin(bridge);
+            }
             IAPOwnedGameBridge runnerBridge = bridge;
             IAPDecisionPolicy runnerPolicy = policy;
 #if PANDA_QA_REPLAY_DIAGNOSTICS
@@ -695,7 +719,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                         ["slotSaveStatus"] = slotSaveStatus, ["errorType"] = error.GetType().Name });
                     Debug.LogError("AP01_SLOT_SAVE_REJECTED " + error.GetType().Name);
                 }
-            }, runnerPolicy, TracePhase);
+            }, runnerPolicy, TracePhase, termination: termination);
             runner.Session.EventObserved = RecordActionSafely;
 #if PANDA_QA_POLICY_COMPARE_DIAGNOSTICS
             runner.Session.PolicyComparisonObserved = RecordPolicyComparison;
@@ -750,6 +774,11 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 continue;
             }
             RecordSimulationProgress(false);
+            if (termination != null && Time.realtimeSinceStartupAsDouble >= nextTerminationProgress)
+            {
+                nextTerminationProgress = Time.realtimeSinceStartupAsDouble + 1;
+                WriteSimulation(new JObject { ["type"] = "TERMINATION_PROGRESS", ["terminationSnapshot"] = termination.CurrentSnapshot() });
+            }
             if (PollEditorStop())
             {
                 if (!bridge.IsExactOwnedSession()) runner.AbortOwnershipLost();
@@ -780,7 +809,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                     observedProcessingSeconds = bridge.CurrentProcessingSeconds;
                     psychology.RecordEndApplied(observedPlaySeconds, observedProcessingSeconds);
                     stopRequestSource = "MODEL_HYPOTHESIS";
-                    runner.Stop(); // Existing UserStop/owned cleanup; never a new runner state.
+                    runner.StopForModel(); // Model reason is distinct; the same owned cleanup is reused.
                 }
             }
             else if (APWallClockLimit.Reached(Time.realtimeSinceStartupAsDouble - runStarted, wallLimit))
@@ -1704,6 +1733,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     private void RecordTransaction(AP01PlayerTransactionEvidence.Event e)
     {
         if (e == null) return;
+        termination?.ObserveTransaction(e);
         WriteSimulation(new JObject { ["type"] = "TRANSACTION_OBSERVATION", ["transactionSequence"] = e.sequence,
             ["kind"] = Short(e.kind, 80), ["id"] = Short(e.id, 80), ["source"] = Short(e.source, 80),
             ["reference"] = Short(e.reference, 120), ["before"] = e.before, ["after"] = e.after,
@@ -1920,6 +1950,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     {
         if (cleaned) return;
         TracePhase("cleanup_enter");
+        termination?.FinishObservation();
         ledger?.Seal();
 #if PANDA_QA_REPLAY_DIAGNOSTICS
         chipDiagnostic?.Dispose();
@@ -1957,6 +1988,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     {
         if (quitting) return;
         quitting = true;
+        if (termination != null && termination.Outcome == "RUNNING")
+            termination.RecordExternalEnd(status.StartsWith("USER_STOP", StringComparison.Ordinal) ? "USER_STOP" : "EXECUTION_ERROR");
         RecordSimulationProgress(true);
 #if PANDA_QA_REPLAY_DIAGNOSTICS
         if (runtimeDiagnostic != null)
@@ -1972,7 +2005,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             ["modelHypotheticalEndApplied"] = psychology?.HypotheticalEndApplied ?? false,
             ["modelHypotheticalEndReason"] = psychology?.HypotheticalEndReason,
             ["plannedDurationSeconds"] = contract.Config.DurationSeconds,
-            ["observedPlaySeconds"] = observedPlaySeconds, ["observedProcessingSeconds"] = observedProcessingSeconds });
+            ["observedPlaySeconds"] = observedPlaySeconds, ["observedProcessingSeconds"] = observedProcessingSeconds,
+            ["termination"] = termination?.Snapshot() });
         AP01PlayerTransactionEvidence.Stop(status);
         diagnostic?.Dispose(); diagnostic = null;
         try
@@ -2004,7 +2038,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
         bool reportEmitted = false;
         try { AP01PlayerRunReport.Emit(contract, runner, ledger, status, cleaned, failureDetail, stopRequestSource,
             policyId, unityRandomSeedApplied, slotLoadStatus, slotSaveStatus, tutorialObservation, psychology,
-            observedPlaySeconds, observedProcessingSeconds, ruleBridge?.RuleObservationFailed ?? false); reportEmitted = true; TracePhase("report_emit_return"); }
+            observedPlaySeconds, observedProcessingSeconds, ruleBridge?.RuleObservationFailed ?? false,
+            termination, soundEnabled, randomConfigurationSeed); reportEmitted = true; TracePhase("report_emit_return"); }
         catch (Exception error) { Debug.LogError("AP01_REPORT_FAILED " + error.GetType().Name); exitCode = 1; }
         if (simulationLogWarning) exitCode = 1;
         WriteSimulation(new JObject { ["type"] = exitCode == 0 && cleaned && reportEmitted ? "END" : "ABNORMAL_FINISH",

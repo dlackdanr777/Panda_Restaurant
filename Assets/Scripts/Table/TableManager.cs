@@ -936,6 +936,10 @@ public partial class TableManager : MonoBehaviour
 
             // Exit ends the use. This already-claimed settlement still owns its captured tip.
             UserInfo.AddTip(paymentStage, finalPaymentTip);
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            try { AP01TerminationConditions.ObserveSettledVisit(use, use.Member, "ACTUAL_SINGLE_END_EAT_SETTLEMENT_AND_TIP_RETURNED"); }
+            catch (System.Exception) { AP01PlayerTransactionEvidence.MarkIncomplete(); }
+#endif
             UpdateTable();
         });
     }

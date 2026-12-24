@@ -281,6 +281,14 @@ public partial class TableManager
             if (!result.Returned && !result.ExitFailureResolved) return;
 
         use.SettlementCompleted = true;
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        // Rejected/aborted/technical-cleanup visits are not normal completions.
+        if (!use.ServiceAborted)
+            foreach (var result in use.Completions)
+                if (result.FinalCompleted && result.CustomerCounted && result.CoinDropped && result.Returned && !result.ExitFailureResolved)
+                    try { AP01TerminationConditions.ObserveSettledVisit(use, result.Member, "ACTUAL_PARTY_NORMAL_SETTLEMENT_AND_EXIT_RETURNED"); }
+                    catch (System.Exception) { AP01PlayerTransactionEvidence.MarkIncomplete(); }
+#endif
         if (use.FurnitureRemoved && !HasUsableFurniture(use.Table))
             try { use.Table.TableState = ETableState.DontUse; }
             catch (Exception error) { use.Table.LastServiceDiagnostic = error.ToString(); }

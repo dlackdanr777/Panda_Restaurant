@@ -80,6 +80,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         private readonly double playLimitSeconds;
         private readonly APReplayPolicy replayPolicy;
         private readonly Func<double> cleanupClock;
+        private readonly AP01TerminationConditions termination;
         // The supervisor's cooperative Stop grace is at least 15s. This
         // in-process bound leaves nominal reporting/exit time; delayed Stop
         // delivery or a stalled main thread still need the external watchdog.
@@ -96,13 +97,14 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         internal string Detail { get; private set; }
         internal APPlaySession Session => session;
 
-        internal APOwnedRunner(IAPOwnedGameBridge bridge, double playLimitSeconds, Action beforeOwnedClose = null, IAPDecisionPolicy decisionPolicy = null, Action<string> phaseTrace = null, Func<double> cleanupClock = null)
+        internal APOwnedRunner(IAPOwnedGameBridge bridge, double playLimitSeconds, Action beforeOwnedClose = null, IAPDecisionPolicy decisionPolicy = null, Action<string> phaseTrace = null, Func<double> cleanupClock = null, AP01TerminationConditions termination = null)
         {
             this.bridge = bridge ?? throw new ArgumentNullException(nameof(bridge));
             this.beforeOwnedClose = beforeOwnedClose;
             this.phaseTrace = phaseTrace;
             this.cleanupClock = cleanupClock ?? (() => (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency);
             this.playLimitSeconds = playLimitSeconds;
+            this.termination = termination;
             replayPolicy = decisionPolicy as APReplayPolicy;
             session = new APPlaySession(playLimitSeconds, decisionPolicy);
         }
@@ -115,6 +117,14 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             {
                 if (!bridge.IsExactOwnedSession()) { Finish(APRunnerEnd.OwnershipLost, "세션 소유권 미확인", false); return; }
                 var observation = bridge.Observe()?.Snapshot();
+                // Goals observe the same owned game state before another policy
+                // choice. They never modify a score, candidate or game value.
+                if (termination != null && termination.Evaluate(observation))
+                {
+                    session.CompleteConfiguredGoal(observation, termination.Outcome);
+                    Finish(APRunnerEnd.Complete, termination.Outcome == "TARGET_REACHED" ? "설정한 종료 조건 달성" : "최대 관찰 시간 도달 · 목표 미달", true);
+                    return;
+                }
                 if (!nearLimitRecorded && observation != null && !double.IsNaN(observation.PlaySeconds) && !double.IsInfinity(observation.PlaySeconds)
                     && observation.PlaySeconds >= Math.Max(0, playLimitSeconds - 5))
                 { nearLimitRecorded = true; Trace("time_limit_near"); }
@@ -154,6 +164,14 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             Finish(APRunnerEnd.UserStop, automaticTest ? "자동 시험 중단" : "사용자 중단", true);
         }
 
+        internal void StopForModel()
+        {
+            if (End != APRunnerEnd.None) return;
+            termination?.RecordExternalEnd("MODEL_END");
+            session.CompleteConfiguredGoal(null, "MODEL_END");
+            Finish(APRunnerEnd.UserStop, "기존 심리 모델상 종료", true);
+        }
+
         internal void AbortOwnershipLost()
             => Finish(APRunnerEnd.OwnershipLost, "자동 중단 요청 전 소유권 미확인", false);
 
@@ -168,6 +186,8 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         {
             if (End != APRunnerEnd.None) return;
             End = end; Detail = detail;
+            if (end == APRunnerEnd.UserStop) termination?.RecordExternalEnd("USER_STOP");
+            else if (end != APRunnerEnd.Complete) termination?.RecordExternalEnd("EXECUTION_ERROR");
             if (!closeIfOwned || closed) return;
             try
             {
