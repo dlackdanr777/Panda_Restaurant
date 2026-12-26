@@ -575,7 +575,9 @@ public partial class TableManager : MonoBehaviour
         FoodData foodData = data.CurrentCustomer.NormalCustomerData.GetRandomOrderFood();
         int foodLevel = UserInfo.GetRecipeLevel(foodData);
         TableOrderIdentity order = null;
-        CookingData cookingData = new CookingData(foodData, data, Mathf.Clamp(0.5f, foodData.GetCookingTime(foodLevel) - GameManager.Instance.SubCookingTime, 100000), foodData.GetSellPrice(foodLevel), () =>
+        int menuPrice = foodData.GetSellPrice(foodLevel);
+        float cookingSeconds = RestaurantClockMath.CookingSeconds(foodData.GetCookingTime(foodLevel) - GameManager.Instance.SubCookingTime);
+        CookingData cookingData = new CookingData(foodData, data, cookingSeconds, menuPrice, () =>
         {
             if (order == null || !order.IsCurrent(data) || order.CookingCompleted
                 || use.CompletionStarted) return;
@@ -588,7 +590,7 @@ public partial class TableManager : MonoBehaviour
         });
         order = cookingData.Identity;
 
-        int tip = CalculateSingleOrderTip(foodData.GetSellPrice(foodLevel), GameManager.Instance.TipMul, _satisfactionSystem.AddCustomerTipMul(data.CurrentCustomer.NormalCustomerData.TendencyType));
+        int tip = CalculateSingleOrderTip(menuPrice, GameManager.Instance.TipMul, _satisfactionSystem.AddCustomerTipMul(data.CurrentCustomer.NormalCustomerData.TendencyType));
         data.TotalTip += tip;
         data.CurrentFood = cookingData;
 

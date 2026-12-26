@@ -53,7 +53,7 @@ public partial class TableManager
             var order = new PartyFoodOrder(batch, member, food, plannedPrice, tip);
             // Preserve the existing single-person cooking-time calculation and per-person rounding.
             order.Cooking = new CookingData(food, table,
-                Mathf.Clamp(0.5f, cookingTime, 100000),
+                RestaurantClockMath.CookingSeconds(cookingTime),
                 price, () => CompletePartyCooking(order), order.Identity);
             candidates.Add((result, order, checked(result.TotalPrice + plannedPrice), checked(result.TotalTip + tip),
                 checked(result.Satisfaction + (food.Id == customer.NormalCustomerData.RequiredDish ? 2 : 0))));

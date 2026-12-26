@@ -273,6 +273,16 @@ public class UIItemGacha : GachaMachineParent
         PlayPresentationSound(_boomSound);
     }
 
+    private AudioClip SelectRevealSound(Rank rank)
+    {
+        if (rank == Rank.Special)
+        {
+            var sound = SoundManager.TryGetExistingInstance();
+            if (sound != null && sound.SpecialReveal != null) return sound.SpecialReveal;
+        }
+        return rank == Rank.Unique || rank == Rank.Special ? _getSpecialItemSound : _getNormalItemSound;
+    }
+
     public void PlayGetItemSound()
     {
         PlayPresentationSound(_getItemSound);
@@ -627,7 +637,7 @@ public class UIItemGacha : GachaMachineParent
                 else
                 {
                     _screenTouchWaitTime = 0.2f;
-                    _getItemSound = _getItemList[_getItemIndex].Rank == Rank.Unique || _getItemList[_getItemIndex].Rank == Rank.Special ? _getSpecialItemSound : _getNormalItemSound;
+                    _getItemSound = SelectRevealSound(_getItemList[_getItemIndex].Rank);
                     PlayGetItemSound();
 
                     _skinGachaCard.gameObject.SetActive(true);
@@ -916,7 +926,7 @@ public class UIItemGacha : GachaMachineParent
         _skinGachaCard.transform.localScale = Vector3.one * 1.3f;
         _skinGachaCard.TweenScale(Vector3.one * 1f, 0.2f, Ease.OutBack);
         
-        _getItemSound = _getItemList[_getItemList.Count - 1].Rank == Rank.Unique || _getItemList[_getItemList.Count - 1].Rank == Rank.Special ? _getSpecialItemSound : _getNormalItemSound;
+        _getItemSound = SelectRevealSound(_getItemList[_getItemList.Count - 1].Rank);
         PlayGetItemSound();
         _summaryComplete = true;
         PrepareSummaryInspection();

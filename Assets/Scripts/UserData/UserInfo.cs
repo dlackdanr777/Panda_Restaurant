@@ -1268,7 +1268,7 @@ public static partial class UserInfo
         {
             // 시간 차이 계산 (분 단위)
             TimeSpan timeDifference = currentServerTime - lastAccessTime;
-            elapsedSeconds = Mathf.Clamp((int)timeDifference.TotalSeconds, 0, int.MaxValue);
+            elapsedSeconds = RestaurantClockMath.ElapsedSeconds(timeDifference);
 
             DebugLog.Log($"마지막 접속 후 {elapsedSeconds}초가 경과했습니다.");
         }
@@ -1277,7 +1277,7 @@ public static partial class UserInfo
         foreach (var data in timeDic)
         {
             // 경과 시간만큼 타이머 시간 감소
-            int remainingTime = data.Value.Time - elapsedSeconds;
+            int remainingTime = RestaurantClockMath.RemainingSeconds(data.Value.Time, elapsedSeconds);
 
             // 남은 시간이 0보다 큰 경우에만 타이머 추가
             if (remainingTime > 0)
@@ -2896,23 +2896,14 @@ public static partial class UserInfo
 
     public static void RemoveGachaItem(string id, int count)
     {
-        GachaItemData data = ItemManager.Instance.GetGachaItemData(id);
-        if (data == null)
-        {
-            DebugLog.LogError("해당 하는 아이템이 존재하지 않습니다: " + id);
-            return;
-        }
+        if (count <= 0 || string.IsNullOrEmpty(id)) return;
+        if (ItemManager.Instance.IsGachaItem(id)) RemoveGachaItem(ItemManager.Instance.GetGachaItemData(id), count);
     }
-    
+
     public static bool RemoveGachaItem(GachaItemData data, int count)
     {
-        if (EconomyInventoryReservation != null) return false;
-        if (data == null)
-        {
-            DebugLog.LogError("해당 하는 아이템이 존재하지 않습니다: " + data.Id);
-            return false;
-        }
-        
+        if (EconomyInventoryReservation != null || data == null || count <= 0) return false;
+
         if (_giveGachaItemCountDic.TryGetValue(data.Id, out int currentCount))
         {
             if (currentCount < count)
@@ -5027,7 +5018,7 @@ public static partial class UserInfo
         {
             // 시간 차이 계산 (분 단위)
             TimeSpan timeDifference = currentServerTime - lastAccessTime;
-            elapsedSeconds = Mathf.Clamp((int)timeDifference.TotalSeconds, 0, int.MaxValue);
+            elapsedSeconds = RestaurantClockMath.ElapsedSeconds(timeDifference);
 
             DebugLog.Log($"마지막 접속 후 {elapsedSeconds}초가 경과했습니다.");
         }
@@ -5036,7 +5027,7 @@ public static partial class UserInfo
         foreach (var data in timeDic)
         {
             // 경과 시간만큼 타이머 시간 감소
-            int remainingTime = data.Value.Time - elapsedSeconds;
+            int remainingTime = RestaurantClockMath.RemainingSeconds(data.Value.Time, elapsedSeconds);
 
             // 남은 시간이 0보다 큰 경우에만 타이머 추가
             if (remainingTime > 0)
@@ -6632,23 +6623,14 @@ public static partial class UserInfo
 
     public static void RemoveGachaItem(string id, int count)
     {
-        GachaItemData data = ItemManager.Instance.GetGachaItemData(id);
-        if (data == null)
-        {
-            DebugLog.LogError("해당 하는 아이템이 존재하지 않습니다: " + id);
-            return;
-        }
+        if (count <= 0 || string.IsNullOrEmpty(id)) return;
+        if (ItemManager.Instance.IsGachaItem(id)) RemoveGachaItem(ItemManager.Instance.GetGachaItemData(id), count);
     }
-    
+
     public static bool RemoveGachaItem(GachaItemData data, int count)
     {
-        if (EconomyInventoryReservation != null) return false;
-        if (data == null)
-        {
-            DebugLog.LogError("해당 하는 아이템이 존재하지 않습니다: " + data.Id);
-            return false;
-        }
-        
+        if (EconomyInventoryReservation != null || data == null || count <= 0) return false;
+
         if (_giveGachaItemCountDic.TryGetValue(data.Id, out int currentCount))
         {
             if (currentCount < count)

@@ -65,15 +65,18 @@ public class FoodData : BasicData, ShopData
     }
 
 
+    // Upgrade tables describe transitions (1->2 ... 9->10), not all ten levels.
+    private static int LevelIndex(int level, int length) => level <= 1 ? 0 : Math.Min(level, length) - 1;
+
     public int GetSellPrice(int level)
     {
-        level = Mathf.Clamp(level - 1, 0, MAX_LEVEL - 1);
+        level = LevelIndex(level, SELL_PRICE_RATIO.Length);
         return (int)(_sellPrice * SELL_PRICE_RATIO[level]);
     }
 
     public int GetUpgradeMinScore(int level)
     {
-        level = Mathf.Clamp(level - 1, 0, MAX_LEVEL - 1);
+        level = LevelIndex(level, UPGRADE_SCORE_RATIO.Length);
         return (int)(_buyScore * UPGRADE_SCORE_RATIO[level]);
     }
 
@@ -120,19 +123,19 @@ public class FoodData : BasicData, ShopData
 
     public int GetNeedItemCount(int level)
     {
-        level = Mathf.Clamp(level - 1, 0, MAX_LEVEL - 1);
+        level = LevelIndex(level, UPGRADE_HIDDEN_ITEM_COUNT.Length);
         return string.IsNullOrWhiteSpace(NeedItem) ? 0 : UPGRADE_HIDDEN_ITEM_COUNT[level];
     }
 
     public float GetCookingTime(int level)
     {
-        level = Mathf.Clamp(level - 1, 0, MAX_LEVEL - 1);
+        level = LevelIndex(level, COOKING_TIME_RATIO.Length);
         return _cookingTime * COOKING_TIME_RATIO[level];
         
     }
 
     public bool UpgradeEnable(int level)
     {
-        return level < MAX_LEVEL;
+        return level >= 1 && level < MAX_LEVEL;
     }
 }

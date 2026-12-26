@@ -327,6 +327,10 @@ public class SoundManager : MonoBehaviour
         _periodicVolumeResetRoutine = StartCoroutine(IEPeriodicVolumeReset());
     }
 
+    internal AudioClip DishDone { get; private set; }
+    internal AudioClip GuestPoof { get; private set; }
+    internal AudioClip SpecialReveal { get; private set; }
+
     private void Init()
     {
         _effectAudioDic.Clear();
@@ -338,6 +342,9 @@ public class SoundManager : MonoBehaviour
             return;
         }
 
+        DishDone = Resources.Load<AudioClip>("Audio/DishDone");
+        GuestPoof = Resources.Load<AudioClip>("Audio/GuestPoof");
+        SpecialReveal = Resources.Load<AudioClip>("Audio/SpecialReveal");
         _clips = new AudioClip[(int)SoundEffectType.Length];
         
         for (int i = 0, cnt = (int)SoundEffectType.Length; i < cnt; ++i)

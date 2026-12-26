@@ -123,6 +123,7 @@ public class UIRecipeUpgrade : MobileUIView
         //히든 레시피 일 경우
         else
         {
+            if (!ItemManager.Instance.IsGachaItem(_currentData.NeedItem)) return;
             _needItemButton.gameObject.SetActive(true);
             _needItemButton.SetText(UserInfo.GetGiveItemCount(_currentData.NeedItem) + " / " + _currentData.GetNeedItemCount(level));
             _needItemButtonImage.sprite = ItemManager.Instance.GetGachaItemData(_currentData.NeedItem).ThumbnailSprite;
@@ -133,94 +134,61 @@ public class UIRecipeUpgrade : MobileUIView
 
     private void OnUpgradeButtonClicked()
     {
-        if (_currentData == null)
-            throw new System.Exception("레시피 데이터가 NULL입니다.");
-
-        if (!UserInfo.IsGiveRecipe(_currentData))
-            throw new System.Exception("해당 레시피를 구매하지 않았습니다.");
-
-
-        int level = UserInfo.GetRecipeLevel(_currentData);
-
-        if (!_currentData.IsNeedItem())
+        var recipe = _currentData;
+        if (recipe == null || !UserInfo.IsGiveRecipe(recipe)) return;
+        int level = UserInfo.GetRecipeLevel(recipe);
+        if (!recipe.UpgradeEnable(level)) return;
+        if (recipe.IsNeedItem())
         {
-            if (UserInfo.IsScoreValid(_currentData.GetUpgradeMinScore(level)))
-            {
-                if (!_currentData.TryGetUpgradePrice(level, out int price)) return;
-                if (UserInfo.IsMoneyValid(price))
-                {
-                    if (_currentData.MiniGameNeeded)
-                    {
-                        _miniGameController.StartMiniGame1(_currentData, () =>
-                        {                  
-                            if (!UserInfo.TrySpendGold(price)) return;
-                            UserInfo.UpgradeRecipe(_currentData);
-                            PopupManager.Instance.ShowDisplayText("레시피 업그레이드를 완료했어요!");
-                            SoundManager.Instance.PlayEffectAudio(EffectType.UI, _upgradeSound);
-                            _flashEffect.Emit(1);
-                            UpdateData();
-                        });
-                    }
-                    else
-                    {
-                        if (!UserInfo.TrySpendGold(price)) return;
-                        UserInfo.UpgradeRecipe(_currentData);
-                        PopupManager.Instance.ShowDisplayText("레시피 업그레이드를 완료했어요!");
-                        SoundManager.Instance.PlayEffectAudio(EffectType.UI, _upgradeSound);
-                        _flashEffect.Emit(1);
-                        UpdateData();
-                    }
-                    //UserInfo.UpgradeRecipe(_currentData);
-                    return;
-                }
-                else
-                {
-                    PopupManager.Instance.ShowTextLackMoney();
-                    return;
-                }
-            }
-
-            else
-            {
-                PopupManager.Instance.ShowTextLackScore();
-                return;
-            }
-        }
-        //히든 레시피 일 경우
-        else
-        {
-            if (UserInfo.GetGiveItemCount(_currentData.NeedItem) >= _currentData.GetNeedItemCount(level))
-            {
-                if (_currentData.MiniGameNeeded)
-                {
-                    _miniGameController.StartMiniGame1(_currentData, () =>
-                    {
-                        UserInfo.RemoveGachaItem(_currentData.NeedItem, _currentData.GetNeedItemCount(level));
-                        UserInfo.UpgradeRecipe(_currentData);
-                        PopupManager.Instance.ShowDisplayText("레시피 업그레이드를 완료했어요!");
-                        SoundManager.Instance.PlayEffectAudio(EffectType.UI, _upgradeSound);
-                        _flashEffect.Emit(1);
-                        UpdateData();
-                    });
-                    return;
-                }
-                else
-                {
-                    UserInfo.RemoveGachaItem(_currentData.NeedItem, _currentData.GetNeedItemCount(level));
-                    UserInfo.UpgradeRecipe(_currentData);
-                    PopupManager.Instance.ShowDisplayText("레시피 업그레이드를 완료했어요!");
-                    SoundManager.Instance.PlayEffectAudio(EffectType.UI, _upgradeSound);
-                    _flashEffect.Emit(1);
-                    UpdateData();
-                    return;
-                }
-
-            }
-            else
+            if (!ItemManager.Instance.IsGachaItem(recipe.NeedItem) || UserInfo.GetGiveItemCount(recipe.NeedItem) < recipe.GetNeedItemCount(level))
             {
                 PopupManager.Instance.ShowDisplayText("업그레이드에 필요한 아이템이 부족해요!");
                 return;
             }
         }
+        else
+        {
+            if (!UserInfo.IsScoreValid(recipe.GetUpgradeMinScore(level)))
+            {
+                PopupManager.Instance.ShowTextLackScore();
+                return;
+            }
+            if (!recipe.TryGetUpgradePrice(level, out int price)) return;
+            if (!UserInfo.IsMoneyValid(price))
+            {
+                PopupManager.Instance.ShowTextLackMoney();
+                return;
+            }
+        }
+
+        if (!recipe.MiniGameNeeded)
+        {
+            CompleteUpgrade(recipe, level);
+            return;
+        }
+
+        var isCurrent = UserInfo.CaptureRecipeUpgradeContext();
+        bool finished = false;
+        _miniGameController.StartMiniGame1(recipe, () =>
+        {
+            if (finished) return;
+            finished = true;
+            if (this != null && ReferenceEquals(recipe, _currentData) && isCurrent())
+                CompleteUpgrade(recipe, level);
+        });
+    }
+
+    private void CompleteUpgrade(FoodData recipe, int level)
+    {
+        if (!UserInfo.TryCommitRecipeUpgrade(recipe, level))
+        {
+            if (UserInfo.IsGiveRecipe(recipe)) UpdateData();
+            return;
+        }
+        if (this == null || !ReferenceEquals(recipe, _currentData)) return;
+        PopupManager.Instance.ShowDisplayText("레시피 업그레이드를 완료했어요!");
+        SoundManager.Instance.PlayEffectAudio(EffectType.UI, _upgradeSound);
+        _flashEffect.Emit(1);
+        UpdateData();
     }
 }

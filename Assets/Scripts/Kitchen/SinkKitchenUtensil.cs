@@ -120,8 +120,16 @@ public class SinkKitchenUtensil : KitchenUtensil
 
         if (1 <= _washGauge)
         {
-            UserInfo.SubSinkBowlCount(UserInfo.CurrentStage, _floorType);
+            var stage = UserInfo.CurrentStage;
+            bool lastDish = _isTouchWashing && UserInfo.GetSinkBowlCount(stage, _floorType) == 1;
+            UserInfo.SubSinkBowlCount(stage, _floorType);
             _washGauge = 0;
+            if (lastDish && UserInfo.GetSinkBowlCount(stage, _floorType) == 0)
+            {
+                var sound = SoundManager.TryGetExistingInstance();
+                if (sound != null && sound.DishDone != null)
+                    sound.PlayEffectAudio(sound.GetHallEffectType(_floorType, RestaurantType.Kitchen), sound.DishDone);
+            }
         }
 
         _washGauge += (Time.deltaTime / (_isTouchWashing && _isStaffWashing ? 1 : 2) * GameManager.Instance.GetEquipKitchenUtensilDishWashSpeedMul(_floorType));

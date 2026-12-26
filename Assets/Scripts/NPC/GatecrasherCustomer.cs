@@ -335,8 +335,11 @@ public class GatecrasherCustomer : Customer
         if (_customerData == null)
             return;
 
-        SoundManager.Instance.PlayEffectAudio(EffectType.None, _touchSound);
         _currentTouchCount += _touchDamage * GameManager.Instance.AddGatecrasherCustomerDamageMul;
+        var sound = SoundManager.Instance;
+        var clip = _totalTouchCount <= _currentTouchCount && sound.GuestPoof != null
+            ? sound.GuestPoof : _touchSound;
+        sound.PlayEffectAudio(EffectType.None, clip);
         _touchParticle.Emit(UnityEngine.Random.Range(2, 4));
         _spriteGroup.SetAlpha(1);
         _spriteFillAmount.TweenFillAmount(_currentTouchCount / _totalTouchCount, 0.05f);
