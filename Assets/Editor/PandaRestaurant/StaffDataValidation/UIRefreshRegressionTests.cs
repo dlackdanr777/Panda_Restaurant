@@ -312,6 +312,8 @@ public sealed class UIRefreshRegressionTests
             var grid = content.GetComponent<GridLayoutGroup>();
             var scroll = content.GetComponentInParent<ScrollRect>();
             var items = ItemManager.Instance.GetGachaItemDataList();
+            var popup = v.Book.GetComponentInChildren<UIItemPreview>(true);
+            Assert.That(popup.gameObject.activeSelf, Is.False, "The status item popup must not cover the initial grid.");
             for (int i = 1; i < 61; i++)
                 items.Add(new GachaItemData("UI-" + i, "Item " + i, "Detail", 0, 0, 1,
                     UpgradeType.UPGRADE01, 0, 0, 1, items[0].Sprite));
@@ -357,6 +359,7 @@ public sealed class UIRefreshRegressionTests
             var list = Get<UIGachaSlotList>(v.Gacha, "_gachaItemList");
             var scroll = Get<ScrollRect>(list, "_scrollRect");
             var prefab = Get<UIGachaItemSlot>(list, "_slotPrefab");
+            v.Gacha.gameObject.SetActive(true);
             var item = (GachaData)ItemManager.Instance.GetGachaItemDataList()[0];
             var items = Enumerable.Repeat(item, 30).ToList();
             scroll.viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, prefab.Height);
@@ -371,6 +374,11 @@ public sealed class UIRefreshRegressionTests
             Assert.That(small, Is.GreaterThan(0));
             Assert.That(large, Is.GreaterThan(small));
             Assert.That(list.GetComponentsInChildren<UIGachaItemSlot>(false).Length, Is.GreaterThan(0));
+            var first = slots[0].RectTransform;
+            Vector3 firstPosition = first.localPosition;
+            // A late content-size change must not shift the first row outside the mask.
+            scroll.content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, scroll.content.rect.height + 4 * prefab.Height);
+            Assert.That(first.localPosition.y, Is.EqualTo(firstPosition.y).Within(.01f));
         }
     }
 

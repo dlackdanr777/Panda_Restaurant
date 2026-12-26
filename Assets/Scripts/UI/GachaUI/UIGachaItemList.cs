@@ -32,7 +32,6 @@ public class UIGachaSlotList : RecyclableVerticalScrollView<GachaData>
             SyncWindow();
         }
         else UpdateData(dataList);
-        _scrollRect.verticalNormalizedPosition = 1f;
     }
 
     private void ResetScrollPosition()
@@ -95,7 +94,13 @@ public class UIGachaSlotList : RecyclableVerticalScrollView<GachaData>
     {
         base.OnEnable();
         HidePreviewCard();
-        if (_hasBoundItems) UpdateMachineData(_dataList);
+        if (_hasBoundItems)
+        {
+            // Opening a machine binds while UI Components is hidden. Place its pooled
+            // slots again in the active viewport, even if the catalog itself is unchanged.
+            ResetScrollPosition();
+            UpdateData(_dataList);
+        }
     }
 
     private void OnDisable() => HidePreviewCard();
