@@ -30,7 +30,7 @@ namespace Muks.DataBind
         // Opt-in for runtime gacha UI only; other data-bound buttons keep their existing behavior.
         public void SuppressAutomaticSoundBinding()
         {
-            if (_bindId != "ButtonClickSound" && _bindId != "ButtonExitSound") return;
+            if (_bindId != "ButtonClickSound" && _bindId != "ButtonExitSound" && _bindId != "BuySound") return;
             _inputOnlySound = true;
             var button = _button != null ? _button : GetComponent<Button>();
             if (button != null && _action != null) button.onClick.RemoveListener(_action);

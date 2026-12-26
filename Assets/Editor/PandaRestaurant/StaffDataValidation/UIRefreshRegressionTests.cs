@@ -3,7 +3,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Muks.DataBind;
 using Muks.MobileUI;
+using Muks.RecyclableScrollView;
+using Muks.Tween;
 using Muks.UI;
 using NUnit.Framework;
 using TMPro;
@@ -37,11 +40,26 @@ public sealed class UIRefreshRegressionTests
         => (Field(typeof(UserInfo), name).GetValue(null) as Delegate)?.GetInvocationList()
             .Count(callback => ReferenceEquals(callback.Target, target)) ?? 0;
 
+    private static void CompleteTweens(GameObject root)
+    {
+        foreach (var tween in root.GetComponentsInChildren<TweenData>(true))
+        {
+            if (!tween.enabled) continue;
+            if (Field(typeof(TweenData), "_percentHandler").GetValue(tween) == null)
+                typeof(TweenData).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(tween, null);
+            var update = tween.GetType().GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic);
+            update.Invoke(tween, null);
+            Set(tween, "ElapsedDuration", float.MaxValue);
+            update.Invoke(tween, null);
+        }
+    }
+
     private sealed class Views : IDisposable
     {
         internal readonly Flow S = new Flow();
         internal readonly Scene Scene;
         internal readonly UIStaff Staff;
+        internal readonly UIGacha Gacha;
         internal readonly UIPictorialBook Book;
         internal readonly UICustomerPictorialBook Customers;
         internal readonly UICustomerView Detail;
@@ -103,7 +121,7 @@ public sealed class UIRefreshRegressionTests
                 S.Swap(typeof(ItemManager), "_upgradeTypeSpriteDic",
                     Enum.GetValues(typeof(UpgradeType)).Cast<UpgradeType>().ToDictionary(type => type, _ => item.Sprite));
                 Scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/Stage1.unity");
-                Staff = Find<UIStaff>(); Book = Find<UIPictorialBook>();
+                Staff = Find<UIStaff>(); Gacha = Find<UIGacha>(); Book = Find<UIPictorialBook>();
                 Customers = Find<UICustomerPictorialBook>(); Detail = Find<UICustomerView>();
                 Skins = Find<UIPictorialBookCustomerSkin>();
                 Staff.gameObject.SetActive(false); Book.gameObject.SetActive(false);
@@ -328,6 +346,65 @@ public sealed class UIRefreshRegressionTests
             Invoke(tab, "LateUpdate");
             Assert.That(detail.gameObject.activeSelf, Is.True);
             Assert.That(Get<GachaItemData>(detail, "_data"), Is.SameAs(first));
+        }
+    }
+
+    [Test]
+    public void GachaCatalog_ViewportHeightChangeRebuildsPoolWithTheSameItems()
+    {
+        using (var v = new Views())
+        {
+            var list = Get<UIGachaSlotList>(v.Gacha, "_gachaItemList");
+            var scroll = Get<ScrollRect>(list, "_scrollRect");
+            var prefab = Get<UIGachaItemSlot>(list, "_slotPrefab");
+            var item = (GachaData)ItemManager.Instance.GetGachaItemDataList()[0];
+            var items = Enumerable.Repeat(item, 30).ToList();
+            scroll.viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, prefab.Height);
+            list.Init(items);
+            var slots = list.GetComponentsInChildren<UIGachaItemSlot>(true);
+            int small = slots.Length;
+
+            scroll.viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, prefab.Height * 4f);
+            list.UpdateMachineData(items);
+            int large = list.GetComponentsInChildren<UIGachaItemSlot>(true).Length;
+
+            Assert.That(small, Is.GreaterThan(0));
+            Assert.That(large, Is.GreaterThan(small));
+            Assert.That(list.GetComponentsInChildren<UIGachaItemSlot>(false).Length, Is.GreaterThan(0));
+        }
+    }
+
+    [Test]
+    public void Book_ReopenCancelsPendingHideTweenAndRestoresAppearedState()
+    {
+        using (var v = new Views())
+        {
+            v.Book.Show();
+            CompleteTweens(v.Book.gameObject);
+            Assert.That(v.Book.VisibleState, Is.EqualTo(VisibleState.Appeared));
+
+            v.Book.Hide();
+            v.Book.Show();
+            CompleteTweens(v.Book.gameObject);
+
+            Assert.That(v.Book.VisibleState, Is.EqualTo(VisibleState.Appeared));
+            Assert.That(v.Book.gameObject.activeInHierarchy, Is.True);
+        }
+    }
+
+    [Test]
+    public void StaffDrawButton_UsesInputClickSoundInsteadOfPurchaseSound()
+    {
+        using (var v = new Views())
+        {
+            var preview = Get<UIStaffPreview>(v.Staff, "_uiStaffPreview");
+            var button = preview.BuyButtonRect.GetComponent<Button>();
+            Assert.That(button.GetComponent<GachaButtonInputSound>(), Is.Not.Null);
+            var getter = button.GetComponent<ButtonGetter>();
+            Assert.That(getter, Is.Not.Null);
+            Assert.That(Get<bool>(getter, "_inputOnlySound"), Is.True);
+            Assert.That(Get<SoundEffectType>(button.GetComponent<GachaButtonInputSound>(), "_sound"),
+                Is.EqualTo(SoundEffectType.ButtonClickSound));
         }
     }
 

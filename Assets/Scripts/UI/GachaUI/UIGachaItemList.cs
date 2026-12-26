@@ -17,6 +17,7 @@ public class UIGachaSlotList : RecyclableVerticalScrollView<GachaData>
     private readonly List<GachaData> _boundItems = new List<GachaData>();
     private bool _hasBoundItems;
     private float _boundContentWidth;
+    private float _boundViewportHeight;
     private static readonly List<GachaData> EmptyItems = new List<GachaData>();
 
     public void UpdateMachineData(List<GachaData> dataList)
@@ -44,7 +45,11 @@ public class UIGachaSlotList : RecyclableVerticalScrollView<GachaData>
 
     private bool IsBoundTo(List<GachaData> dataList)
     {
-        if (!_hasBoundItems || _boundItems.Count != dataList.Count || _boundContentWidth != _contentRect.rect.width)
+        float viewportHeight = _scrollRect.viewport != null
+            ? _scrollRect.viewport.rect.height
+            : ((RectTransform)_scrollRect.transform).rect.height;
+        if (!_hasBoundItems || _boundItems.Count != dataList.Count || _boundContentWidth != _contentRect.rect.width
+            || !Mathf.Approximately(_boundViewportHeight, viewportHeight))
             return false;
         for (int i = 0; i < dataList.Count; i++)
             if (!ReferenceEquals(_boundItems[i], dataList[i])) return false;
@@ -69,6 +74,9 @@ public class UIGachaSlotList : RecyclableVerticalScrollView<GachaData>
         _boundItems.Clear();
         if (dataList != null) _boundItems.AddRange(dataList);
         _boundContentWidth = _contentRect.rect.width;
+        _boundViewportHeight = _scrollRect.viewport != null
+            ? _scrollRect.viewport.rect.height
+            : ((RectTransform)_scrollRect.transform).rect.height;
         _hasBoundItems = true;
     }
 
@@ -87,6 +95,7 @@ public class UIGachaSlotList : RecyclableVerticalScrollView<GachaData>
     {
         base.OnEnable();
         HidePreviewCard();
+        if (_hasBoundItems) UpdateMachineData(_dataList);
     }
 
     private void OnDisable() => HidePreviewCard();

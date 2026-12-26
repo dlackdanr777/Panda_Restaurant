@@ -10,6 +10,12 @@
       },
       "hash": "025efcbc5d3175aa1aaf5cb42a667cd7727457ae"
     },
+    "com.uiuxlab.audit": {
+      "version": "file:../LocalPackages/UiUxLab",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
+    },
     "com.unity.2d.animation": {
       "version": "10.1.3",
       "depth": 1,

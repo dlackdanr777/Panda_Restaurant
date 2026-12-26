@@ -62,6 +62,7 @@ public class UIStaffPreview : MonoBehaviour
         _onUsingButtonClicked = onUsingButtonClicked;
         _usingButton.AddListener(OnUsingButtonClicked);
         _equipButton.AddListener(OnEquipButtonClicked);
+        GachaButtonInputSound.Bind(_buyButton.GetComponent<Button>());
         _buyButton.AddListener(OnGachaButtonClicked);
         _actionButtonRoot = _buyButton.transform.parent as RectTransform;
 

@@ -113,6 +113,7 @@ public class UIPictorialBook : MobileUIView
         SetTab(Tab.GachaItem);
         _canvasGroup.blocksRaycasts = false;
         _animeUI.gameObject.SetActive(true);
+        _animeUI.TweenStop();
         _animeUI.anchoredPosition = _hideTargetPos.anchoredPosition;
         using (new BookSample("Book.Activate")) gameObject.SetActive(true);
         _uiGachaItem.SetTabVisible(true);
@@ -131,6 +132,7 @@ public class UIPictorialBook : MobileUIView
         _uiCustomer.SetTabVisible(false);
         _uiGachaItem.SetTabVisible(false);
         _animeUI.gameObject.SetActive(true);
+        _animeUI.TweenStop();
         _canvasGroup.blocksRaycasts = false;
         _animeUI.anchoredPosition = _showTargetPos.anchoredPosition;
 
