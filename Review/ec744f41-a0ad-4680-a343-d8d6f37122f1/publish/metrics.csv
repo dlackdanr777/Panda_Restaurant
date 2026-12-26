@@ -1,0 +1,10 @@
+caseId,runId,phase,kind,resolution,count,status,missingReason
+jane,5207300eab874ca18deb27663b39a065,before,PLAY,2000x1000,12,PARTIAL,Original J04 next cursor was not authored
+jane,625e432445874af888767ff53ec726bd,after,PLAY,2000x1000,12,PARTIAL,Existing Floor3 catalog error log only
+album-core,8b0c0488a2224549aa266c7a1d584981,after,PLAY,2000x1000,16,PARTIAL,Existing Floor3 catalog error log only
+album-views,f00f3dee1a4749f0a338dec3b1cd02ba,after,PLAY,2000x1000,6,PARTIAL,Existing Floor3 catalog error log only
+album-floor,cfd631c7aab445d0a328779c5fb1a996,after,PLAY,2000x1000,4,PARTIAL,Existing Floor3 catalog error log only
+album-static,56e3054562a94326829b51ca4bdde242,after,STATIC_PREVIEW,2000x1000,95,PARTIAL,11 recipes had no visible Graphic
+gacha-x-reset,,source,EDITMODE,NA,1,PASS,Content X reset regression added and passed
+extra-resolutions,,capture,PLAY,1280x720;2400x1080;2160x1620,0,NOT_RUN,Would require verified GameView resizing while preserving user window
+android-build,,build,Android,NA,0,NOT_RUN,No separate Editor/Android batch build allowed during original Editor run

@@ -339,6 +339,10 @@
         {
           "key": "clearMail",
           "text": "Delete read"
+        },
+        {
+          "key": "story.jane",
+          "text": "Jane"
         }
       ]
     }

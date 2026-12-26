@@ -38,6 +38,7 @@ public class UIGachaSlotList : RecyclableVerticalScrollView<GachaData>
     {
         _scrollRect.StopMovement();
         Vector2 contentPosition = _contentRect.anchoredPosition;
+        contentPosition.x = 0f;
         contentPosition.y = 0f;
         _contentRect.anchoredPosition = contentPosition;
     }

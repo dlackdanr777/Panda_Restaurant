@@ -371,12 +371,14 @@ public sealed class UIRefreshRegressionTests
                 "Visible rows must not be discarded by Unity's ScriptableObject null check.");
 
             scroll.viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, prefab.Height * 4f);
+            scroll.content.anchoredPosition = new Vector2(-prefab.Width * 2f, scroll.content.anchoredPosition.y);
             list.UpdateMachineData(items);
             int large = list.GetComponentsInChildren<UIGachaItemSlot>(true).Length;
 
             Assert.That(small, Is.GreaterThan(0));
             Assert.That(large, Is.GreaterThan(small));
             Assert.That(list.GetComponentsInChildren<UIGachaItemSlot>(false).Length, Is.GreaterThan(0));
+            Assert.That(scroll.content.anchoredPosition.x, Is.EqualTo(0f).Within(.01f));
             var first = slots[0].RectTransform;
             Vector3 firstPosition = first.localPosition;
             // A late content-size change must not shift the first row outside the mask.

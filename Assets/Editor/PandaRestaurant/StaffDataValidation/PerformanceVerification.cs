@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using Muks.DataBind;
 using Muks.MobileUI;
+using Muks.RecyclableScrollView;
 using Muks.Tween;
 using Muks.UI;
 using PandaRestaurant.Editor.QAMachine;
@@ -120,6 +121,18 @@ internal static class PerformanceVerification
         public List<TimelinePoint> timeline = new List<TimelinePoint>();
         public List<FrameSpike> frameSpikes = new List<FrameSpike>();
         public Aggregate aggregate;
+    }
+
+    [Serializable]
+    private sealed class AlbumInspection
+    {
+        public string capturedUtc, source, startRefusal, qaRefusal, lastOperation;
+        public bool isPlaying, isPlayingOrWillChangePlaymode, isPaused, isCompiling, isUpdating;
+        public bool scriptCompilationFailed, sdkInitialized, sdkLoggedIn, backendOwnerPresent;
+        public bool backendOfflineOwner, gamerIdPresent, bootstrapActive, bootstrapPerformance, bootstrapLifecycle;
+        public bool manualSession, accountSafetyArmed, apProtectionRequired, prefabStageOpen, hasDirtyScene;
+        public bool testRunnerActive, popupRequestPending, lifecycleRequestPending;
+        public int sceneCount;
     }
 
     [Serializable]
@@ -308,7 +321,22 @@ internal static class PerformanceVerification
         _nextPoll = EditorApplication.timeSinceStartup + 1;
         if (!File.Exists(Root + "request.txt")) return;
         string request = File.ReadAllText(Root + "request.txt").Trim();
+        if (request == "album-inspect")
+        {
+            File.Delete(Root + "request.txt");
+            InspectAlbumSafety();
+            return;
+        }
         if (request != "run" && request != "fairies" && request != "empty"
+            && request != "album-core-before"
+            && request != "album-views-before"
+            && request != "album-floor-before"
+            && request != "album-static-before"
+            && request != "album-core-after"
+            && request != "album-views-after"
+            && request != "album-floor-after"
+            && request != "album-static-after"
+            && request != "jane-before" && request != "jane-after"
             && request != "book-before" && request != "book-after" && request != "book-first"
             && request != "popup-trace" && request != "popup-smoke"
             && request != "popup-before" && request != "popup-after"
@@ -356,7 +384,47 @@ internal static class PerformanceVerification
         }
         Save();
         SessionState.SetString(Key, _report.id);
-        CustomerPartyStage1Preview.StartPerformance(request != "empty" && !RestaurantMode);
+        CustomerPartyStage1Preview.StartPerformance(request != "empty" && !RestaurantMode && !request.StartsWith("jane-", StringComparison.Ordinal) && (!AlbumMode || request.StartsWith("album-floor-", StringComparison.Ordinal)));
+    }
+
+    private static void InspectAlbumSafety()
+    {
+        var inspection = new AlbumInspection
+        {
+            capturedUtc = DateTime.UtcNow.ToString("O"),
+            source = "PerformanceVerification album-inspect; read-only",
+            isPlaying = EditorApplication.isPlaying,
+            isPlayingOrWillChangePlaymode = EditorApplication.isPlayingOrWillChangePlaymode,
+            isPaused = EditorApplication.isPaused,
+            isCompiling = EditorApplication.isCompiling,
+            isUpdating = EditorApplication.isUpdating,
+            scriptCompilationFailed = EditorUtility.scriptCompilationFailed,
+            sdkInitialized = BackEnd.Backend.IsInitialized,
+            sdkLoggedIn = BackEnd.Backend.IsLogin,
+            gamerIdPresent = !string.IsNullOrEmpty(UserInfo.GamerId),
+            bootstrapActive = CustomerPartyManualPlayBootstrap.Active,
+            bootstrapPerformance = CustomerPartyManualPlayBootstrap.Performance,
+            bootstrapLifecycle = CustomerPartyManualPlayBootstrap.Lifecycle,
+            manualSession = SessionState.GetBool(CustomerPartyManualPlayBootstrap.SessionKey, false),
+            accountSafetyArmed = EditorAccountSafety.IsArmed,
+            apProtectionRequired = CustomerPartyManualPlayBootstrap.ApProtectionRequired,
+            prefabStageOpen = PrefabStageUtility.GetCurrentPrefabStage() != null,
+            sceneCount = SceneManager.sceneCount,
+            hasDirtyScene = Enumerable.Range(0, SceneManager.sceneCount).Any(i => SceneManager.GetSceneAt(i).isDirty),
+            popupRequestPending = File.Exists("Temp/PopupStoreVerification/request.txt"),
+            lifecycleRequestPending = File.Exists("Temp/LifecycleVerification/request.txt"),
+            lastOperation = CustomerPartyManualPlayBootstrap.ApExternalLastBlockedOperation
+        };
+        var owner = Muks.BackEnd.BackendManager.ExistingInstance;
+        inspection.backendOwnerPresent = owner != null;
+        inspection.backendOfflineOwner = owner != null && owner.IsEditorOfflineOwner;
+        CustomerPartyStage1Preview.CanStart(out inspection.startRefusal);
+        QAExecutionSafety.CanRun(false, out inspection.qaRefusal);
+        var method = typeof(UnityEditor.TestTools.TestRunner.Api.TestRunnerApi).GetMethod(
+            "IsRunActive", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        inspection.testRunnerActive = method != null && (bool)method.Invoke(null, null);
+        Directory.CreateDirectory(Root);
+        File.WriteAllText(Root + "album-inspection.json", JsonUtility.ToJson(inspection, true));
     }
 
     internal static void BeforeAwake()
@@ -1372,6 +1440,360 @@ internal static class PerformanceVerification
         } while (!condition());
     }
 
+    // Real Stage1 memory-Play UI with fixed tutorial lines. No user input or reward flow.
+    private static bool AlbumMode => Mode.StartsWith("album-", StringComparison.Ordinal);
+    private static string AlbumFolder => Path.GetFullPath(Dir + _report.id);
+    private static void AlbumLog(string id, string status)
+    {
+        File.AppendAllText(Path.Combine(AlbumFolder, "capture.csv"), $"{id},{status},{Time.frameCount},{Screen.width},{Screen.height}\n");
+    }
+
+    private static IEnumerator SnapUi(string id, Component root, bool live = true)
+    {
+        CheckFence();
+        _report.phase = id;
+        if (live)
+        {
+            double until = Time.realtimeSinceStartupAsDouble + .42;
+            yield return Wait(() => Time.realtimeSinceStartupAsDouble >= until);
+        }
+        yield return null;
+        yield return null;
+        CheckFence();
+        if (!root || !root.gameObject.activeInHierarchy || !root.GetComponentsInChildren<Graphic>().Any(g =>
+             g && g.isActiveAndEnabled && g.canvas && !g.canvasRenderer.cull && g.canvasRenderer.GetInheritedAlpha() > .01f
+             && g.color.a > .01f && g.rectTransform.rect.width > 0 && g.rectTransform.rect.height > 0))
+        {
+            AlbumLog(id,"NO_VISIBLE_GRAPHIC");
+            _report.unavailable.Add(id + " no visible graphic");
+            yield break;
+        }
+        if (Screen.width != _report.width || Screen.height != _report.height) throw new InvalidOperationException("Resolution changed");
+        string path = Path.Combine(AlbumFolder, $"{id}_{Screen.width}x{Screen.height}__{Mode.Split('-').Last()}.png");
+        if (File.Exists(path)) throw new IOException("Duplicate capture");
+        ScreenCapture.CaptureScreenshot(path);
+        yield return Wait(() => File.Exists(path) && new FileInfo(path).Length > 64, 15);
+        AlbumLog(id,live ? "PLAY" : "STATIC_PREVIEW");
+    }
+
+    private static IEnumerator AlbumView(string key)
+    {
+        if (!_nav.TryGetRegisteredView(key, out var view) || !view) throw new InvalidOperationException("Unregistered " + key);
+        string entry = key == "RestaurantAdminUI" ? key : key == "UIGacha" ? "GachaUI" : key == "UIPictorialBook" ? "PictorialBookUI" : null;
+        CheckFence();
+        if (entry != null) DataBind.GetUnityActionValue("Show" + entry)();
+        else _nav.Push(key);
+        yield return Wait(() => _nav.FirstView == view && view.VisibleState == VisibleState.Appeared &&
+            (!(view is UIRestaurantAdmin admin) || admin.IsReadyForDetail));
+        yield return SnapUi("P_" + key, view);
+        if (key == "UIGacha") WriteGachaCatalogDiagnostic(view);
+        if (view is UIRestaurantAdmin shop)
+        {
+            var tabs = new Action[] { shop.ShowFurnitureTab, shop.ShowStaffTab, shop.ShowRecipeTab, shop.ShowKitchenTab };
+            var names = new[] { "Furniture", "Staff", "Recipe", "Kitchen" };
+            var roots = (UIRestaurantAdminTab[])Field(shop, "_tabs");
+            for (int i=0;i<tabs.Length;i++)
+            {
+                CheckFence();
+                tabs[i]();
+                var tab = roots[i].transform;
+                yield return Wait(() => tab.gameObject.activeInHierarchy && tab.GetSiblingIndex() == tab.parent.childCount-1);
+                yield return SnapUi("P_Shop_" + names[i], tab);
+            }
+        }
+        if (key == "UIPictorialBook" || key == "UIChallenge")
+        {
+            bool book = key == "UIPictorialBook";
+            foreach (var n in book ? new[] { "Customer", "Status", "GachaItem" } : new[] { "Daily", "Weekly", "AllTime" })
+            {
+                CheckFence();
+                string prefix = book ? "_" + char.ToLowerInvariant(n[0]) + n.Substring(1) : "_ui" + n;
+                var button = (Button)Field(view, prefix + "Button");
+                var tab = (Component)Field(view, "_ui" + n);
+                if (!button.isActiveAndEnabled || !button.IsInteractable()) throw new InvalidOperationException("Inactive tab " + n);
+                button.onClick.Invoke();
+                yield return Wait(() => tab.gameObject.activeInHierarchy &&
+                    (book || ((Transform)Field(tab,"_rectTransform")).GetSiblingIndex() == ((Transform)Field(tab,"_rectTransform")).parent.childCount-1));
+                yield return SnapUi("P_" + key + "_" + n, tab);
+            }
+        }
+        CheckFence();
+        if (entry != null) DataBind.GetUnityActionValue("Hide" + entry)();
+        else _nav.Pop(key);
+        yield return Wait(() => _nav.Count == 0 && _nav.ViewsVisibleStateCheck());
+    }
+
+    private static void WriteGachaCatalogDiagnostic(Component view)
+    {
+        var list = (UIGachaSlotList)Field(view, "_gachaItemList");
+        var dataField = typeof(RecyclableScrollView<GachaData>)
+            .GetField("_dataList", BindingFlags.NonPublic | BindingFlags.Instance);
+        var poolField = typeof(RecyclableVerticalScrollView<GachaData>)
+            .GetField("_slots", BindingFlags.NonPublic | BindingFlags.Instance);
+        var data = dataField?.GetValue(list) as IList<GachaData>;
+        var pool = poolField?.GetValue(list) as IList<RecyclableScrollSlot<GachaData>>;
+        var rect = list.transform as RectTransform;
+        var scroll = (ScrollRect)Field(list, "_scrollRect");
+        var content = (RectTransform)Field(list, "_contentRect");
+        var rows = new List<string> {
+            "kind,index,activeSelf,activeHierarchy,dataId,unityNull,sprite,x,y,width,height,parentGroupAlpha,imageActive,imageAlpha,imageCull,inheritedAlpha,anchorMin,anchorMax,pivot,scale,worldCenterX,worldCenterY,viewportMinX,viewportMinY,viewportMaxX,viewportMaxY",
+            $"summary,list,dataCount={data?.Count ?? -1},poolCount={pool?.Count ?? -1}," +
+            $"listRect={rect?.rect.width:F2}x{rect?.rect.height:F2},viewport={scroll.viewport.rect.width:F2}x{scroll.viewport.rect.height:F2}," +
+            $"content={content.rect.width:F2}x{content.rect.height:F2}," +
+            $"contentPos={content.anchoredPosition.x:F2},{content.anchoredPosition.y:F2}," +
+            $"contentAnchor={content.anchorMin}/{content.anchorMax},contentPivot={content.pivot}"
+        };
+        var slots = list.GetComponentsInChildren<UIGachaItemSlot>(true);
+        for (int i = 0; i < slots.Length; i++)
+        {
+            var slot = slots[i];
+            var item = (GachaData)Field(slot, "_data");
+            var image = (Image)Field(slot, "_itemImage");
+            var position = slot.RectTransform.localPosition;
+            var group = slot.GetComponentInParent<CanvasGroup>();
+            var world = slot.RectTransform.TransformPoint(slot.RectTransform.rect.center);
+            Vector3[] viewportCorners = new Vector3[4];
+            scroll.viewport.GetWorldCorners(viewportCorners);
+            rows.Add($"slot,{i},{slot.gameObject.activeSelf},{slot.gameObject.activeInHierarchy}," +
+                $"{item?.Id},{item == null},{image?.sprite?.name},{position.x:F2},{position.y:F2}," +
+                $"{slot.RectTransform.rect.width:F2},{slot.RectTransform.rect.height:F2},{group?.alpha:F2}," +
+                $"{image.isActiveAndEnabled},{image.color.a:F2},{image.canvasRenderer.cull},{image.canvasRenderer.GetInheritedAlpha():F2}," +
+                $"{slot.RectTransform.anchorMin},{slot.RectTransform.anchorMax},{slot.RectTransform.pivot}," +
+                $"{slot.RectTransform.localScale},{world.x:F2},{world.y:F2}," +
+                $"{viewportCorners[0].x:F2},{viewportCorners[0].y:F2},{viewportCorners[2].x:F2},{viewportCorners[2].y:F2}");
+        }
+        File.WriteAllLines(Path.Combine(AlbumFolder, "gacha-catalog-diagnostic.csv"), rows);
+    }
+
+    private static IEnumerator AlbumRun()
+    {
+        Directory.CreateDirectory(AlbumFolder);
+        File.WriteAllText(Path.Combine(AlbumFolder,"capture.csv"),"case,status,frame,width,height\n");
+        CheckFence();
+        if (Mode.StartsWith("album-static-",StringComparison.Ordinal))
+        {
+            yield return AlbumGallery();
+            yield break;
+        }
+        if (Mode.StartsWith("album-floor-",StringComparison.Ordinal))
+        {
+            _camera.MoveCamera(ERestaurantFloorType.Floor3,RestaurantType.Hall);
+            yield return Wait(() => !_camera.IsCameraMoving && _camera.CurrentFloor == ERestaurantFloorType.Floor3);
+            yield return SnapUi("P_Floor3HUD",_canvas);
+            _canvas.OnShowFloor3UI();
+            yield return Wait(() => _nav.FirstView is UIFloor3 map && map.VisibleState == VisibleState.Appeared);
+            yield return SnapUi("P_Floor3Map",_nav.FirstView);
+            if (!_nav.TryGetRegisteredView(UIPopupStore.ViewName,out var registered) || !(registered is UIPopupStore store))
+                throw new InvalidOperationException("No offline store");
+            _shop = new PopupStoreAccessReviewOwner("performance");
+            _shop.Bind(store);
+            CheckFence();
+            ((Button)Field(_nav.FirstView,"_popupStoreButton")).onClick.Invoke();
+            yield return Wait(() => _nav.FirstView == store && store.VisibleState == VisibleState.Appeared);
+            yield return SnapUi("P_PopupEntry",store);
+            store.GetComponent<PopupStoreStartController>().RequestStart();
+            yield return Wait(() => store.GetComponent<PopupStoreBusinessClock>().State == PopupStoreBusinessState.Running &&
+                store.GetComponent<PopupStoreCustomerEntrance>().IsWaiting(0),20);
+            yield return SnapUi("P_PopupBusiness",store);
+            yield break;
+        }
+        bool core = Mode.StartsWith("album-core-",StringComparison.Ordinal);
+        if (core)
+        {
+            yield return SnapUi("P_Floor1HUD",_canvas);
+            _camera.MoveCamera(ERestaurantFloorType.Floor2,RestaurantType.Hall);
+            yield return Wait(() => !_camera.IsCameraMoving && _camera.CurrentFloor == ERestaurantFloorType.Floor2);
+            yield return SnapUi("P_Floor2HUD",_canvas);
+            _camera.MoveCamera(ERestaurantFloorType.Floor1,RestaurantType.Hall);
+            yield return Wait(() => !_camera.IsCameraMoving && _camera.CurrentFloor == ERestaurantFloorType.Floor1);
+        }
+        foreach (string key in core ? new[] { "RestaurantAdminUI","UIPictorialBook","UIChallenge","UIGacha" }
+            : new[] { "UIStaff","UIKitchen","UIFurniture","UIManagement","UIMainChallenge","UITip" })
+        {
+            CheckFence();
+            _report.phase = key;
+            yield return Drive(AlbumView(key));
+            CheckFence();
+            if (_nav.Count != 0 || !_nav.ViewsVisibleStateCheck())
+                throw new InvalidOperationException("Unsettled view after " + key);
+        }
+    }
+
+#pragma warning disable 0649
+    [Serializable] private sealed class UiRecipeList { public UiRecipe[] pages; }
+    [Serializable] private sealed class UiRecipe { public UiNode[] nodes; public string id; public bool slot; }
+    [Serializable] private sealed class UiNode
+    {
+        public int parent,kind,align,itype;
+        public float[] a,b,pivot,pos,size,scale,rot,color;
+        public bool active,aspect;
+        public string asset,text;
+        public float font;
+    }
+#pragma warning restore 0649
+    private static Vector2 UiXY(float[] v) => new Vector2(v[0],v[1]);
+    private static T UiAsset<T>(string key) where T : Object
+    {
+        if (string.IsNullOrEmpty(key)) return null;
+        var fields = key.Split(':');
+        string path = AssetDatabase.GUIDToAssetPath(fields[0]);
+        if (string.IsNullOrEmpty(path)) return null;
+        foreach (T item in AssetDatabase.LoadAllAssetsAtPath(path).OfType<T>())
+            if (AssetDatabase.TryGetGUIDAndLocalFileIdentifier(item,out string _,out long id) && id.ToString() == fields[1]) return item;
+        return null;
+    }
+    // Only plain presentation components, without source prefabs, listeners or game scripts.
+    private static IEnumerator AlbumGallery()
+    {
+        var plan=JsonUtility.FromJson<UiRecipeList>(File.ReadAllText(Dir+"plan.json"));
+        if (plan?.pages == null || plan.pages.Length==0) throw new InvalidDataException("Empty UI plan");
+        var screen = new GameObject("Local QA | STATIC PREVIEW", typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(Image));
+        try
+        {
+            var canvas=screen.GetComponent<Canvas>();
+            canvas.renderMode=RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder=32000;
+            var scaler=screen.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution=new Vector2(1920,1080);
+            scaler.matchWidthOrHeight=.5f;
+            var bg=screen.GetComponent<Image>();
+            bg.raycastTarget=false;
+            bg.color=new Color(.33f,.30f,.27f,1);
+            foreach(var page in plan.pages)
+            {
+                CheckFence();
+                _report.phase=page.id;
+                var rects=new List<RectTransform>();
+                int unresolved=0;
+                foreach(var n in page.nodes)
+                {
+                    var t=(RectTransform)new GameObject("Visual",typeof(RectTransform)).transform;
+                    t.gameObject.SetActive(false);
+                    t.SetParent(n.parent<0 ? screen.transform : rects[n.parent],false);
+                    rects.Add(t);
+                    t.anchorMin=UiXY(n.a);t.anchorMax=UiXY(n.b);t.pivot=UiXY(n.pivot);
+                    t.sizeDelta=UiXY(n.size);t.anchoredPosition=UiXY(n.pos);
+                    t.localScale=new Vector3(n.scale[0],n.scale[1],1);
+                    t.localRotation=new Quaternion(n.rot[0],n.rot[1],n.rot[2],n.rot[3]);
+                    if(n.parent<0)
+                    {
+                        t.localScale=Vector3.one;
+                        t.anchoredPosition=Vector2.zero;
+                        if(t.anchorMin == t.anchorMax) t.anchorMin=t.anchorMax=new Vector2(.5f,.5f);
+                    }
+                    Graphic graphic=null;
+                    if(n.kind==1)
+                    {
+                        var image=t.gameObject.AddComponent<Image>();
+                        image.sprite=UiAsset<Sprite>(n.asset);
+                        if(!image.sprite && !string.IsNullOrEmpty(n.asset)) unresolved++;
+                        image.type=(Image.Type)n.itype;image.preserveAspect=n.aspect;graphic=image;
+                    }
+                    if(n.kind==2)
+                    {
+                        var label=t.gameObject.AddComponent<TMPro.TextMeshProUGUI>();
+                        var font=UiAsset<TMPro.TMP_FontAsset>(n.asset);
+                        if(font)label.font=font;else unresolved++;
+                        label.fontSize=n.font;label.alignment=(TMPro.TextAlignmentOptions)n.align;
+                        label.text=n.text;graphic=label;
+                    }
+                    if(graphic)
+                    {
+                        graphic.raycastTarget=false;
+                        if(n.color?.Length==4)graphic.color=new Color(n.color[0],n.color[1],n.color[2],n.color[3]);
+                    }
+                    t.gameObject.SetActive(n.active);
+                }
+                if(unresolved>0)AlbumLog(page.id,"UNRESOLVED_"+unresolved);
+                yield return SnapUi(page.id,rects[0],false);
+                rects[0].gameObject.SetActive(false);
+                Object.Destroy(rects[0].gameObject);
+                yield return null;
+            }
+        }
+        finally { if(screen)Object.Destroy(screen); }
+    }
+
+
+    private static IEnumerator JaneFrames()
+    {
+        CheckFence();
+        var views = Object.FindObjectsByType<UITutorialDescriptionNPC>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .Where(v => v.gameObject.scene == SceneManager.GetActiveScene()).ToArray();
+        if (views.Length != 1 || views[0].gameObject.activeInHierarchy)
+            throw new InvalidOperationException("Jane view is missing, ambiguous or already in use.");
+        var view = views[0];
+        var cursors = (GameObject[])Field(view, "_cursorObjs");
+        var nextIndicators = view.GetComponentsInChildren<Image>(true)
+            .Where(image => image && image.sprite && image.sprite.name.StartsWith("JaneNext", StringComparison.Ordinal)).ToArray();
+        string[] lines = {
+            "레시피, 스킨 그리고 가게 스탯을\n강화하는 아이템을 얻을 수 있어요.",
+            "도감을 통해서 새로운 손님의\n등장조건을 확인할 수 있습니다.",
+            "음식을 눌러서\n주문을 받아보세요!",
+            "피버타임에는 모든 스텝의 움직임이\n두 배로 빨라져요!"
+        };
+        string phase = Mode.Substring(5);
+        string output = Path.GetFullPath(Dir + _report.id);
+        Directory.CreateDirectory(output);
+        string csv = Path.Combine(output, "metrics.csv");
+        File.WriteAllText(csv, "case,frame,width,height,visible,total,fontSize,lines,overflow,truncated\n");
+        var paths = new List<string>();
+        try
+        {
+            view.Show();
+            if (!view.isActiveAndEnabled) throw new InvalidOperationException("Jane parent inactive.");
+            for (int i = 0; i < lines.Length; i++)
+            {
+                CheckFence();
+                string id = "J0" + (i + 1);
+                _report.phase = "Jane " + id;
+                var card = (UIImageAndText)Field(view, "_descriptionText" + (i + 1));
+                var label = card.Text;
+                if (i == 0) view.ShowDescription1Text(lines[i]);
+                if (i == 1) view.ShowDescription2Text(lines[i]);
+                if (i == 2) view.ShowDescription3Text(lines[i]);
+                if (i == 3) view.ShowDescription4Text(lines[i]);
+                for (int stage = 0; stage < 3; stage++)
+                {
+                    int n = label.textInfo.characterCount;
+                    int target = stage == 0 ? 1 : stage == 1 ? Math.Max(1, n / 2) : n;
+                    if (n < 3 || label.text != lines[i]) throw new InvalidOperationException("Unexpected text.");
+                    bool hasCardCursor = cursors.Any(c => c && c.transform.IsChildOf(card.transform)) ||
+                        nextIndicators.Any(image => image && image.transform.IsChildOf(card.transform));
+                    yield return Wait(() => stage == 2
+                        ? label.maxVisibleCharacters == int.MaxValue &&
+                            (!hasCardCursor || cursors.Any(c => c && c.activeInHierarchy) ||
+                                nextIndicators.Any(image => image && image.isActiveAndEnabled))
+                        : label.maxVisibleCharacters >= target, 10);
+                    CheckFence();
+                    if (!label.isActiveAndEnabled || label.text != lines[i] || !label.canvas ||
+                        label.canvasRenderer.GetInheritedAlpha() < .9f || label.canvasRenderer.cull ||
+                        label.textInfo.characterCount != n || Screen.width != _report.width || Screen.height != _report.height)
+                        throw new InvalidOperationException("Hidden/changed label or resolution.");
+                    int visible = Math.Min(n, label.maxVisibleCharacters);
+                    string moment = stage == 0 ? "first" : stage == 1 ? "half" : "full";
+                    string stem = $"{id}_fixture_ko_{Screen.width}x{Screen.height}_{moment}";
+                    string png = Path.Combine(output, stem + "__" + phase + ".png");
+                    ScreenCapture.CaptureScreenshot(png);
+                    paths.Add(png);
+                    File.AppendAllText(csv, FormattableString.Invariant($"{stem},{Time.frameCount},{Screen.width},{Screen.height},{visible},{n},{label.fontSize:F2},{label.textInfo.lineCount},{label.isTextOverflowing},{label.isTextTruncated}\n"));
+                    if (visible != target || label.isTextOverflowing || label.isTextTruncated)
+                        _report.unavailable.Add(stem + " timing or text bounds need review");
+                    if (stage == 2 && !cursors.Any(c => c && c.activeInHierarchy) &&
+                        !nextIndicators.Any(image => image && image.isActiveAndEnabled))
+                        _report.unavailable.Add(stem + " cursor is not authored for this description frame");
+                    yield return null;
+                }
+            }
+            yield return Wait(() => paths.All(p => File.Exists(p) && new FileInfo(p).Length > 64), 15);
+            CheckFence();
+            if (paths.Count != 12) throw new InvalidOperationException("Missing Jane frames");
+            _report.phase = "Jane PNG written; visual review required";
+        }
+        finally { if (view && !_stopping) view.Hide(); }
+    }
+
     private static IEnumerator Run()
     {
         _report.phase = "Warmup";
@@ -1389,6 +1811,16 @@ internal static class PerformanceVerification
         _report.height = Screen.height;
         _report.queueLimit = GameManager.Instance.MaxWaitCustomerCount;
         _report.catalogs = $"Furniture={FurnitureDataManager.Instance.GetFurnitureDataList().Count}; Kitchen={KitchenUtensilDataManager.Instance.GetKitchenUtensilDataList().Count}";
+        if (AlbumMode)
+        {
+            yield return AlbumRun();
+            yield break;
+        }
+        if (Mode == "jane-before" || Mode == "jane-after")
+        {
+            yield return JaneFrames();
+            yield break;
+        }
         if (BookMode)
         {
             Canvas.preWillRenderCanvases += BeforeCanvas;

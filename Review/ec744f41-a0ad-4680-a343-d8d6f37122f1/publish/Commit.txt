@@ -1,0 +1,6 @@
+[Fix] 전체 UI 앨범 캡처와 가챠 등장 아이템 정렬·제인 배경 검수
+
+- 오프라인 Stage1에서 Jane 12쌍과 실제 UI 38장, 정적 UI 95장을 촬영하고 145 PNG ZIP을 검수
+- ScrollRect content X를 0으로 초기화해 가챠 오른쪽 등장 아이템 슬롯이 viewport 안에 표시되도록 수정
+- 새 제인 4형 배경과 이름표·다음 표시를 실제 화면에서 확인하고 120개 언어 라벨·85개 키·닫기/화살표 계약을 검증
+- Editor/런타임 빌드 오류 0개, Gacha UI 회귀 PASS; unrelated StaffAiShutdown 3개 실패와 Android/추가 해상도 미실행을 기록
