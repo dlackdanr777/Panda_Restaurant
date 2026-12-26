@@ -1,0 +1,8 @@
+{
+  "name": "UiUxLab.Tests",
+  "rootNamespace": "UiUxLab",
+  "references": ["UiUxLab.Runtime", "UnityEngine.UI"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false,
+  "optionalUnityReferences": ["TestAssemblies"]
+}

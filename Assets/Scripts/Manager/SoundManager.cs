@@ -330,6 +330,23 @@ public class SoundManager : MonoBehaviour
     internal AudioClip DishDone { get; private set; }
     internal AudioClip GuestPoof { get; private set; }
     internal AudioClip SpecialReveal { get; private set; }
+    private AudioClip _coinLandingClip, _gemLandingClip;
+    private double _lastCoinLanding = double.NegativeInfinity;
+    private double _lastGemLanding = double.NegativeInfinity;
+    private readonly object _coinVoice = new object();
+    private readonly object _gemVoice = new object();
+
+    internal void PlayCurrencyLanding(bool gem, EffectType channel, AudioClip fallback)
+    {
+        double now = EffectClock;
+        if (!CurrencyArrival.Ready(now, gem ? _lastGemLanding : _lastCoinLanding, .18)) return;
+        var clip = gem ? _gemLandingClip : _coinLandingClip;
+        if (clip == null) clip = fallback != null ? fallback :
+            GetEffectClip(gem ? SoundEffectType.DiaSound : SoundEffectType.GoldSound);
+        if (PlayPresentationEffect(channel, clip, 1f, 1f, gem ? _gemVoice : _coinVoice, 2) == null) return;
+        if (gem) _lastGemLanding = now;
+        else _lastCoinLanding = now;
+    }
 
     private void Init()
     {
@@ -345,6 +362,9 @@ public class SoundManager : MonoBehaviour
         DishDone = Resources.Load<AudioClip>("Audio/DishDone");
         GuestPoof = Resources.Load<AudioClip>("Audio/GuestPoof");
         SpecialReveal = Resources.Load<AudioClip>("Audio/SpecialReveal");
+        _coinLandingClip = Resources.Load<AudioClip>("Audio/CoinLand");
+        _gemLandingClip = Resources.Load<AudioClip>("Audio/GemLand");
+        _lastCoinLanding = _lastGemLanding = double.NegativeInfinity;
         _clips = new AudioClip[(int)SoundEffectType.Length];
         
         for (int i = 0, cnt = (int)SoundEffectType.Length; i < cnt; ++i)

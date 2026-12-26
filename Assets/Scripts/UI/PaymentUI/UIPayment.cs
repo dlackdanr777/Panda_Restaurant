@@ -181,11 +181,10 @@ public class UIPayment : MobileUIView
 
     public void StartCoinAnime(int count)
     {
-        float time = 0;
+        bool rang = false;
         int coinCnt = Math.Clamp(count, 1, _coinMaxCount);
         //int coinCnt = money / 1000;
         //coinCnt = coinCnt <= 5 ? 5 : _coinMaxCount < coinCnt ? _coinMaxCount : coinCnt;
-        SoundManager.Instance.PlayEffectAudio(EffectType.None, SoundEffectType.GoldSound);
         ObjectPoolManager.Instance.SpawnUIEffect(UIEffectType.Type1, _centerPos.position, Quaternion.identity);
         for (int i = 0, cnt = coinCnt; i < cnt; ++i)
         {
@@ -198,16 +197,14 @@ public class UIPayment : MobileUIView
                 throw new System.InvalidOperationException("AP UI currency callback lease is unavailable.");
 #endif
             Vector2 targetCoinPos = UnityEngine.Random.insideUnitCircle * 100;
-            coin.TweenAnchoredPosition(coin.anchoredPosition + targetCoinPos, 0.3f, Ease.InQuad).OnComplete(() =>
+            coin.TweenAnchoredPosition(coin.anchoredPosition + targetCoinPos, 0.19f, Ease.InQuad).OnComplete(() =>
             {
 #if UNITY_EDITOR
                 if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(coin, apVisualLease)) return;
 #endif
-                float height = 100;
-                if (coin.anchoredPosition.y < 0)
-                    height *= -1;
-
-                coin.TweenJump(_uiMoney.EffectSpawnPos.position, height, _coinDuration + time, _coinEase).OnComplete(() =>
+                var end = _uiMoney.EffectSpawnPos.position;
+                float arc = CurrencyArrival.Rise(Vector3.Distance(coin.position, end), index, false);
+                coin.TweenJump(end, arc, CurrencyArrival.Duration(_coinDuration, index), Ease.OutQuad).OnComplete(() =>
                 {
 #if UNITY_EDITOR
                     if (apVisual)
@@ -220,20 +217,23 @@ public class UIPayment : MobileUIView
 #if UNITY_EDITOR
                     if (apVisual && !ObjectPoolManager.IsApLeaseOwnerActive(apVisualLease)) return;
 #endif
-                    _uiMoney.StartAnime();
+                    if (!rang)
+                    {
+                        rang = true;
+                        CurrencyArrival.Ring(false, EffectType.None);
+                    }
+                    if (_uiMoney != null) _uiMoney.StartAnime();
                 });
-                time += 0.03f;
             });
         }
     }
 
     public void StartDiaAnime(int count)
     {
-        float time = 0;
+        bool rang = false;
         int coinCnt = Math.Clamp(count, 1, _coinMaxCount);
         //int coinCnt = money / 1000;
         //coinCnt = coinCnt <= 5 ? 5 : _coinMaxCount < coinCnt ? _coinMaxCount : coinCnt;
-        SoundManager.Instance.PlayEffectAudio(EffectType.None, SoundEffectType.DiaSound);
         ObjectPoolManager.Instance.SpawnUIEffect(UIEffectType.Type1, _centerPos.position, Quaternion.identity);
         for (int i = 0, cnt = coinCnt; i < cnt; ++i)
         {
@@ -246,16 +246,14 @@ public class UIPayment : MobileUIView
                 throw new System.InvalidOperationException("AP UI currency callback lease is unavailable.");
 #endif
             Vector2 targetCoinPos = UnityEngine.Random.insideUnitCircle * 100;
-            dia.TweenAnchoredPosition(dia.anchoredPosition + targetCoinPos, 0.3f, Ease.InQuad).OnComplete(() =>
+            dia.TweenAnchoredPosition(dia.anchoredPosition + targetCoinPos, 0.19f, Ease.InQuad).OnComplete(() =>
             {
 #if UNITY_EDITOR
                 if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(dia, apVisualLease)) return;
 #endif
-                float height = 100;
-                if (dia.anchoredPosition.y < 0)
-                    height *= -1;
-
-                dia.TweenJump(_uiDia.EffectSpawnPos.position, height, _coinDuration + time, _coinEase).OnComplete(() =>
+                var end = _uiDia.EffectSpawnPos.position;
+                float arc = CurrencyArrival.Rise(Vector3.Distance(dia.position, end), index, true);
+                dia.TweenJump(end, arc, CurrencyArrival.Duration(_coinDuration, index), Ease.OutQuad).OnComplete(() =>
                 {
 #if UNITY_EDITOR
                     if (apVisual)
@@ -268,9 +266,13 @@ public class UIPayment : MobileUIView
 #if UNITY_EDITOR
                     if (apVisual && !ObjectPoolManager.IsApLeaseOwnerActive(apVisualLease)) return;
 #endif
-                    _uiDia.StartAnime();
+                    if (!rang)
+                    {
+                        rang = true;
+                        CurrencyArrival.Ring(true, EffectType.None);
+                    }
+                    if (_uiDia != null) _uiDia.StartAnime();
                 });
-                time += 0.03f;
             });
         }
     }

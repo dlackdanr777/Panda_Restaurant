@@ -37,9 +37,10 @@ public class UIDia : MonoBehaviour
     private void OnEnable()
     {
         _moneyAnimeRoutine = null;
+        _lastArrival = double.NegativeInfinity;
         _display.Forget();
-        ApplyText(UserInfo.Dia);
-        OnChangeDiaEvent();
+        _currentDia = UserInfo.Dia;
+        ApplyText(_currentDia);
     }
 
     private void OnDisable()
@@ -70,17 +71,29 @@ public class UIDia : MonoBehaviour
     }
 
 
+    private double _lastArrival = double.NegativeInfinity;
+
     public void StartAnime()
     {
-        _animeEffect.Emit(Random.Range(5, 11));
-        _uiDia.TweenStop();
-        _uiDia.localScale = _tmpScale;
-        _uiDia.TweenScale(_tmpScale * 1.1f, 0.05f, Ease.Constant).OnComplete(() =>
-        {
-            _uiDia.TweenScale(_tmpScale, 0.05f, Ease.Constant);
-        });
+        Pulse(true);
     }
 
+    private void Pulse(bool gain)
+    {
+        if (!isActiveAndEnabled || _uiDia == null || _tmpScale == Vector3.zero) return;
+        double now = Time.unscaledTimeAsDouble;
+        if (gain && !CurrencyArrival.Ready(now, _lastArrival, .12)) return;
+        if (gain) _lastArrival = now;
+        _uiDia.TweenStop();
+        _uiDia.localScale = _tmpScale;
+        if (gain && _animeEffect != null) _animeEffect.Emit(5);
+        float peak = gain ? 1.135f : .956f;
+        _uiDia.TweenScale(_tmpScale * peak, .065f, Ease.InQuad).OnComplete(() =>
+        {
+            if (this != null && isActiveAndEnabled && _uiDia != null)
+                _uiDia.TweenScale(_tmpScale, .155f, Ease.OutBack);
+        });
+    }
 
     private void OnChangeDiaEvent()
     {
@@ -99,7 +112,7 @@ public class UIDia : MonoBehaviour
 
         _moneyAnimeRoutine = StartCoroutine(AddDiaAnime(addDia));
 
-        StartAnime();
+        Pulse(addDia > 0);
 
         if (!_textAnimeEnable)
             return;

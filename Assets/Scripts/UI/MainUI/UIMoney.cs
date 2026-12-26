@@ -38,6 +38,7 @@ public class UIMoney : MonoBehaviour
     {
         _moneyAnimeRoutine = null;
         _currentMoney = ReadMoney();
+        _lastArrival = double.NegativeInfinity;
         _display.Forget();
         ApplyText(_currentMoney);
     }
@@ -78,17 +79,29 @@ public class UIMoney : MonoBehaviour
     }
 
 
+    private double _lastArrival = double.NegativeInfinity;
+
     public void StartAnime()
     {
-        _animeEffect.Emit(Random.Range(5, 11));
-        _uiMoney.TweenStop();
-        _uiMoney.localScale = _tmpScale;
-        _uiMoney.TweenScale(_tmpScale * 1.1f, 0.05f, Ease.Constant).OnComplete(() =>
-        {
-            _uiMoney.TweenScale(_tmpScale, 0.05f, Ease.Constant);
-        });
+        Pulse(true);
     }
 
+    private void Pulse(bool gain)
+    {
+        if (!isActiveAndEnabled || _uiMoney == null || _tmpScale == Vector3.zero) return;
+        double now = Time.unscaledTimeAsDouble;
+        if (gain && !CurrencyArrival.Ready(now, _lastArrival, .12)) return;
+        if (gain) _lastArrival = now;
+        _uiMoney.TweenStop();
+        _uiMoney.localScale = _tmpScale;
+        if (gain && _animeEffect != null) _animeEffect.Emit(4);
+        float peak = gain ? 1.105f : .956f;
+        _uiMoney.TweenScale(_tmpScale * peak, .065f, Ease.InQuad).OnComplete(() =>
+        {
+            if (this != null && isActiveAndEnabled && _uiMoney != null)
+                _uiMoney.TweenScale(_tmpScale, .155f, Ease.OutBack);
+        });
+    }
 
     private void OnChangeMoneyEvent()
     {
@@ -116,7 +129,7 @@ public class UIMoney : MonoBehaviour
 #endif
         _moneyAnimeRoutine = StartCoroutine(AddMoneyAnime(addMoney));
 
-        StartAnime();
+        Pulse(addMoney > 0);
 
 
         if (!_textAnimeEnable)

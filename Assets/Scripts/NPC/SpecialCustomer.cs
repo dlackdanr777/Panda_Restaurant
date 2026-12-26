@@ -126,7 +126,7 @@ public class SpecialCustomer : Customer
 
         _touchCount--;
         if(_coinParticle != null)
-            _coinParticle.Emit(UnityEngine.Random.Range(1, 4));
+            _coinParticle.Emit(_touchCount <= 0 ? UnityEngine.Random.Range(2, 4) : UnityEngine.Random.Range(1, 3));
         _spriteRenderer.sprite = _touchSprite;
 
         if (_touchCoroutine != null)
@@ -136,7 +136,7 @@ public class SpecialCustomer : Customer
         int calculatedMoney = CaculateAddMoney();
         UserInfo.AddMoney(calculatedMoney);
         _feverSystem?.AddFeverGauge();
-        SoundManager.Instance.PlayEffectAudio(EffectType.None, _goldSound);
+        if (calculatedMoney > 0) CurrencyArrival.Ring(false, EffectType.None, _goldSound);
         if (_touchCount <= 0)
         {
             _isEndEvent = true;

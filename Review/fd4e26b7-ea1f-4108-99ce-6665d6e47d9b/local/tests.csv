@@ -1,0 +1,13 @@
+platform,testId,runId,method,expected,actual,result,durationMs,evidence,notes
+Unity2D,fx.patch.check,2a3d0804-37d9-4c6f-86ec-2303a1bf8442,git apply --check and reverse check,Forward 0 and reverse 1 before apply,Forward 0 and reverse 1,PASS,,,
+Unity2D,fx.patch.apply,f9f3f5dd-5d78-4f02-a61b-b7e23d07cbea,git apply,One application and 63 paths,Exit 0 and 63 paths,PASS,,,No Git staging
+Unity2D,fx.runtime.compile,0d7f98c9-ce47-4bb5-baf6-9ca765ad9261,dotnet build with missing new source injected,0 errors,0 errors and 92 warnings,PASS,,Temp/Debug build,Current generated csproj had not refreshed
+Unity2D,fx.editor.compile,fda6f5c5-1df2-42fe-8e4f-2b620860f827,dotnet build with QA/editor new sources injected,0 errors,0 errors and 192 warnings,PASS,,Temp/Debug build,Observer and film sources included
+Unity2D,currency.arrival.boundary,8e2d5865-d6de-4792-aba6-b042b37cfadd,reflection over compiled Assembly-CSharp,30 durations and 179/180 ms pass,30 durations; 3 ready; 60 rise; max 0.705,PASS,,"30/3/60",
+Unity2D,currency.wav-files,db19c428-60dc-4bef-82a3-ec9ef7adbaf2,Python wave and meta inspection,2 stereo 48k clips,2/2: 0.37s and 0.48s; metadata matched,PASS,,,Editor importer not executed
+Unity2D,currency.steal-sound,8e92b7cc-afa3-49f6-ad1b-321a0f822298,source call search,No Gold/Dia direct sound on cost or theft path,Only fallback read in SoundManager remains,PASS,,,Manual theft sound fix
+Unity2D,currency.editmode-scene,,Tools > Panda Restaurant > QA > Currency Arrival - Edit Mode,30 durations and 2 imports,Menu not imported,MANUAL_PENDING,,,Existing Editor did not refresh
+Unity2D,currency.play-f10,,Isolated Panda play,Gold/Dia 1/5/9/20/30 and F10 stress,No Play execution,NOT_RUN,,,No safe observed manual run
+Unity2D,uiuxlab.editmode-16,,Original project Unity Test Runner,16/16,No current run,NOT_RUN,,,Local package not imported by existing Editor
+Unity2D,uiuxlab.playmode-3,,Original project Unity Test Runner,3/3,No current run,NOT_RUN,,,Local package not imported by existing Editor
+Unity2D,panda.cases-77,,Manual Panda QA,77 actual cases,0 actual cases,NOT_RUN,,,P01 and sound rows remain unobserved

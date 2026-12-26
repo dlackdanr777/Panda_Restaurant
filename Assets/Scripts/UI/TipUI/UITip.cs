@@ -136,13 +136,12 @@ public class UITip : MobileUIView
         _uiNav.Pop("UITip");
         Tween.Wait(_hideDuration, () =>
         {
-            float time = 0;
+            bool rang = false;
             int tip = isAds ? UserInfo.GetTip(UserInfo.CurrentStage) * 2 : UserInfo.GetTip(UserInfo.CurrentStage);
             int coinCnt = tip / 500;
             coinCnt = coinCnt <= 10 ? 10 : _coinMaxCount < coinCnt ? _coinMaxCount : coinCnt;
             UserInfo.TipCollection(UserInfo.CurrentStage, isAds);
             ObjectPoolManager.Instance.SpawnUIEffect(UIEffectType.Type1, _coinPos.transform.position, Quaternion.identity);
-            SoundManager.Instance.PlayEffectAudio(EffectType.None, _collectTipSound);
             for (int i = 0, cnt = coinCnt; i < cnt; ++i)
             {
                 int index = i;
@@ -154,16 +153,14 @@ public class UITip : MobileUIView
                     throw new System.InvalidOperationException("AP UI currency callback lease is unavailable.");
 #endif
                 Vector2 coinPos = UnityEngine.Random.insideUnitCircle * 300;
-                coin.TweenAnchoredPosition(coinPos, 0.4f, Ease.InQuad).OnComplete(() =>
+                coin.TweenAnchoredPosition(coinPos, 0.19f, Ease.InQuad).OnComplete(() =>
                 {
 #if UNITY_EDITOR
                     if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(coin, apVisualLease)) return;
 #endif
-                    float height = 100;
-                    if (coin.anchoredPosition.y < 0)
-                        height *= -1;
-
-                    coin.TweenJump(_coinTargetPos.position, height, _coinDuration + time, _coinEase).OnComplete(() =>
+                    var end = _coinTargetPos.position;
+                    float arc = CurrencyArrival.Rise(Vector3.Distance(coin.position, end), index, false);
+                    coin.TweenJump(end, arc, CurrencyArrival.Duration(_coinDuration, index), Ease.OutQuad).OnComplete(() =>
                     {
 
 #if UNITY_EDITOR
@@ -177,7 +174,12 @@ public class UITip : MobileUIView
 #if UNITY_EDITOR
                         if (apVisual && !ObjectPoolManager.IsApLeaseOwnerActive(apVisualLease)) return;
 #endif
-                        _uiMoney.StartAnime();
+                        if (!rang)
+                        {
+                            rang = true;
+                            CurrencyArrival.Ring(false, EffectType.None, _collectTipSound);
+                        }
+                        if (_uiMoney != null) _uiMoney.StartAnime();
 #if UNITY_EDITOR
                         if (apVisual && !ObjectPoolManager.IsApLeaseOwnerActive(apVisualLease)) return;
 #endif
@@ -186,7 +188,6 @@ public class UITip : MobileUIView
                             _dontTouchArea.gameObject.SetActive(false);
                         }
                     });
-                    time += 0.03f;
                 });
             }
         });

@@ -1,0 +1,6 @@
+{
+  "name": "UiUxLab.Editor",
+  "rootNamespace": "UiUxLab",
+  "references": ["UiUxLab.Runtime", "UnityEngine.UI"],
+  "includePlatforms": ["Editor"]
+}

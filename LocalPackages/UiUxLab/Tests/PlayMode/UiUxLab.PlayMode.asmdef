@@ -1,0 +1,8 @@
+{
+  "name": "UiUxLab.PlayMode",
+  "rootNamespace": "UiUxLab",
+  "references": ["UiUxLab.Runtime", "UnityEngine.UI"],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_EDITOR"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

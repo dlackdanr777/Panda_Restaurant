@@ -1,0 +1,8 @@
+{
+  "name": "com.uiuxlab.audit",
+  "version": "1.0.0",
+  "displayName": "UI UX Lab - Mobile and XR",
+  "description": "Local uGUI observations and explicit user task measurements. Requires the project's existing Unity UI package.",
+  "unity": "2022.3",
+  "samples": [{"displayName":"Development player probe","description":"Opt-in probe component for a separate development QA object.","path":"Samples~/DeviceProbe"}]
+}

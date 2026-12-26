@@ -338,9 +338,6 @@ public class DropCoinArea : MonoBehaviour
         _currentMoney = 0;
         _data.SetMoney(_currentMoney);
         _data.SetCoinCount(0);
-        EffectType effectType = SoundManager.Instance.GetHallEffectType(_floor, RestaurantType.Hall);
-        SoundManager.Instance.PlayEffectAudio(effectType, SoundEffectType.GoldSound);
-
         for (int i = 0; i < _coinList.Count; i++)
         {
             int coinIndex = i;
@@ -399,18 +396,8 @@ public class DropCoinArea : MonoBehaviour
 
 #if UNITY_EDITOR
         if (editorOwner != null) editorOwner.Sound(_floor, true);
-        else
 #endif
-        if(UserInfo.IsFirstTutorialClear)
-        {
-            EffectType effectType = SoundManager.Instance.GetHallEffectType(_floor, RestaurantType.Hall);
-            SoundManager.Instance.PlayEffectAudio(effectType, SoundEffectType.GoldSound);
-        }
-        else
-        {
-            SoundManager.Instance.PlayEffectAudio(EffectType.UI, SoundEffectType.GoldSound);
-        }
-
+        bool rang = false;
         for (int i = 0; i < _coinList.Count; i++)
         {
             int coinIndex = i;
@@ -501,6 +488,11 @@ public class DropCoinArea : MonoBehaviour
 #else
                     UserInfo.AddMoney(collectedAmount);
 #endif
+                    if (!rang && collectedAmount > 0)
+                    {
+                        rang = true;
+                        CurrencyArrival.RingHall(_floor);
+                    }
                 });
 
             endTime -= _coinAnimeInterval;
@@ -591,6 +583,8 @@ public class DropCoinArea : MonoBehaviour
 #if UNITY_EDITOR
         if (_editorSettlementOwner != null) { _editorSettlementOwner.Collect(coin, target, seconds, completed); return; }
 #endif
-        coin.TweenMove(target, seconds, Ease.Smoothstep).OnComplete(completed);
+        var start = coin.transform.position;
+        float arc = CurrencyArrival.Rise(Vector3.Distance(start, target), 0, false);
+        coin.TweenJump(target, arc, seconds, Ease.OutQuad).OnComplete(completed);
     }
 }

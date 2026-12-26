@@ -363,9 +363,9 @@ public class MiniGameFever : MonoBehaviour
     
     _diaImage.transform.localScale = Vector3.one;
     _diaImage.TweenStop();
-    _diaImage.TweenScale(Vector3.one * 1.2f, 0.2f, Ease.OutBack).OnComplete(() =>
+    _diaImage.TweenScale(Vector3.one * 1.105f, 0.065f, Ease.InQuad).OnComplete(() =>
     {
-        _diaImage.TweenScale(Vector3.one, 0.2f, Ease.OutBack);
+        _diaImage.TweenScale(Vector3.one, 0.14f, Ease.OutBack);
     });
 
     if(isLeft)

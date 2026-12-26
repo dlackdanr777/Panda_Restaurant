@@ -225,9 +225,8 @@ public class UIMainChallenge : MobileUIView
 
     private void ChallengeClaerMoneyAnime()
     {
-        float time = 0;
+        bool rang = false;
         ObjectPoolManager.Instance.SpawnUIEffect(UIEffectType.Type1, _coinPos.transform.position, Quaternion.identity);
-        SoundManager.Instance.PlayEffectAudio(EffectType.UI, _clearGoldSound);
         for (int i = 0; i < _coinCount; ++i)
         {
             int index = i;
@@ -255,16 +254,14 @@ public class UIMainChallenge : MobileUIView
 #endif
 
 
-            coin.TweenAnchoredPosition(coinPos, 0.3f, Ease.InQuad).OnComplete(() =>
+            coin.TweenAnchoredPosition(coinPos, 0.19f, Ease.InQuad).OnComplete(() =>
             {
 #if UNITY_EDITOR
                 if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(coin, apVisualLease)) return;
 #endif
-                float height = 100;
-                if (coin.anchoredPosition.y < 0)
-                    height *= -1;
-
-                coin.TweenJump(_coinTargetPos.position, height, _coinDuration + time, _coinEase).OnComplete(() =>
+                var end = _coinTargetPos.position;
+                float arc = CurrencyArrival.Rise(Vector3.Distance(coin.position, end), index, false);
+                coin.TweenJump(end, arc, CurrencyArrival.Duration(_coinDuration, index), Ease.OutQuad).OnComplete(() =>
                 {
 #if UNITY_EDITOR
                     if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(coin, apVisualLease)) return;
@@ -284,18 +281,21 @@ public class UIMainChallenge : MobileUIView
 #if UNITY_EDITOR
                     if (apVisual && !ObjectPoolManager.IsApLeaseOwnerActive(apVisualLease)) return;
 #endif
-                    _uiMoney.StartAnime();
+                    if (!rang)
+                    {
+                        rang = true;
+                        CurrencyArrival.Ring(false, EffectType.UI, _clearGoldSound);
+                    }
+                    if (_uiMoney != null) _uiMoney.StartAnime();
                 });
-                time += 0.03f;
             });
         }
     }
 
     private void ChallengeClaerDiaAnime()
     {
-        float time = 0;
+        bool rang = false;
         ObjectPoolManager.Instance.SpawnUIEffect(UIEffectType.Type1, _coinPos.transform.position, Quaternion.identity);
-        SoundManager.Instance.PlayEffectAudio(EffectType.UI, _clearDiaSound);
         for (int i = 0; i < _coinCount; ++i)
         {
             int index = i;
@@ -322,16 +322,14 @@ public class UIMainChallenge : MobileUIView
 #if UNITY_EDITOR
             if (apVisual && !ObjectPoolManager.TryConfirmApVisualAttachment(dia, _coinParent, apVisualLease)) return;
 #endif
-            dia.TweenAnchoredPosition(coinPos, 0.3f, Ease.InQuad).OnComplete(() =>
+            dia.TweenAnchoredPosition(coinPos, 0.19f, Ease.InQuad).OnComplete(() =>
             {
 #if UNITY_EDITOR
                 if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(dia, apVisualLease)) return;
 #endif
-                float height = 100;
-                if (dia.anchoredPosition.y < 0)
-                    height *= -1;
-
-                dia.TweenJump(_coinTargetDiaPos.position, height, _coinDuration + time, _coinEase).OnComplete(() =>
+                var end = _coinTargetDiaPos.position;
+                float arc = CurrencyArrival.Rise(Vector3.Distance(dia.position, end), index, true);
+                dia.TweenJump(end, arc, CurrencyArrival.Duration(_coinDuration, index), Ease.OutQuad).OnComplete(() =>
                 {
 #if UNITY_EDITOR
                     if (apVisual && !ObjectPoolManager.IsApLeaseCurrent(dia, apVisualLease)) return;
@@ -351,9 +349,13 @@ public class UIMainChallenge : MobileUIView
 #if UNITY_EDITOR
                     if (apVisual && !ObjectPoolManager.IsApLeaseOwnerActive(apVisualLease)) return;
 #endif
-                    _uiDia.StartAnime();
+                    if (!rang)
+                    {
+                        rang = true;
+                        CurrencyArrival.Ring(true, EffectType.UI, _clearDiaSound);
+                    }
+                    if (_uiDia != null) _uiDia.StartAnime();
                 });
-                time += 0.03f;
             });
         }
     }

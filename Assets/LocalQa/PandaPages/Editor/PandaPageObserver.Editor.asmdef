@@ -1,0 +1,6 @@
+{
+  "name": "PandaPageObserver.Editor",
+  "references": ["UnityEngine.UI", "UiUxLab.Runtime", "UiUxLab.Editor"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false
+}

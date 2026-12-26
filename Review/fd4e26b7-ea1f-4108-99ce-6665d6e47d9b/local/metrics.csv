@@ -1,0 +1,7 @@
+featureId,testId,runId,metric,value,unit,method,status,notes
+unity.panda.currency.fx,currency.arrival.boundary,8e2d5865-d6de-4792-aba6-b042b37cfadd,durationSamples,30,count,compiled reflection,PASS,Strictly increasing
+unity.panda.currency.fx,currency.arrival.boundary,8e2d5865-d6de-4792-aba6-b042b37cfadd,maxDuration,0.705,seconds,compiled reflection,PASS,Expected ceiling 0.706
+unity.panda.currency.fx,currency.arrival.boundary,8e2d5865-d6de-4792-aba6-b042b37cfadd,ready179,0,acceptedCount,compiled reflection,PASS,Rejected
+unity.panda.currency.fx,currency.arrival.boundary,8e2d5865-d6de-4792-aba6-b042b37cfadd,ready180,1,acceptedCount,compiled reflection,PASS,Accepted
+unity.panda.currency.fx,currency.wav-files,db19c428-60dc-4bef-82a3-ec9ef7adbaf2,coinDuration,0.37,seconds,Python wave,PASS,48000 Hz stereo PCM
+unity.panda.currency.fx,currency.wav-files,db19c428-60dc-4bef-82a3-ec9ef7adbaf2,gemDuration,0.48,seconds,Python wave,PASS,48000 Hz stereo PCM

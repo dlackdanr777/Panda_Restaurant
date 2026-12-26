@@ -192,14 +192,12 @@ public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
         if(_data.MoneyType == MoneyType.Gold)
         {
             if (!UserInfo.TryGrantCurrency(MoneyType.Gold, _data.RewardMoney)) return;
-            SoundManager.Instance.PlayEffectAudio(EffectType.None, SoundEffectType.GoldSound);
             _uiChallenge.StartCoinAnime(_data.RewardMoney, _moneyImage.transform.position);
         }
 
         else if(_data.MoneyType == MoneyType.Dia)
         {
             if (!UserInfo.TryGrantCurrency(MoneyType.Dia, _data.RewardMoney)) return;
-            SoundManager.Instance.PlayEffectAudio(EffectType.None, SoundEffectType.DiaSound);
             _uiChallenge.StartDiaAnime(_data.RewardMoney, _diaImage.transform.position);
         }
 

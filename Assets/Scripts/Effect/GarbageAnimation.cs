@@ -47,7 +47,7 @@ public class GarbageAnimation : MonoBehaviour
         for (int i = 0, cnt = _coinImages.Length; i < cnt; i++)
         {
             int index = i;
-            _coinImages[i].TweenMove(coinTargetPos, coinDuration, _cleanTweenMode).OnComplete(() => _coinImages[index].gameObject.SetActive(false));
+            _coinImages[i].TweenJump(coinTargetPos, CurrencyArrival.Rise(Vector3.Distance(_coinImages[i].transform.position, coinTargetPos), i, false), coinDuration, Ease.OutQuad).OnComplete(() => _coinImages[index].gameObject.SetActive(false));
             coinDuration += _delay;
         }
 

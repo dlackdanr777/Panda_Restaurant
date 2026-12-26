@@ -1,0 +1,6 @@
+{
+  "name": "UiUxLab.Runtime",
+  "rootNamespace": "UiUxLab",
+  "references": ["UnityEngine.UI"],
+  "autoReferenced": true
+}
