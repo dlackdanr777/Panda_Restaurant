@@ -75,8 +75,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4280563288
+  m_fontColor: {r: 0.34509804, g: 0.21176471, b: 0.14117647, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -468,6 +468,7 @@ GameObject:
   - component: {fileID: 2624886572143603504}
   - component: {fileID: 7038159730980172357}
   - component: {fileID: 209872111827473552}
+  - component: {fileID: 725000000000000016}
   m_Layer: 5
   m_Name: Title Text (1)
   m_TagString: Untagged
@@ -532,8 +533,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4280956756
+  m_fontColor: {r: 0.32941176, g: 0.21568627, b: 0.16470588, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -553,9 +554,9 @@ MonoBehaviour:
   m_fontSize: 30
   m_fontSizeBase: 30
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 22
+  m_fontSizeMax: 30
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -940,8 +941,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4280956756
+  m_fontColor: {r: 0.32941176, g: 0.21568627, b: 0.16470588, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -958,12 +959,12 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 35
-  m_fontSizeBase: 40
+  m_fontSize: 29
+  m_fontSizeBase: 29
   m_fontWeight: 400
   m_enableAutoSizing: 1
   m_fontSizeMin: 18
-  m_fontSizeMax: 35
+  m_fontSizeMax: 29
   m_fontStyle: 0
   m_HorizontalAlignment: 1
   m_VerticalAlignment: 512
@@ -1305,8 +1306,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4282075234
+  m_fontColor: {r: 0.38431373, g: 0.28235294, b: 0.23137255, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1331,7 +1332,7 @@ MonoBehaviour:
   m_fontSizeMax: 20
   m_fontStyle: 0
   m_HorizontalAlignment: 1
-  m_VerticalAlignment: 256
+  m_VerticalAlignment: 512
   m_textAlignment: 65535
   m_characterSpacing: 0
   m_wordSpacing: 0
@@ -1453,6 +1454,7 @@ GameObject:
   - component: {fileID: 6014511236693624557}
   - component: {fileID: 3894528517391122348}
   - component: {fileID: 257606124442534550}
+  - component: {fileID: 725000000000000019}
   m_Layer: 5
   m_Name: Title Text (1)
   m_TagString: Untagged
@@ -1517,8 +1519,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4280956756
+  m_fontColor: {r: 0.32941176, g: 0.21568627, b: 0.16470588, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1538,9 +1540,9 @@ MonoBehaviour:
   m_fontSize: 30
   m_fontSizeBase: 30
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 22
+  m_fontSizeMax: 30
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -1804,8 +1806,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4280563288
+  m_fontColor: {r: 0.34509804, g: 0.21176471, b: 0.14117647, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1866,3 +1868,33 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &725000000000000016
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2543366829195785770}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  label: {fileID: 209872111827473552}
+  key: read
+  cycle: {fileID: 0}
+--- !u!114 &725000000000000019
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8252988458111576513}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  label: {fileID: 257606124442534550}
+  key: claim
+  cycle: {fileID: 0}

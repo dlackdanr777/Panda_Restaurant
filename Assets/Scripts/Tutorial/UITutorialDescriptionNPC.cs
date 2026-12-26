@@ -102,6 +102,7 @@ public class UITutorialDescriptionNPC : MobileUIView
         _descriptionText2.gameObject.SetActive(true);
         _descriptionText3.gameObject.SetActive(false);
         _descriptionText4.gameObject.SetActive(false);
+        _descriptionText2.Text.maxVisibleCharacters = int.MaxValue;
         _descriptionText2.SetText(text);
         _screenButton.gameObject.SetActive(false);
         _skipButton.gameObject.SetActive(false);
@@ -260,7 +261,13 @@ public class UITutorialDescriptionNPC : MobileUIView
         for(int i = 0, cnt = _cursorObjs.Length; i < cnt; ++i)
             _cursorObjs[i].gameObject.SetActive(false);
 
-        text.Text.text = string.Empty;
+        // Resolve line breaks and auto size for the complete string before revealing it.
+        var label = text.Text;
+        label.maxVisibleCharacters = int.MaxValue;
+        label.text = str ?? string.Empty;
+        label.ForceMeshUpdate();
+        int count = label.textInfo.characterCount;
+        label.maxVisibleCharacters = 0;
         TweenWait tween = Tween.Wait(0.2f, () =>
         {
             if (this != null && lifetime == _textLifetime && gameObject.activeInHierarchy)
@@ -268,35 +275,15 @@ public class UITutorialDescriptionNPC : MobileUIView
         });
         _isScreenClicked = false;
 
-        // Rich Text 태그를 처리하면서 한 글자씩 출력
-        int index = 0;
-        while(index < str.Length)
+        // TMP character indices exclude markup. Hide the rest without rebuilding substrings.
+        for (int shown = 1; shown <= count; ++shown)
         {
-            // '<' 를 만나면 '>'까지 태그 전체를 한 번에 추가 (딜레이 없이)
-            if(str[index] == '<')
-            {
-                int tagEndIndex = str.IndexOf('>', index);
-                if(tagEndIndex != -1)
-                {
-                    // 태그 전체를 한 번에 추가
-                    text.Text.text += str.Substring(index, tagEndIndex - index + 1);
-                    index = tagEndIndex + 1;
-                    continue;
-                }
-            }
-            
-            // 일반 텍스트는 한 글자씩 추가
-            text.Text.text += str[index];
+            label.maxVisibleCharacters = shown;
             yield return YieldCache.WaitForSeconds(duration);
             if (lifetime != _textLifetime || !gameObject.activeInHierarchy) yield break;
-            
-            if(_isScreenClicked)
-                break;
-                
-            index++;
+            if (_isScreenClicked) break;
         }
-
-        text.Text.text = str;
+        label.maxVisibleCharacters = int.MaxValue;
         _screenButton.gameObject.SetActive(false);
         _isScreenClicked = false;
         yield return YieldCache.WaitForSeconds(0.2f);

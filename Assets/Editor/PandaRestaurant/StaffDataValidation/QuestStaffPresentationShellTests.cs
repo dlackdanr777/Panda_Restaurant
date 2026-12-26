@@ -66,7 +66,7 @@ public partial class StaffStageMigrationCollectionTests
             using (var ui = new QuestShellPreview(listInitiallyInactive: true))
             {
                 // A real prior catalog preview uses SetData but performs no draw.
-                var previous = new GachaItemData("GOTCHA01", "Previously inspected item", "Existing preview", 0, 0,
+                var previous = GachaItemData.Create("GOTCHA01", "Previously inspected item", "Existing preview", 0, 0,
                     3, default, 0f, 0f, 1, null);
                 ui.CatalogCard.SetData(previous);
                 ui.CatalogCard.gameObject.SetActive(true);

@@ -183,7 +183,7 @@ public sealed class KimchiRecipeGuidanceTests
             Time = Inactive<TimeManager>();
             Replace(typeof(TimeManager), "_instance", Time);
             Replace(typeof(ItemManager), "_instance", Inactive<ItemManager>());
-            var item = new GachaItemData("GOTCHA91", "Kimchi recipe", "", 0, 0, 4, default, 0, 0, 1, null);
+            var item = GachaItemData.Create("GOTCHA91", "Kimchi recipe", "", 0, 0, 4, default, 0, 0, 1, null);
             Replace(typeof(ItemManager), "_gachaItemDataDic", new Dictionary<string, GachaItemData> { [item.Id] = item });
             _scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/Stage1.unity");
             Recipe = Find<UIRecipeTab>();

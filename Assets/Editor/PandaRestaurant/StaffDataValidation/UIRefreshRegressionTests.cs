@@ -114,7 +114,7 @@ public sealed class UIRefreshRegressionTests
                     new Dictionary<string, List<CustomerSkinData>> {
                         [S.Data.Id] = new List<CustomerSkinData> { Skin }, [Second.Id] = new List<CustomerSkinData>() });
                 S.Swap(typeof(ItemManager), "_instance", S.Create<ItemManager>());
-                var item = new GachaItemData("UI-ITEM", "UI item", "UI description", 0, 0, 1,
+                var item = GachaItemData.Create("UI-ITEM", "UI item", "UI description", 0, 0, 1,
                     UpgradeType.UPGRADE01, 0, 0, 1, S.NewSprite());
                 S.Swap(typeof(ItemManager), "_gachaItemDataList", new List<GachaItemData> { item });
                 S.Swap(typeof(ItemManager), "_gachaItemDataDic", new Dictionary<string, GachaItemData> { [item.Id] = item });
@@ -315,7 +315,7 @@ public sealed class UIRefreshRegressionTests
             var popup = v.Book.GetComponentInChildren<UIItemPreview>(true);
             Assert.That(popup.gameObject.activeSelf, Is.False, "The status item popup must not cover the initial grid.");
             for (int i = 1; i < 61; i++)
-                items.Add(new GachaItemData("UI-" + i, "Item " + i, "Detail", 0, 0, 1,
+                items.Add(GachaItemData.Create("UI-" + i, "Item " + i, "Detail", 0, 0, 1,
                     UpgradeType.UPGRADE01, 0, 0, 1, items[0].Sprite));
             scroll.viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, grid.cellSize.y);
             Invoke(tab, "LateUpdate");
@@ -366,6 +366,9 @@ public sealed class UIRefreshRegressionTests
             list.Init(items);
             var slots = list.GetComponentsInChildren<UIGachaItemSlot>(true);
             int small = slots.Length;
+            Assert.That(item, Is.Not.Null, "Catalog items must remain valid Unity ScriptableObjects.");
+            Assert.That(slots.Take(2).All(slot => slot.gameObject.activeSelf), Is.True,
+                "Visible rows must not be discarded by Unity's ScriptableObject null check.");
 
             scroll.viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, prefab.Height * 4f);
             list.UpdateMachineData(items);

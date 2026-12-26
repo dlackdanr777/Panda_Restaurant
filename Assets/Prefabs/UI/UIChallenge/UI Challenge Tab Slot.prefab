@@ -111,6 +111,7 @@ GameObject:
   - component: {fileID: 7950621150713795324}
   - component: {fileID: 210074939586769421}
   - component: {fileID: 4211896124909947829}
+  - component: {fileID: 725000000000000002}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -175,8 +176,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4280956756
+  m_fontColor: {r: 0.32941176, g: 0.21568627, b: 0.16470588, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -193,12 +194,12 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 42
-  m_fontSizeBase: 42
+  m_fontSize: 36
+  m_fontSizeBase: 36
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 25
+  m_fontSizeMax: 36
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -312,8 +313,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4280563288
+  m_fontColor: {r: 0.34509804, g: 0.21176471, b: 0.14117647, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1049,6 +1050,7 @@ GameObject:
   - component: {fileID: 3931867070207948857}
   - component: {fileID: 1516603006118164357}
   - component: {fileID: 2644857299669697068}
+  - component: {fileID: 725000000000000004}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -1113,8 +1115,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4280956756
+  m_fontColor: {r: 0.32941176, g: 0.21568627, b: 0.16470588, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1131,12 +1133,12 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 42
-  m_fontSizeBase: 42
+  m_fontSize: 36
+  m_fontSizeBase: 36
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 25
+  m_fontSizeMax: 36
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -1390,8 +1392,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4280563288
+  m_fontColor: {r: 0.34509804, g: 0.21176471, b: 0.14117647, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1538,6 +1540,7 @@ GameObject:
   - component: {fileID: 7063169009825525092}
   - component: {fileID: 3565108807468133596}
   - component: {fileID: 2295516345570990310}
+  - component: {fileID: 725000000000000006}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -1602,8 +1605,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4280956756
+  m_fontColor: {r: 0.32941176, g: 0.21568627, b: 0.16470588, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1620,12 +1623,12 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 42
-  m_fontSizeBase: 42
+  m_fontSize: 36
+  m_fontSizeBase: 36
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 25
+  m_fontSizeMax: 36
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -1739,8 +1742,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4282075234
+  m_fontColor: {r: 0.38431373, g: 0.28235294, b: 0.23137255, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1757,12 +1760,12 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 32
-  m_fontSizeBase: 48
+  m_fontSize: 26
+  m_fontSizeBase: 26
   m_fontWeight: 400
   m_enableAutoSizing: 1
   m_fontSizeMin: 18
-  m_fontSizeMax: 32
+  m_fontSizeMax: 26
   m_fontStyle: 0
   m_HorizontalAlignment: 1
   m_VerticalAlignment: 512
@@ -2163,8 +2166,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4279775565
-  m_fontColor: {r: 0.3018868, g: 0.19223924, b: 0.09512281, a: 1}
+    rgba: 4280563288
+  m_fontColor: {r: 0.34509804, g: 0.21176471, b: 0.14117647, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -2345,3 +2348,48 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8517630402212001033}
   m_CullTransparentMesh: 1
+--- !u!114 &725000000000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 418812761190223270}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  label: {fileID: 4211896124909947829}
+  key: go
+  cycle: {fileID: 0}
+--- !u!114 &725000000000000004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4572176326198137026}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  label: {fileID: 2644857299669697068}
+  key: done
+  cycle: {fileID: 0}
+--- !u!114 &725000000000000006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7089539212408382043}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  label: {fileID: 2295516345570990310}
+  key: claim
+  cycle: {fileID: 0}

@@ -322,7 +322,7 @@ public sealed class ItemGachaTutorialConnectionTests
             string row = Resources.Load<TextAsset>("ItemData/GachaItemData/GachaItemList").text.Split('\n')
                 .Single(line => line.StartsWith("GOTCHA91,"));
             var itemCells = row.Split(',');
-            Item = new GachaItemData(itemCells[0], itemCells[1], itemCells[2], int.Parse(itemCells[4]), int.Parse(itemCells[5]),
+            Item = GachaItemData.Create(itemCells[0], itemCells[1], itemCells[2], int.Parse(itemCells[4]), int.Parse(itemCells[5]),
                 int.Parse(itemCells[6]), default, 0, 0, 1, null);
             Swap(typeof(ItemManager), "_instance", Create<ItemManager>());
             Swap(typeof(ItemManager), "_gachaItemDataDic", new Dictionary<string, GachaItemData> { [Item.Id] = Item });

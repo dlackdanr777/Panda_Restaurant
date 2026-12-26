@@ -208,7 +208,7 @@ public sealed class EnhancementFairyOfflinePreview : IDisposable
             int.TryParse(cells[11], out int maxLevel);
             float.TryParse(cells[9], NumberStyles.Float, CultureInfo.InvariantCulture, out float value);
             float.TryParse(cells[10], NumberStyles.Float, CultureInfo.InvariantCulture, out float upgrade);
-            var item = new GachaItemData(id, cells[1], cells[2], score, tip, rank, type, value, upgrade, maxLevel, sprite);
+            var item = GachaItemData.Create(id, cells[1], cells[2], score, tip, rank, type, value, upgrade, maxLevel, sprite);
             item.hideFlags = HideFlags.HideAndDontSave;
             _catalog.Add(item);
         }

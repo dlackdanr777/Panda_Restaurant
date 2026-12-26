@@ -1,0 +1,5 @@
+caseId,sourceHead,patchSha,runId,language,resolution,exposure,actualFont,lineCount,bounds,missingReason,evidenceType
+gacha-item-catalog,e0570d38839fc980a9c0e8cf2fa9883c23febe5d,dc91181a9ada16bf83b54b5fff9be9a968dfb49dd90d165d06820c2f54f64137,source-static-01,ko,NA,full,,0,,No Unity-native runtime because open Editor was in Play,STATIC
+jane-typing,e0570d38839fc980a9c0e8cf2fa9883c23febe5d,dc91181a9ada16bf83b54b5fff9be9a968dfb49dd90d165d06820c2f54f64137,typing-static-01,ko,NA,64-call-source-audit,,,,Safe Play capture blocked by live Editor state,STATIC
+locale-catalog,e0570d38839fc980a9c0e8cf2fa9883c23febe5d,dc91181a9ada16bf83b54b5fff9be9a968dfb49dd90d165d06820c2f54f64137,locale-static-01,ko-en,NA,84-key-audit,,,,No 20-cycle Play verification,STATIC
+before-after-png,e0570d38839fc980a9c0e8cf2fa9883c23febe5d,dc91181a9ada16bf83b54b5fff9be9a968dfb49dd90d165d06820c2f54f64137,,ko,1920x1080,NOT_RUN,,,,Incremental Unity reload refused,NOT_RUN

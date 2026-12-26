@@ -21,8 +21,23 @@ public class GachaItemData : GachaData
     private int _maxLevel;
     public int MaxLevel => _maxLevel;
 
+    public static GachaItemData Create(string id, string name, string description, int addScore, int minutePerTip,
+        int rank, UpgradeType upgradeType, float defaultValue, float upgradeValue, int maxLevel, Sprite sprite)
+    {
+        GachaItemData data = CreateInstance<GachaItemData>();
+        data.Initialize(id, name, description, addScore, minutePerTip, rank, upgradeType,
+            defaultValue, upgradeValue, maxLevel, sprite);
+        return data;
+    }
 
     public GachaItemData(string id, string name, string description, int addScore, int minutePerTip, int rank, UpgradeType upgradeType, float defaultValue, float upgradeValue, int maxLevel, Sprite sprite)
+    {
+        Initialize(id, name, description, addScore, minutePerTip, rank, upgradeType,
+            defaultValue, upgradeValue, maxLevel, sprite);
+    }
+
+    private void Initialize(string id, string name, string description, int addScore, int minutePerTip,
+        int rank, UpgradeType upgradeType, float defaultValue, float upgradeValue, int maxLevel, Sprite sprite)
     {
         _id = id;
         _name = name;

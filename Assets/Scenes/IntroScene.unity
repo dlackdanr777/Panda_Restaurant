@@ -744,6 +744,7 @@ GameObject:
   - component: {fileID: 233474918}
   - component: {fileID: 233474920}
   - component: {fileID: 233474919}
+  - component: {fileID: 725000000000000208}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -800,8 +801,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4278395202
-  m_fontColor: {r: 0.25882354, g: 0.12941177, b: 0.011764707, a: 1}
+    rgba: 4280956756
+  m_fontColor: {r: 0.32941176, g: 0.21568627, b: 0.16470588, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -821,9 +822,9 @@ MonoBehaviour:
   m_fontSize: 50
   m_fontSizeBase: 50
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 20
-  m_fontSizeMax: 38
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 36
+  m_fontSizeMax: 50
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -3975,8 +3976,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4278395202
-  m_fontColor: {r: 0.25882354, g: 0.12941177, b: 0.011764707, a: 1}
+    rgba: 4280956756
+  m_fontColor: {r: 0.32941176, g: 0.21568627, b: 0.16470588, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -6111,6 +6112,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7527443413827743949}
   m_CullTransparentMesh: 1
+--- !u!114 &725000000000000208
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 233474917}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  label: {fileID: 233474919}
+  key: no
+  cycle: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

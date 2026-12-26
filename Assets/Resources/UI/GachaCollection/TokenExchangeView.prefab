@@ -403,6 +403,7 @@ GameObject:
   - component: {fileID: 5585809971731061623}
   - component: {fileID: 9069417503348725414}
   - component: {fileID: 3883261475548298900}
+  - component: {fileID: 725000000000000094}
   m_Layer: 5
   m_Name: Label
   m_TagString: Untagged
@@ -8457,8 +8458,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
-  m_fontColor: {r: 0.43137255, g: 0.21960784, b: 0.0627451, a: 1}
+    rgba: 4280563288
+  m_fontColor: {r: 0.34509804, g: 0.21176471, b: 0.14117647, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -13376,3 +13377,18 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   m_HorizontalFit: 2
   m_VerticalFit: 0
+--- !u!114 &725000000000000094
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 508395493301781268}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  label: {fileID: 3883261475548298900}
+  key: trade
+  cycle: {fileID: 0}

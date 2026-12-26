@@ -447,12 +447,15 @@ public sealed class QuestProgressGuidanceViewTests
                     npc.StopAllCoroutines();
                     var text = (IEnumerator)Invoke(npc, "ShowDescriptionTextRoutine", card, page, 0.05f);
                     Assert.That(text.MoveNext(), Is.True);
-                    Assert.That(card.Text.text, Is.Not.EqualTo(page));
+                    Assert.That(card.Text.text, Is.EqualTo(page),
+                        "The complete text is authored once so TMP layout and line breaks remain stable.");
+                    Assert.That(card.Text.maxVisibleCharacters, Is.EqualTo(1));
                     LastDialogueDelay()(); // The existing initial input delay, not a dialogue timeout.
                     Assert.That(screen.gameObject.activeSelf, Is.True);
                     screen.OnPointerClick(input);
                     Assert.That(text.MoveNext(), Is.True);
                     Assert.That(card.Text.text, Is.EqualTo(page), "The first click only finishes the typewriter");
+                    Assert.That(card.Text.maxVisibleCharacters, Is.EqualTo(int.MaxValue));
                     Assert.That(card.gameObject.activeSelf, Is.True);
                     Assert.That(screen.gameObject.activeSelf, Is.False);
                     screen.OnPointerClick(input); // A tap while hidden cannot leak into the next acknowledgement.

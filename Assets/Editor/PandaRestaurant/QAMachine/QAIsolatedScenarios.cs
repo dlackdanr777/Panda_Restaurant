@@ -390,9 +390,8 @@ namespace PandaRestaurant.Editor.QAMachine
 
         /// <summary>
         /// Same Resources and CSV columns as ItemManager.InitCsv and the established offline
-        /// catalog. The original helper invokes new GachaItemData (a ScriptableObject), which
-        /// emits a Unity constructor warning for every row. Only this QA-owned loader uses
-        /// CreateInstance and sets the exact constructor fields; no game/helper asset is edited.
+        /// catalog. Both production and QA-owned loaders use CreateInstance through the
+        /// GachaItemData factory, preserving the exact CSV fields without constructor warnings.
         /// </summary>
         private sealed class ResourceCatalog : IDisposable
         {

@@ -1,0 +1,6 @@
+[Fix] 가챠 등장 아이템 생성과 제인 타이핑·전체 UI 가독성 개선
+
+- Unity ScriptableObject를 CreateInstance 팩터리로 생성해 등장 아이템이 가짜 null로 숨는 문제를 수정
+- 완성 문장을 유지한 maxVisibleCharacters 타이핑과 UI 다국어 라벨 116개, 번역 84개를 적용
+- 694개 UI 감사 항목과 64개 제인 튜토리얼 호출 경로를 정적 검증하고 Editor/런타임 빌드 오류 0개를 확인
+- 실제 Play/PNG 검수는 열린 Editor의 계정·Play 상태와 안전 리로드 제한으로 미실행

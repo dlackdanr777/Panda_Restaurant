@@ -45,7 +45,7 @@ public sealed class GachaCollectionPreviewCatalog : IDisposable
                 // Recipe rows have an empty upgrade type and max level in the same production CSV.
                 // Keep them in the item catalog with the production loader's None / level-one defaults.
                 if (!Enum.TryParse(cells[8].Trim(), true, out UpgradeType upgradeType)) upgradeType = UpgradeType.None;
-                var item = new GachaItemData(id, cells[1], cells[2], Integer(cells[4]), Integer(cells[5]),
+                var item = GachaItemData.Create(id, cells[1], cells[2], Integer(cells[4]), Integer(cells[5]),
                     Integer(cells[6]), upgradeType, Decimal(cells[9]), Decimal(cells[10]),
                     Math.Max(1, Integer(cells[11])), sprite);
                 item.hideFlags = HideFlags.HideAndDontSave;

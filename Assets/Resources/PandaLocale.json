@@ -1,0 +1,346 @@
+{
+  "languages": [
+    {
+      "code": "en",
+      "fontResource": "",
+      "entries": [
+        {
+          "key": "go",
+          "text": "Go"
+        },
+        {
+          "key": "done",
+          "text": "Done"
+        },
+        {
+          "key": "claim",
+          "text": "Get"
+        },
+        {
+          "key": "read",
+          "text": "Read"
+        },
+        {
+          "key": "report",
+          "text": "Report"
+        },
+        {
+          "key": "trade",
+          "text": "Trade"
+        },
+        {
+          "key": "play",
+          "text": "Play"
+        },
+        {
+          "key": "ok",
+          "text": "OK"
+        },
+        {
+          "key": "popup.title",
+          "text": "Pop-up Shop"
+        },
+        {
+          "key": "pause",
+          "text": "Pause"
+        },
+        {
+          "key": "clearCounter",
+          "text": "Clear"
+        },
+        {
+          "key": "pack",
+          "text": "Pack"
+        },
+        {
+          "key": "shopClosed",
+          "text": "Closed"
+        },
+        {
+          "key": "resume",
+          "text": "Resume"
+        },
+        {
+          "key": "leave",
+          "text": "Give up"
+        },
+        {
+          "key": "openShop",
+          "text": "Open"
+        },
+        {
+          "key": "close",
+          "text": "Close"
+        },
+        {
+          "key": "score",
+          "text": "Pts"
+        },
+        {
+          "key": "timeLeft",
+          "text": "Time left"
+        },
+        {
+          "key": "no",
+          "text": "No"
+        },
+        {
+          "key": "setBonus",
+          "text": "Set bonus"
+        },
+        {
+          "key": "sellPrice",
+          "text": "Price"
+        },
+        {
+          "key": "shortcut",
+          "text": "Go to"
+        },
+        {
+          "key": "settings.privacy",
+          "text": "Privacy"
+        },
+        {
+          "key": "upgrade",
+          "text": "Upgrade"
+        },
+        {
+          "key": "cookTime",
+          "text": "Time"
+        },
+        {
+          "key": "tutorial.feverIntro",
+          "text": "Beat the target to enter Fever.\nExtra wins earn bonus rewards."
+        },
+        {
+          "key": "owned",
+          "text": "Owned"
+        },
+        {
+          "key": "language.current",
+          "text": "EN (Beta)"
+        },
+        {
+          "key": "kitchen",
+          "text": "Kitchen"
+        },
+        {
+          "key": "tasks",
+          "text": "Tasks"
+        },
+        {
+          "key": "staff",
+          "text": "Staff"
+        },
+        {
+          "key": "skill",
+          "text": "Skill"
+        },
+        {
+          "key": "fever",
+          "text": "Fever"
+        },
+        {
+          "key": "inbox",
+          "text": "Inbox"
+        },
+        {
+          "key": "cooldown",
+          "text": "Cooldown"
+        },
+        {
+          "key": "rating",
+          "text": "Rating"
+        },
+        {
+          "key": "visits",
+          "text": "Visits"
+        },
+        {
+          "key": "claimAll",
+          "text": "Claim all"
+        },
+        {
+          "key": "challenges",
+          "text": "Goals"
+        },
+        {
+          "key": "tutorial.gauge",
+          "text": "Stir the pot to fill the gauge.\nKeep stirring until you reach the goal."
+        },
+        {
+          "key": "settings.language",
+          "text": "Language"
+        },
+        {
+          "key": "recipes",
+          "text": "Recipes"
+        },
+        {
+          "key": "tutorial.unlock",
+          "text": "Finish cooking to unlock a new recipe!"
+        },
+        {
+          "key": "shopRating",
+          "text": "Rating"
+        },
+        {
+          "key": "furniture",
+          "text": "Decor"
+        },
+        {
+          "key": "overview",
+          "text": "Overview"
+        },
+        {
+          "key": "settings.vibration",
+          "text": "Vibration"
+        },
+        {
+          "key": "income",
+          "text": "Income"
+        },
+        {
+          "key": "gems",
+          "text": "Gems"
+        },
+        {
+          "key": "unlock",
+          "text": "Unlock"
+        },
+        {
+          "key": "achievements",
+          "text": "Awards"
+        },
+        {
+          "key": "settings.sound",
+          "text": "Sound"
+        },
+        {
+          "key": "mainTask",
+          "text": "Main task"
+        },
+        {
+          "key": "furnitureList",
+          "text": "Placed decor"
+        },
+        {
+          "key": "settings.community",
+          "text": "Community"
+        },
+        {
+          "key": "tips",
+          "text": "Tips"
+        },
+        {
+          "key": "settings.copy",
+          "text": "Copy"
+        },
+        {
+          "key": "tutorial.stir",
+          "text": "Tap the paw repeatedly to stir the pot."
+        },
+        {
+          "key": "inventory",
+          "text": "Storage"
+        },
+        {
+          "key": "duration",
+          "text": "Duration"
+        },
+        {
+          "key": "store",
+          "text": "Shop"
+        },
+        {
+          "key": "settings.title",
+          "text": "Settings"
+        },
+        {
+          "key": "settings.music",
+          "text": "Music"
+        },
+        {
+          "key": "tutorial.order",
+          "text": "Check the recipe order, then tap\nthe ingredients on the right."
+        },
+        {
+          "key": "tutorial.bonus",
+          "text": "Tap more to earn bonus <color=#4FC3F7>gems</color>!"
+        },
+        {
+          "key": "settings.guest",
+          "text": "Guest"
+        },
+        {
+          "key": "attendance",
+          "text": "Check-in"
+        },
+        {
+          "key": "order",
+          "text": "Order"
+        },
+        {
+          "key": "revenue",
+          "text": "Revenue"
+        },
+        {
+          "key": "visitors",
+          "text": "Guests"
+        },
+        {
+          "key": "settings.account",
+          "text": "Account"
+        },
+        {
+          "key": "wardrobe",
+          "text": "Closet"
+        },
+        {
+          "key": "tutorial.rapid",
+          "text": "Tap the paw to stir as fast as you can."
+        },
+        {
+          "key": "daily",
+          "text": "Daily"
+        },
+        {
+          "key": "tutorial.recipe",
+          "text": "Check the ingredients and their order below."
+        },
+        {
+          "key": "tipRate",
+          "text": "Tips/min"
+        },
+        {
+          "key": "manage",
+          "text": "Manage"
+        },
+        {
+          "key": "stars",
+          "text": "Rating"
+        },
+        {
+          "key": "collection",
+          "text": "Album"
+        },
+        {
+          "key": "restaurant",
+          "text": "Dining"
+        },
+        {
+          "key": "weekly",
+          "text": "Weekly"
+        },
+        {
+          "key": "craft",
+          "text": "Cook"
+        },
+        {
+          "key": "clearMail",
+          "text": "Delete read"
+        }
+      ]
+    }
+  ]
+}

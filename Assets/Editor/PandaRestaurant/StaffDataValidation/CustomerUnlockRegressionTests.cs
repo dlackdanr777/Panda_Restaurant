@@ -173,7 +173,7 @@ public sealed class CustomerUnlockRegressionTests
         using (var flow = new Flow())
         {
             Initialize(flow);
-            var item = new GachaItemData("UNLOCK-ITEM", "Unlock item", "", 0, 0, 1, UpgradeType.UPGRADE01, 0, 0, 1, null);
+            var item = GachaItemData.Create("UNLOCK-ITEM", "Unlock item", "", 0, 0, 1, UpgradeType.UPGRADE01, 0, 0, 1, null);
             flow.Swap(typeof(ItemManager), "_instance", flow.Create<ItemManager>());
             flow.Swap(typeof(ItemManager), "_gachaItemDataDic", new Dictionary<string, GachaItemData> { [item.Id] = item });
             var eligible = Candidate(flow, "UNLOCK-ITEM-CUSTOMER", item: item.Id);

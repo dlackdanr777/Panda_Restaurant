@@ -48,8 +48,8 @@ public class UIStaffPreview : MonoBehaviour
     private const float UnownedActionButtonX = 70f;
     private const float OwnedActionSpacing = 130f;
     private const float UnownedInfoFontSize = 20f;
-    private const float UnownedDescriptionFontSize = 42f;
-    private const float OwnedDescriptionFontSize = 35f;
+    private const float UnownedDescriptionFontSize = 30f;
+    private const float OwnedDescriptionFontSize = 30f;
     private const float UnownedGachaFontSize = 38f;
 
     public void Init(Action<ERestaurantFloorType, EquipStaffType, StaffData> onEquipButtonClicked, Action<ERestaurantFloorType, StaffData> onUsingButtonClicked, Action<StaffData> onUpgradeButtonClicked)
@@ -226,8 +226,8 @@ public class UIStaffPreview : MonoBehaviour
         SetAutoInfoFont(_staffEffectGroup.Text2, 17f, 22f);
         SetAutoInfoFont(_skillGroup.Text2, 17f, 22f);
         if (_skillTimeGroup != null)
-            SetAutoInfoFont(_skillTimeGroup.Text2, 15f, 35f);
-        SetAutoInfoFont(_coolTimeGroup.Text2, 15f, 35f);
+            SetAutoInfoFont(_skillTimeGroup.Text2, 15f, 26f);
+        SetAutoInfoFont(_coolTimeGroup.Text2, 15f, 26f);
 
         _descriptionText.enableAutoSizing = true;
         _descriptionText.fontSizeMin = 20f;
