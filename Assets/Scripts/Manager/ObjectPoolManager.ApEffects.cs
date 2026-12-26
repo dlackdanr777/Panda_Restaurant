@@ -178,7 +178,8 @@ public partial class ObjectPoolManager
     // from returning the same effect twice.
     internal static bool TryReturnApEffect(Component item, ApLeaseToken lease)
     {
-        if (apEffectsUncertain || item == null || !apOwnedEffects.TryGetValue(item, out var key)
+        ObjectPoolManager instance = _instance;
+        if (instance == null || apEffectsUncertain || item == null || !apOwnedEffects.TryGetValue(item, out var key)
             || !IsApLeaseCurrent(item, lease)) return false;
         try
         {
@@ -189,16 +190,17 @@ public partial class ObjectPoolManager
             if (item is UIParticleEffect ui)
             {
                 int i = (int)ui.Type;
-                if (key != ApUiEffectKey(ui.Type) || _uiCanvas == null || _uiEffectPool == null
-                    || i < 0 || i >= _uiEffectPool.Length || _uiEffectPool[i] == null || _uiEffectPool[i].Contains(ui))
+                if (key != ApUiEffectKey(ui.Type) || _uiCanvas == null || instance._uiEffectPool == null
+                    || i < 0 || i >= instance._uiEffectPool.Length || instance._uiEffectPool[i] == null
+                    || instance._uiEffectPool[i].Contains(ui))
                     throw new InvalidOperationException("AP UI effect queue or type is invalid.");
-                home = _uiCanvas.transform; enqueue = () => _uiEffectPool[i].Enqueue(ui);
+                home = _uiCanvas.transform; enqueue = () => instance._uiEffectPool[i].Enqueue(ui);
             }
             else if (item is SmokeParticle smoke)
             {
-                if (key != ApSmokeKey || _particleParent == null || _smokeParitclePool.Contains(smoke))
+                if (key != ApSmokeKey || instance._particleParent == null || instance._smokeParitclePool.Contains(smoke))
                     throw new InvalidOperationException("AP smoke queue is invalid.");
-                home = _particleParent.transform; enqueue = () => _smokeParitclePool.Enqueue(smoke);
+                home = instance._particleParent.transform; enqueue = () => instance._smokeParitclePool.Enqueue(smoke);
             }
             else if (item is TouchEffect touch)
             {
@@ -237,16 +239,21 @@ public partial class ObjectPoolManager
 
     private static bool TryDetachApEffectQueues(string owner)
     {
-        if (apEffectsUncertain || !ApOwnerIsIntact(owner) || !string.Equals(owner, apOwnershipOwner, StringComparison.Ordinal)) return false;
+        ObjectPoolManager instance = _instance;
+        if (instance == null || apEffectsUncertain || !ApOwnerIsIntact(owner)
+            || !string.Equals(owner, apOwnershipOwner, StringComparison.Ordinal)) return false;
         try
         {
             foreach (var item in apOwnedEffects.Keys)
                 if (item == null || !apCleanupEntries.TryGetValue(item.GetInstanceID(), out var entry)
                     || !ReferenceEquals(entry.Component, item)) return false;
-            if (_uiEffectPool != null)
-                for (int i = 0; i < _uiEffectPool.Length; i++)
-                    if (_uiEffectPool[i] != null) _uiEffectPool[i] = new Queue<UIParticleEffect>(_uiEffectPool[i].Where(x => x == null || !apOwnedEffects.ContainsKey(x)));
-            _smokeParitclePool = new Queue<SmokeParticle>(_smokeParitclePool.Where(x => x == null || !apOwnedEffects.ContainsKey(x)));
+            if (instance._uiEffectPool != null)
+                for (int i = 0; i < instance._uiEffectPool.Length; i++)
+                    if (instance._uiEffectPool[i] != null)
+                        instance._uiEffectPool[i] = new Queue<UIParticleEffect>(
+                            instance._uiEffectPool[i].Where(x => x == null || !apOwnedEffects.ContainsKey(x)));
+            instance._smokeParitclePool = new Queue<SmokeParticle>(
+                instance._smokeParitclePool.Where(x => x == null || !apOwnedEffects.ContainsKey(x)));
             _touchEffectPool = new Queue<TouchEffect>(_touchEffectPool.Where(x => x == null || !apOwnedEffects.ContainsKey(x)));
             return ApOwnerIsIntact(owner);
         }
