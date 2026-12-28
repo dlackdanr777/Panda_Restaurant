@@ -5,6 +5,11 @@ using UnityEngine.UI;
 
 public class UIChallenge : MobileUIView
 {
+    [Header("Panel motion")]
+    [SerializeField, Range(.78f, 1f)] private float _entryScale = .88f;
+    [SerializeField, Range(.78f, 1f)] private float _exitScale = .93f;
+    private int _panelVersion;
+
     private ChallengeManager _subscribedChallengeManager;
 
     [Header("Components")]
@@ -42,6 +47,9 @@ public class UIChallenge : MobileUIView
 
     public override void Init()
     {
+        PandaUiPolish.Press(_uiDailyButton);
+        PandaUiPolish.Press(_uiWeeklyButton);
+        PandaUiPolish.Press(_uiAllTimeButton);
         // UIChallenge 참조를 먼저 설정한 뒤 슬롯 생성
         _uiDaily.Init(this, ChallengeManager.Instance.GetDailyChallenge);
         _uiAllTime.Init(this, ChallengeManager.Instance.GetAllTimeChallenge);
@@ -67,6 +75,7 @@ public class UIChallenge : MobileUIView
 
     public override void Show()
     {
+        int version = ++_panelVersion;
         VisibleState = VisibleState.Appearing;
         gameObject.SetActive(true);
         _dontTouchArea.gameObject.SetActive(false);
@@ -78,11 +87,12 @@ public class UIChallenge : MobileUIView
         _uiWeekly.ResetScrollviewY();
         OnDailyButtonClicked();
         _canvasGroup.blocksRaycasts = false;
-        _animeUI.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
+        _animeUI.transform.localScale = Vector3.one * PandaUiPolish.PanelScale(_entryScale);
 
         TweenData tween = _animeUI.TweenScale(new Vector3(1, 1, 1), _showDuration, _showTweenMode);
         tween.OnComplete(() =>
         {
+            if (!this || version != _panelVersion || !gameObject.activeInHierarchy) return;
             VisibleState = VisibleState.Appeared;
             _canvasGroup.blocksRaycasts = true;
         });
@@ -91,14 +101,16 @@ public class UIChallenge : MobileUIView
 
     public override void Hide()
     {
+        int version = ++_panelVersion;
         VisibleState = VisibleState.Disappearing;
         _animeUI.SetActive(true);
         _canvasGroup.blocksRaycasts = false;
         _animeUI.transform.localScale = new Vector3(1f, 1f, 1f);
 
-        TweenData tween = _animeUI.TweenScale(new Vector3(0.3f, 0.3f, 0.3f), _hideDuration, _hideTweenMode);
+        TweenData tween = _animeUI.TweenScale(Vector3.one * PandaUiPolish.PanelScale(_exitScale), _hideDuration, _hideTweenMode);
         tween.OnComplete(() =>
         {
+            if (!this || version != _panelVersion || !gameObject.activeInHierarchy) return;
             VisibleState = VisibleState.Disappeared;
             gameObject.SetActive(false);
         });
@@ -310,4 +322,9 @@ public class UIChallenge : MobileUIView
     }
 
 
+
+    private void OnDisable()
+    {
+        ++_panelVersion;
+    }
 }

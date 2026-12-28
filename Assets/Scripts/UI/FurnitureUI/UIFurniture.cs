@@ -180,7 +180,10 @@ public class UIFurniture : MobileUIView
 #endif
         VisibleState = VisibleState.Appearing;
         if (!_entryPrepared)
+        {
+            UpdateFloorUI();
             SetFurnitureDataOptimized(FurnitureType.Table1);
+        }
         gameObject.SetActive(true);
         _canvasGroup.blocksRaycasts = false;
         _animeUI.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);

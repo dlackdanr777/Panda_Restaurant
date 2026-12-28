@@ -7,6 +7,8 @@ using UnityEngine.UI;
 
 public class UIPictorialBookGachaItemView : MonoBehaviour
 {
+    [SerializeField, Range(.24f, .65f)] private float _lockedVeilLimit = .37f;
+
     [Header("Components")]
     [SerializeField] private GameObject _blackImage;
     [SerializeField] private ParticleSystem _flashEffect;
@@ -36,6 +38,14 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
 
     public void Init()
     {
+        // Keep the mask and all ownership checks. Only tint the page veil.
+        if (_blackImage && _blackImage.TryGetComponent<Image>(out var veil) && veil != _itemImage)
+        {
+            Color color = veil.color;
+            color.a = Mathf.Min(color.a, Mathf.Clamp(_lockedVeilLimit, .24f, .65f));
+            veil.color = color;
+        }
+        PandaUiPolish.Label(_itemNameText, TextAlignmentOptions.Center, PandaUiPolish.Ink);
         _upgradeButton.AddListener(OnUpgradeButtonClicked);
     }
 
@@ -75,9 +85,8 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
         UpdateData();
 
         _itemImage.TweenStop();
-        _itemImage.transform.localScale = new Vector3(1f, 1f, 1f);
-        _itemImage.TweenScale(new Vector3(0.9f, 0.9f, 0.9f), 0.35f, Ease.OutBack);
-        _itemImage.TweenScale(Vector3.one, 0.15f, Ease.OutBack);
+        _itemImage.transform.localScale = Vector3.one * .9f;
+        _itemImage.TweenScale(Vector3.one, .23f, Ease.OutBack);
         _descriptionText.text = _data.Description;
     }
 

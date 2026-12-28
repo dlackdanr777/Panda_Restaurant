@@ -1448,6 +1448,28 @@ internal static class PerformanceVerification
         File.AppendAllText(Path.Combine(AlbumFolder, "capture.csv"), $"{id},{status},{Time.frameCount},{Screen.width},{Screen.height}\n");
     }
 
+    // Diagnostic pass on a stable frame. No label text, player data, paths or object names on disk.
+    private static void AuditPandaUi(string id, Component root)
+    {
+        string path = Path.Combine(AlbumFolder, "layout.csv");
+        bool writeHeader = !File.Exists(path);
+        using var csv = new StreamWriter(path, true);
+        if (writeHeader) csv.WriteLine("screen,index,pxHeight,lines,characters,overflow,truncated,auto,style,color,alignment");
+        int index = 0;
+        foreach (var text in root.GetComponentsInChildren<TMPro.TextMeshProUGUI>(false))
+        {
+            if (!text || !text.isActiveAndEnabled || !text.canvas || text.canvasRenderer.cull ||
+                text.canvasRenderer.GetInheritedAlpha() <= .01f || text.color.a <= .01f ||
+                text.textInfo.characterCount == 0) continue;
+            float px = text.fontSize * Mathf.Abs(text.rectTransform.lossyScale.y);
+            string size = text.canvas.renderMode == RenderMode.ScreenSpaceOverlay
+                ? px.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) : "";
+            csv.WriteLine($"{id},{index++},{size},{text.textInfo.lineCount},{text.textInfo.characterCount}," +
+                $"{text.isTextOverflowing},{text.isTextTruncated},{text.enableAutoSizing},{(int)text.fontStyle}," +
+                $"{ColorUtility.ToHtmlStringRGBA(text.color)},{(int)text.alignment}");
+        }
+    }
+
     private static IEnumerator SnapUi(string id, Component root, bool live = true)
     {
         CheckFence();
@@ -1469,6 +1491,7 @@ internal static class PerformanceVerification
             yield break;
         }
         if (Screen.width != _report.width || Screen.height != _report.height) throw new InvalidOperationException("Resolution changed");
+        if (live) AuditPandaUi(id, root);
         string path = Path.Combine(AlbumFolder, $"{id}_{Screen.width}x{Screen.height}__{Mode.Split('-').Last()}.png");
         if (File.Exists(path)) throw new IOException("Duplicate capture");
         ScreenCapture.CaptureScreenshot(path);
@@ -1483,9 +1506,55 @@ internal static class PerformanceVerification
         CheckFence();
         if (entry != null) DataBind.GetUnityActionValue("Show" + entry)();
         else _nav.Push(key);
-        yield return Wait(() => _nav.FirstView == view && view.VisibleState == VisibleState.Appeared &&
-            (!(view is UIRestaurantAdmin admin) || admin.IsReadyForDetail));
+        if (key == "UIChallenge" || key == "UIMainChallenge" || key == "UIManagement")
+        {
+            var panel = (GameObject)Field(view, "_animeUI");
+            var input = (CanvasGroup)Field(view, "_canvasGroup");
+            string file = Path.Combine(AlbumFolder, "motion.csv");
+            var samples = new System.Text.StringBuilder(2048);
+            if (!File.Exists(file)) samples.AppendLine("screen,frame,ms,scaleX,scaleY,blocksRaycasts,state");
+            double begin = Time.realtimeSinceStartupAsDouble;
+            void RecordPanel()
+            {
+                if (!view || !panel || !input) throw new InvalidOperationException("Missing panel " + key);
+                var scale = panel.transform.localScale;
+                samples.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
+                    "{0},{1},{2:F2},{3:F4},{4:F4},{5},{6}\n", key, Time.frameCount,
+                    (Time.realtimeSinceStartupAsDouble - begin) * 1000, scale.x, scale.y,
+                    input.blocksRaycasts, view.VisibleState);
+            }
+            try
+            {
+                RecordPanel();
+                yield return Wait(() =>
+                {
+                    RecordPanel();
+                    return _nav.FirstView == view && view.VisibleState == VisibleState.Appeared;
+                });
+                if (!input.blocksRaycasts || Mathf.Abs(panel.transform.localScale.x - 1f) > .002f ||
+                    Mathf.Abs(panel.transform.localScale.y - 1f) > .002f)
+                    _report.unavailable.Add(key + " final scale or raycast mismatch");
+            }
+            finally { File.AppendAllText(file, samples.ToString()); }
+        }
+        else
+        {
+            yield return Wait(() => _nav.FirstView == view && view.VisibleState == VisibleState.Appeared &&
+                (!(view is UIRestaurantAdmin admin) || admin.IsReadyForDetail));
+        }
         yield return SnapUi("P_" + key, view);
+        if (key == "UIFurniture" || key == "UIKitchen")
+        {
+            var floor = (ERestaurantFloorType)Field(view, "_currentFloorType");
+            var normal = (GameObject)Field(view, "_normalObject");
+            var vip = (GameObject)Field(view, "_vipObject");
+            bool normalFloor = floor == ERestaurantFloorType.Floor1;
+            if (!normal || !vip || normal.activeInHierarchy != normalFloor || vip.activeInHierarchy == normalFloor)
+            {
+                _report.unavailable.Add(key + " floor panel mismatch " + floor);
+                AlbumLog("P_" + key, "FLOOR_PANEL_MISMATCH");
+            }
+        }
         if (key == "UIGacha") WriteGachaCatalogDiagnostic(view);
         if (view is UIRestaurantAdmin shop)
         {
@@ -1731,7 +1800,7 @@ internal static class PerformanceVerification
             "레시피, 스킨 그리고 가게 스탯을\n강화하는 아이템을 얻을 수 있어요.",
             "도감을 통해서 새로운 손님의\n등장조건을 확인할 수 있습니다.",
             "음식을 눌러서\n주문을 받아보세요!",
-            "피버타임에는 모든 스텝의 움직임이\n두 배로 빨라져요!"
+            "피버타임에는 모든 직원이\n두 배로 빨리 움직여요!"
         };
         string phase = Mode.Substring(5);
         string output = Path.GetFullPath(Dir + _report.id);

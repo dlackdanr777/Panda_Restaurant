@@ -74,6 +74,7 @@ public partial class UIGacha
     {
         if (button == null) return;
         GachaButtonInputSound.Bind(button);
+        PandaUiPolish.Press(button);
         if (eleven && plainTemplate != null)
         {
             // The old bonus banner is baked into the multi-draw sprite. Reuse the plain wood button.
@@ -87,6 +88,16 @@ public partial class UIGacha
         if (label != null)
         {
             label.text = eleven ? "10+1회 뽑기" : "1회 뽑기";
+            // Costs belong to the existing diamond/ticket choice, never to this entry.
+            PandaUiPolish.Label(label, TextAlignmentOptions.Center, PandaUiPolish.Ink);
+            if (label.font && label.font.HasCharacter('›'))
+            {
+                string hint = label.text + "  ›";
+                var box = label.rectTransform.rect;
+                var size = label.GetPreferredValues(hint, Mathf.Infinity, Mathf.Infinity);
+                if (!label.enableAutoSizing && size.x + 6f <= box.width && size.y <= box.height)
+                    label.text = hint;
+            }
         }
         var money = button.transform.Find("Money Image");
         if (money != null) money.gameObject.SetActive(false);

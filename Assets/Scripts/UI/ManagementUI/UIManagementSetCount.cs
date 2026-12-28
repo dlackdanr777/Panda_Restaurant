@@ -9,6 +9,7 @@ public class UIManagementEquipSlot : MonoBehaviour
 
     public void SetData(string text, FoodType foodType)
     {
+        PandaUiPolish.Label(_nameText, TextAlignmentOptions.MidlineLeft, PandaUiPolish.Ink);
         _nameText.SetText(text);
         _foodType.SetFoodType(foodType);
     }

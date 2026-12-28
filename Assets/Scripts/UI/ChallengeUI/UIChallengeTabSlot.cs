@@ -7,6 +7,15 @@ using System;
 
 public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
 {
+    [Header("Progress")]
+    [SerializeField, Range(1f, 1.22f)] private float _readabilityGain = 1.14f;
+    [SerializeField] private Color _countInk = new Color32(62, 37, 20, 255);
+    private Vector2 _lastCountBox;
+    private TMP_FontAsset _lastCountFont;
+    private float _countBase;
+    private bool _highlighted;
+
+
     [Header("Components")]
     [SerializeField] private Button _shortCutButton;
     [SerializeField] private Button _doneButton;
@@ -40,6 +49,10 @@ public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
 
     public override void Init()
     {
+        PandaUiPolish.Press(_shortCutButton);
+        PandaUiPolish.Press(_doneButton);
+        _shortCutButton.onClick.RemoveListener(OnShortcutButtonClicked);
+        _doneButton.onClick.RemoveListener(OnDoneButtonClicked);
         _shortCutButton.onClick.AddListener(OnShortcutButtonClicked);
         _doneButton.onClick.AddListener(OnDoneButtonClicked);
 
@@ -52,6 +65,7 @@ public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
 
     public override void UpdateSlot(ChallengeData data)
     {
+        ClearHighlight();
         if (data == null)
         {
             _data = null;
@@ -65,7 +79,7 @@ public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
             BindFixedDisplay(data);
 
         _percentBar.fillAmount = ChallengeManager.Instance.GetChallengePercent(data);
-        _countText.SetText(ChallengeManager.Instance.GetChallengeCountStr(data));
+        ShowCount(data);
         if (UserInfo.GetIsClearChallenge(_data.Id))
             {
                 _clearButton.gameObject.SetActive(true);
@@ -155,8 +169,35 @@ public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
         if (_clearButton.gameObject.activeSelf || _doneButton.gameObject.activeSelf)
             return;
 
+        float before = _percentBar.fillAmount;
         _percentBar.fillAmount = ChallengeManager.Instance.GetChallengePercent(_data);
-        _countText.SetText(ChallengeManager.Instance.GetChallengeCountStr(_data));
+        ShowCount(_data);
+        if (_percentBar.fillAmount > before && isActiveAndEnabled && _percentBar.isActiveAndEnabled)
+        {
+            _highlighted = true;
+            _percentBar.CrossFadeColor(new Color(1f, .82f, .48f), 0f, true, false);
+            _percentBar.CrossFadeColor(Color.white, .21f, true, false);
+        }
+    }
+
+    private void ClearHighlight()
+    {
+        if (!_highlighted || !_percentBar) return;
+        _highlighted = false;
+        _percentBar.CrossFadeColor(Color.white, 0f, true, false);
+    }
+
+    private void ShowCount(ChallengeData data)
+    {
+        if (_countBase <= 0f) _countBase = _countText.fontSize;
+        PandaUiPolish.Label(_countText, TextAlignmentOptions.Center, _countInk);
+        string next = ChallengeManager.Instance.GetChallengeCountStr(data);
+        if (string.Equals(_countText.text, next, StringComparison.Ordinal) &&
+            _lastCountBox == _countText.rectTransform.rect.size && _lastCountFont == _countText.font) return;
+        _countText.SetText(next);
+        _lastCountBox = _countText.rectTransform.rect.size;
+        _lastCountFont = _countText.font;
+        PandaUiPolish.FitCount(_countText, _countBase, _readabilityGain);
     }
 
 

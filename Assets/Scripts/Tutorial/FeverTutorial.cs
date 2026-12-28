@@ -41,7 +41,7 @@ public class FeverTutorial : MonoBehaviour
         yield return YieldCache.WaitForSeconds(1f);
         yield return _descriptionNPC.ShowDescription4Text("피버 게이지가 전부 찼어요!");
         yield return _descriptionNPC.ShowDescription4Text("피버타임을 활용해보세요.");
-        yield return _descriptionNPC.ShowDescription4Text("피버타임에는 모든 스텝의 움직임이\n두 배로 빨라져요!");
+        yield return _descriptionNPC.ShowDescription4Text("피버타임에는 모든 직원이\n두 배로 빨리 움직여요!");
 
         yield return YieldCache.WaitForSeconds(0.02f);
         _tutorialNav.Pop("UITutorialDescription");

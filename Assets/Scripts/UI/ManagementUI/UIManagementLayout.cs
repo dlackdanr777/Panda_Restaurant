@@ -28,6 +28,8 @@ public class UIManagementLayout : MonoBehaviour
 
     public void Init()
     {
+        PandaUiPolish.Press(_leftButton);
+        PandaUiPolish.Press(_rightButton);
         _leftButton.onClick.AddListener(() => OnButtonClicked(-1));
         _rightButton.onClick.AddListener(() => OnButtonClicked(1));
 

@@ -1,0 +1,23 @@
+featureId,testId,runId,metric,value,unit,status,notes
+unity.panda.ui.r234,package.manifest,,manifestFiles,11,count,PASS,All paths and bytes matched
+unity.panda.ui.r234,patch.apply,,steps,11,count,PASS,Applied sequentially
+unity.panda.ui.r234,patch.apply,,targetPaths,25,count,PASS,All 25 report DONE
+unity.panda.ui.r234,patch.scope,,newFiles,4,count,PASS,Two scripts and two metas
+unity.panda.ui.r234,meta.guid,,collisions,0,count,PASS,New GUIDs absent from Assets
+unity.panda.ui.r234,static.compile,1564b10b1d864a32b5b7f4b39b59bad9,errors,0,count,PASS,Unity 6000 Android define compile
+unity.panda.ui.r234,static.compile,1564b10b1d864a32b5b7f4b39b59bad9,warnings,192,count,PASS,Existing warning baseline not reclassified
+unity.panda.ui.r234,static.compile,1564b10b1d864a32b5b7f4b39b59bad9,duration,20.08,second,PASS,Measured MSBuild elapsed
+unity.panda.ui.r234,album.static.plan,,pages,106,count,PASS,Serialization recipes only
+unity.panda.ui.r234,album.static.plan,,nodes,3724,count,PASS,Static serialization recipes
+unity.panda.ui.r234,album.static.plan,,duplicateIds,0,count,PASS,Stable IDs unique
+unity.panda.ui.r234,album.before,,png,0,count,BLOCKED,QA refusal
+unity.panda.ui.r234,album.after,,png,0,count,BLOCKED,No safe Play
+unity.panda.ui.r234,album.pack,,zip,0,count,BLOCKED,No PNG album and no pack
+unity.panda.ui.r234,ui-refresh,9355fdbc508645b8ae05b6fae70ff39a,passed,45,count,STALE,Old Library assembly
+unity.panda.ui.r234,ui-refresh,9355fdbc508645b8ae05b6fae70ff39a,failed,3,count,STALE,UIChallengeTab old callback
+unity.panda.ui.r234,ui-refresh,9355fdbc508645b8ae05b6fae70ff39a,skipped,0,count,STALE,Old Library assembly
+unity.panda.ui.r234,panda-ui-r4,,discovered,9,count,PASS,Fixture source and static compile
+unity.panda.ui.r234,panda-ui-r4,,executed,0,count,NOT_RUN,No safe current-assembly runner
+unity.panda.ui.r234,album.static.historical,,captured,95,count,HISTORICAL,Previous 95 of 106
+unity.panda.ui.r234,album.static.historical,,missing,11,count,HISTORICAL,Original ZIP unavailable for ID comparison
+unity.panda.ui.r234,album.static.current,,geometryCandidates,10,count,HEURISTIC,Not equivalent to 11 renderer outcomes

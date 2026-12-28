@@ -72,6 +72,9 @@ public class UIPictorialBook : MobileUIView
     {
         if (_initialized) return;
         using var sample = new BookSample("Book.Init");
+        PandaUiPolish.Press(_gachaItemButton);
+        PandaUiPolish.Press(_customerButton);
+        PandaUiPolish.Press(_statusButton);
         _initialized = true;
         _uiGachaItem.Init();
         _uiCustomer.Init();

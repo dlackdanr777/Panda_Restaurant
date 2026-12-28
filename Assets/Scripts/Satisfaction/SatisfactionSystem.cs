@@ -24,7 +24,11 @@ public class SatisfactionSystem : MonoBehaviour
         _uiSatisfaction.Init(this);
         for (int i = 0, cnt = (int)ERestaurantFloorType.Length; i < cnt; ++i)
         {
-            List<DropGarbageArea> garbageAreaList = _furnitureSystem.GetDropGarbageAreaList((ERestaurantFloorType)i);
+            var floor = (ERestaurantFloorType)i;
+            // Stage1's activity floor has no restaurant furniture. Keep missing dining-floor diagnostics.
+            if (floor == ERestaurantFloorType.Floor3 && !_furnitureSystem.HasFurnitureGroup(floor))
+                continue;
+            List<DropGarbageArea> garbageAreaList = _furnitureSystem.GetDropGarbageAreaList(floor);
             for (int j = 0, cnt2 = garbageAreaList.Count; j < cnt2; ++j)
             {
                 garbageAreaList[j].OnChangeGarbageCountHandler += OnChangeSatisfactionEvent;

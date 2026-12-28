@@ -20,6 +20,10 @@ public class UImanagementManagementGroup : UIManagementLayoutGroup
 
     public override void Init()
     {
+        PandaUiPolish.Label(_tipPerMinuteValue, TextAlignmentOptions.MidlineRight, PandaUiPolish.Ink);
+        PandaUiPolish.Label(_totalMoneyValue, TextAlignmentOptions.MidlineRight, PandaUiPolish.Ink);
+        PandaUiPolish.Label(_currentScoreValue, TextAlignmentOptions.MidlineRight, PandaUiPolish.Ink);
+        PandaUiPolish.Label(_totalCustomerValue, TextAlignmentOptions.MidlineRight, PandaUiPolish.Ink);
         _subscribedGameManager = GameManager.Instance;
         _subscribedGameManager.OnChangeTipPerMinuteHandler += OnChangeTipPerMinuteEvent;
         UserInfo.OnAddCustomerCountHandler += OnAddCustomerEvent;

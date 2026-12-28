@@ -5,6 +5,13 @@ using UnityEngine;
 
 public class UIMoney : MonoBehaviour
 {
+    [Header("Reward feedback")]
+    [SerializeField, Range(1f, 1.16f)] private float _arrivalScale = 1.075f;
+    [SerializeField, Range(.08f, .4f)] private float _arrivalInterval = .16f;
+    [SerializeField] private Color _gainTint = new Color32(255, 193, 90, 255);
+    private bool _tinted;
+    private int _pulseVersion;
+
     [Header("Components")]
     [SerializeField] private RectTransform _uiMoney;
     [SerializeField] private TextMeshProUGUI _moneyText;
@@ -45,6 +52,9 @@ public class UIMoney : MonoBehaviour
 
     private void OnDisable()
     {
+        ++_pulseVersion;
+        if (_tinted && _moneyText) _moneyText.CrossFadeColor(Color.white, 0f, true, false);
+        _tinted = false;
         _moneyAnimeRoutine = null;
         if (_uiMoney != null && _tmpScale != Vector3.zero)
         {
@@ -90,16 +100,23 @@ public class UIMoney : MonoBehaviour
     {
         if (!isActiveAndEnabled || _uiMoney == null || _tmpScale == Vector3.zero) return;
         double now = Time.unscaledTimeAsDouble;
-        if (gain && !CurrencyArrival.Ready(now, _lastArrival, .12)) return;
+        if (gain && !CurrencyArrival.Ready(now, _lastArrival, Mathf.Clamp(_arrivalInterval, .08f, .4f))) return;
         if (gain) _lastArrival = now;
+        if (_moneyText && _moneyText.isActiveAndEnabled && (gain || _tinted))
+        {
+            _moneyText.CrossFadeColor(gain ? _gainTint : Color.white, 0f, true, false);
+            if (gain) _moneyText.CrossFadeColor(Color.white, .22f, true, false);
+            _tinted = gain;
+        }
         _uiMoney.TweenStop();
         _uiMoney.localScale = _tmpScale;
         if (gain && _animeEffect != null) _animeEffect.Emit(4);
-        float peak = gain ? 1.105f : .956f;
-        _uiMoney.TweenScale(_tmpScale * peak, .065f, Ease.InQuad).OnComplete(() =>
+        int version = ++_pulseVersion;
+        float peak = gain ? Mathf.Clamp(_arrivalScale, 1f, 1.16f) : .975f;
+        _uiMoney.TweenScale(_tmpScale * peak, .08f, Ease.OutQuint).OnComplete(() =>
         {
-            if (this != null && isActiveAndEnabled && _uiMoney != null)
-                _uiMoney.TweenScale(_tmpScale, .155f, Ease.OutBack);
+            if (this != null && version == _pulseVersion && isActiveAndEnabled && _uiMoney != null)
+                _uiMoney.TweenScale(_tmpScale, .18f, Ease.OutBack);
         });
     }
 

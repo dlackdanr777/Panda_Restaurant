@@ -5,6 +5,13 @@ using UnityEngine;
 
 public class UIDia : MonoBehaviour
 {
+    [Header("Reward feedback")]
+    [SerializeField, Range(1f, 1.16f)] private float _arrivalScale = 1.095f;
+    [SerializeField, Range(.08f, .4f)] private float _arrivalInterval = .16f;
+    [SerializeField] private Color _gainTint = new Color32(120, 209, 255, 255);
+    private bool _tinted;
+    private int _pulseVersion;
+
     [Header("Components")]
     [SerializeField] private RectTransform _uiDia;
     [SerializeField] private TextMeshProUGUI _diaText;
@@ -45,6 +52,9 @@ public class UIDia : MonoBehaviour
 
     private void OnDisable()
     {
+        ++_pulseVersion;
+        if (_tinted && _diaText) _diaText.CrossFadeColor(Color.white, 0f, true, false);
+        _tinted = false;
         _moneyAnimeRoutine = null;
         if (_uiDia != null && _tmpScale != Vector3.zero)
         {
@@ -82,16 +92,23 @@ public class UIDia : MonoBehaviour
     {
         if (!isActiveAndEnabled || _uiDia == null || _tmpScale == Vector3.zero) return;
         double now = Time.unscaledTimeAsDouble;
-        if (gain && !CurrencyArrival.Ready(now, _lastArrival, .12)) return;
+        if (gain && !CurrencyArrival.Ready(now, _lastArrival, Mathf.Clamp(_arrivalInterval, .08f, .4f))) return;
         if (gain) _lastArrival = now;
+        if (_diaText && _diaText.isActiveAndEnabled && (gain || _tinted))
+        {
+            _diaText.CrossFadeColor(gain ? _gainTint : Color.white, 0f, true, false);
+            if (gain) _diaText.CrossFadeColor(Color.white, .22f, true, false);
+            _tinted = gain;
+        }
         _uiDia.TweenStop();
         _uiDia.localScale = _tmpScale;
         if (gain && _animeEffect != null) _animeEffect.Emit(5);
-        float peak = gain ? 1.135f : .956f;
-        _uiDia.TweenScale(_tmpScale * peak, .065f, Ease.InQuad).OnComplete(() =>
+        int version = ++_pulseVersion;
+        float peak = gain ? Mathf.Clamp(_arrivalScale, 1f, 1.16f) : .975f;
+        _uiDia.TweenScale(_tmpScale * peak, .08f, Ease.OutQuint).OnComplete(() =>
         {
-            if (this != null && isActiveAndEnabled && _uiDia != null)
-                _uiDia.TweenScale(_tmpScale, .155f, Ease.OutBack);
+            if (this != null && version == _pulseVersion && isActiveAndEnabled && _uiDia != null)
+                _uiDia.TweenScale(_tmpScale, .18f, Ease.OutBack);
         });
     }
 
