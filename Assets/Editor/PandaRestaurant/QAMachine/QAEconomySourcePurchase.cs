@@ -93,18 +93,8 @@ namespace PandaRestaurant.Editor.QAMachine
                     Need(r, file + ".meta", "spriteMode: 1", "TextureImporter single Sprite");
                     Need(r, file + ".meta", "textureType: 8", "TextureImporter Sprite");
                 }
-                Need(r, UI, "if (!UnlockConditionManager.GetConditionEnabled(data.UnlockData))", "ComputeSlotState");
-                Need(r, UI, "if (!UserInfo.IsScoreValid(data))", "ComputeSlotState/BuyFurniture");
-                Need(r, UI, "return FurnitureDataManager.Instance.GetFurnitureDataList().Contains(data);", "PurchaseRegistered ordinary dependency");
-                Need(r, UI, "|| !PurchaseRegistered(data)) return;", "BuyFurniture registered guard");
-                Need(r, UI, "return UserInfo.IsGiveFurniture(stage, data.Id);", "PurchaseOwned ordinary dependency");
-                Need(r, UI, "if (PurchaseOwned(stage, data))", "BuyFurniture owned guard");
-                Need(r, UI, "if (!PurchaseScoreValid(data))", "BuyFurniture score guard");
-                Need(r, UI, "return UserInfo.IsScoreValid(data);", "PurchaseScoreValid ordinary dependency");
-                Need(r, UI, "data.MoneyType == MoneyType.Gold && !PurchaseGoldValid(data)", "BuyFurniture Gold guard");
-                Need(r, UI, "return UserInfo.IsMoneyValid(data);", "PurchaseGoldValid ordinary dependency");
-                Need(r, UI, "UserInfo.AddMoney(-data.BuyPrice);", "BuyFurniture");
-                Need(r, UI, "UserInfo.GiveFurniture(stage, data);", "BuyFurniture");
+                QAEconomySourceContracts.RequireFurniturePurchase(r.Text(UI), r.Text("Assets/Scripts/UserData/UserInfo.cs"),
+                    r.Text("Assets/Scripts/AutoPlay/AP01PlayerGoldLedger.cs"));
                 Need(r, "Assets/Scripts/UserData/StageInfo.cs", "if (_giveFurnitureList.Contains(data.Id))", "GiveFurniture");
                 Need(r, "Assets/Scripts/UserData/UserInfo.cs", "return IsScoreValid(data, Score);", "IsScoreValid ordinary wrapper");
                 Need(r, "Assets/Scripts/UserData/UserInfo.cs", "if (currentScore < data.BuyScore)", "IsScoreValid shared explicit-state comparison");
@@ -120,7 +110,7 @@ namespace PandaRestaurant.Editor.QAMachine
                 c.Facts.Add(Fact("target-buy-conditions", "SourceFact", "Condition", null,
                     "표시: 미보유, None 해금, 평점, 잔액. 구매: catalog 등록, 미보유, 평점, 잔액 검증 후 Gold 차감과 소유 추가. 재구매 불가. 별도 추가 해금 종류는 없음.",
                     "선택 Stage1 정상 상점; 실제 UI/결제 호출 안 함", r.Evidence(UI, "private SlotState ComputeSlotState(FurnitureData data)", "ComputeSlotState"),
-                    r.Evidence(UI, "private void BuyFurniture(FurnitureData data)", "BuyFurniture"),
+                    r.Evidence(UI, "private void BuyFurniture(", "BuyFurniture"),
                     r.Evidence("Assets/Scripts/UserData/UserInfo.cs", "if (currentScore < data.BuyScore)", "IsScoreValid shared explicit-state comparison")));
                 c.Facts.Add(Fact("target-default-slot-distinction", "SourceFact", "ItemId", null,
                     "기본 Table1 표시/영업 슬롯은 TABLE01_01 제품 소유를 의미하지 않는다. 현재 후보의 빈 소유 목록을 구매 전 조건에 사용한다.",

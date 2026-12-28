@@ -20,18 +20,21 @@ namespace PandaRestaurant.Editor.QAMachine
         [SerializeField] private int qaEndGoldAmount = 100, qaMaximumSeconds = 600;
         [SerializeField] private string qaEndPurchaseId = "TABLE01_02";
         [SerializeField] private bool qaSkipIntro = true, qaSkipFirstTutorial = true, qaSoundEnabled;
+        [SerializeField] private int qaExecutionPurpose;
+        [SerializeField] private bool qaUiObservationEnabled = true;
         [SerializeField] private string qaRandomSettingsSeed = "";
         [SerializeField] private string qaCurrentRequestId, qaCurrentRunId, qaBoundSettingsJson;
         [SerializeField] private string qaCurrentOverviewMetadata, qaPreviousOverviewMetadata;
         [SerializeField] private bool qaCurrentOverviewIsBatch, qaPreviousOverviewIsBatch, qaBoundIsBatch;
         [SerializeField] private string qaAnalysisAttemptedRequest, qaCurrentReportError, qaSimpleNotice;
         [SerializeField] private string qaCompletedVisibleStatus;
-        [SerializeField] private bool qaUserStopRequested;
+        [SerializeField] private bool qaUserStopRequested, qaCancelledBeforePlayer;
         private double qaNextProgressRead, qaNextBuildCapabilityCheck;
         private string qaCapabilityBuild;
         private bool qaCapabilityAvailable;
         private JObject qaLiveProgress;
         private bool qaPlayerFinishObserved;
+        private string qaCancellationCheckedRequest;
         [SerializeField] private bool qaReportGenerationActive;
         private readonly List<KeyValuePair<string, string>> qaPurchaseOptions = new List<KeyValuePair<string, string>>();
 
@@ -120,6 +123,8 @@ namespace PandaRestaurant.Editor.QAMachine
                 qaNextBuildCapabilityCheck = EditorApplication.timeSinceStartup + 3;
             }
             if (!qaCapabilityAvailable) return "선택한 구빌드는 현재 종료 조건·인트로 설정을 지원하지 않습니다. 현재 원본으로 QA Player를 준비하세요.";
+            string inputState = AP01QaGameInputs.Status(ProjectRoot, SelectedSimpleBuild, out string inputLabel);
+            if (inputState != "CURRENT") return inputLabel + " · 자세히 보기에서 ‘현재 원본으로 QA Player 준비’를 사용하세요.";
             if (!AP01QaPlayerLaunchController.DevelopmentValidationEnvironmentReady)
                 return "현재 프로젝트의 QA 실행 조건을 확인할 수 없습니다. 자세히 보기의 실행 상태를 확인하세요.";
             if (!AP01QaPlayerLaunchController.ValidateTerminationConditions(SimpleTerminationConditions(), out string reason)) return reason;
@@ -138,6 +143,8 @@ namespace PandaRestaurant.Editor.QAMachine
             if (!AP01QaPlayerLaunchController.PsychologyOptionsValid(QaPlayerPolicyIds[qaPlayerPolicy], qaPsychologyOn ? "on" : "off",
                 PsychologyScenarios[Mathf.Clamp(qaPsychologyScenario, 0, 2)], PsychologyRiskModes[Mathf.Clamp(qaPsychologyRiskMode, 0, 1)]))
                 return "지원하는 심리 설정 조합을 선택하세요.";
+            if (qaExecutionPurpose != 0 && (qaLoadSlot != 0 || qaSaveSlot != 0 || qaPsychologyOn)) return "UI 집중점검·통제 진단은 새 임시 계정·저장 안 함·심리 OFF로 사용하세요.";
+            if (qaExecutionPurpose == 2 && !qaUiObservationEnabled) return "통제 문자·UI 진단은 문자·UI 관측을 켜고 사용하세요.";
             return null;
         }
 
@@ -146,6 +153,7 @@ namespace PandaRestaurant.Editor.QAMachine
             EditorGUILayout.Space(3);
             EditorGUILayout.LabelField("가상 플레이어 자동 플레이", EditorStyles.boldLabel);
             EditorGUILayout.LabelField(SimpleVisibleStatus(), wrapLabel);
+            if (SelectedSimpleBuild != null) { AP01QaGameInputs.Status(ProjectRoot, SelectedSimpleBuild, out string inputs); EditorGUILayout.LabelField(inputs, wrapLabel); }
             string blocker = SimpleStartBlocker();
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -160,7 +168,7 @@ namespace PandaRestaurant.Editor.QAMachine
             }
             if (blocker != null && (!AP01QaPlayerLaunchController.Busy || !CurrentSimpleRequestMatches))
                 EditorGUILayout.HelpBox(blocker, MessageType.Warning);
-            bool retryUnboundCompletedRecord = CanonicalSimpleId(qaCurrentRequestId) && !string.IsNullOrEmpty(qaBoundSettingsJson) &&
+            bool retryUnboundCompletedRecord = !qaCancelledBeforePlayer && CanonicalSimpleId(qaCurrentRequestId) && !string.IsNullOrEmpty(qaBoundSettingsJson) &&
                 !CurrentSimpleRequestMatches && string.IsNullOrEmpty(qaCurrentOverviewMetadata) && !AP01QaPlayerLaunchController.Busy;
             if (!string.IsNullOrEmpty(qaCurrentReportError) || retryUnboundCompletedRecord)
             {
@@ -269,6 +277,9 @@ namespace PandaRestaurant.Editor.QAMachine
                             qaPlayerBuilds.Select(id => id.Substring(0, 8) + "…" + id.Substring(id.Length - 4)).ToArray());
                     EditorGUILayout.LabelField("전체 빌드 ID", SelectedSimpleBuild ?? "준비 필요", wrapLabel);
                     DrawSimpleBuildButton();
+                    qaExecutionPurpose = EditorGUILayout.Popup("이번 실행 목적", qaExecutionPurpose, new[] { "일반 성향 플레이", "UI 집중점검", "통제 문자·UI 진단" });
+                    qaUiObservationEnabled = EditorGUILayout.Toggle("문자·UI 관측", qaUiObservationEnabled);
+                    EditorGUILayout.LabelField("일반 플레이는 보이는 화면만 관찰합니다. UI 집중점검의 화면 방문은 성향의 자발적 선택과 분리합니다.", wrapLabel);
                     qaPlayerSeed = EditorGUILayout.IntField("게임 시드", qaPlayerSeed);
                     qaRunCountIndex = EditorGUILayout.IntSlider("순차 실행 횟수", qaRunCountIndex + 1, 1, 10) - 1;
                     qaSeedMode = EditorGUILayout.Popup("반복 시드", qaSeedMode, new[] { "매번 같은 시드", "회차마다 1 증가" });
@@ -315,7 +326,7 @@ namespace PandaRestaurant.Editor.QAMachine
             if (qaEndCustomers) conditions.Add("손님 " + qaEndCustomerCount + "명 응대·정산 완료");
             if (qaEndGold) conditions.Add((qaEndGoldBasis == 0 ? "성장 영업 수입 " : "보유 잔액 ") + qaEndGoldAmount.ToString("N0") + "G");
             string persona = QaPlayerPolicyLabels[Mathf.Clamp(qaPlayerPolicy, 0, QaPlayerPolicyLabels.Length - 1)];
-            return persona + " · " + (qaLoadSlot == 0 ? "새 임시 계정" : "슬롯 " + qaLoadSlot + " 불러오기") + " · " + (qaRunCountIndex + 1) + "회\n" +
+            return (qaExecutionPurpose == 1 ? "UI 집중점검" : qaExecutionPurpose == 2 ? "통제 문자·UI 진단" : "일반 성향 플레이") + " · 문자·UI 관측 " + (qaUiObservationEnabled ? "ON" : "OFF") + "\n" + persona + " · " + (qaLoadSlot == 0 ? "새 임시 계정" : "슬롯 " + qaLoadSlot + " 불러오기") + " · " + (qaRunCountIndex + 1) + "회\n" +
                 (conditions.Count == 0 ? "종료 조건을 하나 이상 선택하세요." : string.Join(" 또는 ", conditions) + " 충족 시 종료") + "\n" +
                 "최대 " + (qaEndTime ? qaEndSeconds : qaMaximumSeconds) + "초 / 회 · " + (qaSkipIntro ? "인트로 건너뜀" : "인트로 보기") +
                 " · " + (qaSkipFirstTutorial ? "첫 튜토리얼 건너뜀" : "첫 튜토리얼 자연 진행") +
@@ -356,13 +367,17 @@ namespace PandaRestaurant.Editor.QAMachine
         {
             string blocker = SimpleStartBlocker();
             if (blocker != null) { qaSimpleNotice = blocker; return; }
+            try { blocker = AP01QaGameInputs.ValidateCurrent(ProjectRoot, SelectedSimpleBuild); }
+            catch (Exception error) { blocker = "일치 여부 확인 불가 · " + error.Message; }
+            if (blocker != null) { qaSimpleNotice = blocker; return; }
             if (AP01QaPlayerLaunchController.DevelopmentValidationEnvironmentReady)
                 AP01QaPlayerLaunchController.DevelopmentValidationRequested = true;
             if (!AP01QaPlayerLaunchController.StartConfigured(SelectedSimpleBuild, qaPlayerSeed, "TABLE01_02", QaPlayerPolicyIds[qaPlayerPolicy],
                 qaLoadSlot, qaSaveSlot, qaSkipFirstTutorial ? "skip" : "observe-complete", qaRunCountIndex + 1,
                 qaSeedMode == 0 ? "fixed" : "increment", qaPsychologyOn ? "on" : "off",
                 PsychologyScenarios[Mathf.Clamp(qaPsychologyScenario, 0, 2)], PsychologyRiskModes[Mathf.Clamp(qaPsychologyRiskMode, 0, 1)],
-                SimpleTerminationConditions(), qaSoundEnabled, qaRandomSettingsSeed, out string reason, qaSkipIntro))
+                SimpleTerminationConditions(), qaSoundEnabled, qaRandomSettingsSeed, out string reason, qaSkipIntro,
+                qaExecutionPurpose == 1 ? "UI_FOCUS" : qaExecutionPurpose == 2 ? "DIAGNOSTIC" : "NORMAL_PLAY", qaUiObservationEnabled, qaExecutionPurpose == 2))
             {
                 // A published request can fail while creating its owned worker.
                 // Keep that request's failure separate from the preceding report.
@@ -385,7 +400,7 @@ namespace PandaRestaurant.Editor.QAMachine
                 if (!string.IsNullOrEmpty(qaCurrentOverviewMetadata))
                 { qaPreviousOverviewMetadata = qaCurrentOverviewMetadata; qaPreviousOverviewIsBatch = qaCurrentOverviewIsBatch; }
                 qaCurrentOverviewMetadata = qaCurrentRunId = qaAnalysisAttemptedRequest = qaCurrentReportError = qaCompletedVisibleStatus = null;
-                qaLiveProgress = null; qaUserStopRequested = qaPlayerFinishObserved = qaReportGenerationActive = false;
+                qaLiveProgress = null; qaUserStopRequested = qaPlayerFinishObserved = qaReportGenerationActive = qaCancelledBeforePlayer = false;
             }
             qaCurrentRequestId = id; qaBoundSettingsJson = request.ToString(Newtonsoft.Json.Formatting.None);
             qaBoundIsBatch = ((int?)request["runCount"] ?? 1) > 1;
@@ -395,12 +410,38 @@ namespace PandaRestaurant.Editor.QAMachine
             qaCurrentRequestId == AP01QaPlayerLaunchController.CurrentSharedRequestId;
         private static bool CanonicalSimpleId(string id) => Guid.TryParseExact(id, "N", out Guid value) && value != Guid.Empty && value.ToString("N") == id;
 
+        private bool ReadSimpleCancellationBeforePlayer()
+        {
+            // Display only an already released, current owned request. Never
+            // create a fictional run result for a Player that was not launched.
+            if (!qaUserStopRequested || !CurrentSimpleRequestMatches || AP01QaPlayerLaunchController.Busy || qaBoundIsBatch) return false;
+            try
+            {
+                var request = AP01QaPlayerLaunchController.CurrentSharedRequestForDisplay;
+                if (!AP01SharedUiReservation.MatchesCurrentRequest(request, qaCurrentRequestId) ||
+                    !JToken.DeepEquals(request, JObject.Parse(qaBoundSettingsJson))) return false;
+                string folder = Path.Combine(ProjectRoot, "QARuns", "evidence", "sequential-" + qaCurrentRequestId);
+                string summaryFile = Path.Combine(folder, "batch-summary.json"), receiptFile = Path.Combine(folder, "batch-release.json");
+                AP01QaProjectPaths.NoReparse(summaryFile); AP01QaProjectPaths.NoReparse(receiptFile);
+                if (new FileInfo(summaryFile).Length > 65536 || new FileInfo(receiptFile).Length > 65536) return false;
+                byte[] bytes = File.ReadAllBytes(summaryFile);
+                var summary = JObject.Parse(Encoding.UTF8.GetString(bytes));
+                var receipt = JObject.Parse(File.ReadAllText(receiptFile, Encoding.UTF8));
+                return (string)summary["status"] == "STOPPED_AFTER_CURRENT" && (int?)summary["requestedRuns"] == 1 &&
+                    (int?)summary["recordedRuns"] == 0 && summary["runs"] is JArray runs && runs.Count == 0 &&
+                    AP01SharedUiReservation.ReleasedReceiptMatches(summary, receipt, qaCurrentRequestId, AP01QaGameInputs.Hash(bytes));
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is Newtonsoft.Json.JsonException || error is ArgumentException)
+            { return false; }
+        }
+
         private string SimpleBoundSummary()
         {
             try
             {
                 var request = JObject.Parse(qaBoundSettingsJson);
                 return OfflinePolicy(request["policyId"]) + " · " + ((int?)request["runCount"] ?? 1) + "회 · 시작 시드 " + request["seed"] +
+                    " · 실행 목적 " + ((string)request["executionPurpose"] == "UI_FOCUS" ? "UI 집중점검" : (string)request["executionPurpose"] == "DIAGNOSTIC" ? "통제 진단" : request["executionPurpose"] == null ? "미수집" : "일반 성향 플레이") +
                     " · " + (request["skipIntro"]?.Type != JTokenType.Boolean ? "인트로 설정 미수집(이전 요청)" : (bool)request["skipIntro"] ? "인트로 건너뜀" : "인트로 보기") +
                     " · " + ((string)request["tutorialMode"] == "skip" ? "튜토리얼 건너뜀" : "튜토리얼 자연 진행") +
                     "\n현재 입력을 바꿔도 이 실행에는 반영되지 않습니다.";
@@ -421,6 +462,7 @@ namespace PandaRestaurant.Editor.QAMachine
 
         private string SimpleVisibleStatus()
         {
+            if (qaCancelledBeforePlayer) return "실행 전 취소 완료 · Player를 시작하지 않았습니다";
             if (!string.IsNullOrEmpty(qaCurrentReportError)) return "보고서 생성 실패 · 실행 기록 보존";
             if (AP01QaOfflineAnalysisLauncher.Busy && qaAnalysisAttemptedRequest == qaCurrentRequestId) return "보고서 만드는 중";
             if (CurrentSimpleRequestMatches && AP01QaPlayerLaunchController.Busy)
@@ -460,6 +502,19 @@ namespace PandaRestaurant.Editor.QAMachine
         private void UpdateSimpleAutoPlay()
         {
             if (!CurrentSimpleRequestMatches) return;
+            if (qaCancelledBeforePlayer) return;
+            if (!AP01QaPlayerLaunchController.Busy && qaUserStopRequested && qaCancellationCheckedRequest != qaCurrentRequestId)
+            {
+                qaCancellationCheckedRequest = qaCurrentRequestId;
+                if (ReadSimpleCancellationBeforePlayer())
+                {
+                    qaCancelledBeforePlayer = true; qaCurrentReportError = null; qaReportGenerationActive = false;
+                    qaCurrentRunId = null; qaLiveProgress = null;
+                    qaAnalysisAttemptedRequest = qaCurrentRequestId;
+                    qaSimpleNotice = "Player 생성 전 중지를 접수해 취소했습니다. 실행 회차는 0개이며 요청·취소·점유 해제 기록은 보존했습니다. 새 설정으로 다시 시작할 수 있습니다.";
+                    return;
+                }
+            }
             string run = AP01QaPlayerLaunchController.CurrentSharedRunIdForDisplay;
             if (CanonicalSimpleId(run) && run != qaCurrentRunId) { qaCurrentRunId = run; qaLiveProgress = null; qaPlayerFinishObserved = false; }
             if (CanonicalSimpleId(qaCurrentRunId) && EditorApplication.timeSinceStartup >= qaNextProgressRead)

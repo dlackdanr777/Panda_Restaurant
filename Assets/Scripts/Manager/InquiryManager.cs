@@ -130,12 +130,18 @@ public class InquiryManager : MonoBehaviour
     {
         get
         {
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            // Online inquiries are unsupported in the isolated QA Player.
+            // Do not read an SDK account identifier or invent a login here.
+            return null;
+#else
 #if UNITY_EDITOR
             if (_editorAccount != null) return _editorAccount();
 #endif
             var backend = BackendManager.ExistingInstance;
             return backend != null && backend.IsLogin && !BackendManager.IsSessionExpired
                 ? Backend.UserInDate : null;
+#endif
         }
     }
 

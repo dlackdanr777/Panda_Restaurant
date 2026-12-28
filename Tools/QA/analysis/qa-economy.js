@@ -84,22 +84,38 @@ function compareRuns(a,b) {
   if (a?.tool!=='qa-offline-analysis-v1' || b?.tool!=='qa-offline-analysis-v1' || !a.growthEconomy || !b.growthEconomy || !a.inputs || !b.inputs || !a.execution || !b.execution)
     throw Error('Both input files must be analyzed growth summaries.');
   if (a.runId===b.runId) throw Error('Choose different runs.');
-  const conditions=['policyId','policyVersion','seed','profile','targetId','requestedSeconds'].map(key=>({key,
+  const conditions=['policyId','policyVersion','seed','profile','targetId','requestedSeconds','tutorialMode','skipIntro','psychologyMode','psychologyScenario','psychologyRiskMode','psychologyConfigSha256'].map(key=>({key,
     first:a.inputs[key]??null,second:b.inputs[key]??null,status:a.inputs[key]==null||b.inputs[key]==null?'UNKNOWN':a.inputs[key]===b.inputs[key]?'MATCH':'DIFFERENT'}));
+  const context=(key,first,second)=>conditions.push({key,first:first??null,second:second??null,
+    status:first==null||second==null?'UNKNOWN':JSON.stringify(first)===JSON.stringify(second)?'MATCH':'DIFFERENT'});
+  context('catalogSha256',a.inputEvidence?.catalogSha256,b.inputEvidence?.catalogSha256);
+  context('startStateAtCapture',a.inputEvidence?.accountAtCapture,b.inputEvidence?.accountAtCapture);
+  context('terminationConditions',a.executionOverview?.configuration?.conditionsRequested,b.executionOverview?.configuration?.conditionsRequested);
+  context('executionPurpose',a.inputEvidence?.purpose,b.inputEvidence?.purpose);
+  context('observedGrowthGameSeconds',a.executionOverview?.timing?.growthIntervalGameSeconds,b.executionOverview?.timing?.growthIntervalGameSeconds);
+  context('observedGrowthRealtimeSeconds',a.executionOverview?.timing?.growthRealtimeSeconds,b.executionOverview?.timing?.growthRealtimeSeconds);
   const bothCompleted=a.execution.runnerStatus==='COMPLETE' && b.execution.runnerStatus==='COMPLETE';
   const bothArithmetic=a.growthEconomy.status==='OBSERVED_ARITHMETIC_MATCH' && b.growthEconomy.status==='OBSERVED_ARITHMETIC_MATCH';
   const initialGoldEqual=Number.isSafeInteger(a.economy?.opening) && Number.isSafeInteger(b.economy?.opening) && a.economy.opening===b.economy.opening;
   const comparable=conditions.every(c=>c.status==='MATCH') && bothCompleted && bothArithmetic && initialGoldEqual;
   function diff(x,y) {
-    if(!comparable || !Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return null;
+    if(!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return null;
     const n=BigInt(y)-BigInt(x);return n<=BigInt(Number.MAX_SAFE_INTEGER)&&n>=BigInt(Number.MIN_SAFE_INTEGER)?Number(n):null;
   }
   const first=a.growthEconomy.observedCategories || {}, second=b.growthEconomy.observedCategories || {};
   const fields=['tutorialReward','coinCollection','furnitureSpend','recipeSpend','staffSpend','unclassified'].map(key=>({key,first:first[key]??null,second:second[key]??null,difference:diff(first[key],second[key])}));
   fields.push({key:'closing',first:a.economy?.closing??null,second:b.economy?.closing??null,difference:diff(a.economy?.closing,b.economy?.closing)});
+  const catalogItems=summary=>['furniture','food','staff'].flatMap(kind=>(summary.inputEvidence?.catalog?.[kind]||[]).map(x=>({kind,...x})));
+  const firstItems=new Map(catalogItems(a).map(x=>[x.kind+':'+x.id,x])),secondItems=new Map(catalogItems(b).map(x=>[x.kind+':'+x.id,x]));
+  const inputDifferences=[...new Set([...firstItems.keys(),...secondItems.keys()])].map(key=>{const first=firstItems.get(key),second=secondItems.get(key);return {key,
+    first:first?{id:first.id,name:first.name,buyPrice:first.buyPrice,moneyType:first.moneyType,baseSellPrice:first.baseSellPrice??null,sellPricesByLevel:first.sellPricesByLevel??null,upgrades:first.upgrades??null}:null,
+    second:second?{id:second.id,name:second.name,buyPrice:second.buyPrice,moneyType:second.moneyType,baseSellPrice:second.baseSellPrice??null,sellPricesByLevel:second.sellPricesByLevel??null,upgrades:second.upgrades??null}:null};}).filter(x=>JSON.stringify(x.first)!==JSON.stringify(x.second));
   return {schemaVersion:1,firstRunId:a.runId,secondRunId:b.runId,
     builds:{first:a.inputs.gameBuildHash??null,second:b.inputs.gameBuildHash??null},conditions,bothCompleted,bothArithmetic,initialGoldEqual,
-    status:comparable?'DESCRIPTIVE_ONLY_PARTIAL_CONDITIONS_MATCH':'INCOMPARABLE_OR_INCOMPLETE',fields,
+    status:comparable?'DESCRIPTIVE_ONLY_PARTIAL_CONDITIONS_MATCH':'DESCRIPTIVE_DIFFERENT_OR_UNKNOWN_CONDITIONS',fields,
+    numericDifferenceScope:'ARITHMETIC_DIFFERENCE_OF_RECORDED_SAME_UNIT_VALUES_ONLY_NOT_CAUSAL',
+    priceInputs:{firstStatus:a.inputEvidence?.status??'NOT_COLLECTED',secondStatus:b.inputEvidence?.status??'NOT_COLLECTED',firstHash:a.inputEvidence?.catalogSha256??null,secondHash:b.inputEvidence?.catalogSha256??null,inputDifferences,
+      scope:'Only preserved Player-loaded catalogs; absent old data are unknown, never replaced from current CSV.'},
     sourceVerdicts:{first:a.execution.sourceVerdict??null,second:b.execution.sourceVerdict??null},
     limitations:['Full initial inventory and elapsed observation windows are not proven identical.','Amounts reflect limited observed hooks, not full economy or causal effects.','This comparison does not prove either build is better or that a bug was reproduced.']};
 }

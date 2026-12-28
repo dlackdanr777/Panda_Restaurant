@@ -21,23 +21,24 @@ namespace PandaRestaurant.Editor.QAMachine
         private const string NodeHash = "c817b866ab733d09e1a996acda3ce713fb6aa57cb950a276f94da5836998bd62";
         // Complete local require-closure files plus the Node binary.
         private static readonly Dictionary<string, string> Pins = new Dictionary<string, string> {
-            { "qa-analyze.js", "5b20f9b2bde29b810403bff52123e7299a633de0d8c5ada8ab7edee01b2d8367" },
-            { "qa-overview.js", "810688e217b9c1539d30fea9dc9d559aba12989d12ec7cbaa39498d2ae35982c" },
+            { "qa-analyze.js", "86f6a6f40967a3dac4db2accde5a6a6c83171a3794819e416c1d5e899b27c096" },
+            { "qa-run-context.js", "669a93d2687c5897c397990c221e20f6be92d63d35affe106d6c8cc54ccd5271" },
+            { "qa-overview.js", "25a554a87777ae748a9ce4f1eafbf9fd49b25fe7b08ada6dad494d1e56c4af91" },
             { "qa-defined-rules.js", "a4a8992b86c074de030898832685b893c7598bb31bea504519cb1ea3df161a2c" },
-            { "qa-economy.js", "a7cc8ee4d1f1e20e8d4731baec30719699e43fead07f0098be249f9325dcf610" },
+            { "qa-economy.js", "9b912987114d8aa565e9a4d623924de88d726c3d3d4fcf11e5f2500a5c82a030" },
             { "qa-performance.js", "0cab18950e40c9e88ec2ee9536487c91d6c06071aeff98974ed2a9f5d2e0270c" },
             { "qa-persona.js", "f5b4f4f68e89651c3066153d71160caa31ab0204c04e9e2ba6252254281d36bc" },
             { "qa-batch.js", "49355249453d9f625c348c02b83085777a8160cdbdd77066e774df36b35291e4" },
             { "qa-memory.js", "8d157006f0a049b21926828a994fb288be0f609dc6089a2babaf304852f1d501" },
             { "qa-minute-timeline.js", "661aab06cab58a514ea778ee33a1817386ca46ff4af7896a00d6c43bea5362b6" },
-            { "qa-collection.js", "b53966a3b0b98cdf653402538d3943f2e7d0a30c1c0be8d1403d85f26d43ded9" },
+            { "qa-collection.js", "253bb9af7fb2f66449dca5befa7baea03cd5ea0e6fad7b8bbb72e86858850adf" },
             { "qa-issue-statistics.js", "91f32837461d7f0b786b0b787e8f044655101bd07f746e9240c729f3d00f1f9c" },
             { "qa-psychology.js", "b9a2cd5e19c417c4fb8a93ccdc6512d35144d0d52e08eafc57fa985c938265d9" },
             { "qa-psychology-default.json", "7a2fa6dc789cfe98f93431f92d80c6f913949e78c182bb6e134fafa13ed9db63" },
             { "qa-psychology-report.js", "62173e7685e47d0ad2ddb786bd2aedee7c1ebbbe2df9be7a417f979d276d7954" }
         };
-        private static readonly string[] InputKeys = { "request", "result", "report", "stream", "playerLog", "diagnostic" };
-        private static readonly string[] InputNames = { "request.json", "run-result.json", "collected/player-report.json", "simulation-events-v1.jsonl", "player.log", "player-diagnostic-v1.jsonl" };
+        private static readonly string[] InputKeys = { "request", "result", "report", "stream", "playerLog", "diagnostic", "inputEvidence", "uiObservation" };
+        private static readonly string[] InputNames = { "request.json", "run-result.json", "collected/player-report.json", "simulation-events-v1.jsonl", "player.log", "player-diagnostic-v1.jsonl", "input-evidence.json", "ui-observations.json" };
         private static Process child;
         private static Stopwatch clock;
         private static Task stdoutDrain, stderrDrain;
@@ -49,6 +50,7 @@ namespace PandaRestaurant.Editor.QAMachine
         private static JObject toolchainIdentity;
         private static JObject inputHashes;
         private static string completedPath, completedId;
+        private static string completedComparisonPath, firstComparisonPath, secondComparisonPath, historicalSourcePath, historicalSourceHash, analysisMode;
         private static bool batchAnalysis, completedBatch;
         private static JObject suiteSelection;
         private static JArray suiteOutputs;
@@ -156,6 +158,61 @@ namespace PandaRestaurant.Editor.QAMachine
             }
         }
 
+        // Reanalysis is read-only and does not reuse execution reservations.
+        // Only the existing raw request bound to the explicitly selected summary
+        // is accepted. Missing archived raw input never falls back to current CSV.
+        public static bool TryStartHistoricalSummary(string summaryPath, out string reason)
+        {
+            if (Busy || AP01QaPlayerLaunchController.Busy || !AP01QaPlayerLaunchController.IsQaProject())
+            { reason = "실행·분석 종료 후 저장된 보고서를 재분석할 수 있습니다."; return false; }
+            try
+            {
+                var original = ReadSelectedSummary(summaryPath);
+                string id = (string)original["runId"], directory = Path.Combine(Qa, "QARuns", id);
+                string request = Path.Combine(directory, "request.json");
+                if (!File.Exists(request) || (string)ReadJson(request)["runId"] != id ||
+                    (string)original["hashes"]?["request"] != Hash(request))
+                    throw new IOException("선택 보고서와 결합된 원 실행 입력이 현재 QARuns에 없습니다. 보고서 열람은 계속 가능합니다.");
+                batchAnalysis = false; runId = id; runDirectory = directory; inputHashes = Snapshot(directory);
+                foreach (string key in InputKeys)
+                    if (original["hashes"]?[key]?.Type == JTokenType.String && (string)original["hashes"][key] != (string)inputHashes[key])
+                        throw new IOException("선택한 원 분석 이후 실행 자료가 달라졌습니다: " + key);
+                historicalSourcePath = Path.GetFullPath(summaryPath); historicalSourceHash = Hash(historicalSourcePath);
+                string metadata = Path.Combine(directory, "collected", "collection.json"); metadataHash = File.Exists(metadata) ? Hash(metadata) : null;
+                return StartOwnedAnalysis(VerifiedToolDirectory(), "reanalyze", Quote(directory) + " " + Quote(historicalSourcePath), out reason);
+            }
+            catch (Exception ex) { Status = reason = "원본 보존 재분석 시작 실패 · " + ex.Message; PreserveOrReleaseFailedStart(); return false; }
+        }
+
+        public static bool TryStartGrowthComparison(string firstSummaryPath, string secondSummaryPath, out string reason)
+        {
+            if (Busy || AP01QaPlayerLaunchController.Busy || !AP01QaPlayerLaunchController.IsQaProject())
+            { reason = "실행·분석 종료 후 두 보고서를 비교할 수 있습니다."; return false; }
+            try
+            {
+                var first = ReadSelectedSummary(firstSummaryPath); var second = ReadSelectedSummary(secondSummaryPath);
+                if (!(first["growthEconomy"] is JObject) || !(second["growthEconomy"] is JObject)) throw new IOException("구형 요약은 원본 보존 재분석 후 비교하세요.");
+                if ((string)first["runId"] == (string)second["runId"]) throw new IOException("서로 다른 실행의 보고서를 선택하세요.");
+                firstComparisonPath = Path.GetFullPath(firstSummaryPath); secondComparisonPath = Path.GetFullPath(secondSummaryPath);
+                batchAnalysis = false; runId = (string)first["runId"]; runDirectory = null;
+                inputHashes = new JObject { ["first"] = Hash(firstComparisonPath), ["second"] = Hash(secondComparisonPath) };
+                return StartOwnedAnalysis(VerifiedToolDirectory(), "compare-growth", Quote(firstComparisonPath) + " " + Quote(secondComparisonPath), out reason);
+            }
+            catch (Exception ex) { Status = reason = "경제·입력 비교 시작 실패 · " + ex.Message; PreserveOrReleaseFailedStart(); return false; }
+        }
+
+        private static JObject ReadSelectedSummary(string path)
+        {
+            string full = Path.GetFullPath(path), root = Path.GetFullPath(Qa).TrimEnd('\\', '/');
+            if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || Path.GetFileName(full) != "summary.json")
+                throw new IOException("현재 프로젝트 안의 summary.json을 선택하세요.");
+            var value = ReadJson(full);
+            if ((int?)value["schemaVersion"] != 1 || (string)value["tool"] != "qa-offline-analysis-v1" || !CanonicalId((string)value["runId"]) ||
+                !(value["inputs"] is JObject) || !(value["execution"] is JObject))
+                throw new IOException("지원되는 개별 분석 형식이 아닙니다.");
+            return value;
+        }
+
         public static bool CanStartBatch(out string id, out string reason)
         {
             id = null;
@@ -210,6 +267,9 @@ namespace PandaRestaurant.Editor.QAMachine
 
         private static bool StartOwnedAnalysis(string tool, string mode, string arguments, out string reason, string selectedOutput = null)
         {
+            analysisMode = mode;
+            if (mode != "reanalyze") historicalSourcePath = historicalSourceHash = null;
+            completedComparisonPath = null;
             AP01QaProjectPaths.PrepareOutputs();
             toolchainIdentity = AP01QaProjectPaths.VerifyToolchain(true);
             string evidence = AP01QaProjectPaths.EvidenceRoot; NoReparse(evidence);
@@ -599,8 +659,21 @@ namespace PandaRestaurant.Editor.QAMachine
                 int exit = child.ExitCode;
                 if (stopSent || exit != 0 || !drained || stdoutDrain.IsFaulted || stderrDrain.IsFaulted)
                     throw new IOException("분석 미완료 · " + (stopReason ?? "EXIT_OR_DRAIN_FAILURE") + " · exit " + exit);
-                string summaryPath = Path.Combine(outputDirectory, suiteAggregating ? "aggregate.json" : batchAnalysis ? "batch-observation.json" : "summary.json");
+                string summaryPath = Path.Combine(outputDirectory, analysisMode == "compare-growth" ? "growth-comparison.json" : suiteAggregating ? "aggregate.json" : batchAnalysis ? "batch-observation.json" : "summary.json");
                 var summary = ReadJson(summaryPath);
+                if (analysisMode == "compare-growth")
+                {
+                    if ((int?)summary["schemaVersion"] != 1 || !(summary["conditions"] is JArray) || !(summary["fields"] is JArray) ||
+                        (string)summary["firstRunId"] != (string)ReadSelectedSummary(firstComparisonPath)["runId"] ||
+                        (string)summary["secondRunId"] != (string)ReadSelectedSummary(secondComparisonPath)["runId"] ||
+                        (string)inputHashes["first"] != Hash(firstComparisonPath) || (string)inputHashes["second"] != Hash(secondComparisonPath))
+                        throw new IOException("선택한 두 분석과 비교 결과의 출처 불일치");
+                    completedComparisonPath = summaryPath; Status = "경제·입력 비교 완료 · 조건 차이와 단순 수치 대조 · 원인·우열 판정 아님";
+                    WriteReceipt(true, exit, Status); DisposeExited(); return;
+                }
+                if (analysisMode == "reanalyze" && (Hash(historicalSourcePath) != historicalSourceHash ||
+                    (string)summary["analysisProvenance"]?["originalAnalysisSha256"] != historicalSourceHash))
+                    throw new IOException("재분석 중 원 분석이 변경됐거나 연결 근거가 없습니다.");
                 if (suiteAggregating)
                 {
                     if ((int?)summary["schemaVersion"] != 1 || (string)summary["source"] != "EXPLICIT_OFFLINE_SUMMARIES" || (int?)summary["runs"] != 10 || !(summary["issueStatistics"] is JObject) ||
@@ -643,6 +716,9 @@ namespace PandaRestaurant.Editor.QAMachine
             path = completedPath; id = completedId; hashes = path == null ? null : (JObject)inputHashes.DeepClone();
             completedPath = completedId = null; return path != null;
         }
+
+        public static bool TryTakeCompletedGrowthComparison(out string path)
+        { path = completedComparisonPath; completedComparisonPath = null; return path != null; }
 
         private static bool OptionalMetadataMatches()
         {
@@ -703,7 +779,7 @@ namespace PandaRestaurant.Editor.QAMachine
             try
             {
                 JObject receipt;
-                lock (OutputGate) receipt = new JObject { ["schemaVersion"] = 1, ["source"] = "UI_OWNED_OFFLINE_ANALYSIS", ["mode"] = suiteAggregating ? "aggregate" : batchAnalysis ? "batch" : "analyze",
+                lock (OutputGate) receipt = new JObject { ["schemaVersion"] = 1, ["source"] = "UI_OWNED_OFFLINE_ANALYSIS", ["mode"] = analysisMode ?? (suiteAggregating ? "aggregate" : batchAnalysis ? "batch" : "analyze"),
                     ["runId"] = batchAnalysis || suiteAggregating ? (JToken)JValue.CreateNull() : new JValue(runId), ["batchId"] = batchAnalysis ? (JToken)new JValue(runId) : JValue.CreateNull(), ["suiteSmokeId"] = suiteSelection == null ? (JToken)JValue.CreateNull() : suiteSelection["smokeId"].DeepClone(),
                     ["success"] = success, ["directExitConfirmed"] = exit.HasValue, ["exitCode"] = exit, ["outputDirectory"] = outputDirectory,
                     ["toolchain"] = toolchainIdentity, ["inputHashes"] = inputHashes, ["detail"] = detail, ["stopReason"] = stopReason, ["stdout"] = Stdout.ToString(),

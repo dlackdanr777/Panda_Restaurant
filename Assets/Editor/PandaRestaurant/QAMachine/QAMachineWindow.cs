@@ -155,6 +155,7 @@ namespace PandaRestaurant.Editor.QAMachine
         private string message;
         private JObject qaOfflineSummary;
         private JObject qaGrowthComparison;
+        private string qaGrowthFirstSummaryPath, qaGrowthSecondSummaryPath, qaGrowthFirstRunId, qaGrowthSecondRunId, qaGrowthComparisonPath;
         private bool showLegacyQaBatchEvidence;
         private string qaReportSummaryPath, qaReportAggregatePath, qaReportBatchPath;
         private JObject qaReportSummary, qaReportAggregate, qaReportBatch, qaReportSuite;
@@ -206,6 +207,11 @@ namespace PandaRestaurant.Editor.QAMachine
             {
                 try { qaReportSuite = AP01QaOfflineAnalysisLauncher.ReadCompletedSuite(suitePath); qaReportSuitePath = suitePath; message = "묶음 오류 관측·개별 행동 보고서를 열었습니다. 원본 판정은 유지합니다."; }
                 catch (Exception ex) { message = "성향 묶음 분석을 열지 못했습니다. (" + ex.GetType().Name + ")"; }
+            }
+            if (AP01QaOfflineAnalysisLauncher.TryTakeCompletedGrowthComparison(out string comparisonPath))
+            {
+                try { qaGrowthComparison = ReadOfflineComparison(comparisonPath, RequireOfflineQaWorkspace()); qaGrowthComparisonPath = comparisonPath; message = "선택한 두 실행의 경제·입력 비교를 열었습니다. 단순 수치 차이이며 원인 판정이 아닙니다."; }
+                catch (Exception ex) { message = "비교 완료 자료를 열지 못했습니다. 출력은 보존됩니다. (" + ex.GetType().Name + ")"; }
             }
             UpdateSimpleAutoPlay();
             if (area == 5 || AP01QaOfflineAnalysisLauncher.Busy) Repaint();
@@ -815,6 +821,9 @@ namespace PandaRestaurant.Editor.QAMachine
             {
                 EditorGUILayout.LabelField("찾은 분석 " + qaRecentAnalyses.Items.Count + "개" +
                     (qaRecentAnalyses.Incomplete ? " · 제한에 도달했거나 읽지 못한 항목 있음: 전체 결과가 아닌 일부만 표시" : "") + " · 최신순 아님", wrapLabel);
+                // Long report paths must not set the whole scroll view's minimum width.
+                var historyButton = new GUIStyle(wrapButton) { wordWrap = true, fixedWidth = 0, fixedHeight = 0, stretchWidth = true };
+                float historyWidth = Mathf.Max(1, position.width - 48);
                 foreach (var item in qaRecentAnalyses.Items)
                 {
                     var execution = item.Item2["execution"];
@@ -822,7 +831,10 @@ namespace PandaRestaurant.Editor.QAMachine
                     if (analysisFolder.Length > 80) analysisFolder = analysisFolder.Substring(0, 80) + "…";
                     string label = OfflineValue(item.Item2["runId"]) + " · 출처 " + OfflineValue(item.Item2["recordKind"]) + " · " +
                         OfflineStatus(execution?["runnerStatus"]) + " / 원본 " + OfflineStatus(execution?["sourceVerdict"]) + " · 분석 폴더 " + analysisFolder;
-                    if (GUILayout.Button(label, wrapButton, GUILayout.MinHeight(25)))
+                    var content = new GUIContent(label, item.Item1);
+                    float historyHeight = Mathf.Max(32, historyButton.CalcHeight(content, historyWidth));
+                    if (GUILayout.Button(content, historyButton,
+                        GUILayout.MinWidth(0), GUILayout.MaxWidth(historyWidth), GUILayout.ExpandWidth(true), GUILayout.Height(historyHeight)))
                     {
                         try
                         {
@@ -862,6 +874,22 @@ namespace PandaRestaurant.Editor.QAMachine
                 EditorGUILayout.LabelField("게임 빌드 ID", OfflineValue(qaReportSummary["inputs"]?["gameBuildId"]), wrapLabel);
                 EditorGUILayout.LabelField("실행기 / 원본 판정", OfflineStatus(qaReportSummary["execution"]?["runnerStatus"]) + " / " + OfflineStatus(qaReportSummary["execution"]?["sourceVerdict"]), wrapLabel);
                 EditorGUILayout.LabelField("선택한 분석 폴더", Path.GetDirectoryName(qaReportSummaryPath), wrapLabel);
+                using (new EditorGUI.DisabledScope(AP01QaOfflineAnalysisLauncher.Busy || AP01QaPlayerLaunchController.Busy))
+                {
+                    if (GUILayout.Button("선택한 보고서의 원기록 재분석 · 원 보고서 보존"))
+                    { AP01QaOfflineAnalysisLauncher.TryStartHistoricalSummary(qaReportSummaryPath, out string reanalysisReason); message = reanalysisReason; }
+                    EditorGUILayout.BeginHorizontal();
+                    if (GUILayout.Button("이 보고서를 비교 A로 선택"))
+                    { qaGrowthFirstSummaryPath = qaReportSummaryPath; qaGrowthFirstRunId = (string)qaReportSummary["runId"]; }
+                    if (GUILayout.Button("이 보고서를 비교 B로 선택"))
+                    { qaGrowthSecondSummaryPath = qaReportSummaryPath; qaGrowthSecondRunId = (string)qaReportSummary["runId"]; }
+                    EditorGUILayout.EndHorizontal();
+                    EditorGUILayout.LabelField("비교 A / B 실행", (qaGrowthFirstRunId ?? "미선택") + " / " + (qaGrowthSecondRunId ?? "미선택"), wrapLabel);
+                    using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(qaGrowthFirstSummaryPath) || string.IsNullOrEmpty(qaGrowthSecondSummaryPath)))
+                        if (GUILayout.Button("선택한 A·B 경제·입력 비교 만들기"))
+                        { AP01QaOfflineAnalysisLauncher.TryStartGrowthComparison(qaGrowthFirstSummaryPath, qaGrowthSecondSummaryPath, out string compareReason); message = compareReason; }
+                }
+                EditorGUILayout.LabelField("서로 다른 가격·빌드도 비교할 수 있습니다. 원 보고서를 변경하지 않으며 조건 차이를 인과효과로 판정하지 않습니다.", wrapLabel);
                 if (File.Exists(Path.Combine(Path.GetDirectoryName(qaReportSummaryPath), "overview.html")))
                     DrawSelectedReportButton("전체 결과 보고서 · 설정과 실제 결과", qaReportSummaryPath, "overview.html", false);
                 DrawSelectedReportButton("수거 관측 보고서", qaReportSummaryPath, "collection-observed.html", false);
@@ -1132,7 +1160,9 @@ namespace PandaRestaurant.Editor.QAMachine
                     if (File.Exists(summary))
                     {
                         long size = new FileInfo(summary).Length;
-                        if (size > 256 * 1024 || size > 8 * 1024 * 1024 - examinedBytes) result.Incomplete = true;
+                        // New summaries include bounded input/UI evidence. Keep
+                        // the existing reader's 8 MB limit and the total budget.
+                        if (size > 8 * 1024 * 1024 || size > 8 * 1024 * 1024 - examinedBytes) result.Incomplete = true;
                         else
                         {
                             examinedBytes += size;
@@ -1189,7 +1219,8 @@ namespace PandaRestaurant.Editor.QAMachine
                 filename == "summary.json" || filename == "growth-economy.csv" || filename == "growth-economy.json" || filename == "minute-timeline.csv" ||
                 filename == "minute-purchases.csv" || filename == "minute-timeline.json" || filename == "collection-observed.csv" || filename == "collection-observed.json" ||
                 filename == "persona-observed.csv" || filename == "persona-observed.json" || filename == "persona-counterfactual.csv" || filename == "psychology.csv" || filename == "psychology.json" ||
-                filename == "issues.csv" || filename == "replay-plan.json";
+                filename == "issues.csv" || filename == "replay-plan.json" || filename == "feature-coverage.json" || filename == "feature-coverage.csv" ||
+                filename == "run-inputs.json" || filename == "run-inputs.csv" || filename == "ui-observations.json" || filename == "ui-observations.csv";
             if (!allowed) throw new ArgumentException("Unsupported report filename.");
             if (batch) ReadOfflineBatch(metadataPath, workspace); else if (aggregate) ReadOfflineAggregate(metadataPath, workspace); else ReadOfflineSummary(metadataPath, workspace);
             string root = Path.GetFullPath(workspace).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -1212,7 +1243,7 @@ namespace PandaRestaurant.Editor.QAMachine
             if (batch) ReadOfflineBatch(metadataPath, workspace); else ReadOfflineSummary(metadataPath, workspace);
             string[] names = batch ? new[] { "batch-observation.json", "batch-observation.csv", "overview.json" } : new[] { "summary.json", "overview.json", "execution-summary.csv", "growth-economy.csv", "growth-economy.json", "minute-timeline.csv", "minute-purchases.csv",
                 "minute-timeline.json", "collection-observed.csv", "collection-observed.json", "persona-observed.csv", "persona-observed.json", "persona-counterfactual.csv",
-                "psychology.csv", "psychology.json", "issues.csv", "replay-plan.json" };
+                "psychology.csv", "psychology.json", "issues.csv", "replay-plan.json", "feature-coverage.json", "feature-coverage.csv", "run-inputs.json", "run-inputs.csv", "ui-observations.json", "ui-observations.csv" };
             var sources = new List<string>();
             foreach (string name in names)
             {
@@ -1299,7 +1330,7 @@ namespace PandaRestaurant.Editor.QAMachine
                 string path = EditorUtility.OpenFilePanel("경제 비교 결과 선택", workspace, "json");
                 if (!string.IsNullOrEmpty(path))
                 {
-                    try { qaGrowthComparison = ReadOfflineComparison(path, workspace); message = "경제 비교 결과를 읽었습니다."; }
+                    try { qaGrowthComparison = ReadOfflineComparison(path, workspace); qaGrowthComparisonPath = path; message = "경제 비교 결과를 읽었습니다."; }
                     catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is Newtonsoft.Json.JsonException || ex is InvalidOperationException)
                     {
                         qaGrowthComparison = null;
@@ -1309,10 +1340,10 @@ namespace PandaRestaurant.Editor.QAMachine
             }
             if (qaGrowthComparison == null) return;
             string status = (string)qaGrowthComparison["status"];
-            EditorGUILayout.LabelField("비교 상태", status == "DESCRIPTIVE_ONLY_PARTIAL_CONDITIONS_MATCH" ? "일부 조건 일치 · 기록된 값만 비교" : "조건 불일치 또는 정보 부족 · 차이 판정 불가", wrapLabel);
+            EditorGUILayout.LabelField("비교 상태", status == "DESCRIPTIVE_ONLY_PARTIAL_CONDITIONS_MATCH" ? "일부 조건 일치 · 기록된 값만 비교" : status == "DESCRIPTIVE_DIFFERENT_OR_UNKNOWN_CONDITIONS" ? "조건 차이·미확인 있음 · 단순 수치 대조" : "조건 불일치 또는 정보 부족 · 차이 판정 불가", wrapLabel);
             EditorGUILayout.LabelField("첫 실행", OfflineValue(qaGrowthComparison["firstRunId"]), wrapLabel);
             EditorGUILayout.LabelField("두 번째 실행", OfflineValue(qaGrowthComparison["secondRunId"]), wrapLabel);
-            foreach (JObject condition in ((JArray)qaGrowthComparison["conditions"]).OfType<JObject>().Take(6))
+            foreach (JObject condition in ((JArray)qaGrowthComparison["conditions"]).OfType<JObject>().Take(24))
             {
                 string label;
                 switch ((string)condition["key"])
@@ -1323,12 +1354,24 @@ namespace PandaRestaurant.Editor.QAMachine
                     case "profile": label = "시작 계정"; break;
                     case "targetId": label = "목표 가구"; break;
                     case "requestedSeconds": label = "설정 시간"; break;
+                    case "tutorialMode": label = "첫 튜토리얼"; break;
+                    case "skipIntro": label = "인트로 생략"; break;
+                    case "psychologyMode": label = "심리 모드"; break;
+                    case "psychologyScenario": label = "심리 시나리오"; break;
+                    case "psychologyRiskMode": label = "심리 위험 처리"; break;
+                    case "psychologyConfigSha256": label = "심리 설정 식별"; break;
+                    case "catalogSha256": label = "당시 가격·상품 입력"; break;
+                    case "startStateAtCapture": label = "캡처 시점 계정 핵심값"; break;
+                    case "terminationConditions": label = "종료 조건"; break;
+                    case "executionPurpose": label = "실행 목적"; break;
+                    case "observedGrowthGameSeconds": label = "관측 성장 게임 시간"; break;
+                    case "observedGrowthRealtimeSeconds": label = "같은 성장 구간 실제 시간"; break;
                     default: continue;
                 }
                 string conditionStatus = (string)condition["status"];
-                EditorGUILayout.LabelField(label, conditionStatus == "MATCH" ? "일치" : conditionStatus == "DIFFERENT" ? "다름" : "미확인", wrapLabel);
+                EditorGUILayout.LabelField(label, OfflineComparisonValue(condition["first"]) + " → " + OfflineComparisonValue(condition["second"]) + " · " + (conditionStatus == "MATCH" ? "일치" : conditionStatus == "DIFFERENT" ? "다름" : "미확인"), wrapLabel);
             }
-            foreach (JObject field in ((JArray)qaGrowthComparison["fields"]).OfType<JObject>().Take(6))
+            foreach (JObject field in ((JArray)qaGrowthComparison["fields"]).OfType<JObject>().Take(8))
             {
                 string label;
                 switch ((string)field["key"])
@@ -1337,14 +1380,39 @@ namespace PandaRestaurant.Editor.QAMachine
                     case "coinCollection": label = "코인 수거"; break;
                     case "furnitureSpend": label = "가구 구매"; break;
                     case "recipeSpend": label = "레시피 구매"; break;
+                    case "staffSpend": label = "직원 성장"; break;
                     case "unclassified": label = "출처 미분류"; break;
                     case "closing": label = "마감 잔액"; break;
                     default: continue;
                 }
-                string difference = status == "DESCRIPTIVE_ONLY_PARTIAL_CONDITIONS_MATCH" ? OfflineValue(field["difference"]) : "비교 불가";
+                string difference = status == "DESCRIPTIVE_ONLY_PARTIAL_CONDITIONS_MATCH" || status == "DESCRIPTIVE_DIFFERENT_OR_UNKNOWN_CONDITIONS" ? OfflineValue(field["difference"]) : "비교 불가";
                 EditorGUILayout.LabelField(label, OfflineValue(field["first"]) + " → " + OfflineValue(field["second"]) + " · 차이 " + difference, wrapLabel);
             }
             EditorGUILayout.HelpBox("초기 보유 콘텐츠와 실제 관측 시간이 같다고 확인된 것은 아닙니다. 일부 기록의 차이이며 게임 버전의 영향이나 오류 재현을 입증하지 않습니다.", MessageType.Warning);
+            if (!string.IsNullOrEmpty(qaGrowthComparisonPath))
+            {
+                EditorGUILayout.LabelField("비교 출력 폴더", Path.GetDirectoryName(qaGrowthComparisonPath), wrapLabel);
+                if (GUILayout.Button("경제·입력 비교 HTML 열기"))
+                {
+                    string html = Path.Combine(Path.GetDirectoryName(qaGrowthComparisonPath), "growth-comparison.html");
+                    if (File.Exists(html))
+                    {
+                        string selectedComparison = qaGrowthComparisonPath;
+                        EditorApplication.delayCall += () =>
+                        {
+                            if (this == null) return;
+                            try
+                            {
+                                ReadOfflineComparison(selectedComparison, RequireOfflineQaWorkspace());
+                                if ((File.GetAttributes(html) & FileAttributes.ReparsePoint) != 0 || new FileInfo(html).Length > 8 * 1024 * 1024)
+                                    throw new IOException("비교 HTML 파일 형식 확인 실패");
+                                Application.OpenURL(new Uri(html).AbsoluteUri);
+                            }
+                            catch (Exception ex) { message = "비교 보고서를 열지 못했습니다. (" + ex.GetType().Name + ")"; Repaint(); }
+                        };
+                    }
+                }
+            }
             if (GUILayout.Button("경제 비교 닫기")) qaGrowthComparison = null;
         }
 
@@ -1444,7 +1512,7 @@ namespace PandaRestaurant.Editor.QAMachine
             EditorGUILayout.LabelField("실행 번호", OfflineValue(qaOfflineSummary["runId"]), wrapLabel);
             EditorGUILayout.LabelField("게임 빌드 ID", OfflineValue(input?["gameBuildId"]), wrapLabel);
             EditorGUILayout.LabelField("성향 / 시드", OfflinePolicy(input?["policyId"]) + " / " + OfflineValue(input?["seed"]), wrapLabel);
-            EditorGUILayout.LabelField("목표 가구", OfflineTarget(input?["targetId"]), wrapLabel);
+            EditorGUILayout.LabelField("목표 가구", OfflineTarget(input?["targetId"], qaOfflineSummary), wrapLabel);
             EditorGUILayout.LabelField("실행기 결과 / 원본 판정", OfflineStatus(execution?["runnerStatus"]) + " / " + OfflineStatus(execution?["sourceVerdict"]), wrapLabel);
             DrawVerdictExplanation(qaOfflineSummary["verdictExplanation"] as JObject);
             DrawRuntimePsychologyAndRules(qaOfflineSummary);
@@ -1455,7 +1523,7 @@ namespace PandaRestaurant.Editor.QAMachine
             EditorGUILayout.LabelField("기록된 구매", purchases == null ? "미수집" : purchases.Count + "건", EditorStyles.boldLabel);
             if (purchases != null)
                 foreach (JObject purchase in purchases.OfType<JObject>().Take(12))
-                    EditorGUILayout.LabelField(OfflineTarget(purchase["targetId"]) + " · 게임 시간 " + OfflineValue(purchase["playSeconds"]) + "초 · 재화 변화 " + OfflineValue(purchase["observed"]), wrapLabel);
+                    EditorGUILayout.LabelField(OfflineTarget(purchase["targetId"], qaOfflineSummary) + " · 게임 시간 " + OfflineValue(purchase["playSeconds"]) + "초 · 재화 변화 " + OfflineValue(purchase["observed"]), wrapLabel);
             var issues = qaOfflineSummary["issues"] as JArray;
             EditorGUILayout.LabelField("기록된 이상 후보", issues == null ? "미수집" : issues.Count + "건", EditorStyles.boldLabel);
             if (issues != null)
@@ -1559,7 +1627,7 @@ namespace PandaRestaurant.Editor.QAMachine
             JObject result = ReadOfflineJson(path, workspace, "growth-comparison.json");
             string status = (string)result["status"];
             if ((int?)result["schemaVersion"] != 1 ||
-                (status != "DESCRIPTIVE_ONLY_PARTIAL_CONDITIONS_MATCH" && status != "INCOMPARABLE_OR_INCOMPLETE") ||
+                (status != "DESCRIPTIVE_ONLY_PARTIAL_CONDITIONS_MATCH" && status != "DESCRIPTIVE_DIFFERENT_OR_UNKNOWN_CONDITIONS" && status != "INCOMPARABLE_OR_INCOMPLETE") ||
                 !(result["conditions"] is JArray) || !(result["fields"] is JArray))
                 throw new InvalidOperationException("Unsupported growth comparison.");
             return result;
@@ -1601,17 +1669,18 @@ namespace PandaRestaurant.Editor.QAMachine
             return text.Length <= 160 ? text : text.Substring(0, 160) + "…";
         }
 
-        private static string OfflineTarget(JToken value)
+        private static string OfflineComparisonValue(JToken value)
+        {
+            if (value == null || value.Type == JTokenType.Null) return "미수집";
+            if (value.Type != JTokenType.Array && value.Type != JTokenType.Object) return OfflineValue(value);
+            string text = value.ToString(Newtonsoft.Json.Formatting.None); return text.Length <= 160 ? text : text.Substring(0, 160) + "…";
+        }
+
+        private static string OfflineTarget(JToken value, JObject summary = null)
         {
             string id = OfflineValue(value);
-            switch (id)
-            {
-                case "TABLE01_01": return "우든 클래식 테이블01 (TABLE01_01 · 현재 QA 표 기준)";
-                case "TABLE01_02": return "우든 클래식 테이블02 (TABLE01_02 · 현재 QA 표 기준)";
-                case "TABLE01_03": return "우든 클래식 테이블03 (TABLE01_03 · 현재 QA 표 기준)";
-                case "TABLE01_05": return "우든 클래식 테이블05 (TABLE01_05 · 수집 비교 준비)";
-                default: return id;
-            }
+            string recordedName = (string)summary?["inputEvidence"]?["names"]?[id];
+            return string.IsNullOrEmpty(recordedName) ? "이름 미확인 / " + id : recordedName + " / " + id;
         }
 
         private static string OfflineStatus(JToken value)

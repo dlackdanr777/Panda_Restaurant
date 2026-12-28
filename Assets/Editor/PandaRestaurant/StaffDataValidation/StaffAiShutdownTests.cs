@@ -52,7 +52,7 @@ public sealed class StaffAiShutdownTests
         new Subscriber(typeof(UIChallenge),
             new[] { "OnDailyChallengeUpdateHandler", "OnAllTimeChallengeUpdateHandler", "OnWeeklyChallengeUpdateHandler" },
             new[] { "OnDailyUpdateUI", "OnAllTimeUpdateUI", "OnWeeklyUpdateUI" }),
-        new Subscriber(typeof(UIChallengeTab), new[] { "OnAddChallengeHandler" }, new[] { "OnUpdateEvent" }),
+        new Subscriber(typeof(UIChallengeTab), new[] { "OnChallengePercentUpdateHandler" }, new[] { "OnPercentUpdated" }),
         new Subscriber(typeof(UIChallengeNotification), new[] { "OnDailyChallengeUpdateHandler" }, new[] { "RefreshNotificationMessage" }),
         new Subscriber(typeof(UIMainChallengeNotification), new[] { "OnMainChallengeUpdateHandler" }, new[] { "RefreshNotificationMessage" }),
         new Subscriber(typeof(UIMainChallenge), new[] { "OnMainChallengeUpdateHandler" }, new[] { "UpdateData" })
@@ -217,9 +217,15 @@ public sealed class StaffAiShutdownTests
 
     private static Delegate CreateCallback(Component target, string method, Type delegateType)
     {
+        // The event signature is the contract. Some UI callbacks carry the
+        // changed ChallengeType; requiring Type.EmptyTypes silently went stale.
+        var invoke = delegateType.GetMethod("Invoke");
+        Assert.That(invoke, Is.Not.Null, delegateType.FullName);
+        var parameterTypes = invoke.GetParameters().Select(x => x.ParameterType).ToArray();
         var info = target.GetType().GetMethod(method,
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, parameterTypes, null);
         Assert.That(info, Is.Not.Null, target.GetType().Name + "." + method);
+        Assert.That(info.ReturnType, Is.EqualTo(invoke.ReturnType), target.GetType().Name + "." + method + " return type");
         return Delegate.CreateDelegate(delegateType, target, info);
     }
 

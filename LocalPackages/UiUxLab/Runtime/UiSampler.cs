@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || (DEVELOPMENT_BUILD && UIUX_LAB)
+#if UNITY_EDITOR || (DEVELOPMENT_BUILD && UIUX_LAB) || (PANDA_QA_PLAYER && !UNITY_EDITOR)
 using System;
 using System.Collections.Generic;
 using UnityEngine;

@@ -309,8 +309,8 @@ internal static class AP01QaPlayerLaunchController
     private static bool BatchOwnedManagerReady() => false;
     private static bool sharedSingleActive, sharedReviewedBatchActive;
     private const string SharedSingleEntryHash = "57ea970468841f619afe5c40e4e6c7712a54d4010043589741406d3b3a44eacb";
-    private const string SharedRunnerV2Hash = "cae3c504a2c1cfee5bc040f97052d601bcbe8844fde17b5cb81001671328c9f5";
-    private const string SharedCoreV2Hash = "421c5abe72e1e2d70a3248bb59279f75958a9e74773f0fb87cb34e80c7c849a0";
+    private const string SharedRunnerV2Hash = "e63a333f37bba3fc684e8fd69c29d15f4dde538f0c81008c2961a8119436bba4";
+    private const string SharedCoreV2Hash = "da7bb2ec4dae13eeaa7b28e97370377e750f9a04edc39420dc8f610b63695eb0";
     private const string SharedGateHash = "fd73695e225f74e7290ff3fc387f3cd7a6076c4cc8b462a592a54e393810e167";
     private const string SharedOwnerHash = "d63d1c15e0dd44c1bc8af147e1098717641d53558de6ed449dd4744fb75a55b0";
     private const string SharedUiPlanHash = "5b310ac464e0f291f40d7dba69df85e7c31f53131255f55f22212a3653c20bbd";
@@ -530,6 +530,23 @@ internal static class AP01QaPlayerLaunchController
         catch { return false; }
     }
 
+    private static bool HasUiObservationCapability(string buildId)
+    {
+        try
+        {
+            string path = Path.Combine(QaProject, "QABuilds", buildId, Data, "Managed", "Assembly-CSharp.dll");
+            NoReparse(path);
+            using (var assembly = AssemblyDefinition.ReadAssembly(path))
+            {
+                var boot = assembly.MainModule.Types.FirstOrDefault(t => t.Name == "AP01PlayerBootstrap");
+                return boot != null && new[] { "-qaExecutionPurpose", "-qaUiObservation", "-qaUiDiagnostic" }.All(value =>
+                    boot.Methods.Where(m => m.HasBody).SelectMany(m => m.Body.Instructions).Any(i =>
+                        i.OpCode.Code == Mono.Cecil.Cil.Code.Ldstr && (string)i.Operand == value));
+            }
+        }
+        catch { return false; }
+    }
+
     internal static string CurrentSharedRequestId => batchId ?? retainedSharedDisplayId;
     internal static JObject CurrentSharedRequestForDisplay =>
         (batchRequest ?? retainedSharedDisplayRequest)?.DeepClone() as JObject;
@@ -634,20 +651,24 @@ internal static class AP01QaPlayerLaunchController
 
     internal static bool StartConfigured(string buildId, int seed, string goal, string policy, int loadSlot, int saveSlot,
         string tutorialMode, int count, string seedMode, string psychologyMode, string psychologyScenario, string psychologyRiskMode,
-        JObject termination, bool soundEnabled, string randomConfigurationSeed, out string reason, bool skipIntro)
+        JObject termination, bool soundEnabled, string randomConfigurationSeed, out string reason, bool skipIntro,
+        string executionPurpose = "NORMAL_PLAY", bool uiObservationEnabled = true, bool uiDiagnostic = false)
     {
         if (!ValidateTerminationConditions(termination, out reason)) return false;
         if (!HasIntroSkipCapability(buildId))
         { reason = "선택한 빌드는 인트로 건너뛰기 설정을 지원하지 않습니다. ‘현재 원본으로 QA Player 준비’로 새 빌드를 준비하세요."; return false; }
+        if (!HasUiObservationCapability(buildId))
+        { reason = "선택한 빌드는 실행 목적·UI 관측 설정을 지원하지 않습니다. ‘현재 원본으로 QA Player 준비’로 새 빌드를 준비하세요."; return false; }
         return StartSharedRequest(buildId, seed, (int)termination["maxObservationSeconds"], goal, policy, loadSlot, saveSlot,
             tutorialMode, count, seedMode, out reason, psychologyMode, psychologyScenario, psychologyRiskMode,
-            (JObject)termination.DeepClone(), soundEnabled, randomConfigurationSeed ?? "", skipIntro);
+            (JObject)termination.DeepClone(), soundEnabled, randomConfigurationSeed ?? "", skipIntro, executionPurpose, uiObservationEnabled, uiDiagnostic);
     }
 
     private static bool StartSharedRequest(string buildId, int seed, double seconds, string goal, string policy,
         int loadSlot, int saveSlot, string tutorialMode, int count, string seedMode, out string reason,
         string psychologyMode = "off", string psychologyScenario = "base", string psychologyRiskMode = "continue",
-        JObject terminationConditions = null, bool soundEnabled = true, string randomConfigurationSeed = "", bool? skipIntro = null)
+        JObject terminationConditions = null, bool soundEnabled = true, string randomConfigurationSeed = "", bool? skipIntro = null,
+        string executionPurpose = null, bool uiObservationEnabled = true, bool uiDiagnostic = false)
     {
         reason = null;
         string managerDeathBuild = managerDeathSmokeNextBuild;
@@ -656,6 +677,9 @@ internal static class AP01QaPlayerLaunchController
         try
         {
             bool configured = terminationConditions != null;
+            if (executionPurpose != null && (!new[] { "NORMAL_PLAY", "UI_FOCUS", "DIAGNOSTIC" }.Contains(executionPurpose) ||
+                (uiDiagnostic && (executionPurpose != "DIAGNOSTIC" || !uiObservationEnabled || loadSlot != 0 || saveSlot != 0 || psychologyMode != "off"))))
+                throw new ArgumentException("UI 관측 목적 또는 통제 진단 조건이 올바르지 않습니다.");
             if (skipIntro.HasValue && (!configured || !HasIntroSkipCapability(buildId)))
                 throw new ArgumentException("인트로 설정 또는 선택 빌드의 지원 계약이 일치하지 않습니다.");
             if (configured && (!ValidateTerminationConditions(terminationConditions, out string invalidTermination) ||
@@ -775,6 +799,12 @@ internal static class AP01QaPlayerLaunchController
                 request["randomConfigurationSeed"] = randomConfigurationSeed;
                 if (skipIntro.HasValue) request["skipIntro"] = skipIntro.Value;
             }
+            if (executionPurpose != null)
+            {
+                request["executionPurpose"] = executionPurpose;
+                request["uiObservationEnabled"] = uiObservationEnabled;
+                request["uiDiagnostic"] = uiDiagnostic;
+            }
             if (!AP01SharedUiReservation.MatchesCurrentRequest(request, id)) throw new InvalidOperationException("검토한 예약 계획과 일치하지 않습니다.");
             string marker = Path.Combine(runs, "active-batch.json");
             PublishUiRequest(request);
@@ -807,6 +837,7 @@ internal static class AP01QaPlayerLaunchController
                     (configured ? " -TerminationJson " + Quote(terminationConditions.ToString(Newtonsoft.Json.Formatting.None)) +
                         " -SoundEnabled " + Quote(soundEnabled ? "true" : "false") + " -RandomConfigurationSeed " + Quote(randomConfigurationSeed) : "") +
                     (skipIntro.HasValue ? " -SkipIntro " + Quote(skipIntro.Value ? "true" : "false") : "") +
+                    (executionPurpose != null ? " -ExecutionPurpose " + Quote(executionPurpose) + " -UiObservation " + Quote(uiObservationEnabled ? "true" : "false") + " -UiDiagnostic " + Quote(uiDiagnostic ? "true" : "false") : "") +
                     " -ExecutionManager " + (DevelopmentValidationReady ? "development-v4" : "observe-job-v3") };
             start.EnvironmentVariables["PANDA_QA_OBSERVE_ARMED"] = "1";
             start.EnvironmentVariables["PANDA_QA_UI_INTEGRATION"] = "1";
@@ -979,6 +1010,20 @@ internal static class AP01QaPlayerLaunchController
             report["cleanupConfirmed"]?.Type != JTokenType.Boolean || !(bool)report["cleanupConfirmed"])
             return false;
         if ((string)report["end"] == "UserStop" && (string)report["runnerEnd"] == "UserStop") return true;
+        var stop = report["stopObservation"] as JObject;
+        if (report["stopObservation"] != null && report["stopObservation"].Type != JTokenType.Null && stop == null) return false;
+        if (stop != null)
+        {
+            var snapshots = report["termination"] as JObject;
+            bool noGrowth = report["termination"] == null || report["termination"].Type == JTokenType.Null || (snapshots != null && (string)snapshots["outcome"] == "USER_STOP" &&
+                new[] { "startSnapshot", "targetSnapshot", "finalSnapshot" }.All(name => snapshots[name]?.Type == JTokenType.Null));
+            return allowBeforeStage && stop.Properties().Count() == 5 && (int?)stop["schemaVersion"] == 1 &&
+                (string)stop["runId"] == (string)step["runId"] && (string)report["runId"] == (string)step["runId"] &&
+                new[] { "INITIALIZATION", "INTRO", "TUTORIAL", "PREPARATION" }.Contains((string)stop["phase"]) &&
+                (string)stop["source"] == "EDITOR_REQUEST" && stop["growthStarted"]?.Type == JTokenType.Boolean && !(bool)stop["growthStarted"] &&
+                noGrowth && (string)report["end"] == "USER_STOP_BEFORE_STAGE" && (string)report["runnerEnd"] == "NOT_STARTED" &&
+                (string)report["status"] == "INCONCLUSIVE";
+        }
         var observation = report["tutorialObservation"] as JObject;
         if (allowBeforeStage && (string)step["tutorialMode"] == "observe-complete" &&
             (string)report["end"] == "USER_STOP_BEFORE_STAGE" && (string)report["runnerEnd"] == "NOT_STARTED" &&
@@ -1499,6 +1544,9 @@ internal static class AP01QaPlayerLaunchController
         try
         {
         if (report == null || request == null) return "보고서 또는 요청 기록 없음";
+        foreach (string field in new[] { "executionPurpose", "uiObservationEnabled", "uiDiagnostic" })
+            if (request[field] != null && !JToken.DeepEquals(report["actualSettings"]?[field], request[field]))
+                return "실행 목적·UI 관측의 요청·실제 적용 결과 불일치";
         if (request["skipIntro"] != null && (request["skipIntro"].Type != JTokenType.Boolean ||
             !JToken.DeepEquals(report["actualSettings"]?["skipIntro"], request["skipIntro"])))
             return "인트로 건너뛰기의 요청·실제 적용 결과 불일치";
@@ -2324,6 +2372,8 @@ internal static class AP01QaPlayerLaunchController
                     expected["soundEnabled"] = step["soundEnabled"]?.DeepClone();
                     expected["randomConfigurationSeed"] = step["randomConfigurationSeed"]?.DeepClone();
                     if (step["skipIntro"] != null) expected["skipIntro"] = step["skipIntro"].DeepClone();
+                    foreach (string field in new[] { "executionPurpose", "uiObservationEnabled", "uiDiagnostic" })
+                        if (step[field] != null) expected[field] = step[field].DeepClone();
                 }
                 bool modelStopped = userStopped && IsConfirmedModelStop(report, expected);
                 if ((string)metadata["runId"] != id || !SameExistingFile((string)metadata["sourceLog"], log) ||

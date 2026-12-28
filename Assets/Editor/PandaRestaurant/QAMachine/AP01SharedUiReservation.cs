@@ -49,6 +49,10 @@ internal static class AP01SharedUiReservation
     }
     private static bool TerminationOptionsValid(JObject record)
     {
+        bool uiAny = record["executionPurpose"] != null || record["uiObservationEnabled"] != null || record["uiDiagnostic"] != null;
+        if (uiAny && ((string)record["executionPurpose"] != "NORMAL_PLAY" && (string)record["executionPurpose"] != "UI_FOCUS" && (string)record["executionPurpose"] != "DIAGNOSTIC" ||
+            record["uiObservationEnabled"]?.Type != JTokenType.Boolean || record["uiDiagnostic"]?.Type != JTokenType.Boolean)) return false;
+        if (uiAny && (bool)record["uiDiagnostic"] && ((string)record["executionPurpose"] != "DIAGNOSTIC" || (int?)record["loadSlot"] != 0 || (int?)record["saveSlot"] != 0 || (string)record["psychologyMode"] != "off")) return false;
         bool any = record["terminationConditions"] != null || record["soundEnabled"] != null || record["randomConfigurationSeed"] != null || record["skipIntro"] != null;
         if (!any) return true; // Preserve the exact meaning of older retained requests.
         if (!(record["terminationConditions"] is JObject conditions) ||
@@ -89,7 +93,7 @@ internal static class AP01SharedUiReservation
         for (int i = 0; i < steps.Count; i++)
         {
             if (!(steps[i] is JObject step) || !CanonicalId((string)step["runId"]) || !seen.Add((string)step["runId"])) return false;
-            foreach (string field in new[] { "buildId", "goalId", "policyId", "tutorialMode", "buildHash", "manifestHash", "loadSlot", "saveSlot", "recordKind", "runtimeDiagnostic", "verificationSlotScope", "chipDiagnosticInput", "chipDiagnosticSha256", "psychologyConfigSha256", "terminationConditions", "soundEnabled", "randomConfigurationSeed", "skipIntro" })
+            foreach (string field in new[] { "buildId", "goalId", "policyId", "tutorialMode", "buildHash", "manifestHash", "loadSlot", "saveSlot", "recordKind", "runtimeDiagnostic", "verificationSlotScope", "chipDiagnosticInput", "chipDiagnosticSha256", "psychologyConfigSha256", "terminationConditions", "soundEnabled", "randomConfigurationSeed", "skipIntro", "executionPurpose", "uiObservationEnabled", "uiDiagnostic" })
                 if (!JToken.DeepEquals(step[field], reservation[field])) return false;
             if (!ModelOptionsValid(step) ||
                 ModelOption(step, "psychologyMode", "off") != ModelOption(reservation, "psychologyMode", "off") ||
@@ -114,13 +118,26 @@ internal static class AP01SharedUiReservation
            summarySha256 != null && summarySha256.Length == 64 && Text(receipt["summarySha256"], summarySha256);
 
     internal static bool BeforeStageStopWithoutSeed(JObject report, JObject request)
-        => report != null && request != null && Text(request["tutorialMode"], "observe-complete") &&
+        => report != null && request != null && ((FreshPreparationStop(report, request)) || (Text(request["tutorialMode"], "observe-complete") &&
            Text(report["stopRequestSource"], "EDITOR_REQUEST") && Text(report["end"], "USER_STOP_BEFORE_STAGE") &&
            Text(report["runnerEnd"], "NOT_STARTED") && Text(report["status"], "INCONCLUSIVE") &&
            report["cleanupConfirmed"]?.Type == JTokenType.Boolean && (bool)report["cleanupConfirmed"] &&
            report["unityRandomSeedApplied"]?.Type == JTokenType.Boolean && !(bool)report["unityRandomSeedApplied"] &&
            Text(report["tutorialObservation"]?["mode"], "observe-complete") &&
-           Text(report["tutorialObservation"]?["phase"], "PREPARING");
+           Text(report["tutorialObservation"]?["phase"], "PREPARING")));
+    private static bool FreshPreparationStop(JObject report, JObject request)
+    {
+        var stop = report["stopObservation"] as JObject;
+        string phase = (string)stop?["phase"];
+        return stop != null && Integer(stop["schemaVersion"], 1) && Text(stop["runId"], (string)report["runId"]) &&
+            Text(stop["source"], "EDITOR_REQUEST") && stop["growthStarted"]?.Type == JTokenType.Boolean && !(bool)stop["growthStarted"] &&
+            (phase == "INITIALIZATION" || phase == "INTRO" || phase == "TUTORIAL" || phase == "PREPARATION") &&
+            Integer(request["loadSlot"], 0) && Integer(request["saveSlot"], 0) && Text(report["stopRequestSource"], "EDITOR_REQUEST") &&
+            Text(report["end"], "USER_STOP_BEFORE_STAGE") && Text(report["runnerEnd"], "NOT_STARTED") && Text(report["status"], "INCONCLUSIVE") &&
+            report["cleanupConfirmed"]?.Type == JTokenType.Boolean && (bool)report["cleanupConfirmed"] &&
+            Text(report["termination"]?["outcome"], "USER_STOP") &&
+            report["termination"]?["startSnapshot"]?.Type == JTokenType.Null && report["termination"]?["targetSnapshot"]?.Type == JTokenType.Null && report["termination"]?["finalSnapshot"]?.Type == JTokenType.Null;
+    }
 
     // Exact diagnostic batch only; it is not launch permission. The common
     // owner must independently verify the same reservation and complete plan.

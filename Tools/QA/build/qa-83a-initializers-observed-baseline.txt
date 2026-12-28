@@ -1,4 +1,5 @@
 Assembly-CSharp||EnhancementFairyAcquisitionEvents|ResetSession|4
+Assembly-CSharp||PandaLocale|ResetState|4
 Assembly-CSharp||UserInfo|Init|1
 Assembly-CSharp|Muks.BackEnd|BackendManager|RegisterPopupStoreAccountFactory|1
 Assembly-CSharp|Muks.PathFinding|MainThreadDispatcher|CreateObj|1

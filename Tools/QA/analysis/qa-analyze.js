@@ -16,6 +16,7 @@ const { summarize: summarizeCollection, html: collectionHtml } = require('./qa-c
 const { aggregateIssueStatistics } = require('./qa-issue-statistics');
 const { createDefinedChecks } = require('./qa-defined-rules');
 const { buildOverview, overviewHtml, batchOverviewHtml, executionCsvRows } = require('./qa-overview');
+const runContext = require('./qa-run-context');
 
 const MAX_JSON = 8 * 1024 * 1024;
 const MAX_RECORDS = 20000;
@@ -102,7 +103,8 @@ function sourceRecord(dir) {
   return { request: readJSON(requestFile, true), result: readJSON(resultFile), report: readJSON(reportFile),
     hashes: { request: digest(requestFile), result: digest(resultFile), report: digest(reportFile),
       stream:digest(path.join(dir,'simulation-events-v1.jsonl')), playerLog:digest(path.join(dir,'player.log')),
-      diagnostic:digest(path.join(dir,'player-diagnostic-v1.jsonl')) } };
+      diagnostic:digest(path.join(dir,'player-diagnostic-v1.jsonl')),
+      inputEvidence:digest(path.join(dir,'input-evidence.json')),uiObservation:digest(path.join(dir,'ui-observations.json')) } };
 }
 function sameRunSaveArtifact(dir,request) {
   const result={status:'NOT_CAPTURED',sha256:null,fileName:null,scope:'Same-run immutable QA proposal only. Structural supported-format check; no full payload restoration, authenticity or snapshot-digest verification.'};
@@ -531,6 +533,15 @@ function analyze(dir) {
     status: useStream ? (unparsedAcceptedCount ? 'INCOMPLETE_UNPARSED_ACTIONS' : stream.incomplete || !stream.endObserved ? 'INCOMPLETE_STREAM_ONLY' : timeline.length ? 'OBSERVED_ACCEPTED_ACTIONS_ONLY' : 'INSUFFICIENT_NO_ACCEPTED_ACTIONS') : !report ? 'INSUFFICIENT_NO_COLLECTED_REPORT' : report.eventLimitReached ? 'INCOMPLETE_EVENT_LIMIT' : unparsedAcceptedCount ? 'INCOMPLETE_UNPARSED_ACTIONS' : timeline.length ? 'OBSERVED_ACCEPTED_ACTIONS_ONLY' : 'INSUFFICIENT_NO_ACCEPTED_ACTIONS',
     executionCapability: 'NOT_IMPLEMENTED',
     limitations: ['Recorded accepted dispatch is not verified action completion.', 'Initial state and all timing, callback and random state are not captured.', 'Same seed or matching recorded actions do not guarantee error reproduction.'] };
+  const context=runContext.context({request,report,summary,inputEvidence:readJSON(path.join(dir,'input-evidence.json')),
+    uiObservation:readJSON(path.join(dir,'ui-observations.json')),inputHash:hashes.inputEvidence,uiHash:hashes.uiObservation});
+  summary.inputEvidence=context.input; summary.featureCoverage=context.featureCoverage; summary.uiObservation=context.ui;
+  summary.analysisProvenance={schemaVersion:1,reportFormatVersion:'QA_REPORT_20261228_V2',analyzerSha256:digest(__filename),
+    contextModuleSha256:digest(path.join(__dirname,'qa-run-context.js')),generatedUtc:new Date().toISOString(),
+    sourceRunId:runId,sourceRequestSha256:hashes.request,sourcePlayerReportSha256:hashes.report,
+    sourceAnalysis:'RUN_RECORDS_REANALYZED_TO_NEW_DIRECTORY',originalAnalysisId:null,
+    scope:'Original run and original analysis are never overwritten. No original analysis selection was supplied; source identity is bound to the immutable run records.'};
+  growthEconomy.inputEvidence={status:context.input.status,catalogSha256:context.input.catalogSha256};
   summary.executionOverview=buildOverview({request,result,report,summary,plan,economy:growthEconomy,stream});
   return { summary, plan, growthEconomy };
 }
@@ -612,17 +623,8 @@ function koreanStatus(value) {
   const labels={COMPLETE:'실행기 완료',TIMED_OUT:'시간 초과',INCOMPLETE:'실행 미완료',INCONCLUSIVE:'판정 보류',PASS:'통과',FAIL:'실패',
     OBSERVED_ARITHMETIC_MATCH:'관측된 원장 계산 일치',OBSERVED_ARITHMETIC_ANOMALY:'관측된 원장 불일치 후보',INSUFFICIENT:'자료 부족',UNAVAILABLE:'원장 미수집',
     MATCH:'기록된 값 일치',DIFFERENT:'기록된 값 다름',UNKNOWN:'미수집',
-    DESCRIPTIVE_ONLY_PARTIAL_CONDITIONS_MATCH:'일부 기록 조건 일치 · 참고 비교',INCOMPARABLE_OR_INCOMPLETE:'조건 불일치 또는 자료 부족 · 차이 계산 보류'};
+    DESCRIPTIVE_ONLY_PARTIAL_CONDITIONS_MATCH:'일부 기록 조건 일치 · 참고 비교',DESCRIPTIVE_DIFFERENT_OR_UNKNOWN_CONDITIONS:'조건 차이·미확인 있음 · 단순 수치 대조',INCOMPARABLE_OR_INCOMPLETE:'조건 불일치 또는 자료 부족 · 차이 계산 보류'};
   return labels[value] || (value ? String(value) : '미수집');
-}
-function currentQaNames() {
-  const file=workspacePath(path.join(WORKSPACE,'Assets','Resources','FurnitureData','CSVData','TableData.csv'));
-  const names={}; if (!fs.existsSync(file) || fs.statSync(file).size>MAX_JSON) return {names,hash:null};
-  for(const line of fs.readFileSync(file,'utf8').split(/\r?\n/).slice(1)) {
-    const m=/^([A-Za-z0-9_.-]{1,100}),([^,"\r\n]{1,100}),/.exec(line);
-    if (m && !/[\x00-\x1F]/.test(m[2])) names[m[1]]=m[2];
-  }
-  return {names,hash:digest(file)};
 }
 function economyHtml(summary,economy,reference) {
   const money=x=>x===null || x===undefined ? '미수집' : Number(x).toLocaleString('ko-KR')+' Gold';
@@ -633,7 +635,7 @@ function economyHtml(summary,economy,reference) {
   const rows=(economy.observedPurchases || []).map(p=>'<tr><td>'+htmlEscape(reference.names[p.targetId]||'이름 미확인')+'<br><small>'+htmlEscape(p.targetId||'ID 미수집')+'</small></td><td>'+htmlEscape(seconds(p.ledgerWallSeconds))+'</td><td>'+htmlEscape(money(p.observed))+'</td><td>'+htmlEscape(money(p.after))+'</td></tr>').join('');
   const observed=(economy.observedContent || []).filter(x=>x.firstObservedOwnedStageSeconds!==null||x.firstObservedEquippedStageSeconds!==null).map(x=>'<tr><td>'+htmlEscape(reference.names[x.targetId]||'이름 미확인')+'<br><small>'+htmlEscape(x.targetId)+'</small></td><td>'+htmlEscape(seconds(x.firstObservedOwnedStageSeconds))+'</td><td>'+htmlEscape(seconds(x.firstObservedEquippedStageSeconds))+'</td></tr>').join('');
   const w=economy.incomeWindows, rate=x=>x?.coinsPerMinute===null||x?.coinsPerMinute===undefined?'미수집':htmlEscape(Number(x.coinsPerMinute).toLocaleString('ko-KR'))+' Gold/분';
-  return '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>경제·성장 관측</title><style>body{font-family:system-ui,sans-serif;max-width:1100px;margin:40px auto;padding:0 24px;color:#17304b}h1{font-size:30px}h2{margin-top:36px}p,td,th{line-height:1.6}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #cbd5e1;padding:12px;text-align:left}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.card{background:#eef6f7;border-radius:12px;padding:18px}.card strong{font-size:24px;display:block;margin-top:8px}.note{background:#fff6df;padding:14px;border-radius:8px}small{color:#55677b}</style><body><h1>경제·성장 관측 결과</h1><p>실행 '+htmlEscape(summary.runId)+' · '+htmlEscape(koreanStatus(summary.execution.runnerStatus))+' · 게임 원본 '+htmlEscape(koreanStatus(summary.execution.sourceVerdict))+'</p><p class="note">이 화면은 기록된 일부 관측값입니다. 실행 완료가 전체 게임 검증 통과를 의미하지 않습니다. 계정 복원 대입은 수입에 넣지 않습니다.</p><h2>얼마를 얻고 사용했나요?</h2><div class="cards">'+cards+'</div><p>원장 시작 '+htmlEscape(money(economy.opening))+' → 마지막 '+htmlEscape(money(economy.closing))+' · '+htmlEscape(koreanStatus(economy.status))+'</p><p><small>계산에 포함된 변동만 보여줍니다. 전체 재화 변동과 지급 완료는 확인되지 않았습니다.</small></p><h2>가구 구매 관측</h2><table><thead><tr><th>가구</th><th>원장 경과 시간</th><th>관측된 잔액 변동</th><th>변동 직후 잔액</th></tr></thead><tbody>'+(rows||'<tr><td colspan="4">기록된 구매 관측 없음 또는 미수집</td></tr>')+'</tbody></table><p><small>가구 이름은 현재 원본 프로젝트의 표를 참고했으며, 과거 실행 버전과 동일한지는 확인되지 않았습니다. 구매 완료는 별도 확인이 필요합니다.</small></p><h2>구매 전후 코인 수거 관측</h2><div class="cards"><div class="card"><div>첫 구매 전</div><strong>'+rate(w?.beforeFirstPurchase)+'</strong><small>원장 시작 ~ '+htmlEscape(seconds(w?.beforeFirstPurchase?.endSeconds))+'</small></div><div class="card"><div>마지막 구매 후</div><strong>'+rate(w?.afterLastPurchase)+'</strong><small>'+htmlEscape(seconds(w?.afterLastPurchase?.startSeconds))+' ~ 마지막 거래 '+htmlEscape(seconds(w?.afterLastPurchase?.endSeconds))+'</small></div></div><p><small>해당 구간에 관측된 수거액을 시간으로 나눈 값입니다. 일부 관측이며 구매가 변화를 일으켰다는 근거는 아닙니다.</small></p><h2>보유·배치가 처음 관측된 시점</h2><table><thead><tr><th>가구</th><th>보유 관측</th><th>배치 관측</th></tr></thead><tbody>'+(observed||'<tr><td colspan="3">관측 자료 없음</td></tr>')+'</tbody></table><p><small>Stage 행동 시간 기준입니다. 원장 시간과 시작점이 다르므로 두 시간의 차이를 계산하지 않습니다.</small></p><h2>아직 판단할 수 없는 항목</h2><p>직원·레시피 성장, 다음 목표까지 걸리는 시간, 진행 정체의 원인과 전체 거래 정확성은 추가 관측이 필요합니다.</p></body></html>';
+  return '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>경제·성장 관측</title><style>body{font-family:system-ui,sans-serif;max-width:1100px;margin:40px auto;padding:0 24px;color:#17304b}h1{font-size:30px}h2{margin-top:36px}p,td,th{line-height:1.6}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #cbd5e1;padding:12px;text-align:left}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.card{background:#eef6f7;border-radius:12px;padding:18px}.card strong{font-size:24px;display:block;margin-top:8px}.note{background:#fff6df;padding:14px;border-radius:8px}small{color:#55677b}</style><body><h1>경제·성장 관측 결과</h1><p>실행 '+htmlEscape(summary.runId)+' · '+htmlEscape(koreanStatus(summary.execution.runnerStatus))+' · 게임 원본 '+htmlEscape(koreanStatus(summary.execution.sourceVerdict))+'</p><p class="note">이 화면은 기록된 일부 관측값입니다. 실행 완료가 전체 게임 검증 통과를 의미하지 않습니다. 계정 복원 대입은 수입에 넣지 않습니다.</p><h2>얼마를 얻고 사용했나요?</h2><div class="cards">'+cards+'</div><p>원장 시작 '+htmlEscape(money(economy.opening))+' → 마지막 '+htmlEscape(money(economy.closing))+' · '+htmlEscape(koreanStatus(economy.status))+'</p><p><small>계산에 포함된 변동만 보여줍니다. 전체 재화 변동과 지급 완료는 확인되지 않았습니다.</small></p><h2>가구 구매 관측</h2><table><thead><tr><th>가구</th><th>원장 경과 시간</th><th>관측된 잔액 변동</th><th>변동 직후 잔액</th></tr></thead><tbody>'+(rows||'<tr><td colspan="4">기록된 구매 관측 없음 또는 미수집</td></tr>')+'</tbody></table><p><small>가구 이름은 해당 실행에서 보존한 입력만 사용합니다. 당시 이름이 없는 과거 자료는 미확인입니다. 구매 완료는 별도 확인이 필요합니다.</small></p><h2>구매 전후 코인 수거 관측</h2><div class="cards"><div class="card"><div>첫 구매 전</div><strong>'+rate(w?.beforeFirstPurchase)+'</strong><small>원장 시작 ~ '+htmlEscape(seconds(w?.beforeFirstPurchase?.endSeconds))+'</small></div><div class="card"><div>마지막 구매 후</div><strong>'+rate(w?.afterLastPurchase)+'</strong><small>'+htmlEscape(seconds(w?.afterLastPurchase?.startSeconds))+' ~ 마지막 거래 '+htmlEscape(seconds(w?.afterLastPurchase?.endSeconds))+'</small></div></div><p><small>해당 구간에 관측된 수거액을 시간으로 나눈 값입니다. 일부 관측이며 구매가 변화를 일으켰다는 근거는 아닙니다.</small></p><h2>보유·배치가 처음 관측된 시점</h2><table><thead><tr><th>가구</th><th>보유 관측</th><th>배치 관측</th></tr></thead><tbody>'+(observed||'<tr><td colspan="3">관측 자료 없음</td></tr>')+'</tbody></table><p><small>Stage 행동 시간 기준입니다. 원장 시간과 시작점이 다르므로 두 시간의 차이를 계산하지 않습니다.</small></p><h2>아직 판단할 수 없는 항목</h2><p>직원·레시피 성장, 다음 목표까지 걸리는 시간, 진행 정체의 원인과 전체 거래 정확성은 추가 관측이 필요합니다.</p></body></html>';
 }
 function legacyIssuesHtml(summary) {
   const titles={E001:'종료 기록 누락',E002:'제한 시간 초과',E003:'게임 시간과 실제 시간의 차이',E004:'예외 형태의 로그 관측',E005:'비정상 종료 코드',E006:'긴 프레임 간격 관측',E101:'손님·영업 진행 정체 의심',E201:'재화 변동 불일치 후보',E202:'가구 차감 이후 보유 미확인 후보',E205:'음수 재화 관측',E301:'직원 배치·상태 불일치',E401:'확인 후 UI 차단 지속',E501:'저장 실패·결과·지원 형식',E502:'선언된 복원 항목 불일치',E601:'성장 목표 정체 의심'};
@@ -718,21 +720,30 @@ function psychologyFiles(summary,growthEconomy,implementation) {
       'psychology-config.json':json({status:'UNAVAILABLE_OR_INVALID'})};
   }
 }
-function analysisFiles(dir) {
+function analysisFiles(dir,sourceAnalysisPath=null) {
     const {summary,plan,growthEconomy}=analyze(dir);
+    if(sourceAnalysisPath){
+      const source=readJSON(sourceAnalysisPath,true);
+      if(source.tool!=='qa-offline-analysis-v1'||source.runId!==summary.runId||source.hashes?.request!==summary.hashes.request)
+        fail('Original analysis does not match the selected raw run request.');
+      Object.assign(summary.analysisProvenance,{originalAnalysisRelativePath:path.relative(WORKSPACE,workspacePath(sourceAnalysisPath)).replace(/\\/g,'/'),
+        originalAnalysisSha256:digest(sourceAnalysisPath),originalAnalyzerSha256:source.analysisProvenance?.analyzerSha256??null,
+        sourceAnalysis:'EXPLICIT_SELECTED_ANALYSIS_REANALYZED_FROM_ORIGINAL_RUN',originalAnalysisId:path.basename(path.dirname(sourceAnalysisPath)),
+        scope:'Original run and selected original analysis are never overwritten. The new analysis records the selected original analysis path and hash; source identity remains bound to the original run records.'});
+    }
     const rows=issueCsvRows(summary);
-    const reference=currentQaNames();
+    const reference={names:summary.inputEvidence.names,hash:summary.inputEvidence.catalogSha256};
     const collection=summarizeCollection(growthEconomy,{runId:summary.runId,gameBuildHash:summary.inputs?.gameBuildHash,
       sourceVerdict:summary.execution?.sourceVerdict,currentQaNames:reference.names});
-    const collectionRows=[['targetId','currentQaReferenceName','firstObservedOwnedStageSeconds','firstObservedEquippedStageSeconds'],
+    const collectionRows=[['targetId','runRecordedName','firstObservedOwnedStageSeconds','firstObservedEquippedStageSeconds'],
       ...(collection.observed.items||[]).map(x=>[x.targetId,x.currentQaReferenceName,x.firstObservedOwnedStageSeconds,x.firstObservedEquippedStageSeconds])];
     const minuteTimeline=summarizeMinuteTimeline(summary,plan,growthEconomy);
     const minuteRows=[['ledgerMinute','ledgerStartSeconds','ledgerObservedThroughSeconds','recordedCoinCount','recordedCoinAmount','recordedPurchaseCount','recordedPurchaseDelta'],
       ...minuteTimeline.ledger.minutes.map(b=>[b.minute,b.startSeconds,b.observedThroughSeconds,b.coinObservations,b.observedCoinAmount,b.purchaseObservations,b.observedPurchaseDelta])];
-    const purchaseRows=[['ledgerSeconds','category','targetId','currentQaReferenceName','observedDelta','after'],
+    const purchaseRows=[['ledgerSeconds','category','targetId','runRecordedName','observedDelta','after'],
       ...(minuteTimeline.ledger.purchases||[]).map(p=>[p.ledgerSeconds,p.category,p.targetId,reference.names[p.targetId]||null,p.observedDelta,p.after])];
-    growthEconomy.currentQaNameReference={tableHash:reference.hash,versionMatch:'NOT_VERIFIED',scope:'Current QA copy only; not proof of historical build names.'};
-    const ledgerRows=[['sequence','category','source','targetId','currentQaReferenceName','ledgerWallSeconds','before','after','requested','observed'],
+    growthEconomy.runNameReference={tableHash:reference.hash,source:summary.inputEvidence.source,status:summary.inputEvidence.status,scope:'Names only from this run Player-loaded input; missing historical names remain unknown.'};
+    const ledgerRows=[['sequence','category','source','targetId','runRecordedName','ledgerWallSeconds','before','after','requested','observed'],
       ...(growthEconomy.timeline || []).map(e=>[e.sequence,e.kind,e.source,e.targetId,reference.names[e.targetId]||null,e.ledgerWallSeconds,e.before,e.after,e.requested,e.observed])];
     const persona=summarizePersona(summary,plan);
     const psychology=psychologyFiles(summary,growthEconomy);
@@ -760,8 +771,23 @@ function analysisFiles(dir) {
     const streamSummary=summary.stream, lastRecord=streamSummary.lastValidRecord, lastAction=streamSummary.lastObservedAction;
     const terminationNote=summary.execution.directExitRecorded ? '직접 소유 프로세스 종료 기록 확인' : '직접 소유 프로세스 종료를 확인할 증거가 없거나 불일치';
     const continuityHtml='<!doctype html><html lang="ko"><meta charset="utf-8"><title>마지막 관측 기록</title><style>body{font-family:system-ui;max-width:900px;margin:40px auto;padding:0 24px;color:#17304b}p,td,th{line-height:1.6}td,th{padding:12px;border-bottom:1px solid #ddd;text-align:left}.note{background:#fff6df;padding:15px}</style><h1>마지막 관측 기록</h1><p>실행 '+htmlEscape(summary.runId)+'</p><p class="note">기록이 남은 부분만 표시합니다. 마지막 행동 접수는 완료가 아니며, 이후 행동이나 종료 원인을 추정하지 않습니다.</p><table><tr><th>실행기 결과</th><td>'+htmlEscape(koreanStatus(summary.execution.runnerStatus))+'</td></tr><tr><th>프로세스 종료</th><td>'+htmlEscape(terminationNote)+'</td></tr><tr><th>끝 기록</th><td>'+htmlEscape(!streamSummary.available?'스트림 미수집':streamSummary.incomplete?'일부 손상·누락 · 정상 구간까지만 표시':'읽은 구간에 형식 손상 없음')+'</td></tr><tr><th>마지막 정상 행</th><td>'+htmlEscape(lastRecord?(lastRecord.sequence+' · '+(lastRecord.type||'종류 미확인')+' · '+(lastRecord.utc||'시각 미수집')):'미수집')+'</td></tr><tr><th>마지막 행동 관측</th><td>'+htmlEscape(lastAction?((lastAction.kind==='ACCEPTED'?'접수':'실패 관측')+' · '+(lastAction.action||'행동 미확인')+' · '+(lastAction.targetId||'대상 미확인')+' · 게임 시간 '+(lastAction.playSeconds??'미수집')+'초'):'미수집')+'</td></tr><tr><th>종료 원인</th><td>미확정 · 실행기 상태만으로 게임 원인을 판정하지 않습니다.</td></tr></table><p>행동 상세 원문은 노출하지 않습니다. 별도의 플레이어 로그 및 직접 프로세스 종료 증거를 함께 확인하세요.</p>';
+    const captures={};let captureBytes=0;
+    for(const shot of summary.uiObservation.screenshots||[]){
+      if(!shot||typeof shot.path!=='string'||!/^[A-Za-z0-9_./-]{1,180}\.png$/.test(shot.path)||shot.path.split(/[\\/]/).includes('..'))continue;
+      const file=workspacePath(path.resolve(dir,shot.path));
+      if(!inside(dir,file)||!fs.existsSync(file)){shot.failureReason=shot.failureReason||'대표 화면 파일 미확보';continue;}
+      const size=fs.statSync(file).size;
+      if(size>8*1024*1024||captureBytes+size>24*1024*1024||Object.keys(captures).length>=8){shot.failureReason='분석 복사 한도 초과';continue;}
+      const name='ui-evidence/'+path.basename(file);
+      if(captures[name]){shot.failureReason='동일 이름 캡처 중복';continue;}
+      const bytes=fs.readFileSync(file);if(!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))){shot.failureReason='PNG 형식 미확인';continue;}
+      captureBytes+=size;captures[name]=bytes;shot.reportPath=name;shot.sha256=digest(file);
+    }
     return {summary,plan,files:{'summary.json':json(summary),'overview.json':json(summary.executionOverview),'overview.html':overviewHtml(summary.executionOverview,reference.names),
       'execution-summary.csv':csv(executionCsvRows(summary.executionOverview)),
+      'feature-coverage.json':json(summary.featureCoverage),'feature-coverage.csv':csv(runContext.coverageRows(summary.featureCoverage,summary.runId)),
+      'run-inputs.json':json(summary.inputEvidence),'run-inputs.csv':csv(runContext.inputRows(summary.inputEvidence,summary.runId)),
+      'ui-observations.json':json(summary.uiObservation),'ui-observations.csv':csv(runContext.uiRows(summary.uiObservation)),...captures,
       'replay-plan.json':json(plan),'issues.csv':csv(rows),'issues.html':issuesHtml(summary),'continuity.html':continuityHtml,
       'persona-observed.json':json(persona),'persona-observed.csv':csv(personaRows),'persona-observed.html':personaHtml+goalNote+counterNote,
       'persona-counterfactual.csv':csv(counterRows),
@@ -772,10 +798,12 @@ function analysisFiles(dir) {
 }
 function run() {
   const [mode, ...args] = process.argv.slice(2);
-  if (mode === 'analyze' && args.length === 2) {
-    const dir=path.resolve(args[0]), out=path.resolve(args[1]);
+  if ((mode === 'analyze' && args.length === 2)||(mode==='reanalyze'&&args.length===3)) {
+    const dir=path.resolve(args[0]), out=path.resolve(args[args.length-1]);
     if (inside(dir,out) || inside(out,dir)) fail('Output and input directories must be separate.');
-    const {summary,plan,files}=analysisFiles(dir);
+    const sourceAnalysis=mode==='reanalyze'?workspacePath(args[1]):null;
+    if(sourceAnalysis&&inside(out,sourceAnalysis))fail('Output must not contain the selected original analysis.');
+    const {summary,plan,files}=analysisFiles(dir,sourceAnalysis);
     output(out,files);
     console.log(json({status:'OK',runId:summary.runId,issues:summary.issues.length,recordedAcceptedActions:plan.actions.length,output:out}));
   } else if (mode === 'batch' && args.length === 3) {
@@ -849,9 +877,13 @@ function run() {
     const rows=[['항목','첫 실행','두 번째 실행','두 번째 - 첫 실행'],...result.fields.map(x=>[labels[x.key]||x.key,x.first,x.second,x.difference])];
     const table=rows.slice(1).map(row=>'<tr>'+row.map(v=>'<td>'+htmlEscape(v===null?'미수집/비교불가':v)+'</td>').join('')+'</tr>').join('');
     const conditionNames={policyId:'플레이 성향',policyVersion:'성향 설정 버전',seed:'난수 시드',profile:'초기 프로필 종류',targetId:'목표 가구',requestedSeconds:'설정 플레이 시간'};
-    const conditions=result.conditions.map(x=>'<li>'+htmlEscape(conditionNames[x.key]||x.key)+': '+htmlEscape(koreanStatus(x.status))+'</li>').join('');
-    const document='<!doctype html><html lang="ko"><meta charset="utf-8"><title>경제·성장 실행 비교</title><style>body{font-family:system-ui,sans-serif;max-width:1000px;margin:40px auto;padding:0 24px;color:#17304b}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:12px;text-align:left}.note{background:#fff6df;padding:15px}</style><body><h1>경제·성장 실행 비교</h1><p>'+htmlEscape(result.firstRunId)+' → '+htmlEscape(result.secondRunId)+'</p><p class="note">실행 조건과 일부 재화 관측을 나란히 보여줍니다. 최초 보유 콘텐츠와 실제 관측 시간이 동일하다고 입증되지 않았으며, 차이가 게임 버전 때문이라는 뜻은 아닙니다. 비교할 수 없는 값은 비워 둡니다.</p><p>상태: '+htmlEscape(koreanStatus(result.status))+' · 원본 판정: '+htmlEscape(koreanStatus(result.sourceVerdicts.first))+' / '+htmlEscape(koreanStatus(result.sourceVerdicts.second))+'</p><h2>실행 조건</h2><ul>'+conditions+'</ul><h2>기록된 재화 변동</h2><table><thead><tr><th>항목</th><th>첫 실행</th><th>두 번째 실행</th><th>차이</th></tr></thead><tbody>'+table+'</tbody></table></body></html>';
-    output(out,{'growth-comparison.json':json(result),'growth-comparison.csv':csv(rows),'growth-comparison.html':document});
+    const value=x=>x==null?'미수집':typeof x==='object'?JSON.stringify(x):String(x);
+    const conditions=result.conditions.map(x=>'<li>'+htmlEscape(conditionNames[x.key]||x.key)+': '+htmlEscape(value(x.first))+' → '+htmlEscape(value(x.second))+' · '+htmlEscape(koreanStatus(x.status))+'</li>').join('');
+    const document='<!doctype html><html lang="ko"><meta charset="utf-8"><title>경제·성장 실행 비교</title><style>body{font-family:system-ui,sans-serif;max-width:1000px;margin:40px auto;padding:0 24px;color:#17304b}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:12px;text-align:left}.note{background:#fff6df;padding:15px}</style><body><h1>경제·성장 실행 비교</h1><p>'+htmlEscape(result.firstRunId)+' → '+htmlEscape(result.secondRunId)+'</p><p class="note">실행 조건과 일부 재화 관측을 나란히 보여줍니다. 최초 보유 콘텐츠와 실제 관측 시간이 동일하다고 입증되지 않았으며, 차이가 게임 버전 때문이라는 뜻은 아닙니다. 같은 단위의 기록값 차이는 단순 뺄셈이며, 조건 차이와 자료 누락을 별도로 확인해야 합니다.</p><p>상태: '+htmlEscape(koreanStatus(result.status))+' · 원본 판정: '+htmlEscape(koreanStatus(result.sourceVerdicts.first))+' / '+htmlEscape(koreanStatus(result.sourceVerdicts.second))+'</p><h2>실행 조건</h2><ul>'+conditions+'</ul><h2>기록된 재화 변동</h2><table><thead><tr><th>항목</th><th>첫 실행</th><th>두 번째 실행</th><th>차이</th></tr></thead><tbody>'+table+'</tbody></table></body></html>';
+    const contextRows=[['condition','first','second','status'],...result.conditions.map(x=>[x.key,value(x.first),value(x.second),x.status])];
+    const inputRows=[['catalogKey','firstRecordedInput','secondRecordedInput'],...(result.priceInputs.inputDifferences||[]).map(x=>[x.key,value(x.first),value(x.second)])];
+    const inputHtml='<h2>당시 가격·상품 입력 차이</h2><p>입력 보존 '+htmlEscape(result.priceInputs.firstStatus)+' / '+htmlEscape(result.priceInputs.secondStatus)+' · 해시 '+htmlEscape(result.priceInputs.firstHash||'미확인')+' / '+htmlEscape(result.priceInputs.secondHash||'미확인')+'</p><p>아래 차이는 원인이나 우열 판정이 아닙니다. 과거 자료가 없으면 현재 표로 채우지 않습니다.</p><pre>'+htmlEscape(json(result.priceInputs.inputDifferences))+'</pre>';
+    output(out,{'growth-comparison.json':json(result),'growth-comparison.csv':csv(rows),'growth-comparison-conditions.csv':csv(contextRows),'growth-comparison-inputs.csv':csv(inputRows),'growth-comparison.html':document.replace('</body>',inputHtml+'</body>')});
     console.log(json({status:'OK',comparison:result.status,output:out}));
   } else if (mode === 'compare' && args.length === 3) {
     const a=path.resolve(args[0]),b=path.resolve(args[1]),out=path.resolve(args[2]);

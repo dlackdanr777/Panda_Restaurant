@@ -24,6 +24,9 @@ param(
  [ValidateSet('true','false')][string]$SoundEnabled='true',
  [string]$RandomConfigurationSeed='',
  [ValidateSet('true','false')][string]$SkipIntro='',
+ [ValidateSet('NORMAL_PLAY','UI_FOCUS','DIAGNOSTIC')][string]$ExecutionPurpose='',
+ [ValidateSet('true','false')][string]$UiObservation='',
+ [ValidateSet('true','false')][string]$UiDiagnostic='',
  [switch]$OwnedWorker
 )
 $ErrorActionPreference='Stop'
@@ -34,6 +37,8 @@ $toolchain=[ordered]@{projectRoot=(Get-QaIntegratedProjectRoot);powershell=(Asse
 
 $controlledDiagnostic=$RuntimeDiagnostic -cne 'none' -or ![string]::IsNullOrEmpty($ChipDiagnosticInput)
 $configuredRun=$TerminationJson -ne ''
+$uiOptionCount=@(@($ExecutionPurpose,$UiObservation,$UiDiagnostic)|Where-Object {$_ -ne ''}).Count
+if($uiOptionCount -ne 0 -and ($uiOptionCount -ne 3 -or !$configuredRun)){throw 'UI observation settings require a complete explicit configured-run triple.'}
 if(!$configuredRun -and ($DurationSeconds -lt 30 -or $RandomConfigurationSeed -ne '' -or $SoundEnabled -cne 'true' -or $SkipIntro -ne '')){throw 'New run options require explicit termination conditions; legacy duration remains at least 30 seconds.'}
 if($configuredRun -and ($controlledDiagnostic -or $VerificationSlotScope -ne '' -or $ExecutionManager -cne 'development-v4' -or $PlannedStopAfterSeconds -ne 0 -or $WatchdogTestAfterStage1Seconds -ne 0 -or $RunCount -gt 10 -or [long]$RunCount*$DurationSeconds -gt 3600)){
  throw 'Configured runs require the existing development route without controlled diagnostic timers or inputs.'
@@ -85,7 +90,7 @@ if($GoalId -ceq 'TABLE01_05'){
  }
 }
 $script:QaPlayerCreationAttempted=$false
-$script:QaReviewedCoreSha256='421C5ABE72E1E2D70A3248BB59279F75958A9E74773F0FB87CB34E80C7C849A0'
+$script:QaReviewedCoreSha256='DA7BB2EC4DAE13EEAA7B28E97370377E750F9A04EDC39420DC8F610B63695EB0'
 $workspace=Get-QaIntegratedProjectRoot
 $evidence=Join-Path $workspace 'QARuns\evidence'
 $qa=$workspace
@@ -118,6 +123,7 @@ if(!$OwnedWorker){
    '-WatchdogTestAfterStage1Seconds',$WatchdogTestAfterStage1Seconds.ToString([Globalization.CultureInfo]::InvariantCulture),'-RuntimeDiagnostic',$RuntimeDiagnostic,'-VerificationSlotScope',$VerificationSlotScope,'-ChipDiagnosticInput',$ChipDiagnosticInput,'-ChipDiagnosticSha256',$ChipDiagnosticSha256,'-ExecutionManager',$ExecutionManager)){$worker.ArgumentList.Add($value)}
   if($configuredRun){foreach($value in @('-TerminationJson',$TerminationJson,'-SoundEnabled',$SoundEnabled,'-RandomConfigurationSeed',$RandomConfigurationSeed)){$worker.ArgumentList.Add($value)}}
   if($SkipIntro -ne ''){$worker.ArgumentList.Add('-SkipIntro');$worker.ArgumentList.Add($SkipIntro)}
+  if($ExecutionPurpose -ne ''){foreach($value in @('-ExecutionPurpose',$ExecutionPurpose,'-UiObservation',$UiObservation,'-UiDiagnostic',$UiDiagnostic)){$worker.ArgumentList.Add($value)}}
   $worker.Environment['PANDA_QA_SUPERVISED_MANAGER']='1'
   # Selecting an internal mode is not permission to weaken its prior gate.
   # The development arm must already have been explicitly present in parent.
@@ -154,7 +160,7 @@ if((Get-FileHash -LiteralPath $managerGate -Algorithm SHA256).Hash -cne 'FD73695
 $reviewedHelpers=[ordered]@{
  'qa-direct-memory-v1.ps1'='C289899580A2E9A65EE5922FC79EFBD1E83813B6664BA70BED3B95BB1338904F'
  'qa-shared-ui-plan-v1.ps1'='5B310AC464E0F291F40D7DBA69DF85E7C31F53131255F55F22212A3653C20BBD'
- 'qa-editor-stop-evidence-v1.ps1'='9FC2D6DEA04FE185F35136E2B38FB9B9F02959B8456C51D8E079FD5D55F69F41'
+ 'qa-editor-stop-evidence-v1.ps1'='7BE974A490DD4078D070B7E7FC92E7A2AE0E603E771AF1DCBADB5AA5CED78258'
  'qa-owned-collector-v1.ps1'='4665DCABD5762A4DCE7593971C3321BA9CD0C21C71668EDBD7FF8ED130259FB9'
 }
 foreach($name in $reviewedHelpers.Keys){
@@ -201,7 +207,7 @@ foreach($p in @($workspace,$qa,$runRoot,(Join-Path $qa 'QABuilds'),$build,$evide
  if(!(Test-Path -LiteralPath $p)){throw "Required QA path missing: $p"}
  if((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw "Reparse path rejected: $p"}
 }
-if((Get-FileHash -LiteralPath $checker -Algorithm SHA256).Hash -cne 'A5509E4063FCFE4A44304DD84CE664B503752B71CA1F91E296ECC6D2450DB0D3'){throw 'Build verifier changed.'}
+if((Get-FileHash -LiteralPath $checker -Algorithm SHA256).Hash -cne 'AD9EFF614E381CD3F06EEC5E88BF07640609698E6BAAA52D45612289825BA49B'){throw 'Build verifier changed.'}
 if((Get-FileHash -LiteralPath $collector -Algorithm SHA256).Hash -cne '7B06EB2F730784D2BD26AE1378768E0600F4E3BFCFCA34725BFE91A1D3534B3C'){throw 'Collector changed.'}
 $corePath=Join-Path $PSScriptRoot 'qa-sequential-core-v2.ps1'
 if(!(Test-Path -LiteralPath $corePath -PathType Leaf) -or ((Get-Item -LiteralPath $corePath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
@@ -265,6 +271,7 @@ $steps=@(for($i=0;$i -lt $RunCount;$i++){
   psychologyMode=$PsychologyMode;psychologyScenario=$PsychologyScenario;psychologyRiskMode=$PsychologyRiskMode;requestRunCount=$RunCount;recordKind=$recordKind;runtimeDiagnostic=$RuntimeDiagnostic;verificationSlotScope=$VerificationSlotScope;chipDiagnosticInput=$ChipDiagnosticInput;chipDiagnosticSha256=$ChipDiagnosticSha256;psychologyConfigSha256=$psychologyConfigSha256;toolchain=$toolchain}
  if($configuredRun){$step.terminationConditions=$terminationConditions;$step.soundEnabled=$SoundEnabled -ceq 'true';$step.randomConfigurationSeed=$RandomConfigurationSeed}
  if($SkipIntro -ne ''){$step.skipIntro=$SkipIntro -ceq 'true'}
+ if($ExecutionPurpose -ne ''){$step.executionPurpose=$ExecutionPurpose;$step.uiObservationEnabled=$UiObservation -ceq 'true';$step.uiDiagnostic=$UiDiagnostic -ceq 'true';$null=Get-QaUiObservationOptions $step}
  $step
 })
 $uiIntentPath=Join-Path $script:QaUiRequestRoot ($BatchId+'.json')
@@ -273,6 +280,7 @@ if([IO.File]::Exists($uiIntentPath)){
  $ui=Get-Content -LiteralPath $uiIntentPath -Raw|ConvertFrom-Json
  $uiModel=Get-QaPsychologyOptions $ui
  Assert-QaTerminationPlanMatches $steps[0] $ui
+ Assert-QaUiObservationPlanMatches $steps[0] $ui
  if($uiModel.mode -cne $PsychologyMode -or $uiModel.scenario -cne $PsychologyScenario -or $uiModel.riskMode -cne $PsychologyRiskMode){throw 'UI runtime model settings differ from manager arguments.'}
  if($ui.schemaVersion -ne 2 -or $ui.requestId -cne $BatchId -or $ui.batchId -cne $BatchId -or
     $ui.buildId -cne $BuildId -or $ui.seed -ne $Seed -or $ui.seconds -ne $DurationSeconds -or
@@ -322,6 +330,10 @@ $collect={
  if($report.runId -cne $s.runId -or $report.seed -ne $s.seed -or $report.durationSeconds -ne $s.seconds -or $report.goalId -cne $s.goalId){throw 'Collected report run configuration mismatch.'}
  if($report.policyId -cne $s.policyId -or $report.policyVersion -cne '1'){throw 'Collected report policy identity mismatch or absent.'}
  if($report.buildHashSupplied -cne $s.buildHash -or $report.contentHashSupplied -cne $s.manifestHash -or !$report.buildManifestMatchedAtStartup){throw 'Collected build evidence mismatch.'}
+ if($null -ne (Get-QaUiObservationOptions $s)){
+  $actualUi=@{executionPurpose=$report.actualSettings.executionPurpose;uiObservationEnabled=$report.actualSettings.uiObservationEnabled;uiDiagnostic=$report.actualSettings.uiDiagnostic;loadSlot=$s.loadSlot;saveSlot=$s.saveSlot;psychologyMode=$s.psychologyMode}
+  Assert-QaUiObservationPlanMatches $actualUi $s
+ }
  if($null -ne $s.terminationConditions){
   $applied=@{terminationConditions=$report.termination.conditions;seconds=$report.durationSeconds;soundEnabled=$report.soundEnabled;randomConfigurationSeed=$report.randomConfigurationSeed}
   if($null -ne (Get-QaIntroSkipOption $s)){$applied.skipIntro=$report.actualSettings.skipIntro}
@@ -354,6 +366,10 @@ $collect={
  if($modelStop){
   if($allowWatchdogStop -or $s.plannedStopAfterSeconds -ne 0 -or $s.tutorialMode -cne 'skip'){throw 'Model stop cannot replace a requested timer/editor stop or tutorial proof.'}
  } elseif($allowWatchdogStop){
+  if($report.end -ceq 'Complete' -and $report.runnerEnd -ceq 'Complete' -and [string]::IsNullOrEmpty([string]$report.stopRequestSource)){
+   # A click after Finish started cannot turn a natural completion into Stop.
+   return @{valid=$true;path=$path;sourceStatus=$report.status;cleanupConfirmed=$true;outcome='COMPLETE_BEFORE_STOP_RECEIPT';slotOutcome=$null;termination=$report.termination}
+  }
   $null=Assert-QaEditorStopEvidence $report $s
  } elseif($s.tutorialMode -ceq 'observe-complete' -and $null -eq $s.terminationConditions) {
   Assert-QaTutorialGrowthEvidence $report ($s.plannedStopAfterSeconds -gt 0) ($s.seconds -ge 600)

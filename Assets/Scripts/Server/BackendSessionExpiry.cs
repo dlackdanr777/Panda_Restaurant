@@ -151,6 +151,12 @@ namespace Muks.BackEnd
 
         private static void SendResumeRequest(bool refresh, Action<ResumeTokenCheck.Result> receive)
         {
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            // A local QA profile has no remote authentication to resume.
+            // Clear this bounded check without claiming authentication success
+            // or expiring the independently owned virtual account.
+            receive?.Invoke(ResumeTokenCheck.Result.UnavailableInQa);
+#else
             void Complete(BackendReturnObject response)
             {
                 if (response == null || response.IsSuccess()) receive(ResumeTokenCheck.Result.Done);
@@ -161,6 +167,7 @@ namespace Muks.BackEnd
             // HandleError can perform a synchronous refresh; resume never goes through it.
             if (refresh) Backend.BMember.RefreshTheBackendToken(bro => Complete(bro));
             else Backend.BMember.GetUserInfo(bro => Complete(bro));
+#endif
         }
 
         private static bool IsExpiredRefreshResponse(BackendReturnObject response)
@@ -170,7 +177,13 @@ namespace Muks.BackEnd
 
     internal sealed class ResumeTokenCheck : IDisposable
     {
-        internal enum Result { Waiting, Done, NeedsRefresh, RefreshExpired }
+        internal enum Result
+        {
+            Waiting, Done, NeedsRefresh, RefreshExpired
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+            , UnavailableInQa
+#endif
+        }
 
         internal static Result Classify(string status, string error, string message, bool badAccessToken)
         {

@@ -150,6 +150,48 @@ function Assert-QaWatchdogGrace([long]$elapsedMilliseconds,[long]$targetMillisec
     }
 }
 
+# Startup and cooperative Stop are different intervals. A signal is durable
+# immediately, but a Player cannot receive it before its bootstrap is ready.
+# Only new Players declaring this contract use the readiness record; old builds
+# keep the previous bounded Stop contract rather than gaining assumed evidence.
+function Test-QaStopReceiverCapability([string]$assemblyPath) {
+    $assembly=[Mono.Cecil.AssemblyDefinition]::ReadAssembly($assemblyPath)
+    try {
+        $boot=@($assembly.MainModule.Types|Where-Object Name -ceq 'AP01PlayerBootstrap')
+        if($boot.Count -ne 1){return $false}
+        $literals=@($boot[0].Methods|Where-Object HasBody|ForEach-Object {$_.Body.Instructions}|Where-Object {$_.OpCode.Code -ceq [Mono.Cecil.Cil.Code]::Ldstr}|ForEach-Object {[string]$_.Operand})
+        return 'stop-receiver-ready.json' -cin $literals
+    } finally {$assembly.Dispose()}
+}
+
+function Test-QaStopReceiverReady([string]$runDirectory,[string]$runId) {
+    $path=Join-Path $runDirectory 'stop-receiver-ready.json'
+    if([IO.Directory]::Exists($path)){throw 'Stop receiver readiness is not a file.'}
+    if(![IO.File]::Exists($path)){return $false}
+    $item=Get-Item -LiteralPath $path -Force
+    if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Length -gt 4096){throw 'Invalid Stop receiver readiness file.'}
+    try {$value=[IO.File]::ReadAllText($path)|ConvertFrom-Json -DateKind String}
+    catch {return $false} # The tiny CreateNew record may still be flushing.
+    $names=@($value.psobject.Properties.Name)
+    $stamp=[DateTime]::MinValue
+    if($names.Count -ne 5 -or @('schemaVersion','runId','phase','stopPollingReady','observedUtc'|Where-Object {$_ -cnotin $names}).Count -ne 0 -or
+       ($value.schemaVersion -isnot [int] -and $value.schemaVersion -isnot [long]) -or $value.schemaVersion -ne 1 -or $value.runId -cne $runId -or $value.phase -cne 'PREPARATION' -or
+       $value.stopPollingReady -isnot [bool] -or !$value.stopPollingReady -or
+       ![DateTime]::TryParse([string]$value.observedUtc,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind,[ref]$stamp) -or
+       $stamp.Kind -ne [DateTimeKind]::Utc){throw 'Stop receiver readiness identity or phase mismatch.'}
+    return $true
+}
+
+function Get-QaStopWaitPhase([bool]$readyRequired,[bool]$receiverReady,[long]$processElapsedMs,[long]$startupLimitMs,[long]$overallLimitMs,[long]$publishedElapsedMs,[long]$receiverGraceMs) {
+    if($processElapsedMs -lt 0 -or $publishedElapsedMs -lt 0 -or $startupLimitMs -le 0 -or $overallLimitMs -le 0){throw 'Invalid Stop wait intervals.'}
+    if($readyRequired -and !$receiverReady){
+        if($publishedElapsedMs -ge 15000 -and ($processElapsedMs -ge $startupLimitMs -or $processElapsedMs -ge $overallLimitMs)){return 'STARTUP_LIMIT_REACHED'}
+        return 'WAITING_FOR_STOP_RECEIVER'
+    }
+    if($receiverGraceMs -ge 15000){return 'STOP_GRACE_EXPIRED'}
+    return 'COOPERATIVE_STOP_GRACE'
+}
+
 function Write-QaWatchdogGraceEvidence([string]$path,[string]$runId,$identity,[string]$stopHash,[DateTime]$stopPublishedUtc,[long]$elapsedMilliseconds) {
     Assert-QaWatchdogGrace $elapsedMilliseconds 15000
     if($runId -cnotmatch '^(?!0{32}$)[a-f0-9]{32}$' -or $identity.pid -le 0 -or
@@ -194,6 +236,21 @@ function Get-QaIntroSkipOption($s) {
     if(!$present){return $null} # Legacy requests preserve their original intro behavior and arguments.
     if($s.skipIntro -isnot [bool]){throw 'Per-run intro skip must be an explicit Boolean.'}
     return [bool]$s.skipIntro
+}
+
+function Get-QaUiObservationOptions($s) {
+    $names=@('executionPurpose','uiObservationEnabled','uiDiagnostic')
+    $present=@($names|Where-Object {if($s -is [Collections.IDictionary]){$s.Contains($_)}else{$null -ne $s.psobject.Properties[$_]}}).Count
+    if($present -eq 0){return $null} # Old requests do not acquire new settings.
+    if($present -ne 3 -or $s.executionPurpose -cnotin @('NORMAL_PLAY','UI_FOCUS','DIAGNOSTIC') -or
+       $s.uiObservationEnabled -isnot [bool] -or $s.uiDiagnostic -isnot [bool]){throw 'Incomplete or invalid UI observation options.'}
+    if($s.uiDiagnostic -and ($s.executionPurpose -cne 'DIAGNOSTIC' -or !$s.uiObservationEnabled -or $s.loadSlot -ne 0 -or $s.saveSlot -ne 0 -or $s.psychologyMode -cne 'off')){throw 'UI diagnostic requires its explicit temporary-profile OFF scope.'}
+    return [ordered]@{executionPurpose=$s.executionPurpose;uiObservationEnabled=$s.uiObservationEnabled;uiDiagnostic=$s.uiDiagnostic}
+}
+
+function Assert-QaUiObservationPlanMatches($actual,$expected) {
+    $a=Get-QaUiObservationOptions $actual;$b=Get-QaUiObservationOptions $expected
+    if(($null -eq $a) -ne ($null -eq $b) -or ($null -ne $a -and ($a|ConvertTo-Json -Compress) -cne ($b|ConvertTo-Json -Compress))){throw 'UI observation settings differ from immutable request.'}
 }
 
 function Get-QaTerminationConditions($s) {
@@ -286,6 +343,10 @@ function Get-QaPlayerArguments($s) {
     foreach($v in @('-logFile',$s.logPath,'-qaRunId',$s.runId,'-qaBuildSha256',$s.buildHash,
         '-qaContentSha256',$s.manifestHash,'-qaSeed',"$($s.seed)",'-qaSeconds',"$($s.seconds)",
         '-qaGoalId',$s.goalId,'-qaPolicy',$s.policyId)){ $argsList.Add([string]$v) }
+    $ui=Get-QaUiObservationOptions $s
+    if($null -ne $ui){
+        foreach($v in @('-qaExecutionPurpose',$ui.executionPurpose,'-qaUiObservation',([string]$ui.uiObservationEnabled).ToLowerInvariant(),'-qaUiDiagnostic',([string]$ui.uiDiagnostic).ToLowerInvariant())){$argsList.Add([string]$v)}
+    }
     $reviewedPersonaIds=@('persona-efficient','persona-random-buy','persona-saver','persona-spender','persona-collector','persona-staff','persona-active','persona-relaxed','persona-explorer','persona-stress')
     if($s.policyId -ilike 'persona-*' -and $s.policyId -cnotin $reviewedPersonaIds){throw 'Unreviewed or differently cased persona.'}
     if($s.policyId -cin $reviewedPersonaIds){
@@ -868,6 +929,7 @@ function Invoke-QaSupervisedCurrentFinalization($lease,$record,$groups) {
             $actualModel=Get-QaPsychologyOptions $steps[$i];$expectedModel=Get-QaPsychologyOptions $ui
             foreach($field in @('mode','scenario','riskMode')){if($actualModel[$field] -cne $expectedModel[$field]){throw 'Current UI/worker model plan mismatch.'}}
             Assert-QaTerminationPlanMatches $steps[$i] $ui
+            Assert-QaUiObservationPlanMatches $steps[$i] $ui
         }
     }elseif($owner.owner -cne 'EXTERNAL_SEQUENTIAL' -or $owner.requestedRuns -ne $steps.Count){throw 'Current external request owner/plan mismatch.'}
     $groups=@($groups);$attempts=@($record.creationAttempts)
@@ -1063,6 +1125,7 @@ function Invoke-QaSequentialCore($steps,[scriptblock]$preflight,[scriptblock]$st
                 $null=Get-QaTutorialPlan $step.tutorialMode 1 $step.seconds $step.plannedStopAfterSeconds $step.goalId $step.policyId $step.watchdogTestAfterStage1Seconds $step.loadSlot $step.saveSlot ($null -ne (Get-QaTerminationConditions $step))
             }
             $null=& $preflight $step $runDirectory
+            $stopReceiverReadyRequired=Test-QaStopReceiverCapability (Join-Path ([IO.Path]::GetDirectoryName($step.exe)) 'PandaRestaurant-Autoplay-QA_Data\Managed\Assembly-CSharp.dll')
             if($batchId){$gate=Open-QaBatchControlGate $batchDirectory}
             try {
                 if($batchId -and (Test-QaBatchStop $batchDirectory $batchId)) {$cancelled=$true;$stoppedBeforeNext=$true}
@@ -1183,8 +1246,37 @@ function Invoke-QaSequentialCore($steps,[scriptblock]$preflight,[scriptblock]$st
                 if((Get-Item -LiteralPath $stopPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Stop request reparse rejected.'}
                 $stopHash=(Get-FileHash -LiteralPath $stopPath -Algorithm SHA256).Hash.ToLowerInvariant()
                 $graceClock=[Diagnostics.Stopwatch]::StartNew()
+                $receiverGraceClock=if(!$stopReceiverReadyRequired){[Diagnostics.Stopwatch]::StartNew()}else{$null}
+                $startupLimitMs=[long]$step.startupAndExitAllowanceSeconds*1000
+                if($startupLimitMs -le 0 -or $startupLimitMs -gt $timeoutMs){throw 'Invalid existing Player startup allowance.'}
+                $result.stopReceptionState=if($stopReceiverReadyRequired){'WAITING_FOR_STOP_RECEIVER'}else{'LEGACY_STOP_CONTRACT'}
+                $result.stopReceiverReadyRequired=$stopReceiverReadyRequired
+                $result.stopRequestedAfterProcessMilliseconds=$clock.ElapsedMilliseconds
+                $lastStopPhase=$null
                 $graceExited=$false
-                while(!($graceExited=$child.WaitForExit(250)) -and $graceClock.ElapsedMilliseconds -lt 15000){}
+                while(!($graceExited=$child.WaitForExit(250))){
+                    if($stopReceiverReadyRequired -and $null -eq $receiverGraceClock){
+                        # The original creation handle/marker still establishes
+                        # ownership; a matching Player file alone never does.
+                        $null=Get-QaOwnedSnapshot $child $step $pendingPath $ownedHandle $true
+                        if(Test-QaStopReceiverReady $runDirectory $step.runId){
+                            $receiverGraceClock=[Diagnostics.Stopwatch]::StartNew()
+                            $result.stopReceiverObservedAfterProcessMilliseconds=$clock.ElapsedMilliseconds
+                            $result.stopReceptionState='RECEIVER_READY'
+                        }
+                    }
+                    $receiverElapsed=if($null -ne $receiverGraceClock){$receiverGraceClock.ElapsedMilliseconds}else{-1L}
+                    $waitPhase=Get-QaStopWaitPhase $stopReceiverReadyRequired ($null -ne $receiverGraceClock) $clock.ElapsedMilliseconds $startupLimitMs $timeoutMs $graceClock.ElapsedMilliseconds $receiverElapsed
+                    if($waitPhase -cne $lastStopPhase){
+                        Write-QaSameJson (Join-Path $runDirectory ('stop-wait-'+$waitPhase.ToLowerInvariant()+'.json')) ([ordered]@{schemaVersion=1;runId=$step.runId;requestId=$batchId;
+                            phase=$waitPhase;observedUtc=[DateTime]::UtcNow.ToString('o');processElapsedMilliseconds=$clock.ElapsedMilliseconds;
+                            stopPublishedElapsedMilliseconds=$graceClock.ElapsedMilliseconds;receiverGraceMilliseconds=$receiverElapsed;
+                            startupLimitMilliseconds=$startupLimitMs;overallLimitMilliseconds=$timeoutMs;stopRequestSha256=$stopHash})
+                        $lastStopPhase=$waitPhase
+                    }
+                    if($waitPhase -cin @('STARTUP_LIMIT_REACHED','STOP_GRACE_EXPIRED')){break}
+                }
+                $result.stopWaitTerminalPhase=if($graceExited){'PROCESS_EXIT_OBSERVED'}else{$lastStopPhase}
                 if($graceExited) {
                     $hasExited=$true;$result.exitCode=$child.ExitCode
                     Set-QaDirectExitEvidence $result $launchIdentity $child
@@ -1195,8 +1287,12 @@ function Invoke-QaSequentialCore($steps,[scriptblock]$preflight,[scriptblock]$st
                         if($collection -is [Collections.IDictionary] -and $collection.valid -and $collection.cleanupConfirmed){
                             $result.collectionPath=$collection.path;$result.sourceStatus=$collection.sourceStatus
                             if($null -ne $collection.slotOutcome){$result.slotOutcome=$collection.slotOutcome}
-                            if($userStopRequested){
+                            if($userStopRequested -and $collection.outcome -ceq 'COMPLETE_BEFORE_STOP_RECEIPT'){
+                                $result.status='COMPLETE';$result.stopOutcome='COMPLETED_BEFORE_STOP_RECEIPT'
+                                $result.reason='Player completed and cleaned before receiving the late Stop; not a successful Stop.'
+                            } elseif($userStopRequested){
                                 $result.status='STOPPED'
+                                $result.stopReceptionState='PLAYER_STOP_REPORT_CONFIRMED'
                                 $result.reason='User-requested stop was received; owned cleanup verified. Not a completed growth run.'
                             } else {
                                 $result.reason='Timed out; cooperative stop exited and owned cleanup verified. Not a successful run.'
@@ -1250,7 +1346,8 @@ function Invoke-QaSequentialCore($steps,[scriptblock]$preflight,[scriptblock]$st
                     $result.terminationCause='UNKNOWN_AFTER_FORCE_REQUEST'
                     $hasExited=$child.WaitForExit(15000)
                     if($hasExited){$result.exitCode=$child.ExitCode;Set-QaDirectExitEvidence $result $launchIdentity $child;Write-QaOwnedJobObservation $child $runDirectory 'DIRECT_EXIT';Assert-QaNativeJobEmpty $child $runDirectory}
-                    $result.reason=if($hasExited){'Grace expired; force requested and direct Player exit observed; termination cause unknown. Internal Unity cleanup not verified.'}else{'Grace expired; force requested but exit not confirmed at that observation.'}
+                    $limitDescription=if($lastStopPhase -ceq 'STARTUP_LIMIT_REACHED'){'Startup/receiver readiness limit expired'}else{'Cooperative Stop grace expired'}
+                    $result.reason=if($hasExited){$limitDescription+'; force requested and direct Player exit observed; termination cause unknown. Internal Unity cleanup not verified.'}else{$limitDescription+'; force requested but exit not confirmed at that observation.'}
                 }
             }
             else {

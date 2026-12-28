@@ -28,6 +28,10 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     private AP01TerminationConditions termination;
     private bool soundEnabled = true;
     private bool? skipIntro;
+    private string executionPurpose = "NORMAL_PLAY", stopPhase = "INITIALIZATION";
+    private bool uiObservationEnabled = true, uiDiagnostic;
+    private AP01PlayerUiObservation uiObservation;
+    private JObject inputEvidence;
     private IntroScene observedIntro;
     private JObject introObservation;
     private double preparationStarted = -1, cleanupStarted = -1, cleanupEnded = -1, finishStarted = -1;
@@ -146,6 +150,11 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             if (soundArgument != null && soundArgument != "true" && soundArgument != "false") throw new ArgumentException("QA sound must be true or false.");
             string introArgument = OptionalArgument(args, "-qaSkipIntro");
             if (introArgument != null && introArgument != "true" && introArgument != "false") throw new ArgumentException("QA intro skip must be true or false.");
+            string purposeArgument = OptionalArgument(args, "-qaExecutionPurpose") ?? "NORMAL_PLAY";
+            string observationArgument = OptionalArgument(args, "-qaUiObservation") ?? "true";
+            string uiDiagnosticArgument = OptionalArgument(args, "-qaUiDiagnostic") ?? "false";
+            if ((purposeArgument != "NORMAL_PLAY" && purposeArgument != "UI_FOCUS" && purposeArgument != "DIAGNOSTIC") ||
+                (observationArgument != "true" && observationArgument != "false") || (uiDiagnosticArgument != "true" && uiDiagnosticArgument != "false")) throw new ArgumentException("Invalid QA observation options.");
             string configurationSeed = OptionalArgument(args, "-qaRandomConfigurationSeed") ?? "";
             if (configurationSeed.Length > 64) throw new ArgumentException("Random configuration seed is too long.");
             string selectedPolicy = OptionalArgument(args, "-qaPolicy") ?? "goal";
@@ -220,6 +229,9 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             bootstrap.termination = configuredTermination;
             bootstrap.soundEnabled = soundArgument != "false";
             bootstrap.skipIntro = introArgument == null ? (bool?)null : introArgument == "true";
+            bootstrap.executionPurpose = purposeArgument; bootstrap.uiObservationEnabled = observationArgument == "true"; bootstrap.uiDiagnostic = uiDiagnosticArgument == "true";
+            if ((bootstrap.executionPurpose != "NORMAL_PLAY" && (loadSlot != 0 || saveSlot != 0 || psychologyMode != "off")) ||
+                bootstrap.uiDiagnostic && (bootstrap.executionPurpose != "DIAGNOSTIC" || !bootstrap.uiObservationEnabled)) throw new ArgumentException("UI diagnostic/focus requires a fresh temporary QA run.");
             bootstrap.introObservation = new JObject { ["requested"] = bootstrap.skipIntro.HasValue ? (JToken)new JValue(bootstrap.skipIntro.Value) : JValue.CreateNull(),
                 ["status"] = "PENDING", ["introSceneEntered"] = false, ["skipInvocationCount"] = 0, ["transitionObserved"] = false };
             bootstrap.randomConfigurationSeed = configurationSeed;
@@ -238,6 +250,10 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 bootstrap.RecordPsychologySafely);
             if (bootstrap.chipDiagnostic != null && (config.GoalId != "TABLE01_02" || psychologyMode != "off"))
                 throw new ArgumentException("Controlled chip compatibility currently uses the TABLE01_02 slice and the unchanged OFF policy.");
+            // Existing controlled game-input probes are diagnostics as well;
+            // preserve that purpose in the actual loaded-input/UI evidence.
+            if (bootstrap.chipDiagnostic != null || bootstrap.runtimeDiagnostic != null || replaySource != null)
+                bootstrap.executionPurpose = "DIAGNOSTIC";
             if (configuredTermination != null && (bootstrap.chipDiagnostic != null || bootstrap.runtimeDiagnostic != null || replaySource != null || verificationSlotScope != null))
                 throw new ArgumentException("User termination settings cannot be combined with legacy diagnostic execution.");
             if (bootstrap.runtimeDiagnostic?.Purpose == "growth-stall" && AP01PlayerPolicies.FixedTraits(selectedDecisionPolicy) == null)
@@ -302,6 +318,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 ["goalId"] = config.GoalId, ["durationSeconds"] = config.DurationSeconds,
                 ["initialState"] = initial == null ? "TEMPORARY_NOT_YET_OBSERVED" : "SLOT_NOT_YET_RESTORED",
                 ["tutorialMode"] = tutorialMode,
+                ["executionPurpose"] = bootstrap.executionPurpose, ["uiObservationEnabled"] = bootstrap.uiObservationEnabled, ["uiDiagnostic"] = bootstrap.uiDiagnostic,
                 ["skipIntro"] = bootstrap.skipIntro.HasValue ? (JToken)new JValue(bootstrap.skipIntro.Value) : JValue.CreateNull(),
                 ["actualSettings"] = new JObject { ["skipIntro"] = bootstrap.skipIntro.HasValue ? (JToken)new JValue(bootstrap.skipIntro.Value) : JValue.CreateNull() },
                 ["appliedTermination"] = configuredTermination?.Configuration,
@@ -385,7 +402,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
         string[] allowed = { "-qaRunId", "-qaBuildSha256", "-qaContentSha256", "-qaSeed", "-qaSeconds",
             "-qaGoalId", "-qaStopRunId", "-qaStopAfterSeconds", "-qaPolicy", "-qaLoadSlot", "-qaSaveSlot", "-qaTutorialMode",
             "-qaPsychologyMode", "-qaPsychologyScenario", "-qaPsychologyRiskMode",
-            "-qaTerminationJson", "-qaSoundEnabled", "-qaRandomConfigurationSeed", "-qaSkipIntro"
+            "-qaTerminationJson", "-qaSoundEnabled", "-qaRandomConfigurationSeed", "-qaSkipIntro", "-qaExecutionPurpose", "-qaUiObservation", "-qaUiDiagnostic"
 #if PANDA_QA_WATCHDOG_FIXTURE
             , "-qaWatchdogFixtureRunId"
 #endif
@@ -452,6 +469,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
         else TracePhase("trace_started");
         TracePhase(tutorialObservation != null && tutorialObservation.mode == "observe-complete" ? "prepare_deadline_extended" : "prepare_deadline_standard");
         var preparationState = new AP01PreparationStateTrace(TracePhase);
+        try { WriteStopReceiverReady(); }
+        catch (Exception error) { Fail("STOP_RECEIVER_READY", error); yield break; }
         if (PollEditorStop())
         {
             stopRequestSource = "EDITOR_REQUEST";
@@ -536,6 +555,9 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             unityRandomSeedApplied = true;
             Debug.Log("AP01_QA_RANDOM_SEED_APPLIED before_intro " + contract.Config.Seed);
             bool loadStageDirectly = UserInfo.IsFirstTutorialClear;
+            stopPhase = loadStageDirectly ? "PREPARATION" : "INTRO";
+            uiObservation = new AP01PlayerUiObservation(Path.Combine(QaRoot, "QARuns", contract.Config.RunId), contract.Config.RunId, executionPurpose, uiObservationEnabled);
+            StartCoroutine(uiObservation.Observe(() => !cleaned && contract.GameInitializationDecision() == AP01QaPlayerContract.Decision.Allowed));
             if (loadStageDirectly) introObservation["status"] = "NOT_APPLICABLE";
             TracePhase(loadStageDirectly ? "prepare_stage_load_enter" : "prepare_intro_load_enter");
             SceneManager.LoadScene(loadStageDirectly ? "Stage1" : "IntroScene");
@@ -578,6 +600,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             try { ObserveIntro(); }
             catch (Exception error) { Fail("INTRO_OBSERVATION", error); yield break; }
             var stage = SceneManager.GetSceneByPath(StagePath);
+            if (stage.IsValid() && stage.isLoaded) stopPhase = "TUTORIAL";
             preparationState.Observe(stage.IsValid(), stage.IsValid() && stage.isLoaded, UserInfo.IsFirstTutorialClear, UserInfo.IsTutorialStart);
             if (tutorialObservation != null && stage.IsValid() && stage.isLoaded && UserInfo.IsFirstTutorialClear)
             {
@@ -682,6 +705,21 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             bridge = new AP01PlayerStage1Bridge(contract, contract.Owner, contract.Profile,
                 contract.Config.RunId, Cleanup, contract.Config.GoalId);
             ruleBridge = bridge;
+            if (executionPurpose == "UI_FOCUS")
+            {
+                bridge.UiFocusObserved = (action, detail) => WriteSimulation(new JObject { ["type"] = "UI_FOCUS_ACTION", ["purpose"] = executionPurpose, ["action"] = action, ["detail"] = detail, ["scope"] = "Screen visit instrumentation, not a spontaneous persona decision." });
+                bridge.EnableUiFocus(contract.Config.DurationSeconds);
+            }
+            stopPhase = "GROWTH";
+            string inputDiagnosticLabel = uiDiagnostic ? "CONTROLLED_UI_FIXTURES" : null;
+#if PANDA_QA_REPLAY_DIAGNOSTICS
+            if (chipDiagnostic != null) inputDiagnosticLabel = "CONTROLLED_GAME_INPUT";
+#endif
+            inputEvidence = AP01PlayerInputEvidence.Capture(Path.Combine(QaRoot, "QARuns", contract.Config.RunId), contract.Config.RunId,
+                Path.GetFileName(Path.GetDirectoryName(Application.dataPath)), contract.Config.ContentSha256, executionPurpose,
+                inputDiagnosticLabel);
+            WriteSimulation(new JObject { ["type"] = "INPUT_EVIDENCE", ["inputEvidence"] = inputEvidence.DeepClone() });
+            if (uiDiagnostic) uiObservation?.CreateDiagnostic();
             WriteSimulation(new JObject { ["type"] = "GROWTH_STARTED", ["growthGameClockOrigin"] = bridge.GrowthStartedGameClock,
                 ["growthRealtimeOrigin"] = bridge.GrowthStartedRealtime, ["preparationSeconds"] = bridge.GrowthStartedRealtime - preparationStarted,
                 ["clockBasis"] = "UNITY_TIME_GAME_VS_REALTIME_SAME_STAGE_BRIDGE_ORIGIN" });
@@ -1790,6 +1828,15 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
 
     private bool PollEditorStop() => contract != null && TryReadOwnedEditorStop(QaRoot, contract.Config.RunId);
 
+    private void WriteStopReceiverReady()
+    {
+        string file = Path.Combine(QaRoot, "QARuns", contract.Config.RunId, "stop-receiver-ready.json");
+        var ready = new JObject { ["schemaVersion"] = 1, ["runId"] = contract.Config.RunId, ["phase"] = "PREPARATION", ["stopPollingReady"] = true, ["observedUtc"] = DateTime.UtcNow.ToString("O") };
+        byte[] bytes = new System.Text.UTF8Encoding(false).GetBytes(ready.ToString(Newtonsoft.Json.Formatting.None));
+        using (var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { output.Write(bytes, 0, bytes.Length); output.Flush(true); }
+        TracePhase("stop_receiver_ready");
+    }
+
     // Only the current process's valid run marker and exact local run folder
     // are eligible. A missing, partial, malformed or mismatched request is ignored.
     internal static bool TryReadOwnedEditorStop(string qaRoot, string id)
@@ -2022,6 +2069,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     {
         if (cleaned) return;
         cleanupStarted = Time.realtimeSinceStartupAsDouble;
+        uiObservation?.Stop();
         TracePhase("cleanup_enter");
         termination?.FinishObservation();
         ledger?.Seal();
@@ -2114,7 +2162,9 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
         try { AP01PlayerRunReport.Emit(contract, runner, ledger, status, cleaned, failureDetail, stopRequestSource,
             policyId, unityRandomSeedApplied, slotLoadStatus, slotSaveStatus, tutorialObservation, psychology,
             observedPlaySeconds, observedProcessingSeconds, ruleBridge?.RuleObservationFailed ?? false,
-            termination, soundEnabled, randomConfigurationSeed, skipIntro, introObservation, TimingSnapshot()); reportEmitted = true; TracePhase("report_emit_return"); }
+            termination, soundEnabled, randomConfigurationSeed, skipIntro, introObservation, TimingSnapshot(),
+            new JObject { ["schemaVersion"] = 1, ["runId"] = contract.Config.RunId, ["phase"] = stopPhase, ["growthStarted"] = ruleBridge != null, ["source"] = stopRequestSource },
+            executionPurpose, uiObservationEnabled, uiDiagnostic, inputEvidence, uiObservation?.Summary()); reportEmitted = true; TracePhase("report_emit_return"); }
         catch (Exception error) { Debug.LogError("AP01_REPORT_FAILED " + error.GetType().Name); exitCode = 1; }
         if (simulationLogWarning) exitCode = 1;
         WriteSimulation(new JObject { ["type"] = exitCode == 0 && cleaned && reportEmitted ? "END" : "ABNORMAL_FINISH",

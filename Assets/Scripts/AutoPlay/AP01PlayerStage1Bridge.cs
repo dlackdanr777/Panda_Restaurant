@@ -79,6 +79,11 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         private Action furnitureNavigationObserved;
         private Coroutine furnitureShortcut;
         private UIRestaurantAdmin furnitureAdmin;
+        private bool uiFocus;
+        private int uiFocusPhase;
+        private double uiFocusNext, uiFocusDeadline;
+        internal Action<string, string> UiFocusObserved;
+        internal void EnableUiFocus(double seconds) { RequireOwner(); uiFocus = true; uiFocusDeadline = Time.realtimeSinceStartupAsDouble + Math.Min(25, seconds); }
         private double nextCall;
         // Closed candidate API: no policy or user start path calls this yet.
         private CameraController candidateCamera;
@@ -287,6 +292,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                 Offer(state, APAction.CloseStartupNotice, "UIAttendance");
                 return ObserveRuleState(state, "ATTENDANCE_ACTION_AVAILABLE");
             }
+            if (uiFocus && UiFocusStep(state)) return ObserveRuleState(state, "UI_FOCUS_VISIT");
             var target = openedShop ? shopTarget : ResolveTarget();
             if (target == null) throw new InvalidOperationException("진행 중인 상점 대상이 확인되지 않습니다.");
             bool targetOwned = UserInfo.IsGiveFurniture(UserInfo.CurrentStage, target.Id);
@@ -1073,6 +1079,39 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             }
         }
 #endif
+        private bool UiFocusStep(APObservation state)
+        {
+            state.VisibleProgress = "UI 집중점검 · 지원 화면 정상 방문 · 단계 " + uiFocusPhase;
+            if (Time.realtimeSinceStartupAsDouble >= uiFocusDeadline || uiFocusPhase >= 6)
+            {
+                if (furnitureLease != null && !TryPrepareOwnedFurnitureClose()) return true;
+                uiFocus = false; UiFocusObserved?.Invoke("VISIT_END", "정상 화면 정리 관측; 미방문 화면은 보고서에서 미도달"); return false;
+            }
+            if (!navigation.ViewsVisibleStateCheck() || PopupManager.IsShowPopup || Time.realtimeSinceStartupAsDouble < uiFocusNext) return true;
+            if (uiFocusPhase == 0)
+            {
+                if (!BeginOwnedFurniture(goal)) return true;
+                uiFocusPhase = 1; UiFocusObserved?.Invoke("FURNITURE_OPEN_REQUEST", goal.Id); return true;
+            }
+            if (uiFocusPhase == 1)
+            {
+                if (navigation.FirstView != shop || shop.VisibleState != VisibleState.Appeared) return true;
+                UiFocusObserved?.Invoke("FURNITURE_VIEW_OBSERVED", goal.Id); uiFocusPhase = 2; uiFocusNext = Time.realtimeSinceStartupAsDouble + 3; return true;
+            }
+            if (uiFocusPhase == 2)
+            {
+                if (!TryPopOwnedFurniture("UIFurniture")) return true;
+                uiFocusPhase = 3; uiFocusNext = Time.realtimeSinceStartupAsDouble + 2; return true;
+            }
+            if (navigation.FirstView != furnitureAdmin || !furnitureAdmin.IsReadyForDetail) return true;
+            if (uiFocusPhase == 3)
+            { furnitureAdmin.ShowStaffTab(); UiFocusObserved?.Invoke("STAFF_TAB_REQUEST", "기존 ShowStaffTab; 구매·고용 없음"); uiFocusPhase = 4; uiFocusNext = Time.realtimeSinceStartupAsDouble + 3; return true; }
+            if (uiFocusPhase == 4)
+            { furnitureAdmin.ShowRecipeTab(); UiFocusObserved?.Invoke("RECIPE_TAB_REQUEST", "기존 ShowRecipeTab; 구매 없음"); uiFocusPhase = 5; uiFocusNext = Time.realtimeSinceStartupAsDouble + 3; return true; }
+            if (uiFocusPhase == 5)
+            { furnitureAdmin.ShowFurnitureTab(); uiFocusPhase = 6; return true; }
+            return true;
+        }
         private bool BeginOwnedFurniture(FurnitureData candidate)
         {
             RequireOwner();

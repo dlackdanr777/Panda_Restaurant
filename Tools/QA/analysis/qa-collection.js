@@ -21,9 +21,9 @@ function summarize(economy, metadata = {}) {
   }
   const referenceNames = metadata.currentQaNames && typeof metadata.currentQaNames === 'object' ? metadata.currentQaNames : {};
   const nameFor = id => typeof referenceNames[id] === 'string' && referenceNames[id].length <= 120 ? referenceNames[id] : null;
-  const entries = [...seen.values()].sort((a,b) => a.targetId.localeCompare(b.targetId)).map(x => ({ ...x, currentQaReferenceName: nameFor(x.targetId) }));
+  const entries = [...seen.values()].sort((a,b) => a.targetId.localeCompare(b.targetId)).map(x => ({ ...x, currentQaReferenceName: nameFor(x.targetId), runRecordedName:nameFor(x.targetId) }));
   const purchases = (debits || []).map(row => ({ targetId: validId(row?.targetId) ? row.targetId : null,
-    currentQaReferenceName: validId(row?.targetId) ? nameFor(row.targetId) : null,
+    currentQaReferenceName: validId(row?.targetId) ? nameFor(row.targetId) : null, runRecordedName:validId(row?.targetId)?nameFor(row.targetId):null,
     ledgerWallSeconds: time(row?.ledgerWallSeconds), goldDelta: amount(row?.observed) }));
   return { schemaVersion: 1, tool: 'qa-collection-observation-v1',
     runId: validId(metadata.runId) ? metadata.runId : null,
@@ -40,7 +40,7 @@ function summarize(economy, metadata = {}) {
     limitations: ['전체 목록과 현재 전체 보유 자료가 없어 수집률·테마 달성률은 미확인입니다.',
       '보유·배치 관측은 Stage 기준이며 구매 차감 시간은 원장 기준입니다. 두 시각을 직접 빼지 않습니다.',
       '직원·레시피 수집과 중복 획득은 이 입력으로 확인할 수 없습니다.',
-      '표시한 이름은 현재 QA 사본의 참고 명칭이며 과거 실행 버전의 이름과 일치하는지는 미확인입니다.'] };
+      '표시한 이름은 이 실행에 보존한 입력만 사용합니다. 과거 이름을 수집하지 않은 경우 미확인으로 남깁니다. currentQaReferenceName은 구형 파일 호환 필드명입니다.'] };
 }
 const esc = x => String(x ?? '미수집').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const seconds = n => n === null ? '미수집' : `${n.toFixed(1)}초`;

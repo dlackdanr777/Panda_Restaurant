@@ -55,7 +55,8 @@ internal static class AP01PlayerRunReport
         AP01TutorialObservation tutorialObservation, AP01RuntimePsychology psychology = null,
         double observedPlaySeconds = -1, double observedProcessingSeconds = -1, bool ruleObservationFailed = false,
         AP01TerminationConditions termination = null, bool soundEnabled = true, string randomConfigurationSeed = "",
-        bool? skipIntro = null, JObject introObservation = null, JObject timing = null)
+        bool? skipIntro = null, JObject introObservation = null, JObject timing = null, JObject stopObservation = null,
+        string executionPurpose = "NORMAL_PLAY", bool uiObservationEnabled = true, bool uiDiagnostic = false, JObject inputEvidence = null, JObject uiObservation = null)
     {
         if (contract == null) throw new ArgumentNullException(nameof(contract));
         var report = new Report { status = "INCONCLUSIVE", verdictBasis = "OBSERVATION_ONLY_FIXED", runId = contract.Config.RunId,
@@ -104,6 +105,10 @@ internal static class AP01PlayerRunReport
         json["actualSettings"] = new JObject { ["skipIntro"] = skipIntro.HasValue ? (JToken)new JValue(skipIntro.Value) : JValue.CreateNull() };
         json["introObservation"] = introObservation?.DeepClone();
         json["timing"] = timing?.DeepClone();
+        json["stopObservation"] = stopObservation?.DeepClone();
+        json["executionPurpose"] = executionPurpose;
+        json["actualSettings"]["executionPurpose"] = executionPurpose; json["actualSettings"]["uiObservationEnabled"] = uiObservationEnabled; json["actualSettings"]["uiDiagnostic"] = uiDiagnostic;
+        json["inputEvidence"] = inputEvidence?.DeepClone(); json["uiObservation"] = uiObservation?.DeepClone();
         json["ledgerEntryObserverFailed"] = ledger?.EntryObserverFailed ?? false;
         Debug.Log("AP01_PLAYER_RUN_REPORT " + json.ToString(Newtonsoft.Json.Formatting.None));
     }
