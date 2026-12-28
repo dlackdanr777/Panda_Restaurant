@@ -1,0 +1,22 @@
+featureId,testId,runId,metric,value,unit,status,notes
+unity.panda.ui.r5.play,observer.patch,,productFilesChanged,0,count,PASS,Only PerformanceVerification observer changed
+unity.panda.ui.r5.play,observer.patch,,observerFilesChanged,1,count,PASS,Patch target verified
+unity.panda.ui.r5.play,play.2000x1000,a52aca8463804250a1efb47d5652a2e2,automaticScreens,26,count,PASS,6 views plus 4 floor plus 16 core
+unity.panda.ui.r5.play,play.2000x1000,a52aca8463804250a1efb47d5652a2e2,playOk,8,count,REVIEW,Initial stable screens
+unity.panda.ui.r5.play,play.2000x1000,a52aca8463804250a1efb47d5652a2e2,expected,10,count,PASS,Masked/clipped authored regions
+unity.panda.ui.r5.play,play.2000x1000,a52aca8463804250a1efb47d5652a2e2,review,8,count,REVIEW,Flags with no confirmed visual mismatch
+unity.panda.ui.r5.play,play.2000x1000,a52aca8463804250a1efb47d5652a2e2,reproduced,0,count,PASS,No product issue moved to fix stage
+unity.panda.ui.r5.play,play.2000x1000,a52aca8463804250a1efb47d5652a2e2,png,156,count,PASS,26 screens times 6
+unity.panda.ui.r5.play,jane,cfe69398678843d78a84aa326bb4d712,png,12,count,PASS,Four stages times first half full
+unity.panda.ui.r5.play,popup-reward,dc02444c4ce847bf9c8cec8d874d34c2,frames,38,count,PASS,Editor memory not GameView
+unity.panda.ui.r5.play,additional,,additionalCases,7,count,PASS,All explicitly classified
+unity.panda.ui.r5.play,additional,,additionalNotRun,4,count,NOT_RUN,No safe isolated Play/runner
+unity.panda.ui.r5.play,ui-refresh,2ce4242703494cfeab634b5cf9b113d6,passed,45,count,FAIL,3 current assembly failures
+unity.panda.ui.r5.play,ui-refresh,2ce4242703494cfeab634b5cf9b113d6,failed,3,count,FAIL,StaffAiShutdown UIChallengeTab
+unity.panda.ui.r5.play,ui-deferred,c4aac6213d3842988431d3f3cece4016,mailPassed,18,count,PASS,All mailbox-related tests
+unity.panda.ui.r5.play,panda-ui-r4,,discovered,9,count,PASS,Fixture source
+unity.panda.ui.r5.play,panda-ui-r4,,executed,0,count,NOT_RUN,No existing request bridge
+unity.panda.ui.r5.play,archive,,entries,246,count,PASS,No duplicate ZIP entries
+unity.panda.ui.r5.play,archive,,png,214,count,PASS,All PNG headers verified
+unity.panda.ui.r5.play,archive,,bytes,205107682,byte,PASS,CRC PASS
+unity.panda.ui.r5.play,restore,13a8e5ca62dc4698aa8f95cf5fdf8b03,gamerIdPresent,1,count,FAIL,Current QA restore incomplete

@@ -1470,10 +1470,83 @@ internal static class PerformanceVerification
         }
     }
 
+    // Opt-in album instrumentation. No label content, account data or object names.
+    private static void R5Observe(string id, Component root, int sample)
+    {
+        CheckFence();
+        if (Screen.width != _report.width || Screen.height != _report.height)
+            throw new InvalidOperationException("R5 viewport changed during a run");
+        string clock = Path.Combine(AlbumFolder, "play-clock.csv");
+        File.AppendAllText(clock, FormattableString.Invariant($"{id},{sample},{Time.frameCount},{Time.realtimeSinceStartupAsDouble:F4}\n"));
+        string path = Path.Combine(AlbumFolder, "r5.csv");
+        bool header = !File.Exists(path);
+        using var csv = new StreamWriter(path, true);
+        if (header) csv.WriteLine("screen,sample,frame,w,h,instance,kind,x,y,width,height,ratio,visible,overflow,truncated,scroll");
+        if (!root || !root.gameObject.activeInHierarchy)
+        {
+            csv.WriteLine($"{id},{sample},{Time.frameCount},{Screen.width},{Screen.height},0,ROOT,0,0,0,0,0,0,0,0,0");
+            return;
+        }
+        var corners = new Vector3[4];
+        Rect BoundsOf(RectTransform rect, Camera cam)
+        {
+            rect.GetWorldCorners(corners);
+            Vector2 lo = RectTransformUtility.WorldToScreenPoint(cam, corners[0]), hi = lo;
+            for (int i = 1; i < 4; ++i)
+            {
+                Vector2 p = RectTransformUtility.WorldToScreenPoint(cam, corners[i]);
+                lo = Vector2.Min(lo, p);
+                hi = Vector2.Max(hi, p);
+            }
+            return Rect.MinMaxRect(lo.x, lo.y, hi.x, hi.y);
+        }
+        foreach (var graphic in root.GetComponentsInChildren<Graphic>(false))
+        {
+            if (!graphic || !graphic.canvas || !graphic.isActiveAndEnabled) continue;
+            var canvas = graphic.canvas.rootCanvas;
+            var cam = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            if (canvas.renderMode != RenderMode.ScreenSpaceOverlay && !cam) continue;
+            var rect = BoundsOf(graphic.rectTransform, cam);
+            float left = Mathf.Max(0, rect.xMin), bottom = Mathf.Max(0, rect.yMin);
+            float right = Mathf.Min(Screen.width, rect.xMax), top = Mathf.Min(Screen.height, rect.yMax);
+            if (graphic is MaskableGraphic mg && mg.maskable)
+            {
+                for (var p = graphic.transform.parent; p != null; p = p.parent)
+                {
+                    var mask = p.GetComponent<RectMask2D>();
+                    var stencil = p.GetComponent<Mask>();
+                    if ((!mask || !mask.isActiveAndEnabled) && (!stencil || !stencil.isActiveAndEnabled)) continue;
+                    if (!(p is RectTransform clip)) continue;
+                    var area = BoundsOf(clip, cam);
+                    left = Mathf.Max(left, area.xMin); right = Mathf.Min(right, area.xMax);
+                    bottom = Mathf.Max(bottom, area.yMin); top = Mathf.Min(top, area.yMax);
+                }
+            }
+            float ratio = Mathf.Max(0, right - left) * Mathf.Max(0, top - bottom) / Mathf.Max(.0001f, rect.width * rect.height);
+            var tmp = graphic as TMPro.TextMeshProUGUI;
+            int visible = graphic.canvasRenderer.cull || graphic.canvasRenderer.GetInheritedAlpha() <= .01f ||
+                graphic.color.a <= .01f || graphic.canvasRenderer.GetAlpha() <= .01f || ratio <= 0 ? 0 : 1;
+            int scroll = graphic.GetComponentInParent<ScrollRect>() ? 1 : 0;
+            string kind = tmp ? "TMP" : "GFX";
+            csv.WriteLine(FormattableString.Invariant($"{id},{sample},{Time.frameCount},{Screen.width},{Screen.height},{graphic.GetInstanceID()},{kind},{rect.center.x:F2},{rect.center.y:F2},{rect.width:F2},{rect.height:F2},{ratio:F4},{visible},{(tmp && tmp.isTextOverflowing ? 1 : 0)},{(tmp && tmp.isTextTruncated ? 1 : 0)},{scroll}"));
+        }
+        if (sample == 0 || sample == 1 || sample == 4 || sample == 7 || sample == 8)
+        {
+            string png = Path.Combine(AlbumFolder, $"{id}_trace{sample}.png");
+            if (!File.Exists(png)) ScreenCapture.CaptureScreenshot(png);
+        }
+    }
+
+
     private static IEnumerator SnapUi(string id, Component root, bool live = true)
     {
         CheckFence();
         _report.phase = id;
+        bool trace = live && File.Exists(Path.Combine(Root, "r5-play.flag"));
+        if (trace && (!Application.isPlaying || !_running || !AlbumMode ||
+            Mode.StartsWith("album-static-", StringComparison.Ordinal)))
+            throw new InvalidOperationException("R5 live album only");
+        if (trace) R5Observe(id, root, 0);
         if (live)
         {
             double until = Time.realtimeSinceStartupAsDouble + .42;
@@ -1491,6 +1564,30 @@ internal static class PerformanceVerification
             yield break;
         }
         if (Screen.width != _report.width || Screen.height != _report.height) throw new InvalidOperationException("Resolution changed");
+        if (trace)
+        {
+            R5Observe(id, root, 1);
+            double start = Time.realtimeSinceStartupAsDouble;
+            for (int k = 2; k <= 8; ++k)
+            {
+                double end = k == 8 ? Time.realtimeSinceStartupAsDouble + 1.0 : start + (k == 7 ? 1.1 : (k - 1) * .09);
+                yield return Wait(() => Time.realtimeSinceStartupAsDouble >= end);
+                CheckFence();
+                R5Observe(id, root, k);
+                if (k >= 7)
+                {
+                    // Allow a render between late observations even under slow IO.
+                    yield return null;
+                    CheckFence();
+                }
+            }
+        }
+        if (trace && (!root || !root.gameObject.activeInHierarchy))
+        {
+            AlbumLog(id, "ROOT_LOST_AFTER_ENTRY");
+            _report.unavailable.Add(id + " closed before final sample");
+            yield break;
+        }
         if (live) AuditPandaUi(id, root);
         string path = Path.Combine(AlbumFolder, $"{id}_{Screen.width}x{Screen.height}__{Mode.Split('-').Last()}.png");
         if (File.Exists(path)) throw new IOException("Duplicate capture");
