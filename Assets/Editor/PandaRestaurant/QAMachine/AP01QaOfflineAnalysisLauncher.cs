@@ -22,8 +22,8 @@ namespace PandaRestaurant.Editor.QAMachine
         // Complete local require-closure files plus the Node binary.
         private static readonly Dictionary<string, string> Pins = new Dictionary<string, string> {
             { "qa-analyze.js", "86f6a6f40967a3dac4db2accde5a6a6c83171a3794819e416c1d5e899b27c096" },
-            { "qa-run-context.js", "669a93d2687c5897c397990c221e20f6be92d63d35affe106d6c8cc54ccd5271" },
-            { "qa-overview.js", "25a554a87777ae748a9ce4f1eafbf9fd49b25fe7b08ada6dad494d1e56c4af91" },
+            { "qa-run-context.js", "372081e427e973af67c6d69782e8c7dfc7d92842350e9e0f25d6a583ae28a0d5" },
+            { "qa-overview.js", "6177ee05af7a3653156928544c8bc0c4e821d4419681de8a67e74b10921303b4" },
             { "qa-defined-rules.js", "a4a8992b86c074de030898832685b893c7598bb31bea504519cb1ea3df161a2c" },
             { "qa-economy.js", "9b912987114d8aa565e9a4d623924de88d726c3d3d4fcf11e5f2500a5c82a030" },
             { "qa-performance.js", "0cab18950e40c9e88ec2ee9536487c91d6c06071aeff98974ed2a9f5d2e0270c" },

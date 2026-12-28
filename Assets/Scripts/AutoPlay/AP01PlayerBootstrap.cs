@@ -30,6 +30,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     private bool? skipIntro;
     private string executionPurpose = "NORMAL_PLAY", stopPhase = "INITIALIZATION";
     private bool uiObservationEnabled = true, uiDiagnostic;
+    private JObject stopReceiverDiagnostic;
+    private const double StopReceiverDiagnosticMaximumSeconds = 15;
     private AP01PlayerUiObservation uiObservation;
     private JObject inputEvidence;
     private IntroScene observedIntro;
@@ -232,6 +234,11 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             bootstrap.executionPurpose = purposeArgument; bootstrap.uiObservationEnabled = observationArgument == "true"; bootstrap.uiDiagnostic = uiDiagnosticArgument == "true";
             if ((bootstrap.executionPurpose != "NORMAL_PLAY" && (loadSlot != 0 || saveSlot != 0 || psychologyMode != "off")) ||
                 bootstrap.uiDiagnostic && (bootstrap.executionPurpose != "DIAGNOSTIC" || !bootstrap.uiObservationEnabled)) throw new ArgumentException("UI diagnostic/focus requires a fresh temporary QA run.");
+            bootstrap.stopReceiverDiagnostic = ReadStopReceiverDiagnostic(config.RunId, config.BuildSha256);
+            if (bootstrap.stopReceiverDiagnostic != null &&
+                (bootstrap.executionPurpose != "DIAGNOSTIC" || bootstrap.uiDiagnostic || loadSlot != 0 || saveSlot != 0 ||
+                 psychologyMode != "off" || psychologyScenario != "base" || psychologyRiskMode != "continue" || tutorialMode != "skip"))
+                throw new ArgumentException("Pre-receiver Stop diagnostic requires an explicit diagnostic temporary run without other model, slot or UI diagnostics.");
             bootstrap.introObservation = new JObject { ["requested"] = bootstrap.skipIntro.HasValue ? (JToken)new JValue(bootstrap.skipIntro.Value) : JValue.CreateNull(),
                 ["status"] = "PENDING", ["introSceneEntered"] = false, ["skipInvocationCount"] = 0, ["transitionObserved"] = false };
             bootstrap.randomConfigurationSeed = configurationSeed;
@@ -254,6 +261,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             // preserve that purpose in the actual loaded-input/UI evidence.
             if (bootstrap.chipDiagnostic != null || bootstrap.runtimeDiagnostic != null || replaySource != null)
                 bootstrap.executionPurpose = "DIAGNOSTIC";
+            if (bootstrap.stopReceiverDiagnostic != null && (bootstrap.chipDiagnostic != null || bootstrap.runtimeDiagnostic != null || replaySource != null || verificationSlotScope != null))
+                throw new ArgumentException("Pre-receiver Stop diagnostic cannot be combined with other controlled inputs.");
             if (configuredTermination != null && (bootstrap.chipDiagnostic != null || bootstrap.runtimeDiagnostic != null || replaySource != null || verificationSlotScope != null))
                 throw new ArgumentException("User termination settings cannot be combined with legacy diagnostic execution.");
             if (bootstrap.runtimeDiagnostic?.Purpose == "growth-stall" && AP01PlayerPolicies.FixedTraits(selectedDecisionPolicy) == null)
@@ -327,6 +336,12 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 ["psychologyRiskMode"] = psychologyRiskMode, ["psychology"] = bootstrap.psychology.Snapshot(),
                 ["qaRuleObservation"] = RuleObservationSupport()
             };
+            if (bootstrap.stopReceiverDiagnostic != null)
+            {
+                startRecord["recordClass"] = "DIAGNOSTIC";
+                startRecord["diagnosticPurpose"] = "STOP_BEFORE_RECEIVER_READY";
+                startRecord["stopReceiverDiagnostic"] = bootstrap.stopReceiverDiagnostic.DeepClone();
+            }
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
             if (selectedDecisionPolicy is IAPExperimentalPersona persona)
             {
@@ -469,6 +484,20 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
         else TracePhase("trace_started");
         TracePhase(tutorialObservation != null && tutorialObservation.mode == "observe-complete" ? "prepare_deadline_extended" : "prepare_deadline_standard");
         var preparationState = new AP01PreparationStateTrace(TracePhase);
+        if (stopReceiverDiagnostic != null)
+        {
+            double gateStarted = Time.realtimeSinceStartupAsDouble;
+            try { WriteStopReceiverDiagnosticState("entered", "WAITING_FOR_OWNED_STOP", false, 0); }
+            catch (Exception error) { Fail("STOP_RECEIVER_DIAGNOSTIC_ENTER", error); yield break; }
+            bool ownedStopObserved = false;
+            // Only an explicitly armed QA run waits here. The original startup
+            // budget keeps running; normal runs have no additional wait.
+            while (!(ownedStopObserved = PollEditorStop()) && Time.realtimeSinceStartupAsDouble - gateStarted < StopReceiverDiagnosticMaximumSeconds)
+                yield return null;
+            double gateSeconds = Math.Max(0, Time.realtimeSinceStartupAsDouble - gateStarted);
+            try { WriteStopReceiverDiagnosticState("released", ownedStopObserved ? "OWNED_STOP_OBSERVED" : "WAIT_EXPIRED", ownedStopObserved, gateSeconds); }
+            catch (Exception error) { Fail("STOP_RECEIVER_DIAGNOSTIC_RELEASE", error); yield break; }
+        }
         try { WriteStopReceiverReady(); }
         catch (Exception error) { Fail("STOP_RECEIVER_READY", error); yield break; }
         if (PollEditorStop())
@@ -1827,6 +1856,71 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     }
 
     private bool PollEditorStop() => contract != null && TryReadOwnedEditorStop(QaRoot, contract.Config.RunId);
+
+    private static JObject ReadStopReceiverDiagnostic(string runId, string buildSha256)
+    {
+        string path = Path.Combine(QaRoot, "QARuns", runId, "stop-before-receiver-diagnostic.json");
+        if (Directory.Exists(path)) throw new IOException("Pre-receiver Stop diagnostic input is not a file.");
+        if (!File.Exists(path)) return null;
+        AP01QaProjectPaths.RequirePlainAncestors(path);
+        byte[] bytes;
+        using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            if (file.Length <= 0 || file.Length > 2048) throw new IOException("Pre-receiver Stop diagnostic input exceeds its bound.");
+            bytes = new byte[(int)file.Length];
+            int at = 0, count;
+            while (at < bytes.Length && (count = file.Read(bytes, at, bytes.Length - at)) > 0) at += count;
+            if (at != bytes.Length || file.ReadByte() != -1) throw new IOException("Pre-receiver Stop diagnostic input changed.");
+        }
+        JObject value;
+        using (var stream = new MemoryStream(bytes, false))
+        using (var text = new StreamReader(stream, new System.Text.UTF8Encoding(false, true), true))
+        using (var reader = new Newtonsoft.Json.JsonTextReader(text) { DateParseHandling = Newtonsoft.Json.DateParseHandling.None, MaxDepth = 8 })
+        {
+            value = JObject.Load(reader, new Newtonsoft.Json.Linq.JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+            if (reader.Read()) throw new IOException("Trailing pre-receiver Stop diagnostic input.");
+        }
+        if (value.Properties().Count() != 4 || value["schemaVersion"]?.Type != JTokenType.Integer || (int?)value["schemaVersion"] != 1 ||
+            value["runId"]?.Type != JTokenType.String || (string)value["runId"] != runId ||
+            value["buildSha256"]?.Type != JTokenType.String || (string)value["buildSha256"] != buildSha256 ||
+            value["action"]?.Type != JTokenType.String || (string)value["action"] != "WAIT_FOR_OWNED_STOP_BEFORE_READY")
+            throw new InvalidOperationException("Pre-receiver Stop diagnostic identity or action differs.");
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+            value["controlSha256"] = BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+        value["recordClass"] = "CONTROLLED_QA";
+        value["maximumWaitSeconds"] = StopReceiverDiagnosticMaximumSeconds;
+        return value;
+    }
+
+    private void WriteStopReceiverDiagnosticState(string suffix, string state, bool ownedStopObserved, double elapsedSeconds)
+    {
+        string directory = Path.Combine(QaRoot, "QARuns", contract.Config.RunId);
+        string ready = Path.Combine(directory, "stop-receiver-ready.json");
+        if (File.Exists(ready) || Directory.Exists(ready)) throw new IOException("Pre-receiver diagnostic cannot run after readiness.");
+        AP01QaProjectPaths.RequirePlainAncestors(directory);
+        var record = new JObject { ["schemaVersion"] = 1, ["runId"] = contract.Config.RunId,
+            ["recordClass"] = "CONTROLLED_QA", ["purpose"] = "STOP_BEFORE_RECEIVER_READY", ["state"] = state,
+            ["observedUtc"] = DateTime.UtcNow.ToString("O"), ["readyFilePresent"] = false,
+            ["ownedStopObserved"] = ownedStopObserved, ["elapsedSeconds"] = elapsedSeconds,
+            ["maximumWaitSeconds"] = StopReceiverDiagnosticMaximumSeconds,
+            ["controlSha256"] = stopReceiverDiagnostic["controlSha256"]?.DeepClone() };
+        using (var self = System.Diagnostics.Process.GetCurrentProcess())
+        { record["pid"] = self.Id; record["startUtcTicks"] = self.StartTime.ToUniversalTime().Ticks; }
+        if (ownedStopObserved)
+        {
+            string stop = Path.Combine(directory, "stop-request.json");
+            AP01QaProjectPaths.RequirePlainAncestors(stop);
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+                record["stopRequestSha256"] = BitConverter.ToString(hash.ComputeHash(File.ReadAllBytes(stop))).Replace("-", "").ToLowerInvariant();
+        }
+        string path = Path.Combine(directory, "stop-receiver-gate-" + suffix + ".json");
+        byte[] bytes = new System.Text.UTF8Encoding(false).GetBytes(record.ToString(Newtonsoft.Json.Formatting.None));
+        using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+        { file.Write(bytes, 0, bytes.Length); file.Flush(true); }
+        TracePhase("stop_receiver_diagnostic_" + suffix);
+        record["type"] = "STOP_RECEIVER_DIAGNOSTIC";
+        WriteSimulation(record);
+    }
 
     private void WriteStopReceiverReady()
     {

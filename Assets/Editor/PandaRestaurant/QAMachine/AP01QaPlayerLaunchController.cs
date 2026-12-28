@@ -309,7 +309,7 @@ internal static class AP01QaPlayerLaunchController
     private static bool BatchOwnedManagerReady() => false;
     private static bool sharedSingleActive, sharedReviewedBatchActive;
     private const string SharedSingleEntryHash = "57ea970468841f619afe5c40e4e6c7712a54d4010043589741406d3b3a44eacb";
-    private const string SharedRunnerV2Hash = "e63a333f37bba3fc684e8fd69c29d15f4dde538f0c81008c2961a8119436bba4";
+    private const string SharedRunnerV2Hash = "0cd98ec725ef98f0762b14ebd61f42a00b0d580cd600dfcaccab7948aa871323";
     private const string SharedCoreV2Hash = "da7bb2ec4dae13eeaa7b28e97370377e750f9a04edc39420dc8f610b63695eb0";
     private const string SharedGateHash = "fd73695e225f74e7290ff3fc387f3cd7a6076c4cc8b462a592a54e393810e167";
     private const string SharedOwnerHash = "d63d1c15e0dd44c1bc8af147e1098717641d53558de6ed449dd4744fb75a55b0";

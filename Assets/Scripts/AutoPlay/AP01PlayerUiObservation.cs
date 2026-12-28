@@ -4,8 +4,12 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Muks.UI;
 using TMPro;
 using UiUxLab;
 using UnityEngine;
@@ -23,9 +27,55 @@ internal sealed class AP01PlayerUiObservation
     private readonly UiSampler sampler = new UiSampler();
     private readonly UiHistory history = new UiHistory();
     private readonly Dictionary<int, Transform> identities = new Dictionary<int, Transform>();
+    // Rebuilt each sample: avoid repeated ancestor/component searches in the
+    // same settled frame without retaining a stale UI after pooling/navigation.
+    private readonly Dictionary<int, string> screenIdentities = new Dictionary<int, string>();
+    private readonly Dictionary<int, string> stableIdentities = new Dictionary<int, string>();
+    private readonly Dictionary<int, TextContext> textContexts = new Dictionary<int, TextContext>();
+    private readonly Dictionary<string, HashSet<string>> retainedTextContexts = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+    private sealed class TextContext
+    {
+        internal string key, sha, example, font, overflow, hashScope;
+        internal int sourceLength;
+        internal bool counter;
+    }
+    private readonly Dictionary<string, CostPart> costs = new Dictionary<string, CostPart>(StringComparer.Ordinal);
+    private UINavigation[] navigations = Array.Empty<UINavigation>();
+    private const int MaxRawCaptureBytes = 64 * 1024 * 1024, CaptureStopDrainMilliseconds = 2000;
+    private Func<bool> ownershipProbe;
+    private PendingCapture pendingCapture;
+    private int deferredCaptureRequests, queuedCaptureEncodes, completedCaptureEncodes, discardedCaptureEncodes;
+    private double captureRequestCost, captureCompletionCost, captureDrainCost;
+    private sealed class PendingCapture
+    {
+        internal Task<EncodedCapture> task;
+        internal JObject entry;
+        internal double capturedAt;
+    }
+    private sealed class EncodedCapture
+    {
+        internal byte[] png;
+        internal double encodingMs;
+        internal int threadId;
+        internal string startedUtc, completedUtc, failure;
+    }
+    private sealed class CostPart
+    {
+        internal double total, maximum;
+        internal int calls;
+        internal void Record(long stamp)
+        { RecordMilliseconds((Clock.GetTimestamp() - stamp) * 1000d / Clock.Frequency); }
+        internal void RecordMilliseconds(double ms) { total += ms; maximum = Math.Max(maximum, ms); calls++; }
+        internal JObject ToJson() => new JObject { ["totalMs"] = total, ["maximumMs"] = maximum, ["calls"] = calls };
+    }
+    private void RecordCost(string name, long stamp)
+    { if (!costs.TryGetValue(name, out var part)) { part = new CostPart(); costs.Add(name, part); } part.Record(stamp); }
+    private void RecordCostMilliseconds(string name, double ms)
+    { if (!costs.TryGetValue(name, out var part)) { part = new CostPart(); costs.Add(name, part); } part.RecordMilliseconds(ms); }
     private readonly Dictionary<string, JObject> findings = new Dictionary<string, JObject>(StringComparer.Ordinal);
     private readonly Dictionary<string, JObject> screens = new Dictionary<string, JObject>(StringComparer.Ordinal);
     private readonly Dictionary<string, JObject> controlledCases = new Dictionary<string, JObject>(StringComparer.Ordinal);
+    private readonly Dictionary<string, JObject> partialReasons = new Dictionary<string, JObject>(StringComparer.Ordinal);
     private readonly JArray captures = new JArray();
     private readonly HashSet<string> capturedScreens = new HashSet<string>(StringComparer.Ordinal);
     private readonly Dictionary<int, string> expectedText = new Dictionary<int, string>();
@@ -47,6 +97,7 @@ internal sealed class AP01PlayerUiObservation
     private bool stopped, partial;
     private string lastFailure;
     private int samples, textSamples, totalFrames, frameGaps, textUnsettled;
+    private int duplicateTmpOverflowHits;
     private long imageBytes;
     private double started, elapsed, lastFrameAt, sampleCost, maximumCost, captureCost, nextSample, nextCapture, nextFlush;
     private float maxFrame, frameTotal;
@@ -90,6 +141,7 @@ internal sealed class AP01PlayerUiObservation
     }
     internal IEnumerator Observe(Func<bool> owned)
     {
+        ownershipProbe = owned;
         while (!stopped)
         {
             if (diagnosticMotion) diagnosticMotion.anchoredPosition = new Vector2(450 + 20 * Mathf.Sin(Time.realtimeSinceStartup * 1.7f), -365);
@@ -98,6 +150,7 @@ internal sealed class AP01PlayerUiObservation
             bool current = false;
             try { current = owned(); } catch (Exception error) { lastFailure = "OWNERSHIP_PROBE_" + error.GetType().Name; }
             if (!current) { partial = true; lastFailure = lastFailure ?? "OWNERSHIP_NO_LONGER_CURRENT"; Stop(); yield break; }
+            PumpCapture(false);
             // The first Unity delta may include loading before this observer
             // existed. Measure only this observer's real interval instead.
             double now = Time.realtimeSinceStartupAsDouble;
@@ -119,12 +172,18 @@ internal sealed class AP01PlayerUiObservation
     }
     private void Sample()
     {
-        samples++; identities.Clear();
+        samples++; identities.Clear(); screenIdentities.Clear(); stableIdentities.Clear(); textContexts.Clear();
+        long stage = Clock.GetTimestamp();
         var safe = Screen.safeArea;
         var frame = new UiFrame { frame = Time.frameCount, t = Time.realtimeSinceStartupAsDouble - started,
             w = Screen.width, h = Screen.height, safe = new[] { safe.x, safe.y, safe.width, safe.height } };
         var canvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)
             .Where(c => c.isRootCanvas && c.isActiveAndEnabled && c.gameObject.scene.IsValid()).OrderByDescending(c => c.sortingOrder).ToArray();
+        var texts = UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Where(Visible).Take(257).ToArray();
+        var typedTextIds = new HashSet<int>(texts.Take(256).Select(text => text.transform.GetInstanceID()));
+        navigations = UnityEngine.Object.FindObjectsByType<UINavigation>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)
+            .Where(value => value.isActiveAndEnabled && value.gameObject.scene.IsValid()).Take(16).ToArray();
+        RecordCost("targetDiscovery", stage); stage = Clock.GetTimestamp();
         if (canvases.Length > 8) { partial = true; frame.issues.Add("canvas_limit"); }
         foreach (var canvas in canvases.Take(8))
         {
@@ -135,7 +194,17 @@ internal sealed class AP01PlayerUiObservation
             frame.nodes.AddRange(part.nodes); frame.issues.AddRange(part.issues); frame.partial |= part.partial;
         }
         history.Inspect(frame, false, Screen.dpi, 1, 7, 1.5f);
+        RecordCost("layoutAndOcclusion", stage); stage = Clock.GetTimestamp();
         partial |= frame.partial || frame.issues.Contains("ray_budget") || frame.issues.Contains("canvas_limit");
+        if (frame.issues.Contains("ray_budget")) RecordPartialReason("CENTER_RAYCAST_BUDGET");
+        if (frame.issues.Contains("canvas_limit")) RecordPartialReason("ROOT_CANVAS_LIMIT");
+        if (frame.partial)
+        {
+            bool known = false;
+            foreach (string code in new[] { "truncated", "gap", "missing_root", "missing_view" })
+                if (frame.issues.Contains(code)) { RecordPartialReason("FRAME_" + code.ToUpperInvariant()); known = true; }
+            if (!known) RecordPartialReason("FRAME_PARTIAL_DETAIL_NOT_RETAINED");
+        }
         var screenNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in frame.nodes)
         {
@@ -146,22 +215,45 @@ internal sealed class AP01PlayerUiObservation
             {
                 if (code == "scroll" || code == "ray_skipped" || code == "dpi_unknown" || code == "small" || code == "no_targets" || code == "no_controls") continue;
                 if (!node.visible && code != "safe" && code != "clipped") continue;
+                // The typed TMP pass below inspects this exact generated text
+                // in this same sample and records the more specific result.
+                // Keep generic overflow for legacy Text and unvisited TMP.
+                if (code == "overflow" && typedTextIds.Contains(node.id) && target.GetComponent<TMP_Text>())
+                { duplicateTmpOverflowHits++; continue; }
                 string status = code == "tmp_unknown" || code.EndsWith("unknown", StringComparison.Ordinal) ? "INCOMPLETE" : "CANDIDATE";
-                if ((code == "blocked" || code == "overlap") && expectedOcclusion.Contains(node.id)) status = "EXPECTED";
+                string context = "STRUCTURAL_CENTER_OR_GEOMETRY_REVIEW";
+                string detail = "UiUxLab 구조 관측. 중심점 입력 경로·겹침은 실제 버튼 동작 성공을 확정하지 않습니다.";
+                if ((code == "blocked" || code == "overlap") && expectedOcclusion.Contains(node.id))
+                { status = "EXPECTED"; context = "CONTROLLED_INTENTIONAL_MODAL"; detail = "통제 진단에서 의도한 모달 입력 차단입니다."; }
+                JObject navigationEvidence = null;
+                if (status != "EXPECTED" && code == "blocked" && TryExpectedNavigationOcclusion(target, node, out string modalContext, out navigationEvidence))
+                { status = "EXPECTED"; context = modalContext; detail = "실제 최상위 탐색 화면의 입력 그래픽이 다른 화면의 중심점을 가렸습니다. 배경 입력 차단 자체를 결함으로 세지 않습니다."; }
                 if (code == "overflow")
                 {
                     var label = target.GetComponent<TMP_Text>();
-                    if (label && (label.havePropertiesChanged || label.textInfo == null || label.maxVisibleCharacters < label.textInfo.characterCount)) status = "INCOMPLETE";
-                    else if (label && (label.overflowMode == TextOverflowModes.Ellipsis || label.overflowMode == TextOverflowModes.ScrollRect || label.GetComponentInParent<ScrollRect>() != null)) status = "EXPECTED";
+                    if (label && (label.havePropertiesChanged || label.textInfo == null || label.maxVisibleCharacters < label.textInfo.characterCount))
+                    { status = "INCOMPLETE"; context = "TEXT_GENERATION_OR_VISIBILITY_UNSETTLED"; detail = "텍스트 생성 또는 표시 글자 수 제한 중이어서 영역 초과를 확정하지 않습니다."; }
+                    else if (label && (label.overflowMode == TextOverflowModes.Ellipsis || label.overflowMode == TextOverflowModes.ScrollRect || label.GetComponentInParent<ScrollRect>() != null))
+                    { status = "EXPECTED"; context = "INTENTIONAL_ELLIPSIS_OR_SCROLL"; detail = "말줄임 또는 실제 스크롤 영역의 표시 제한입니다."; }
                 }
-                if ((code == "overlap" || code == "drift" || code == "flicker") && (Animated(target) || diagnosticExpected.Contains(node.id))) status = "EXPECTED";
-                Add(code == "safe" ? "UI_OUTSIDE_DISPLAY" : code == "clipped" ? "UI_CLIPPED" : code == "blocked" ? "UI_INPUT_OCCLUDED_CENTER" : "UI_" + code.ToUpperInvariant(),
-                    status, target, "UiUxLab 구조 관측. 중심점 입력 경로·겹침은 실제 버튼 동작 성공을 확정하지 않습니다.", node.rect);
+                if ((code == "overlap" || code == "drift" || code == "flicker") && diagnosticExpected.Contains(node.id))
+                { status = "EXPECTED"; context = "CONTROLLED_EXPECTED_ANIMATION"; detail = "정상 이동으로 명시한 통제 진단 사례입니다."; }
+                var view = target.GetComponentInParent<UIView>();
+                if (view && (view.VisibleState == VisibleState.Appearing || view.VisibleState == VisibleState.Disappearing))
+                { status = "INCOMPLETE"; context = "NAVIGATION_TRANSITION_" + view.VisibleState; detail = "기존 게임 화면이 등장·퇴장 중이므로 정착 레이아웃 판정을 보류합니다."; }
+                var item = Add(code == "safe" ? "UI_OUTSIDE_DISPLAY" : code == "clipped" ? "UI_CLIPPED" : code == "blocked" ? "UI_INPUT_OCCLUDED_CENTER" : "UI_" + code.ToUpperInvariant(),
+                    status, target, detail, node.rect, context);
+                if (item != null && node.rayHitId != 0 && identities.TryGetValue(node.rayHitId, out var hit) && hit)
+                { item["inputHitTarget"] = ObjectPath(hit); item["inputHitStableTarget"] = StableTarget(hit); item["inputHitInstanceId"] = node.rayHitId; item["inputReceiverInstanceId"] = node.rayReceiverId; }
+                if (item != null && navigationEvidence != null) item["navigationOcclusionEvidence"] = navigationEvidence;
+                if (item != null) { var animator = target.GetComponentInParent<Animator>(); item["activeAnimatorObserved"] = animator && animator.isActiveAndEnabled; }
             }
         }
+        RecordCost("findingComposition", stage); stage = Clock.GetTimestamp();
         int textsThisSample = 0;
-        foreach (var text in UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Where(Visible).Take(257))
+        foreach (var text in texts)
         { if (++textsThisSample > 256) { partial = true; break; } textSamples++; CheckText(text); screenNames.Add(ScreenName(text.transform)); }
+        RecordCost("textInspectionAndFindingComposition", stage); stage = Clock.GetTimestamp();
         foreach (string screen in screenNames)
         {
             if (!screens.TryGetValue(screen, out var entry)) { entry = new JObject { ["id"] = screen, ["name"] = screen, ["samples"] = 0 }; screens.Add(screen, entry); }
@@ -170,9 +262,10 @@ internal sealed class AP01PlayerUiObservation
         string captureScreen = screenNames.OrderBy(x => x == "DontDestroyOnLoad" ? 1 : 0).ThenBy(x => x, StringComparer.Ordinal).FirstOrDefault(x => !capturedScreens.Contains(x));
         JObject issue = findings.Values.Where(f => (string)f["status"] != "EXPECTED" && f["screenshotId"] == null && (int)f["lastFrame"] == Time.frameCount)
             .OrderBy(f => (string)f["screen"] == "DontDestroyOnLoad" ? 1 : 0).FirstOrDefault();
+        RecordCost("screenAndCaptureSelection", stage);
         if ((captureScreen != null || issue != null) && Time.realtimeSinceStartupAsDouble >= nextCapture)
         {
-            if (captures.Count < MaxCaptures) { Capture(issue, captureScreen, screenNames); if (captureScreen != null) capturedScreens.Add(captureScreen); }
+            if (captures.Count < MaxCaptures) { if (Capture(issue, captureScreen, screenNames) && captureScreen != null) capturedScreens.Add(captureScreen); }
             else { partial = true; lastFailure = "CAPTURE_LIMIT"; }
         }
     }
@@ -181,6 +274,16 @@ internal sealed class AP01PlayerUiObservation
         if (!text || !text.isActiveAndEnabled || text.color.a <= .001f || !text.gameObject.scene.IsValid()) return false;
         var renderer = text.GetComponent<CanvasRenderer>();
         return !renderer || renderer.GetInheritedAlpha() > .001f;
+    }
+    private void RecordPartialReason(string code)
+    {
+        if (!partialReasons.TryGetValue(code, out var reason))
+        {
+            if (partialReasons.Count >= 16) code = "ADDITIONAL_REASON_LIMIT";
+            if (!partialReasons.TryGetValue(code, out reason))
+            { reason = new JObject { ["code"] = code, ["sampleCount"] = 0, ["firstSample"] = samples, ["firstFrame"] = Time.frameCount }; partialReasons.Add(code, reason); }
+        }
+        reason["sampleCount"] = (int)reason["sampleCount"] + 1; reason["lastSample"] = samples; reason["lastFrame"] = Time.frameCount;
     }
     private void CheckText(TMP_Text text)
     {
@@ -233,7 +336,8 @@ internal sealed class AP01PlayerUiObservation
             if (character.textElement == null || replacement || invisibleReplacement)
             {
                 var finding = Add("TEXT_FINAL_GLYPH_MISSING", "CONFIRMED", text.transform,
-                    "실제 생성 결과의 최종 글리프가 요청 문자와 다릅니다. 최초 폰트 표가 아니라 fallback을 적용한 생성 결과를 검사합니다.");
+                    "실제 생성 결과의 최종 글리프가 요청 문자와 다릅니다. 최초 폰트 표가 아니라 fallback을 적용한 생성 결과를 검사합니다.",
+                    context: "FINAL_GLYPH_" + original.ToString("X") + "_TO_" + final.ToString("X"));
                 if (finding != null) { finding["requestedUnicode"] = "U+" + original.ToString("X"); finding["finalUnicode"] = "U+" + final.ToString("X"); finding["font"] = character.fontAsset ? character.fontAsset.name : text.font ? text.font.name : null; }
                 if (finding != null && lookupMissing) { finding["missingLookupObserved"] = true; finding["missingLookupUtc"] = missing.utc; finding["missingLookupFrame"] = missing.frame; finding["generatedCharacterVisible"] = character.isVisible; }
                 break;
@@ -270,61 +374,252 @@ internal sealed class AP01PlayerUiObservation
             item["typingOrVisibilityLimited"] = text.maxVisibleCharacters < text.textInfo.characterCount;
         }
     }
-    private JObject Add(string rule, string status, Transform target, string detail, float[] rect = null)
+    private JObject Add(string rule, string status, Transform target, string detail, float[] rect = null, string context = null)
     {
-        string key = target.GetInstanceID() + "|" + rule;
-        if (findings.TryGetValue(key, out var item)) { item["lastUtc"] = DateTime.UtcNow.ToString("O"); item["lastFrame"] = Time.frameCount; item["count"] = (int)item["count"] + 1; return item; }
+        context = context ?? rule + "_" + status;
+        var label = target.GetComponent<TMP_Text>();
+        TextContext textContext = null;
+        if (label && (rule.StartsWith("TEXT_", StringComparison.Ordinal) || rule == "UI_OVERFLOW"))
+        {
+            textContext = GetTextContext(label);
+            string family = target.GetInstanceID() + "|" + rule + "|" + context;
+            if (!retainedTextContexts.TryGetValue(family, out var contexts) && retainedTextContexts.Count < MaxFindings)
+            { contexts = new HashSet<string>(StringComparer.Ordinal); retainedTextContexts.Add(family, contexts); }
+            if (contexts == null || (!contexts.Contains(textContext.key) && contexts.Count >= 4))
+            {
+                partial = true; lastFailure = "TEXT_CONTEXT_LIMIT"; status = "INCOMPLETE";
+                context += "|TEXT_CONTEXT_LIMIT"; detail = "같은 대상·규칙의 서로 다른 문자열 상황 4개를 넘어서 추가 상황의 판정을 보존하지 못했습니다.";
+            }
+            else { contexts.Add(textContext.key); context += "|" + textContext.key; }
+        }
+        // A generation-in-progress, intentional display and a settled anomaly
+        // are distinct situations. Do not freeze later samples to the first
+        // status seen for an instance/rule.
+        string key = target.GetInstanceID() + "|" + rule + "|" + status + "|" + context;
+        if (findings.TryGetValue(key, out var item))
+        {
+            item["lastUtc"] = DateTime.UtcNow.ToString("O"); item["lastFrame"] = Time.frameCount; item["count"] = (int)item["count"] + 1;
+            if (textContext != null) { item["lastText"] = textContext.example; item["lastTextSourceSha256"] = textContext.sha; }
+            return item;
+        }
         if (findings.Count >= MaxFindings) { partial = true; lastFailure = "FINDING_LIMIT"; return null; }
-        string now = DateTime.UtcNow.ToString("O"); var label = target.GetComponent<TMP_Text>();
+        string now = DateTime.UtcNow.ToString("O");
         item = new JObject { ["id"] = "ui-" + (findings.Count + 1), ["rule"] = rule, ["status"] = status,
             ["scene"] = target.gameObject.scene.name, ["screen"] = ScreenName(target), ["target"] = ObjectPath(target), ["instanceId"] = target.GetInstanceID(),
+            ["stableTarget"] = StableTarget(target), ["targetComponent"] = TargetComponent(target), ["contextKey"] = context,
+            ["stableTargetSource"] = "HIERARCHY_NAME_SAME_NAME_SIBLING_ORDINAL",
+            ["instanceGroupingRequired"] = StableTarget(target).IndexOf("(Clone)", StringComparison.Ordinal) >= 0,
+            ["severity"] = status == "CONFIRMED" ? "HIGH" : status == "CANDIDATE" ? "REVIEW" : status == "EXPECTED" ? "INFO" : "UNKNOWN",
+            ["classificationReason"] = detail,
             ["firstUtc"] = now, ["lastUtc"] = now, ["observationUtc"] = now, ["firstFrame"] = Time.frameCount, ["lastFrame"] = Time.frameCount, ["observationFrame"] = Time.frameCount,
             ["count"] = 1, ["detail"] = detail, ["text"] = label ? (label.text ?? "").Substring(0, Math.Min(160, (label.text ?? "").Length)) : null,
             ["font"] = label && label.font ? label.font.name : null, ["language"] = Application.systemLanguage.ToString(), ["languageSource"] = "APPLICATION_SYSTEM_LANGUAGE_NOT_ACTIVE_UI_LOCALE",
             ["resolution"] = new JArray(Screen.width, Screen.height), ["rect"] = rect == null ? null : new JArray(rect),
             ["controlledDiagnostic"] = purpose == "DIAGNOSTIC" && diagnosticRoot && target.IsChildOf(diagnosticRoot.transform) };
+        if (textContext != null)
+        {
+            item["textSourceSha256"] = textContext.sha; item["lastTextSourceSha256"] = textContext.sha; item["lastText"] = textContext.example;
+            item["textSourceHashScope"] = textContext.hashScope; item["textSourceLength"] = textContext.sourceLength;
+            item["textContextMode"] = textContext.counter ? "NUMERIC_COUNTER_SHAPE_WITH_EXACT_FIRST_AND_LAST_SOURCE" : "EXACT_SOURCE_SHA256";
+            item["overflowMode"] = textContext.overflow; item["textContextFont"] = textContext.font;
+        }
         findings.Add(key, item); return item;
     }
-    private void Capture(JObject finding, string screen, IEnumerable<string> observedScreens)
+    private TextContext GetTextContext(TMP_Text label)
     {
+        int id = label.GetInstanceID(); if (textContexts.TryGetValue(id, out var known)) return known;
+        string source = label.text ?? ""; int sourceLength = source.Length;
+        if (source.Length > 4096) source = source.Substring(0, 4096);
+        string sha;
+        using (var digest = SHA256.Create()) sha = BitConverter.ToString(digest.ComputeHash(Encoding.UTF8.GetBytes(source))).Replace("-", "").ToLowerInvariant();
+        bool digits = false, counter = source.Length > 0 && sourceLength <= 4096 && StableTarget(label.transform).IndexOf("(Clone)", StringComparison.Ordinal) < 0;
+        var shape = new StringBuilder(); bool lastDigit = false;
+        foreach (char c in source)
+        {
+            if (char.IsDigit(c)) { digits = true; if (!lastDigit) shape.Append('#'); lastDigit = true; }
+            else { if (!char.IsWhiteSpace(c) && ".,:%+-/$₩¥€".IndexOf(c) < 0) counter = false; shape.Append(c); lastDigit = false; }
+        }
+        counter &= digits;
+        known = new TextContext { sha = sha, example = source.Substring(0, Math.Min(160, source.Length)), counter = counter,
+            font = label.font ? label.font.name : "NO_FONT", overflow = label.overflowMode.ToString(), sourceLength = sourceLength,
+            hashScope = sourceLength > 4096 ? "PREFIX_4096_WITH_SOURCE_LENGTH" : "FULL_SOURCE" };
+        known.key = "FONT=" + known.font + "|MODE=" + known.overflow + "|" + (counter ? "COUNTER=" + shape : "SOURCE=" + sha + "|LEN=" + sourceLength);
+        textContexts[id] = known; return known;
+    }
+    private bool TryExpectedNavigationOcclusion(Transform target, UiNode node, out string context, out JObject evidence)
+    {
+        context = null; evidence = null;
+        if (node.rayHitId == 0 || !identities.TryGetValue(node.rayHitId, out var hit) || !hit) return false;
+        var owner = hit.GetComponentInParent<UIView>();
+        if (!owner || !owner.isActiveAndEnabled || owner.VisibleState != VisibleState.Appeared || target.IsChildOf(owner.transform)) return false;
+        // Only the game's declared, settled top view is an intentional modal.
+        // An arbitrary overlay (including the covered-button diagnostic) is
+        // still a review candidate.
+        foreach (var navigation in navigations)
+            if (navigation && !navigation.IsViewsInactive && ReferenceEquals(navigation.FirstView, owner))
+            {
+                context = "TOP_NAVIGATION_VIEW_OCCLUSION|" + StableTarget(owner.transform);
+                evidence = new JObject { ["navigationType"] = navigation.GetType().FullName, ["navigationInstanceId"] = navigation.GetInstanceID(),
+                    ["topViewType"] = owner.GetType().FullName, ["topViewInstanceId"] = owner.GetInstanceID(), ["topViewStableTarget"] = StableTarget(owner.transform),
+                    ["topViewState"] = owner.VisibleState.ToString(), ["hitInstanceId"] = node.rayHitId, ["receiverInstanceId"] = node.rayReceiverId,
+                    ["hitInsideTopView"] = hit.IsChildOf(owner.transform), ["targetInsideTopView"] = false };
+                return true;
+            }
+        return false;
+    }
+    private static string TargetComponent(Transform target)
+    {
+        var label = target.GetComponent<TMP_Text>(); if (label) return label.GetType().FullName;
+        var control = target.GetComponent<Selectable>(); if (control) return control.GetType().FullName;
+        var click = target.GetComponent(typeof(UnityEngine.EventSystems.IPointerClickHandler));
+        return click ? click.GetType().FullName : target.GetType().FullName;
+    }
+    private string StableTarget(Transform value)
+    {
+        int id = value.GetInstanceID(); if (stableIdentities.TryGetValue(id, out var known)) return known;
+        var parts = new List<string>();
+        for (var t = value; t && parts.Count < 32; t = t.parent)
+        {
+            int ordinal = 0;
+            if (t.parent) for (int i = 0; i < t.GetSiblingIndex(); i++) if (t.parent.GetChild(i).name == t.name) ordinal++;
+            parts.Add(t.name.Replace("/", "∕") + "[" + ordinal + "]");
+        }
+        parts.Reverse(); known = value.gameObject.scene.name + ":" + string.Join("/", parts); stableIdentities[id] = known; return known;
+    }
+    private bool Capture(JObject finding, string screen, IEnumerable<string> observedScreens)
+    {
+        if (stopped) return false;
+        if (pendingCapture != null)
+        { deferredCaptureRequests++; partial = true; lastFailure = "CAPTURE_QUEUE_BUSY"; return false; }
         string id = "capture-" + (captures.Count + 1), file = id + ".png";
-        var entry = new JObject { ["id"] = id, ["path"] = "ui-evidence/" + file, ["status"] = "FAILED",
+        var entry = new JObject { ["id"] = id, ["path"] = "ui-evidence/" + file, ["status"] = "PENDING_ENCODING",
             ["observationUtc"] = finding?["lastUtc"] ?? DateTime.UtcNow.ToString("O"), ["observationFrame"] = finding?["lastFrame"] ?? Time.frameCount,
             ["captureUtc"] = DateTime.UtcNow.ToString("O"), ["captureFrame"] = Time.frameCount, ["screen"] = finding?["screen"] ?? screen,
             ["captureScene"] = SceneManager.GetActiveScene().name, ["currentObservedScreens"] = new JArray(observedScreens.OrderBy(value => value, StringComparer.Ordinal)) };
-        Texture2D texture = null; long stamp = Clock.GetTimestamp();
+        Texture2D texture = null; long stamp = Clock.GetTimestamp(), stage = stamp;
         try
         {
             texture = ScreenCapture.CaptureScreenshotAsTexture();
+            double readback = (Clock.GetTimestamp() - stage) * 1000d / Clock.Frequency;
+            RecordCost("captureReadback", stage); entry["readbackMs"] = readback;
             entry["captureUtc"] = DateTime.UtcNow.ToString("O"); entry["captureFrame"] = Time.frameCount;
+            double capturedAt = Time.realtimeSinceStartupAsDouble;
             if (!texture) throw new IOException("Screen capture returned no image.");
-            byte[] bytes = texture.EncodeToPNG();
-            if (bytes.Length > 4 * 1024 * 1024 || imageBytes + bytes.Length > 24 * 1024 * 1024) throw new IOException("CAPTURE_BYTE_LIMIT");
-            string folder = Path.Combine(directory, "ui-evidence"); Directory.CreateDirectory(folder);
-            if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) throw new IOException("Capture directory link rejected.");
-            using (var output = new FileStream(Path.Combine(folder, file), FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { output.Write(bytes, 0, bytes.Length); output.Flush(true); }
-            imageBytes += bytes.Length; entry["bytes"] = bytes.Length; entry["status"] = "CAPTURED";
+            stage = Clock.GetTimestamp();
+            // This overload returns an owned byte[] copy, not a NativeArray
+            // pointing to Texture memory. Freeze all Unity-derived values on
+            // the main thread before the Texture is destroyed below.
+            if ((long)texture.width * texture.height > MaxRawCaptureBytes / 4L) throw new IOException("CAPTURE_RAW_PIXEL_LIMIT");
+            byte[] pixels = texture.GetRawTextureData();
+            if (pixels == null || pixels.Length == 0 || pixels.Length > MaxRawCaptureBytes) throw new IOException("CAPTURE_RAW_BYTE_LIMIT");
+            var format = texture.graphicsFormat; uint width = (uint)texture.width, height = (uint)texture.height;
+            entry["rawCopyMs"] = (Clock.GetTimestamp() - stage) * 1000d / Clock.Frequency; RecordCost("captureRawCopy", stage);
+            entry["rawBytes"] = pixels.Length; entry["width"] = width; entry["height"] = height; entry["graphicsFormat"] = format.ToString();
+            entry["workerQueuedUtc"] = DateTime.UtcNow.ToString("O");
+            // EncodeArrayToPNG is documented thread-safe in Unity 6000.0.
+            // The static worker receives no Texture, Unity Object, JObject,
+            // game state, observer reference or file path, and never writes.
+            pendingCapture = new PendingCapture { entry = entry, capturedAt = capturedAt,
+                task = Task.Run(() => EncodeCapture(pixels, format, width, height)) };
+            queuedCaptureEncodes++;
         }
-        catch (Exception error) { entry["failureReason"] = error.GetType().Name + ":" + error.Message; partial = true; }
-        finally { if (texture) UnityEngine.Object.Destroy(texture); captureCost += (Clock.GetTimestamp() - stamp) * 1000d / Clock.Frequency; }
+        catch (Exception error) { entry["status"] = "FAILED"; entry["failureReason"] = error.GetType().Name + ":" + error.Message; partial = true; }
+        finally
+        {
+            if (texture) UnityEngine.Object.Destroy(texture);
+            double cost = (Clock.GetTimestamp() - stamp) * 1000d / Clock.Frequency; captureRequestCost += cost; captureCost += cost;
+            entry["requestMainThreadMs"] = cost; entry["totalSynchronousMs"] = cost;
+            entry["measurementScope"] = "SUM_OF_MAIN_THREAD_REQUEST_AND_COMPLETION_COST_IN_DIFFERENT_FRAMES";
+        }
         captures.Add(entry); if (finding != null) finding["screenshotId"] = id;
         // Other candidates in this sample may share this representative frame,
         // but their earlier observation time remains explicit.
         foreach (var item in findings.Values.Where(f => f["screenshotId"] == null && (int)f["lastFrame"] == Time.frameCount)) item["screenshotId"] = id;
         nextCapture = Time.realtimeSinceStartupAsDouble + 3;
+        return true;
+    }
+    private static EncodedCapture EncodeCapture(byte[] pixels, UnityEngine.Experimental.Rendering.GraphicsFormat format, uint width, uint height)
+    {
+        var result = new EncodedCapture { startedUtc = DateTime.UtcNow.ToString("O"), threadId = System.Threading.Thread.CurrentThread.ManagedThreadId };
+        long stamp = Clock.GetTimestamp();
+        try { result.png = ImageConversion.EncodeArrayToPNG(pixels, format, width, height); }
+        catch (Exception error) { result.failure = error.GetType().Name + ":" + error.Message; }
+        finally { result.encodingMs = (Clock.GetTimestamp() - stamp) * 1000d / Clock.Frequency; result.completedUtc = DateTime.UtcNow.ToString("O"); }
+        return result;
+    }
+    private void PumpCapture(bool drain)
+    {
+        var work = pendingCapture; if (work == null) return;
+        if (!work.task.IsCompleted)
+        {
+            if (!drain) return;
+            long wait = Clock.GetTimestamp(); bool complete;
+            try { complete = work.task.Wait(CaptureStopDrainMilliseconds); }
+            catch (Exception) { complete = work.task.IsCompleted; }
+            double waitMs = (Clock.GetTimestamp() - wait) * 1000d / Clock.Frequency;
+            captureDrainCost += waitMs; RecordCostMilliseconds("captureStopDrainWait", waitMs); work.entry["stopDrainWaitMs"] = waitMs;
+            if (!complete)
+            {
+                // Pure encoding may finish later, but has no route to files or
+                // observer state. Discarding the only main-thread work item
+                // prevents any deferred write after this bounded Stop.
+                work.entry["status"] = "INCOMPLETE_ENCODING_DRAIN_TIMEOUT";
+                work.entry["failureReason"] = "No image file was written; pure worker result discarded after bounded Stop drain.";
+                partial = true; lastFailure = "CAPTURE_DRAIN_LIMIT"; discardedCaptureEncodes++; pendingCapture = null; return;
+            }
+        }
+        long stamp = Clock.GetTimestamp();
+        completedCaptureEncodes++;
+        try
+        {
+            EncodedCapture result = work.task.GetAwaiter().GetResult();
+            work.entry["workerStartedUtc"] = result.startedUtc; work.entry["encodingCompletedUtc"] = result.completedUtc;
+            work.entry["workerThreadId"] = result.threadId; work.entry["encodingMs"] = result.encodingMs;
+            RecordCostMilliseconds("workerImageEncoding", result.encodingMs);
+            if (result.failure != null) throw new IOException("PNG_ENCODING_FAILED:" + result.failure);
+            if (result.png == null || result.png.Length == 0 || result.png.Length > 4 * 1024 * 1024 || imageBytes + result.png.Length > 24 * 1024 * 1024) throw new IOException("CAPTURE_BYTE_LIMIT");
+            bool current = false; try { current = ownershipProbe != null && ownershipProbe(); } catch (Exception) { }
+            if (!current) throw new IOException("CAPTURE_OWNERSHIP_NO_LONGER_CURRENT");
+            long write = Clock.GetTimestamp();
+            string folder = Path.Combine(directory, "ui-evidence"); Directory.CreateDirectory(folder);
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0 || (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) throw new IOException("Capture directory link rejected.");
+            string file = (string)work.entry["id"] + ".png";
+            using (var output = new FileStream(Path.Combine(folder, file), FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            { output.Write(result.png, 0, result.png.Length); output.Flush(true); }
+            work.entry["writeMs"] = (Clock.GetTimestamp() - write) * 1000d / Clock.Frequency; RecordCost("imageWriteAndDurableFlush", write);
+            imageBytes += result.png.Length; work.entry["bytes"] = result.png.Length; work.entry["status"] = "CAPTURED";
+            work.entry["fileWrittenUtc"] = DateTime.UtcNow.ToString("O");
+        }
+        catch (Exception error) { work.entry["status"] = "FAILED"; work.entry["failureReason"] = error.GetType().Name + ":" + error.Message; partial = true; }
+        finally
+        {
+            double cost = (Clock.GetTimestamp() - stamp) * 1000d / Clock.Frequency; captureCompletionCost += cost; captureCost += cost;
+            RecordCostMilliseconds("captureCompletionPump", cost); work.entry["completionMainThreadMs"] = cost;
+            work.entry["totalSynchronousMs"] = ((double?)work.entry["requestMainThreadMs"] ?? 0) + cost;
+            work.entry["resultAppliedUtc"] = DateTime.UtcNow.ToString("O"); work.entry["resultAppliedFrame"] = Time.frameCount;
+            work.entry["captureToResultAppliedSeconds"] = Time.realtimeSinceStartupAsDouble - work.capturedAt;
+            work.entry["captureToResultAppliedBasis"] = "READBACK_RETURN_TO_MAIN_THREAD_RESULT_APPLICATION";
+            work.task.Dispose();
+            pendingCapture = null;
+        }
     }
     private static string ObjectPath(Transform value) { var parts = new List<string>(); for (var t = value; t && parts.Count < 32; t = t.parent) parts.Add(t.name); parts.Reverse(); return string.Join("/", parts); }
-    private static string ScreenName(Transform value)
+    private string ScreenName(Transform value)
     {
+        var visited = new List<int>(); string name = null;
         for (var t = value; t; t = t.parent)
         {
+            int id = t.GetInstanceID();
+            if (screenIdentities.TryGetValue(id, out name)) break;
+            visited.Add(id);
             var type = t.GetComponents<MonoBehaviour>().FirstOrDefault(c => c && (c is UIFurniture || c is UIRestaurantAdmin || c is UIStaffTab || c is UIStaff || c is UIRecipeTab || c is FirstTutorial));
-            if (type) return type.GetType().Name;
-            if (t.name.StartsWith("QA UI diagnostic", StringComparison.Ordinal)) return "QA_CONTROLLED_UI";
+            if (type) { name = type.GetType().Name; break; }
+            if (t.name.StartsWith("QA UI diagnostic", StringComparison.Ordinal)) { name = "QA_CONTROLLED_UI"; break; }
         }
-        return value.gameObject.scene.name == "Stage1" ? "STAGE1_MAIN" : value.gameObject.scene.name;
+        if (name == null) name = value.gameObject.scene.name == "Stage1" ? "STAGE1_MAIN" : value.gameObject.scene.name;
+        foreach (int id in visited) screenIdentities[id] = name;
+        return name;
     }
-    private static bool Animated(Transform value) => value.GetComponentInParent<Animator>() != null;
     internal void CreateDiagnostic()
     {
         if (purpose != "DIAGNOSTIC" || diagnosticRoot) return;
@@ -372,24 +667,67 @@ internal sealed class AP01PlayerUiObservation
     internal JObject Summary() => new JObject { ["schemaVersion"] = 1, ["fileName"] = "ui-observations.json", ["purpose"] = purpose, ["status"] = !enabled ? "DISABLED" : samples == 0 ? "NOT_REACHED" : partial ? "PARTIAL" : "OBSERVED", ["samples"] = samples, ["findingCount"] = findings.Count, ["captureCount"] = captures.Count };
     private void Flush()
     {
+        long stamp = Clock.GetTimestamp();
         try { WriteReport(); }
         catch (Exception error) { partial = true; lastFailure = "OBSERVATION_OUTPUT_" + error.GetType().Name; }
+        finally { RecordCost("reportOutput", stamp); }
     }
     private void WriteReport()
     {
         memoryEnd = GC.GetTotalMemory(false);
         var record = Summary(); record["runId"] = runId;
-        record["observerVersion"] = "qa-ui-observation-v1"; record["lastFailure"] = lastFailure;
+        record["observerVersion"] = "qa-ui-observation-v3"; record["lastFailure"] = lastFailure;
+        record["partialReasons"] = new JArray(partialReasons.Values.Select(value => value.DeepClone()));
+        record["partialReasonsScope"] = "Compact per-sample frame/budget reasons only, not a full UI dump. Other exceptions/capture/context limits remain in lastFailure, capture entries and contextLimits. Empty legacy reasons do not prove complete observation.";
+        record["deduplication"] = new JObject { ["skippedDuplicateTmpOverflowHits"] = duplicateTmpOverflowHits,
+            ["basis"] = "Only generic TMP overflow whose same visible target is scheduled for the typed generated-text check in that sample. Typed results remain; sampling frequency and caps are unchanged." };
+        record["contextLimits"] = new JObject { ["maxDistinctTextContextsPerTargetRuleSituation"] = 4,
+            ["numericCounters"] = "Only non-cloned strings containing digits and numeric punctuation/whitespace/currency symbols use a counter shape; exact first/last source hashes and examples are retained. Other text uses source SHA-256 (prefix and length explicitly marked above 4096 characters).",
+            ["clonedTargets"] = "instanceGroupingRequired keeps cloned rows separate because hierarchy alone does not prove bound-product identity." };
         record["limits"] = new JObject { ["sampleIntervalSeconds"] = 1, ["maxSamples"] = MaxSamples, ["maxNodesPerSample"] = MaxNodes, ["maxTextPerSample"] = 256, ["maxFindings"] = MaxFindings, ["maxCaptures"] = MaxCaptures, ["maxCaptureBytes"] = 24 * 1024 * 1024, ["maxMissingGlyphEventsRetained"] = MaxMissingGlyphs, ["maxControlledCases"] = 32 };
+        record["limits"]["maxPendingCaptureEncodes"] = 1; record["limits"]["maxRawCaptureBytes"] = MaxRawCaptureBytes; record["limits"]["captureStopDrainMilliseconds"] = CaptureStopDrainMilliseconds;
+        record["captureQueue"] = new JObject { ["pending"] = pendingCapture != null, ["admissionClosed"] = stopped, ["deferredRequests"] = deferredCaptureRequests,
+            ["queuedEncodes"] = queuedCaptureEncodes, ["completedEncodes"] = completedCaptureEncodes, ["discardedOnStop"] = discardedCaptureEncodes,
+            ["workerScope"] = "Thread-safe ImageConversion.EncodeArrayToPNG on a copied byte array only. No Texture/Unity Object/JObject/game/file access. Image writes and result publication occur only in the main-thread pump.",
+            ["stopScope"] = "Stop closes capture admission, waits at most the stated drain limit for one pure encoder, then publishes or discards it. A discarded worker cannot write later." };
         record["observations"] = new JArray(findings.Values.Select(f => f.DeepClone())); record["screenshots"] = captures.DeepClone(); record["visitedScreens"] = new JArray(screens.Values.Select(s => s.DeepClone()));
         record["controlledCaseObservations"] = new JArray(controlledCases.Values.Select(value => value.DeepClone()));
         record["supportedScreens"] = new JArray("STAGE1_MAIN", "UIFurniture", "UIRestaurantAdmin", "UIStaffTab", "UIStaff", "UIRecipeTab", "FirstTutorial", "IntroScene", "QA_CONTROLLED_UI");
         record["performance"] = new JObject { ["samples"] = samples, ["totalCostMs"] = sampleCost, ["maxCostMs"] = maximumCost, ["meanCostMs"] = samples == 0 ? (JToken)JValue.CreateNull() : new JValue(sampleCost / samples), ["captureCostMs"] = captureCost,
             ["frames"] = totalFrames, ["actualElapsedSeconds"] = elapsed, ["frameObservedSeconds"] = frameTotal, ["frameClockBasis"] = "OBSERVER_OWN_REALTIME_INTERVAL_EXCLUDES_PRESTART_FRAME", ["meanFrameMs"] = totalFrames == 0 ? (JToken)JValue.CreateNull() : new JValue(frameTotal * 1000 / totalFrames), ["maxFrameMs"] = maxFrame * 1000, ["framesOver100ms"] = frameGaps, ["managedMemoryStartBytes"] = memoryStart, ["managedMemoryEndBytes"] = memoryEnd, ["imageBytes"] = imageBytes, ["textSamples"] = textSamples, ["textUnsettled"] = textUnsettled, ["fallbackResolvedCharacters"] = fallbackResolvedCharacters, ["missingGlyphEvents"] = missingGlyphEvents, ["missingGlyphEventsRetained"] = missingGlyphs.Count, ["missingGlyphCallbackCostMs"] = missingGlyphCallbackCost };
+        var performance = (JObject)record["performance"];
+        performance["measurementScope"] = "MAIN_THREAD_SYNCHRONOUS_SAMPLE_WALL_CLOCK";
+        performance["measurementDetail"] = "Stopwatch around Sample after WaitForEndOfFrame; includes synchronous readback, owned raw byte copy and one encoder task admission. Excludes worker encoding, completion-pump writes, Stop drain wait, reportOutput, yielding wait and TMP callback. GPU/OS scheduling waits inside synchronous calls are wall time, not separately measured CPU busy time. Not the same accounting boundary as observer v1/v2 totalCostMs.";
+        performance["captureRequestMainThreadMs"] = captureRequestCost;
+        performance["captureCompletionMainThreadMs"] = captureCompletionCost;
+        performance["captureStopDrainWaitMs"] = captureDrainCost;
+        performance["captureCostScope"] = "captureCostMs is request-main-thread plus completion-main-thread cost across different frames. Request cost is inside totalCostMs; completion cost is outside totalCostMs. Worker encoding and Stop wait are separate; do not sum overlapping stages.";
+        performance["stages"] = new JObject(costs.Select(pair => new JProperty(pair.Key, pair.Value.ToJson())));
+        performance["stageScope"] = new JObject {
+            ["targetDiscovery"] = "Active root canvases, visible TMP labels and existing navigation lookup; original sampling caps unchanged.",
+            ["layoutAndOcclusion"] = "Read-only UiSampler geometry/center raycasts plus UiHistory inspection.",
+            ["findingComposition"] = "Structural classification, controlled-case evidence and finding records.",
+            ["textInspectionAndFindingComposition"] = "Already-generated TMP inspection, controlled-case evidence and text finding records.",
+            ["screenAndCaptureSelection"] = "Visited-screen records and representative capture choice.",
+            ["captureReadback"] = "Synchronous ScreenCapture.CaptureScreenshotAsTexture including any internal GPU wait; subset of captureCostMs and totalCostMs.",
+            ["captureRawCopy"] = "Main-thread owned GetRawTextureData byte copy and frozen format/dimensions; subset of captureCostMs and totalCostMs.",
+            ["workerImageEncoding"] = "Thread-safe EncodeArrayToPNG worker wall time. May overlap gameplay; outside main-thread totalCostMs and captureCostMs.",
+            ["captureCompletionPump"] = "Main-thread completed-result checks, file write and metadata application; outside totalCostMs, inside captureCostMs.",
+            ["imageWriteAndDurableFlush"] = "Owned directory checks, CreateNew write and Flush(true); subset of captureCompletionPump and captureCostMs, outside totalCostMs.",
+            ["captureStopDrainWait"] = "At most one bounded Stop wait for the pure encoder; outside totalCostMs and captureCostMs. A wait duration is not CPU busy time.",
+            ["reportOutput"] = "Completed earlier JSON construction/serialization/write calls, separate from totalCostMs; this currently serializing output is not included in its own cost." };
+        performance["asynchronousWork"] = queuedCaptureEncodes == 0 ? "NONE_STARTED" : "ONE_BOUNDED_PURE_PNG_ENCODER_NO_FILE_WRITES";
         record["scope"] = "Bounded QA Player observation only. UI candidates need review; center raycast is not full-button or gameplay success. Normal play dispatch is unchanged. No comprehensive semantic text, invisible source, mobile/device, or all-screen certification.";
         try { File.WriteAllText(Path.Combine(directory, "ui-observations.json"), record.ToString(Formatting.Indented), new System.Text.UTF8Encoding(false)); }
         catch (Exception error) { partial = true; lastFailure = "WRITE_" + error.GetType().Name; }
     }
-    internal void Stop() { if (stopped) return; stopped = true; if (missingGlyphSubscribed) { TMP_Text.OnMissingCharacter -= OnMissingCharacter; missingGlyphSubscribed = false; } elapsed = Time.realtimeSinceStartupAsDouble - started; Flush(); missingGlyphs.Clear(); if (diagnosticRoot) UnityEngine.Object.Destroy(diagnosticRoot); if (diagnosticFallback) UnityEngine.Object.Destroy(diagnosticFallback); }
+    internal void Stop()
+    {
+        if (stopped) return; stopped = true;
+        if (missingGlyphSubscribed) { TMP_Text.OnMissingCharacter -= OnMissingCharacter; missingGlyphSubscribed = false; }
+        PumpCapture(true);
+        elapsed = Time.realtimeSinceStartupAsDouble - started; Flush(); missingGlyphs.Clear();
+        if (diagnosticRoot) UnityEngine.Object.Destroy(diagnosticRoot); if (diagnosticFallback) UnityEngine.Object.Destroy(diagnosticFallback);
+    }
 }
 #endif

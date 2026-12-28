@@ -97,6 +97,19 @@ $qa=$workspace
 $runRoot=Join-Path $qa 'QARuns'
 $script:QaUiRequestRoot=Join-Path $runRoot 'ui-requests'
 if (!$PSBoundParameters.ContainsKey('BatchId')) { $BatchId=[Guid]::NewGuid().ToString('N') }
+# An exact per-invocation diagnostic arm is never a user setting. The owned
+# worker inherits only this request identity; no global environment is changed.
+$stopReceiverDiagnosticRequest=[Environment]::GetEnvironmentVariable('PANDA_QA_STOP_BEFORE_RECEIVER_DIAGNOSTIC')
+$stopReceiverDiagnosticArmed=![string]::IsNullOrEmpty($stopReceiverDiagnosticRequest)
+if($stopReceiverDiagnosticArmed -and (
+ !$PSBoundParameters.ContainsKey('BatchId') -or $stopReceiverDiagnosticRequest -cne $BatchId -or
+ !$configuredRun -or $ExecutionManager -cne 'development-v4' -or $RunCount -ne 1 -or
+ $ExecutionPurpose -cne 'DIAGNOSTIC' -or $UiDiagnostic -cne 'false' -or $LoadSlot -ne 0 -or $SaveSlot -ne 0 -or
+ $PsychologyMode -cne 'off' -or $PsychologyScenario -cne 'base' -or $PsychologyRiskMode -cne 'continue' -or
+ $TutorialMode -cne 'skip' -or $RuntimeDiagnostic -cne 'none' -or $VerificationSlotScope -ne '' -or
+ $ChipDiagnosticInput -ne '' -or $PlannedStopAfterSeconds -ne 0 -or $WatchdogTestAfterStage1Seconds -ne 0)){
+ throw 'BLOCKED: pre-receiver Stop diagnostic requires its exact explicit request and a single fresh configured DIAGNOSTIC run without other diagnostics.'
+}
 $batchDirectory=Join-Path $evidence "sequential-$BatchId"
 # The user's existing UI/script entry is the parent. It launches this same
 # reviewed script once as the worker; it never creates or claims the worker's
@@ -311,6 +324,20 @@ $preflight={
  }
  if($out[0] -notmatch ("files="+$manifest.paths.Count+"(?: |$)")){throw 'Manifest payload count mismatch.'}
  if((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -cne $s.buildHash){throw 'Executable changed.'}
+ if($stopReceiverDiagnosticArmed){
+  if($BatchId -cne $stopReceiverDiagnosticRequest -or $s.requestId -cne $BatchId -or $s.executionPurpose -cne 'DIAGNOSTIC' -or
+     $s.uiDiagnostic -isnot [bool] -or $s.uiDiagnostic -or $s.loadSlot -ne 0 -or $s.saveSlot -ne 0 -or
+     ![IO.Directory]::Exists($dir) -or ([IO.Path]::GetFullPath($dir) -cne [IO.Path]::GetFullPath((Join-Path $runRoot $s.runId)))){throw 'Pre-receiver diagnostic step identity differs.'}
+  $at=$dir;while($at){if((Get-Item -LiteralPath $at -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Pre-receiver diagnostic path reparse rejected.'};$at=[IO.Path]::GetDirectoryName($at)}
+  $assembly=[Mono.Cecil.AssemblyDefinition]::ReadAssembly((Join-Path $build 'PandaRestaurant-Autoplay-QA_Data\Managed\Assembly-CSharp.dll'))
+  try{
+   $boot=@($assembly.MainModule.Types|Where-Object Name -ceq 'AP01PlayerBootstrap')
+   if($boot.Count -ne 1 -or @($boot[0].Methods|Where-Object {$_.HasBody -and $_.Name -cin @('ReadStopReceiverDiagnostic','WriteStopReceiverDiagnosticState')}).Count -ne 2){throw 'Build has no pre-receiver Stop diagnostic capability.'}
+  }finally{$assembly.Dispose()}
+  $controlPath=Join-Path $dir 'stop-before-receiver-diagnostic.json'
+  Write-QaNewJson $controlPath ([ordered]@{schemaVersion=1;runId=$s.runId;buildSha256=$s.buildHash;action='WAIT_FOR_OWNED_STOP_BEFORE_READY'})
+  Write-QaNewJson (Join-Path $batchDirectory 'stop-before-receiver-diagnostic-arm.json') ([ordered]@{schemaVersion=1;requestId=$BatchId;runId=$s.runId;buildId=$s.buildId;recordClass='CONTROLLED_QA';purpose='STOP_BEFORE_RECEIVER_READY';controlSha256=(Get-FileHash -LiteralPath $controlPath -Algorithm SHA256).Hash.ToLowerInvariant();observedUtc=[DateTime]::UtcNow.ToString('o');maximumWaitSeconds=15;creationAttempted=$false;source='EXACT_REQUEST_OWNED_WORKER_PREFLIGHT'})
+ }
 }
 $start={
  param($s,$owner)
