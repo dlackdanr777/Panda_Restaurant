@@ -914,6 +914,17 @@ namespace PandaRestaurant.Editor.QAMachine
                     catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is Newtonsoft.Json.JsonException || ex is InvalidOperationException || ex is System.Security.SecurityException)
                     { message = "내보내기를 완료하지 못했습니다. 기존 파일은 덮어쓰지 않으며, 일부 복사된 새 폴더가 남았을 수 있습니다. (" + ex.GetType().Name + ")"; }
                 }
+                if (GUILayout.Button("보고서·사진 함께 내보내기"))
+                {
+                    try
+                    {
+                        var exported = ExportOfflineReportPackage(qaReportSummaryPath, RequireOfflineQaWorkspace());
+                        message = "보고서 묶음 " + exported.Item2 + "개 파일(기록된 사진 " + exported.Item3 + "장 포함)을 새 폴더에 보존했습니다. 사진 미확보 표시는 그대로 유지됩니다: " + exported.Item1;
+                        RevealOfflineExportAfterGui(Path.Combine(exported.Item1, "overview.html"));
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is Newtonsoft.Json.JsonException || ex is InvalidOperationException || ex is System.Security.SecurityException)
+                    { message = "보고서 묶음을 완료하지 못했습니다. 원본과 일부 새 출력은 보존됩니다. (" + ex.GetType().Name + ")"; }
+                }
             }
             if (GUILayout.Button("여러 실행의 오류 통계 선택 (aggregate.json)"))
             {
@@ -1221,7 +1232,8 @@ namespace PandaRestaurant.Editor.QAMachine
                 filename == "persona-observed.csv" || filename == "persona-observed.json" || filename == "persona-counterfactual.csv" || filename == "psychology.csv" || filename == "psychology.json" ||
                 filename == "persona-evaluation.csv" || filename == "persona-evaluation.json" ||
                 filename == "issues.csv" || filename == "replay-plan.json" || filename == "feature-coverage.json" || filename == "feature-coverage.csv" ||
-                filename == "run-inputs.json" || filename == "run-inputs.csv" || filename == "ui-observations.json" || filename == "ui-observations.csv";
+                filename == "run-inputs.json" || filename == "run-inputs.csv" || filename == "ui-observations.json" || filename == "ui-observations.csv" ||
+                filename == "psychology-config.json";
             if (!allowed) throw new ArgumentException("Unsupported report filename.");
             if (batch) ReadOfflineBatch(metadataPath, workspace); else if (aggregate) ReadOfflineAggregate(metadataPath, workspace); else ReadOfflineSummary(metadataPath, workspace);
             string root = Path.GetFullPath(workspace).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -1272,6 +1284,153 @@ namespace PandaRestaurant.Editor.QAMachine
                 CopyOfflineVerifiedFile(verified, Path.Combine(destination, Path.GetFileName(verified)));
             }
             return Tuple.Create(destination, sources.Count);
+        }
+
+        // An explicit, bounded package of one selected analysis. CSV/JSON-only
+        // exports above retain their existing contract and filenames.
+        private static Tuple<string, int, int> ExportOfflineReportPackage(string metadataPath, string workspace)
+        {
+            var summary = ReadOfflineSummary(metadataPath, workspace);
+            string run = (string)summary["runId"], folder = Path.GetDirectoryName(Path.GetFullPath(metadataPath));
+            if (!System.Text.RegularExpressions.Regex.IsMatch(run ?? "", "\\A[a-f0-9]{32}\\z"))
+                throw new IOException("보고서 실행 ID가 없습니다.");
+            var overview = summary["executionOverview"] as JObject;
+            if (overview?["runId"] != null && (string)overview["runId"] != run)
+                throw new IOException("보고서 실행 ID가 일치하지 않습니다.");
+            string summaryHash = HashOfflineVerifiedFile(metadataPath);
+            string[] names = { "summary.json", "overview.json", "overview.html", "execution-summary.csv", "growth-economy.csv", "growth-economy.json", "growth-economy.html",
+                "minute-timeline.csv", "minute-purchases.csv", "minute-timeline.json", "minute-timeline.html", "collection-observed.csv", "collection-observed.json", "collection-observed.html",
+                "persona-observed.csv", "persona-observed.json", "persona-observed.html", "persona-counterfactual.csv", "persona-evaluation.csv", "persona-evaluation.json",
+                "psychology.csv", "psychology.json", "psychology.html", "psychology-config.json", "issues.csv", "issues.html", "continuity.html", "replay-plan.json",
+                "feature-coverage.json", "feature-coverage.csv", "run-inputs.json", "run-inputs.csv", "ui-observations.json", "ui-observations.csv" };
+            var sources = new Dictionary<string, string>(StringComparer.Ordinal);
+            var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+            var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach (string name in names)
+                if (File.Exists(Path.Combine(folder, name)))
+                {
+                    string full = ValidateOfflineReportPath(metadataPath, workspace, name, false);
+                    sources.Add(name, full); hashes.Add(name, HashOfflineVerifiedFile(full)); sizes.Add(name, new FileInfo(full).Length);
+                }
+            if (!sources.ContainsKey("overview.html") || !sources.ContainsKey("summary.json") || hashes["summary.json"] != summaryHash)
+                throw new IOException("선택한 전체 보고서 또는 요약을 확인할 수 없습니다.");
+            if (sources.ContainsKey("overview.json"))
+            {
+                var savedOverview = ReadOfflineJson(sources["overview.json"], workspace, "overview.json");
+                if ((string)savedOverview["runId"] != run) throw new IOException("다른 실행의 보고서 자료입니다.");
+            }
+            int imageCount = 0, recordsWithoutImage = 0;
+            long imageBytes = 0;
+            var ui = summary["uiObservation"] as JObject;
+            var shots = ui?["screenshots"] as JArray;
+            if (shots != null && shots.Count > 8) throw new IOException("보고서 사진 기록 상한을 넘었습니다.");
+            if (shots != null)
+                foreach (var token in shots)
+                {
+                    if (!(token is JObject shot)) throw new IOException("사진 기록 형식이 잘못됐습니다.");
+                    string relative = (string)shot["reportPath"];
+                    if (string.IsNullOrEmpty(relative)) { recordsWithoutImage++; continue; }
+                    if ((string)ui["runId"] != run || (string)ui["binding"] != "SAME_RUN_ID" || (string)shot["status"] != "CAPTURED" ||
+                        !System.Text.RegularExpressions.Regex.IsMatch(relative, "\\Aui-evidence/[A-Za-z0-9_-]{1,80}\\.png\\z") || sources.ContainsKey(relative))
+                        throw new IOException("사진의 실행 또는 상대경로가 일치하지 않습니다.");
+                    string expected = (string)shot["sha256"];
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(expected ?? "", "\\A[a-f0-9]{64}\\z"))
+                        throw new IOException("사진 SHA가 기록되지 않았습니다.");
+                    string full = ValidateOfflinePackageImage(folder, relative);
+                    long size = new FileInfo(full).Length;
+                    if (++imageCount > 8 || (imageBytes += size) > 24L * 1024 * 1024 || HashOfflineVerifiedFile(full) != expected)
+                        throw new IOException("사진 크기 또는 기록된 SHA가 일치하지 않습니다.");
+                    sources.Add(relative, full); hashes.Add(relative, expected); sizes.Add(relative, size);
+                }
+            // Every real local link in the packaged HTML must resolve to a
+            // selected file. Missing-image text has no link and remains intact.
+            foreach (var item in sources.Where(x => x.Key.EndsWith(".html", StringComparison.Ordinal)))
+            {
+                string html;
+                using (var input = new FileStream(item.Value, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    CheckOfflineReadHandle(input, item.Value);
+                    if (input.Length > 8 * 1024 * 1024) throw new IOException("보고서 크기 상한 초과");
+                    using (var reader = new StreamReader(input, new UTF8Encoding(false, true))) html = reader.ReadToEnd();
+                }
+                foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(html,
+                    @"\b(?:src|href)\s*=\s*(?:""(?<url>[^""]*)""|'(?<url>[^']*)')", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+                {
+                    string link = System.Net.WebUtility.HtmlDecode(match.Groups["url"].Value).Trim();
+                    if (link.Length == 0 || link.StartsWith("#", StringComparison.Ordinal)) continue;
+                    link = Uri.UnescapeDataString(link.Split('#')[0]);
+                    if (!sources.ContainsKey(link)) throw new IOException("보고서의 로컬 참조 파일이 없거나 지원하지 않는 경로입니다.");
+                }
+            }
+            if (HashOfflineVerifiedFile(metadataPath) != summaryHash) throw new IOException("선택한 요약이 변경됐습니다.");
+            string root = Path.GetFullPath(workspace).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string exports = Path.Combine(root, "QAExports");
+            if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0 ||
+                (Directory.Exists(exports) && (File.GetAttributes(exports) & FileAttributes.ReparsePoint) != 0))
+                throw new IOException("내보내기 연결 경로 거부");
+            Directory.CreateDirectory(exports);
+            if ((File.GetAttributes(exports) & FileAttributes.ReparsePoint) != 0) throw new IOException("내보내기 연결 경로 거부");
+            string destination = Path.Combine(exports, "report-" + Guid.NewGuid().ToString("N"));
+            if (Directory.Exists(destination) || File.Exists(destination)) throw new IOException("보고서 출력이 이미 있습니다.");
+            Directory.CreateDirectory(destination);
+            if ((File.GetAttributes(destination) & FileAttributes.ReparsePoint) != 0) throw new IOException("내보내기 연결 경로 거부");
+            var files = new JArray();
+            foreach (var source in sources)
+            {
+                string relative = source.Key, verified = relative.StartsWith("ui-evidence/", StringComparison.Ordinal)
+                    ? ValidateOfflinePackageImage(folder, relative) : ValidateOfflineReportPath(metadataPath, workspace, relative, false);
+                if (HashOfflineVerifiedFile(verified) != hashes[relative] || new FileInfo(verified).Length != sizes[relative])
+                    throw new IOException("내보내기 원본이 변경됐습니다.");
+                string target = Path.Combine(destination, relative.Replace('/', Path.DirectorySeparatorChar));
+                string parent = Path.GetDirectoryName(target);
+                Directory.CreateDirectory(parent);
+                for (string part = parent; ; part = Path.GetDirectoryName(part))
+                {
+                    if (string.IsNullOrEmpty(part) || (File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) throw new IOException("출력 연결 경로 거부");
+                    if (string.Equals(part, destination, StringComparison.OrdinalIgnoreCase)) break;
+                }
+                CopyOfflineVerifiedFile(verified, target);
+                if (HashOfflineVerifiedFile(target) != hashes[relative] || new FileInfo(target).Length != sizes[relative])
+                    throw new IOException("복사한 보고서 SHA 또는 크기가 일치하지 않습니다.");
+                files.Add(new JObject { ["path"] = relative, ["size"] = sizes[relative], ["sha256"] = hashes[relative] });
+            }
+            var manifest = new JObject { ["schemaVersion"] = 1, ["kind"] = "QA_REPORT_WITH_RECORDED_IMAGES", ["runId"] = run,
+                ["requestId"] = overview?["requestId"]?.DeepClone(), ["buildId"] = (overview?["buildId"] ?? summary["inputs"]?["gameBuildId"])?.DeepClone(),
+                ["selectedSummarySha256"] = summaryHash, ["files"] = files, ["copiedImageCount"] = imageCount,
+                ["captureRecordsWithoutReportPath"] = recordsWithoutImage,
+                ["imageScope"] = "Same-run summary-declared image paths and hashes only. Missing capture states remain in the report; package completion does not confirm every UI suggestion has a capture.",
+                ["createdUtc"] = DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture) };
+            string manifestPath = Path.Combine(destination, "report-package.json");
+            using (var output = new FileStream(manifestPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                CheckOfflineReadHandle(output, manifestPath);
+                byte[] bytes = new UTF8Encoding(false).GetBytes(manifest.ToString(Newtonsoft.Json.Formatting.Indented));
+                output.Write(bytes, 0, bytes.Length); output.Flush(true);
+            }
+            if (HashOfflineVerifiedFile(metadataPath) != summaryHash) throw new IOException("내보내기 중 선택 요약이 변경됐습니다.");
+            return Tuple.Create(destination, sources.Count + 1, imageCount);
+        }
+
+        private static string ValidateOfflinePackageImage(string folder, string relative)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(relative ?? "", "\\Aui-evidence/[A-Za-z0-9_-]{1,80}\\.png\\z"))
+                throw new IOException("지원하지 않는 보고서 사진 경로입니다.");
+            string root = Path.GetFullPath(folder), full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+            if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new IOException("사진 경로 이탈");
+            for (string part = full; ; part = Path.GetDirectoryName(part))
+            {
+                if (string.IsNullOrEmpty(part) || (File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) throw new IOException("사진 연결 경로 거부");
+                if (string.Equals(part, root, StringComparison.OrdinalIgnoreCase)) break;
+            }
+            using (var input = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                CheckOfflineReadHandle(input, full);
+                if (input.Length < 8 || input.Length > 8 * 1024 * 1024) throw new IOException("사진 크기 상한 또는 PNG 형식 불일치");
+                byte[] signature = new byte[8];
+                if (input.Read(signature, 0, 8) != 8 || !signature.SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
+                    throw new IOException("PNG 형식 불일치");
+            }
+            return full;
         }
 
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]

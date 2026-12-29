@@ -21,9 +21,15 @@ namespace PandaRestaurant.Editor.QAMachine
         private const string NodeHash = "c817b866ab733d09e1a996acda3ce713fb6aa57cb950a276f94da5836998bd62";
         // Complete local require-closure files plus the Node binary.
         private static readonly Dictionary<string, string> Pins = new Dictionary<string, string> {
-            { "qa-analyze.js", "4442b762745f22e99c69cf93a9c94324ff76a03ed8e2047e24e41390e0ca8859" },
+            { "qa-analyze.js", "f7f53cd7255a469dd34db5eb22cc44d4bcc5dcfd08fe66b98fbfbcfdd80a853a" },
             { "qa-run-context.js", "351a65b426d6d134da658dbb5328826c1448e01758e95039246e9faa5cbaf689" },
-            { "qa-overview.js", "48a7ae7e446f9687428050c6d6650fe235d8b05ef235fd6c3e4b760f4ff362d4" },
+            { "qa-overview.js", "70f73e23656bca7ecbe40a49c41a27296b3ab599943a1b1e26665e730217c813" },
+            { "qa-a7-overview.js", "5451dab571d93d5169d2263d710cd8929d5d2f4304b01bcba2a47efa1323f2c6" },
+            { "qa-a7-report.js", "57dab6be591bfc2f2debba6690af4847eefdcc292b648832befe14620396cefe" },
+            { "qa-a7-records.js", "55d1cc1c3aa9809b57fa22713aaa6921fbdc07a35989c520a13240dc5d9f8b46" },
+            { "qa-a8-reader.js", "126b3dc61fb0d251462e2d9e9783d699437f49fa15b334afa59391740b372e50" },
+            { "qa-a8-ui-evidence.js", "a42a7d4701a9128d0b3807bb9ba8122964bdc51459db0903f35477c1fd077fe8" },
+            { "qa-a8-interactions.js", "267dedecc9c5b08787632431bd98b4ecdec9382e2b772687861d2c2355088b2a" },
             { "qa-evaluation.js", "d5391b2bb94eeea22fe7891087bd24d1d8d41caa85c8e9a04e7436839d88f712" },
             { "qa-evaluation-rules.json", "3722f3837a712b22cd35ea13e5b5ca57d0e7adc85a99c797d7a009b495959660" },
             { "qa-feature-scope.js", "c765541d4e43f5e202f579651f0572549456c74359cf1748faac35967577a576" },

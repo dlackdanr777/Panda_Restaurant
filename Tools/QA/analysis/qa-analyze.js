@@ -199,7 +199,7 @@ function diagnosticPerformance(dir,runId) {
 function streamEvidence(dir,runId,requestPolicy,requestSeed,observeDefined) {
   const file=workspacePath(path.join(dir,'simulation-events-v1.jsonl'));
   const result={available:false,startObserved:false,endObserved:false,abnormalFinishObserved:false,
-    records:0,malformedLines:0,incomplete:false,acceptedRecords:0,actions:[],progressSamples:0,transactionSamples:0,unclassifiedExceptions:[],observedEffects:[],effectActionRecords:0,effectCapableRecords:0,lastProgress:null,lastValidRecord:null,lastObservedAction:null,purchaseDebitObservations:0,purchaseDebitsWithoutTarget:0,purchaseOwnershipCandidates:[],initialRecordCount:0,initialRowsFingerprint:null,sourceExecutionKind:null,sourceProfileKind:null,sourceStart:null,firstUtc:null,appliedTermination:null,termination:null,soundEnabled:null,actualSettings:null,randomConfigurationSeed:null,policyComparisonSummary:null,policyComparisonSummaryRecords:0,gameChipDiagnostics:[],policyCounterfactual:{recordsSeen:0,legacyRecords:0,invalidRecords:0,captureLimitReached:false,endRecords:0,endOmittedRegularRecords:null,endHadFailure:null,records:[]}};
+    records:0,malformedLines:0,incomplete:false,acceptedRecords:0,actions:[],progressSamples:0,transactionSamples:0,unclassifiedExceptions:[],observedEffects:[],effectActionRecords:0,effectCapableRecords:0,lastProgress:null,lastValidRecord:null,lastObservedAction:null,purchaseDebitObservations:0,purchaseDebitsWithoutTarget:0,purchaseOwnershipCandidates:[],initialRecordCount:0,initialRowsFingerprint:null,sourceExecutionKind:null,sourceProfileKind:null,sourceStart:null,firstUtc:null,appliedTermination:null,termination:null,soundEnabled:null,actualSettings:null,randomConfigurationSeed:null,policyComparisonSummary:null,policyComparisonSummaryRecords:0,gameChipDiagnostics:[],transactionObservations:[],requiredStaffObservations:[],policyCounterfactual:{recordsSeen:0,legacyRecords:0,invalidRecords:0,captureLimitReached:false,endRecords:0,endOmittedRegularRecords:null,endHadFailure:null,records:[]}};
   if (!fs.existsSync(file)) return result;
   result.available=true;
   const fd=fs.openSync(file,'r'), chunk=Buffer.alloc(16384), pendingPurchases=new Map(); let pending=Buffer.alloc(0), sequence=0;
@@ -294,6 +294,9 @@ function streamEvidence(dir,runId,requestPolicy,requestSeed,observeDefined) {
     }
     if (d.type==='TRANSACTION_OBSERVATION') {
       result.transactionSamples++;
+      // Internal HTML presentation only. Existing serialized summaries, ledger
+      // arithmetic and rule judgments are unchanged by these bound records.
+      result.transactionObservations.push({id:safeId(d.id),kind:safeId(d.kind),source:safeId(d.source),reference:safeId(d.reference),before:number(d.before),after:number(d.after),amount:number(d.amount),condition:typeof d.condition==='boolean'?d.condition:null,afterStop:typeof d.afterStop==='boolean'?d.afterStop:null,sequence:d.sequence,utc:text(d.utc)});
       const id=safeId(d.reference), amount=number(d.amount), before=number(d.before), after=number(d.after);
       if (d.kind==='BALANCE_MUTATION' && d.source==='FURNITURE_PURCHASE' && Number.isSafeInteger(amount) && amount<0) {
         result.purchaseDebitObservations++;
@@ -304,6 +307,8 @@ function streamEvidence(dir,runId,requestPolicy,requestSeed,observeDefined) {
           Number.isSafeInteger(after-before) && after-before===amount)
         pendingPurchases.set(id,{targetId:id,purchaseSequence:d.sequence,amount,firstFalse:null,lastFalse:null,ownedSeen:false,lastTime:null,clockDiscontinuity:false});
     }
+    if(d.type==='SLOT_RESTORE_OBSERVATION'&&d.observationPhase==='STAGE_READY_BEFORE_FIRST_BOT_TICK'&&d.requiredStaffSemantic&&typeof d.requiredStaffSemantic==='object'&&!Array.isArray(d.requiredStaffSemantic))
+      result.requiredStaffObservations.push({observationPhase:d.observationPhase,requiredStaffSemantic:d.requiredStaffSemantic,sequence:d.sequence,utc:text(d.utc)});
     if ((d.type==='ACTION_OBSERVATION' || d.type==='PROGRESS' || d.type==='FINAL_PROGRESS') &&
         safeId(d.targetId) && pendingPurchases.has(d.targetId) && typeof d.targetOwned==='boolean') {
       const p=pendingPurchases.get(d.targetId), t=number(d.playSeconds ?? d.stagePlaySeconds);
@@ -553,10 +558,10 @@ function analyze(dir) {
   summary.personaEvaluation.sourceBinding=evaluationBinding;
   if(personaEvaluationEvidence&&evaluationBinding!=='SAME_RUN_REPORT_HASH')summary.personaEvaluation.reason='선택 기회 파일과 원 Player 보고서의 실행·파일 SHA 연결이 '+(evaluationBinding==='REPORT_DESCRIPTOR_NOT_COLLECTED'?'미수집입니다.':'일치하지 않습니다.')+' 이 파일을 실행 성향 점수로 사용하지 않습니다.';
   summary.personaEvaluation.sourceSha256=hashes.personaEvaluationEvidence;
-  summary.analysisProvenance={schemaVersion:1,reportFormatVersion:'QA_REPORT_20261229_V3',analyzerSha256:digest(__filename),
+  summary.analysisProvenance={schemaVersion:1,reportFormatVersion:'QA_REPORT_A8_20261229_V1',analyzerSha256:digest(__filename),
     evaluatorModuleSha256:digest(path.join(__dirname,'qa-evaluation.js')),evaluatorRulesSha256:personaEvaluator.rulesSha256,
     featureScopeModuleSha256:digest(path.join(__dirname,'qa-feature-scope.js')),overviewModuleSha256:digest(path.join(__dirname,'qa-overview.js')),
-    contextModuleSha256:digest(path.join(__dirname,'qa-run-context.js')),generatedUtc:new Date().toISOString(),
+    contextModuleSha256:digest(path.join(__dirname,'qa-run-context.js')),a7PresentationModuleSha256:digest(path.join(__dirname,'qa-a7-overview.js')),a7RendererModuleSha256:digest(path.join(__dirname,'qa-a7-report.js')),a7RecordsModuleSha256:digest(path.join(__dirname,'qa-a7-records.js')),a8ReaderModuleSha256:digest(path.join(__dirname,'qa-a8-reader.js')),a8InteractionsModuleSha256:digest(path.join(__dirname,'qa-a8-interactions.js')),a8UiEvidenceModuleSha256:digest(path.join(__dirname,'qa-a8-ui-evidence.js')),generatedUtc:new Date().toISOString(),
     sourceRunId:runId,sourceRequestSha256:hashes.request,sourcePlayerReportSha256:hashes.report,
     sourceAnalysis:'RUN_RECORDS_REANALYZED_TO_NEW_DIRECTORY',originalAnalysisId:null,
     scope:'Original run and original analysis are never overwritten. No original analysis selection was supplied; source identity is bound to the immutable run records.'};
@@ -566,7 +571,7 @@ function analyze(dir) {
   const runnerSettingsReceipt=runnerSettingsRaw?.runId===runId&&runnerSettingsRaw?.requestId===request.requestId&&/^[a-f0-9]{64}$/i.test(runnerSettingsRaw?.argvSha256||'')&&runnerSettingsRaw?.settings&&typeof runnerSettingsRaw.settings==='object'?runnerSettingsRaw:null;
   summary.runnerSettingsEvidence={status:runnerSettingsReceipt?'SAME_RUN_RECEIPT':runnerSettingsRaw?'INVALID_OR_UNBOUND':'NOT_COLLECTED',sha256:hashes.runnerSettingsReceipt};
   summary.executionOverview=buildOverview({request,result,report,summary,plan,economy:growthEconomy,stream,runnerSettingsReceipt});
-  return { summary, plan, growthEconomy };
+  return { summary, plan, growthEconomy, report, stream, personaEvidence:evaluationBinding==='SAME_RUN_REPORT_HASH'?personaEvaluationEvidence:null };
 }
 function compare(expected, actual) {
   if (expected.executionCapability !== 'NOT_IMPLEMENTED' || actual.executionCapability !== 'NOT_IMPLEMENTED' || !Array.isArray(expected.actions) || !Array.isArray(actual.actions)) fail('Unsupported plan');
@@ -744,7 +749,7 @@ function psychologyFiles(summary,growthEconomy,implementation) {
   }
 }
 function analysisFiles(dir,sourceAnalysisPath=null) {
-    const {summary,plan,growthEconomy}=analyze(dir);
+    const {summary,plan,growthEconomy,report,stream,personaEvidence}=analyze(dir);
     if(sourceAnalysisPath){
       const source=readJSON(sourceAnalysisPath,true);
       if(source.tool!=='qa-offline-analysis-v1'||source.runId!==summary.runId||source.hashes?.request!==summary.hashes.request)
@@ -799,14 +804,17 @@ function analysisFiles(dir,sourceAnalysisPath=null) {
       if(!shot||typeof shot.path!=='string'||!/^[A-Za-z0-9_./-]{1,180}\.png$/.test(shot.path)||shot.path.split(/[\\/]/).includes('..'))continue;
       const file=workspacePath(path.resolve(dir,shot.path));
       if(!inside(dir,file)||!fs.existsSync(file)){shot.failureReason=shot.failureReason||'대표 화면 파일 미확보';continue;}
+      if(/^[a-f0-9]{64}$/i.test(shot.sha256||'')&&digest(file)!==shot.sha256.toLowerCase()){shot.failureReason='대표 화면의 기록된 SHA와 원본 파일이 일치하지 않습니다.';continue;}
       const size=fs.statSync(file).size;
       if(size>8*1024*1024||captureBytes+size>24*1024*1024||Object.keys(captures).length>=8){shot.failureReason='분석 복사 한도 초과';continue;}
       const name='ui-evidence/'+path.basename(file);
       if(captures[name]){shot.failureReason='동일 이름 캡처 중복';continue;}
       const bytes=fs.readFileSync(file);if(!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))){shot.failureReason='PNG 형식 미확인';continue;}
-      captureBytes+=size;captures[name]=bytes;shot.reportPath=name;shot.sha256=digest(file);
+      const imageSha256=crypto.createHash('sha256').update(bytes).digest('hex');
+      if(/^[a-f0-9]{64}$/i.test(shot.sha256||'')&&imageSha256!==shot.sha256.toLowerCase()){shot.failureReason='대표 화면을 읽는 동안 기록된 SHA와 일치하지 않았습니다.';continue;}
+      captureBytes+=size;captures[name]=bytes;shot.reportPath=name;shot.sha256=imageSha256;
     }
-    return {summary,plan,files:{'summary.json':json(summary),'overview.json':json(summary.executionOverview),'overview.html':overviewHtml(summary.executionOverview,reference.names),
+    return {summary,plan,files:{'summary.json':json(summary),'overview.json':json(summary.executionOverview),'overview.html':overviewHtml(summary.executionOverview,reference.names,{report,stream,growthEconomy,personaEvidence}),
       'execution-summary.csv':csv(executionCsvRows(summary.executionOverview)),
       'persona-evaluation.json':json(summary.personaEvaluation),'persona-evaluation.csv':csv(personaEvaluator.csvRows(summary.personaEvaluation)),
       'feature-coverage.json':json(summary.featureCoverage),'feature-coverage.csv':csv(runContext.coverageRows(summary.featureCoverage,summary.runId)),
