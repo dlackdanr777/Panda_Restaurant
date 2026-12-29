@@ -60,6 +60,9 @@ public class UIKitchenPreview : MonoBehaviour
     public void SetData(ERestaurantFloorType type, KitchenUtensilData data)
     {
         _currentData = data;
+        PandaUiPolish.AbsoluteValue(_scoreGroup, _scoreSignGroup);
+        PandaUiPolish.AbsoluteValue(_cookSpeedGroup, _effectSignGroup);
+        PandaUiPolish.AbsoluteValue(_tipPerMinuteGroup, _effectSignGroup);
         _floorType = type;
         _usingButton.gameObject.SetActive(false);
         _equipButton.gameObject.SetActive(false);
@@ -110,49 +113,6 @@ public class UIKitchenPreview : MonoBehaviour
             _cookSpeedGroup.gameObject.SetActive(false);
             _tipPerMinuteGroup.gameObject.SetActive(true);
             _tipPerMinuteGroup.SetText(effectText);
-        }
-
-        KitchenUtensilData equipData = UserInfo.GetEquipKitchenUtensil(UserInfo.CurrentStage, _floorType, data.Type);
-        if (equipData == null)
-        {
-            _scoreSignGroup.Image1SetActive(false);
-            _scoreSignGroup.Image2SetActive(false);
-            _effectSignGroup.Image1SetActive(false);
-            _effectSignGroup.Image2SetActive(false);
-        }
-        else
-        {
-            if (equipData.AddScore < data.AddScore)
-            {
-                _scoreSignGroup.Image1SetActive(false);
-                _scoreSignGroup.Image2SetActive(true);
-            }
-            else if (data.AddScore < equipData.AddScore)
-            {
-                _scoreSignGroup.Image1SetActive(true);
-                _scoreSignGroup.Image2SetActive(false);
-            }
-            else
-            {
-                _scoreSignGroup.Image1SetActive(false);
-                _scoreSignGroup.Image2SetActive(false);
-            }
-
-            if (equipData.EffectValue < data.EffectValue)
-            {
-                _effectSignGroup.Image1SetActive(false);
-                _effectSignGroup.Image2SetActive(true);
-            }
-            else if (data.EffectValue < equipData.EffectValue)
-            {
-                _effectSignGroup.Image1SetActive(true);
-                _effectSignGroup.Image2SetActive(false);
-            }
-            else
-            {
-                _effectSignGroup.Image1SetActive(false);
-                _effectSignGroup.Image2SetActive(false);
-            }
         }
 
         if (UserInfo.IsGiveKitchenUtensil(UserInfo.CurrentStage, data))

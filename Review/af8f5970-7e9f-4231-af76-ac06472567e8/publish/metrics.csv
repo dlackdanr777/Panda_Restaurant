@@ -1,0 +1,23 @@
+metricId,featureId,environment,unit,samples,value,status,notes
+recipe_price_font_max,unity.uiux.panda.067,Stage1 authored UI,TMP unit,1,35,PASS,UIRecipePreview fileID 276378050
+recipe_cook_font_max_before,unity.uiux.panda.067,Stage1 authored UI,TMP unit,1,26,BASELINE,component 987395653
+recipe_cook_font_max_after,unity.uiux.panda.067,Code runtime,TMP unit,1,35,PASS,Matches price auto-size cap
+recipe_sell_caption_before,unity.uiux.panda.067,Stage1 authored UI,TMP unit,1,15,BASELINE,fileID 1565733534
+recipe_sell_caption_after,unity.uiux.panda.067,Code runtime,TMP unit,1,19,PASS,Maximum not forced render size
+recipe_caption_rect_height,unity.uiux.panda.067,Stage1 authored UI,Canvas unit,1,33.660095,PASS,No overlap by static geometry
+ui06_furniture_sign_group_width,unity.uiux.panda.067,Stage1 authored UI,Canvas unit,1,240,PASS,Removed by group deactivation
+ui06_kitchen_sign_group_width,unity.uiux.panda.067,Stage1 authored UI,Canvas unit,1,240,PASS,Removed by group deactivation
+ui06_group_center_x,unity.uiux.panda.067,Runtime code,Canvas unit,4,0,PASS,No LayoutGroup; Y preserved
+ui06_gacha_arrow_instances,unity.uiux.panda.067,Stage1 authored UI,count,1,6,PASS,Two rows x three detail instances
+gacha_upgrade_math_expressions,unity.uiux.panda.067,Static source,count,1,30,PASS,No calculation expression changed
+asset_inventory_total,unity.uiux.panda.067,EditMode static,count,1,700,PASS,Pillow alpha review
+asset_observed,unity.uiux.panda.067,Play screen,count,0,0,NOT_RUN,No selected Canvas screen.tsv
+asset_referenced,unity.uiux.panda.067,EditMode static,count,1,588,REVIEW_ONLY,Direct references
+asset_review_only,unity.uiux.panda.067,EditMode static,count,1,104,HOLD,No OBSERVED evidence
+asset_hold,unity.uiux.panda.067,EditMode static,count,1,8,HOLD,Protected or unresolved
+asset_same_bytes,unity.uiux.panda.067,EditMode static,count,1,62,HOLD,Bytes do not imply same GUID/importer
+asset_moves,unity.uiux.panda.067,Original project,count,1,0,HOLD,No reviewed row
+asset_quarantine,unity.uiux.panda.067,Original project,count,1,0,HOLD,No unambiguous unused asset
+asset_delete,unity.uiux.panda.067,Original project,count,1,0,PASS,Deletion prohibited
+actual_play_fps,unity.uiux.panda.067,GameView/FPS,FPS,0,,NOT_RUN,No Play
+

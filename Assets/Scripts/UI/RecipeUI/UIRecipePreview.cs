@@ -12,6 +12,81 @@ public class UIRecipePreview : MonoBehaviour
     [SerializeField] private UIImageAndText _priceGroup;
     [SerializeField] private UIImageAndText _cookSpeedGroup;
     [SerializeField] private UIImageAndText _totalSellGroup;
+    [SerializeField] private TMPro.TMP_Text _sellCountCaption;
+    private string _miniGameClockId;
+
+    private void OnEnable()
+    {
+        PandaLocale.Changed -= RefreshRecipeWords;
+        PandaLocale.Changed += RefreshRecipeWords;
+        PrepareRecipeLabels();
+        RefreshRecipeWords();
+    }
+
+    private void OnDisable()
+    {
+        PandaLocale.Changed -= RefreshRecipeWords;
+    }
+
+    private void RefreshRecipeWords()
+    {
+        if (!_subscribedTimeManager || _currentData == null) return;
+        if (_cookSpeedGroup && _cookSpeedGroup.gameObject.activeSelf &&
+            (UserInfo.IsGiveRecipe(_currentData) || UserInfo.IsScoreValid(_currentData)))
+        {
+            int level = UserInfo.IsGiveRecipe(_currentData) ? UserInfo.GetRecipeLevel(_currentData) : 1;
+            ShowSeconds(_currentData, level);
+        }
+        TimeManagerUpdateEvent();
+    }
+
+    private void ShowSeconds(FoodData data, int level)
+    {
+        _cookSpeedGroup.SetText(PandaLocale.Format("recipe.cook.seconds", "{0}\uCD08", data.GetCookingTime(level)));
+    }
+
+    public static void MatchValueStyle(TMPro.TMP_Text value, TMPro.TMP_Text reference)
+    {
+        if (!value || !reference || value == reference) return;
+        float cap = reference.enableAutoSizing ? reference.fontSizeMax : reference.fontSize;
+        if (cap <= 0f) return;
+        value.fontSizeMax = cap;
+        value.fontSizeMin = Mathf.Min(reference.fontSizeMin, cap);
+        value.enableAutoSizing = true;
+        PandaUiPolish.Label(value, TMPro.TextAlignmentOptions.Center, reference.color);
+    }
+
+    private TMPro.TMP_Text ResolveSellCountCaption()
+    {
+        if (_sellCountCaption) return _sellCountCaption;
+        if (!_totalSellGroup) return null;
+        TMPro.TMP_Text found = null;
+        foreach (var label in _totalSellGroup.GetComponentsInChildren<TMPro.TMP_Text>(true))
+        {
+            if (label == _totalSellGroup.Text) continue;
+            if (!System.String.Equals((label.text ?? string.Empty).Trim(),
+                "\uB204\uC801 \uD310\uB9E4\uB7C9", System.StringComparison.Ordinal)) continue;
+            if (found) { found = null; break; }
+            found = label;
+        }
+        _sellCountCaption = found;
+        return found;
+    }
+
+    private void PrepareRecipeLabels()
+    {
+        if (_cookSpeedGroup && _priceGroup)
+            MatchValueStyle(_cookSpeedGroup.Text, _priceGroup.Text);
+        var label = ResolveSellCountCaption();
+        if (!label || !_totalSellGroup || label == _totalSellGroup.Text) return;
+        float baseline = label.enableAutoSizing ? label.fontSizeMax : label.fontSize;
+        if (baseline <= 0f) return;
+        label.fontSizeMin = Mathf.Min(baseline, label.enableAutoSizing ? label.fontSizeMin : baseline);
+        label.fontSizeMax = Mathf.Max(baseline, 19f);
+        label.enableAutoSizing = true;
+        PandaUiPolish.Label(label, TMPro.TextAlignmentOptions.Center, PandaUiPolish.Ink);
+    }
+
     [SerializeField] private UITextAndText _descriptionGroup;
     [SerializeField] private GameObject _priceTextGroup;
     [SerializeField] private GameObject _cookSpeedTextGroup;
@@ -48,6 +123,7 @@ public class UIRecipePreview : MonoBehaviour
     public void Init(Action<FoodData> onBuyButonClicked, Action<FoodData> onUpgradeButtonClicked)
     {
         _selectGroup.Init();
+        PrepareRecipeLabels();
         _onBuyButtonClicked = onBuyButonClicked;
         _minigameButton.AddListener(OnMiniGameButtonClicked);
         _buyButton.AddListener(OnBuyEvent);
@@ -66,6 +142,7 @@ public class UIRecipePreview : MonoBehaviour
     public void SetData(FoodData data)
     {
         _currentData = data;
+        _miniGameClockId = null;
         _selectGroup.SetData(data);
         _buyButton.gameObject.SetActive(false);
         _scoreButton.gameObject.SetActive(false);
@@ -105,7 +182,7 @@ public class UIRecipePreview : MonoBehaviour
         _selectGroup.SetSprite(data.ThumbnailSprite);
         _selectGroup.SetText(data.Name);
         _priceGroup.SetText(Utility.ConvertToMoney(data.GetSellPrice(level)));
-        _cookSpeedGroup.SetText(data.GetCookingTime(level) + "s");
+        ShowSeconds(data, level);
         _descriptionGroup.SetText1("설명");
         _descriptionGroup.SetText2(data.Description);
 
@@ -144,19 +221,10 @@ public class UIRecipePreview : MonoBehaviour
                     _needItemImage.SetText(gachaItemData.Name);
                     return;
                 }
-                int waitTime = TimeManager.Instance.GetTime(data.Id + "_MiniGame");
+                _miniGameClockId = data.Id + "_MiniGame";
                 _minigameButton.gameObject.SetActive(true);
                 _minigameButton.SetImage(gachaItemData.Sprite);
-                if (0 < waitTime)
-                {
-                    _minigameButton.SetText(Utility.SecondsToTimeString(waitTime));
-                    return;
-                }
-                else
-                {
-                    _minigameButton.SetText("조리 시작");
-                }
-
+                RenderClock(TimeManager.Instance.GetTime(_miniGameClockId));
                 return;
             }
 
@@ -308,72 +376,26 @@ public class UIRecipePreview : MonoBehaviour
         PopupManager.Instance.ShowDisplayText("캡슐 뽑기를 통해\n" + Utility.SetStringColor(itemData.Name, ColorType.Positive) + " 아이템이 필요합니다.");
     }
 
+    private void RenderClock(int seconds)
+    {
+        _minigameButton.SetText(seconds > 0 ? Utility.SecondsToTimeString(seconds)
+            : PandaLocale.Text("recipe.cook.start", "\uC870\uB9AC \uC2DC\uC791"));
+    }
+
     private void TimeManagerUpdateEvent()
     {
-
-        if (!_minigameButton.gameObject.activeInHierarchy)
-        {
-            return;
-        }
-
-        if (_currentData == null)
-        {
-            DebugLog.LogError("현재 음식 데이터가 없습니다.");
-            return;
-        }
-
-        if(string.IsNullOrWhiteSpace(_currentData.NeedItem))
-        {
-            DebugLog.LogError("이 음식은 요구 아이템이 없습니다.");
-            return;
-        }
-
-        int waitTime = TimeManager.Instance.GetTime(_currentData.Id + "_MiniGame");
-        if (0 < waitTime)
-        {
-            _minigameButton.SetText(Utility.SecondsToTimeString(waitTime));
-        }
-        else
-        {
-            _minigameButton.SetText("조리 시작");
-        }
+        if (_miniGameClockId == null || !_subscribedTimeManager || !_minigameButton ||
+            !_minigameButton.gameObject.activeInHierarchy || _currentData == null) return;
+        RenderClock(_subscribedTimeManager.GetTime(_miniGameClockId));
     }
+
+    public static bool IsSelectedRecipeClock(string selected, string incoming)
+        => !string.IsNullOrEmpty(selected)
+            && string.Equals(selected, incoming, System.StringComparison.Ordinal);
 
     private void TimeManagerAddRemoveEvent(string id)
     {
-        if (!_minigameButton.gameObject.activeInHierarchy)
-        {
-            DebugLog.LogError("미니게임 버튼이 활성화 되어 있지 않습니다.");
-            return;
-        }
-
-        if (_currentData == null)
-        {
-            DebugLog.LogError("현재 음식 데이터가 없습니다.");
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(_currentData.NeedItem))
-        {
-            DebugLog.LogError("이 음식은 요구 아이템이 없습니다.");
-            return;
-        }
-
-        if(!id.Equals(_currentData.Id + "_MiniGame"))
-        {
-            DebugLog.LogError("미니게임 아이디가 다릅니다.");
-            return;
-        }
-
-        int waitTime = TimeManager.Instance.GetTime(_currentData.Id + "_MiniGame");
-        if (0 < waitTime)
-        {
-            _minigameButton.SetText(Utility.SecondsToTimeString(waitTime));
-        }
-        else
-        {
-            _minigameButton.SetText("조리 시작");
-        }
+        if (IsSelectedRecipeClock(_miniGameClockId, id)) TimeManagerUpdateEvent();
     }
 
     private void OnDestroy()

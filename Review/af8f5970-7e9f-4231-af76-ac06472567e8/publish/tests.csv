@@ -1,0 +1,14 @@
+testId,platform,target,method,runId,discovered,passed,failed,skipped,durationMs,result,expected,actual,evidence,notes
+PandaUiDetail12Tests,Unity2D,Editor Android,Explicit fixture,5e8bd9b6-b4b9-40e3-a65d-8e3d10c35b16,7,7,0,0,189,PASS,7 PASS,7 PASS,../local/result-r12-detail.json,
+KimchiRecipeGuidanceTests,Unity2D,Editor Android,Recipe/tutor memory fixture,a769d8c5-6541-4b8e-9682-10daae9cb2b5,6,6,0,0,4050,PASS,6 PASS,6 PASS,../local/result-r12-recipe-regression.json,
+EnhancementFairy,Unity2D,Editor Android,Stage1/fairy fixtures,272af82e-cf4e-41b8-a565-cd0b9be63f81,38,38,0,0,7986,PASS,38 PASS,38 PASS,../local/result-r12-fairy-regression.json,
+FurnitureKitchenRefreshTests,Unity2D,Editor Android,Focused furniture/kitchen fixture,a8cc053b-04ff-4929-989f-dbac4128509a,10,9,1,0,3969,BLOCKED,10 PASS,9 PASS 1 stale LogAssert,../local/result-r12-ui06-furniture.json,CSV no longer emits expected empty-ID log
+UIRefreshRegressionTests,Unity2D,Editor Android,Stage1 preview fixture,0e0b78f7-4709-4b94-ba88-3d4d4a55b524,21,21,0,0,13907,PASS,21 PASS,21 PASS,../local/result-ui-refresh.json,
+PopupStoreMaterialTests.R11_,Unity2D,Editor Android,R11 regression,5d13c0d1-bfa3-4b48-8ee2-1e84d5f2a7c6,8,8,0,0,548,PASS,8 PASS,8 PASS,../local/result-ui-r11.json,
+PandaUiR4Tests,Unity2D,Editor Android,Shared UI polish,9b6df019-8000-4fbb-9889-46b528b5fdea,9,9,0,0,262,PASS,9 PASS,9 PASS,../local/result-ui-r4.json,
+r12-image-index,Unity2D,Open Editor EditMode,Direct reference index,07df7d16-e156-4324-a6bd-8706c3944733,,,,, ,PASS,2880 refs,2880 refs and workspace unchanged,../local/ui-operation.json,
+Unity compile,Unity2D,Unity Android,Editor incremental compile,71e4d8e2-5ea0-4fe7-ad3f-c272bb70f8c6,,,,, ,PASS,no CS errors,Assembly-CSharp rebuilt,,Duration unmeasured
+ui.design.r12.actual,Unity2D,Stage1 GameView,User Play/observation,,0,0,0,0,,NOT_RUN,same-state captures,Blocked by R5 GamerId residue,,No account reset
+ui.assets.observed,Unity2D,Open Editor Play,Selected Canvas capture,5aa4e7a5-1eb7-49fe-8be1-83f3b1ae8457,700,0,0,0,,BLOCKED,Observed screen evidence,0 OBSERVED; static 588 references,assets-inventory.tsv,No move executed
+android-device,Android,Physical device,APK/device/profiler,,0,0,0,0,,NOT_RUN,device validation,Not run,,
+

@@ -343,6 +343,14 @@
         {
           "key": "story.jane",
           "text": "Jane"
+        },
+        {
+          "key": "recipe.cook.seconds",
+          "text": "{0} s"
+        },
+        {
+          "key": "recipe.cook.start",
+          "text": "Start cooking"
         }
       ]
     }

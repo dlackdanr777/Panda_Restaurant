@@ -150,6 +150,8 @@ public class UIFurniturePreview : MonoBehaviour
         }
 #endif
         _currentData = data;
+        PandaUiPolish.AbsoluteValue(_scoreGroup, _scoreSignGroup);
+        PandaUiPolish.AbsoluteValue(_tipPerMinuteGroup, _effectSignGroup);
         _currentType = type;
         _usingButton.gameObject.SetActive(false);
         _equipButton.gameObject.SetActive(false);
@@ -191,51 +193,6 @@ public class UIFurniturePreview : MonoBehaviour
 
         string effectText = Utility.GetEquipEffectDescription(data.EquipEffectType, data.EffectValue);
         _tipPerMinuteGroup.SetText(effectText);
-
-        FurnitureData equipData = PreviewEquipped(type, data.Type);
-        if (equipData == null)
-        {
-            _scoreSignGroup.Image1SetActive(false);
-            _scoreSignGroup.Image2SetActive(false);
-            _effectSignGroup.Image1SetActive(false);
-            _effectSignGroup.Image2SetActive(false);
-        }
-        else
-        {
-            if (equipData.AddScore < data.AddScore)
-            {
-                _scoreSignGroup.Image1SetActive(false);
-                _scoreSignGroup.Image2SetActive(true);
-            }
-            else if (data.AddScore < equipData.AddScore)
-            {
-                _scoreSignGroup.Image1SetActive(true);
-                _scoreSignGroup.Image2SetActive(false);
-            }
-            else
-            {
-                _scoreSignGroup.Image1SetActive(false);
-                _scoreSignGroup.Image2SetActive(false);
-            }
-
-            if (equipData.EffectValue < data.EffectValue)
-            {
-                _effectSignGroup.Image1SetActive(false);
-                _effectSignGroup.Image2SetActive(true);
-            }
-            else if (data.EffectValue < equipData.EffectValue)
-            {
-                _effectSignGroup.Image1SetActive(true);
-                _effectSignGroup.Image2SetActive(false);
-            }
-            else
-            {
-                _effectSignGroup.Image1SetActive(false);
-                _effectSignGroup.Image2SetActive(false);
-            }
-        }
-
-
 
         if (PreviewOwned(data))
         {

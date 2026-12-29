@@ -24,6 +24,24 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _descriptionText;
     [SerializeField] private TextMeshProUGUI _effectDescriptionText;
     [SerializeField] private UIImageAndText _addScoreLayout;
+
+    private static void ShowAbsoluteItemValue(UIImageAndText group)
+    {
+        if (!group || !group.Text) return;
+        Image sign = null;
+        foreach (var image in group.GetComponentsInChildren<Image>(true))
+        {
+            if (image.transform == group.transform || image.GetComponent<Button>()
+                || image.transform.childCount != 0
+                || !System.String.Equals(image.gameObject.name, "Arrow Image",
+                    System.StringComparison.OrdinalIgnoreCase)) continue;
+            if (sign) { sign = null; break; }
+            sign = image;
+        }
+        if (sign) sign.gameObject.SetActive(false);
+        group.Text.alignment = TextAlignmentOptions.Center;
+    }
+
     [SerializeField] private UIImageAndText _tipPerMinuteLayout;
     [SerializeField] private UIButtonAndText _upgradeButton;
     [SerializeField] private UITextAndText _giveCountGroup;
@@ -206,7 +224,10 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
         _descriptionText.text = _data.Description;
         _addScoreLayout.SetText(_data.AddScore.ToString());
         _tipPerMinuteLayout.SetText(Utility.ConvertToMoney(_data.TipPerMinute));
-        _effectDescriptionText.text = Utility.GetGachaItemEffectDescription(_data);
+        ShowAbsoluteItemValue(_addScoreLayout);
+        ShowAbsoluteItemValue(_tipPerMinuteLayout);
+        _effectDescriptionText.alignment = TextAlignmentOptions.Center;
+        _effectDescriptionText.text = Utility.GetCurrentGachaItemEffectDescription(_data);
         SetStar(_data.Rank);
         _itemImage.sprite = _data.Sprite;
         Utility.ChangeImagePivot(_itemImage);

@@ -1,0 +1,19 @@
+evidenceId,timeUtc,kind,expectation,observation,status
+R12-HANDOFF-01,2026-12-29T13:45:52Z,handoff,ZIP 15개 항목과 SHA-256이 일치한다,15개 모두 OK,PASS
+R12-STATE-01,2026-12-29T13:46:00Z,editor-state,R11 이후 clean HEAD와 공유 Editor 상태를 보존한다,HEAD 5502dbbf and R11 committed; no new scene save,PASS
+R12-GUID-01,2026-12-29T13:50:00Z,guid,신규 GUID 2개가 중복되지 않는다,0ca75dfc...=0 hits and d3ccefbf...=0 hits,PASS
+R12-BUILD-01,2026-12-29T13:58:32Z,compile,레시피/요정/UI06가 Unity Android 조건으로 컴파일된다,Assembly-CSharp rebuilt without CS errors,PASS
+R12-INDEX-01,2026-12-29T14:03:07Z,image-index,EditMode direct refs와 workspace 보존이 가능하다,2880 refs lines; workspace unchanged,PASS
+R12-DETAIL-01,2026-12-29T14:00:32Z,detail-first,PandaUiDetail12 7건이 통과한다,7 PASS,PASS
+R12-FURN-01,2026-12-29T13:54:49Z,furniture-first,가구/주방 10건이 통과한다,9 PASS 1 FAIL; stale LogAssert expectation,FAIL
+R12-FURN-02,2026-12-29T14:24:09Z,furniture-recheck,원인 재분석 후 제품 회귀를 재확인한다,9 PASS 1 unchanged fixture failure,BLOCKED
+R12-RECIPE-01,2026-12-29T14:08:14Z,recipe-regression,레시피/튜토리얼 관련 회귀가 유지된다,6 PASS,PASS
+R12-FAIRY-01,2026-12-29T14:16:03Z,fairy-regression,요정 강화/Stage1 회귀가 유지된다,38 PASS,PASS
+R12-R11-01,2026-12-29T14:17:58Z,r11-regression,R11 페이지 회귀가 유지된다,8 PASS,PASS
+R12-R4-01,2026-12-29T14:18:41Z,r4-regression,공통 UI polish 회귀가 유지된다,9 PASS,PASS
+R12-REFRESH-01,2026-12-29T14:19:37Z,ui-refresh,도감/상점/관리 refresh 회귀가 유지된다,21 PASS,PASS
+R12-ASSET-01,2026-12-29T14:04:42Z,asset-static,실행 근거가 확인된 UI만 이동한다,700 inventory; OBSERVED 0; moves 0; review/hold 112,PASS
+R12-PLAY-01,,actual-play,격리된 Stage1 Play에서 실제 5해상도 캡처가 가능하다,R5 GamerId restoration blocker; no account reset,NOT_RUN
+R12-INSPECTOR-01,,inspector,Scene에 sell caption과 Arrow refs를 영구 연결한다,Scene save prohibited,NOT_RUN
+R12-DEVICE-01,,device,Android 기기에서 UI detail과 이미지 품질을 검증한다,No device run,NOT_RUN
+

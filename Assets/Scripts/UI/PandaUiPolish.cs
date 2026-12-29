@@ -56,4 +56,17 @@ public static class PandaUiPolish
     }
 
     public static float PanelScale(float value) => Mathf.Clamp(value, .78f, 1f);
+
+    public static void AbsoluteValue(UIImageAndText group, UIImageAndImage signs)
+    {
+        if (signs) signs.gameObject.SetActive(false);
+        if (!group || !group.Text) return;
+        group.Text.alignment = TextAlignmentOptions.Center;
+        var rect = group.transform as RectTransform;
+        if (!rect || rect.parent == null || rect.parent.GetComponent<LayoutGroup>()) return;
+        if (!Mathf.Approximately(rect.anchorMin.x, rect.anchorMax.x)) return;
+        var position = rect.anchoredPosition;
+        position.x = 0f;
+        rect.anchoredPosition = position;
+    }
 }

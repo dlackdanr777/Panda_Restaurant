@@ -326,6 +326,15 @@ public static class Utility
         return effectDescription;
     }
 
+    public static string GetCurrentGachaItemEffectDescription(GachaItemData data)
+    {
+        string description = GetGachaItemEffectDescription(data);
+        int start = description.IndexOf("(<color=", System.StringComparison.Ordinal);
+        if (start < 0) return description;
+        int end = description.IndexOf("</color>)", start, System.StringComparison.Ordinal);
+        return end < 0 ? description : description.Remove(start, end - start + "</color>)".Length);
+    }
+
 
     public static float GetGachaItemEffectValue(GachaItemData data)
     {

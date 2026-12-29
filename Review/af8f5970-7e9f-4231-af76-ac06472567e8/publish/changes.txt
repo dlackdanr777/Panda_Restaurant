@@ -1,0 +1,35 @@
+Start HEAD: 5502dbbfee486a6a7feb407ac70834431d46e15b
+End HEAD: 5502dbbfee486a6a7feb407ac70834431d46e15b (uncommitted)
+Handoff patch SHA-256: 5ed40ee3cc010073ba9234d597497f90ce7d21ab373e839046848bb4452efc0b
+Handoff forward check: FAIL because R11 changed current files and patch tool additions are not present
+Handoff reverse check: FAIL because patch is not already applied
+Actual application: manual file/method merge
+Git diff check: PASS
+Scene save: none
+Prefab save: none
+Existing GUID change: none
+New GUID count: 2
+New GUID duplicate count: 0
+Asset move/quarantine/delete: 0
+Stage/commit/push: none
+
+Modified:
+Assets/Scripts/UI/RecipeUI/UIRecipePreview.cs
+Assets/Scripts/UI/FurnitureUI/UIFurniturePreview.cs
+Assets/Scripts/UI/Kitchen/UIKitchenPreview.cs
+Assets/Scripts/UI/PictorialBookUI/UIPictorialBookGachaItemView.cs
+Assets/Scripts/Utility/Utility.cs
+Assets/Scripts/UI/PandaUiPolish.cs
+Assets/Resources/PandaLocale.json
+Assets/Editor/PandaRestaurant/StaffDataValidation/PopupStoreVerificationRunner.cs
+
+Added:
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaUiDetail12Tests.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaUiDetail12Tests.cs.meta
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaUiImageReview12.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaUiImageReview12.cs.meta
+
+Inspector references:
+UIRecipePreview fileID 276378050 -> desired _sellCountCaption fileID 1565733534 was NOT serialized because Scene save is prohibited.
+Three UIPictorialBookGachaItemView instances use runtime-guarded Arrow Image discovery because Scene save is prohibited.
+
