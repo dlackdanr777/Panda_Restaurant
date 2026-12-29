@@ -476,6 +476,7 @@ MonoBehaviour:
   _descriptionText: {fileID: 448388796831209985}
   _layoutImage: {fileID: 767257493635529493}
   _percentBar: {fileID: 269615100729077767}
+  _progressTrack: {fileID: 2404947071546579132}
   _moneyImage: {fileID: 7931766282652271165}
   _diaImage: {fileID: 5821372764568596362}
   _scoreImage: {fileID: 1101210629006995637}

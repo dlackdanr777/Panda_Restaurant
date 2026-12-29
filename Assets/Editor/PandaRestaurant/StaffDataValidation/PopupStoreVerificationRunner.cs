@@ -26,6 +26,10 @@ public static partial class PopupStoreVerificationRunner
 {
     private const string DirectoryPath = "Temp/PopupStoreVerification";
     private const string RequestPath = DirectoryPath + "/request.txt";
+    private const string UiR11 = "run-ui-r11";
+    private const string UiR4 = "run-ui-r4";
+    private const string UiRefresh = "run-ui-refresh";
+    private const string UiDeferredRefresh = "run-ui-deferred-refresh";
     private const string SizeHotpaths = "run-size-hotpaths";
     private const string FullHotpathRegression = "run-popup-hotpaths";
     private static readonly string[] SizeHotpathMethods =
@@ -1503,6 +1507,7 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-floor3-details" && request != "run-floor3-details-ui"
                 && request != "run-fairy-physics" && request != "run-fairy-physics-regression"
                 && request != "run-reentry" && request != "run-floor3-p0"
+                && request != UiR11 && request != UiR4 && request != UiRefresh && request != UiDeferredRefresh
                 && request != SaveWatchSingle && request != SaveWatchResponse && request != ServerStability
                 && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch
                 && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != AdSessionExpiry && request != InquirySession && request != GoogleDisplay && request != SizeHotpaths && request != FullHotpathRegression)
@@ -1559,7 +1564,11 @@ public static partial class PopupStoreVerificationRunner
     }
 
     private static string ResultFile(string request)
-        => request == FullHotpathRegression ? "result-popup-hotpaths.json"
+        => request == UiR11 ? "result-ui-r11.json"
+            : request == UiR4 ? "result-ui-r4.json"
+            : request == UiRefresh ? "result-ui-refresh.json"
+            : request == UiDeferredRefresh ? "result-ui-deferred-refresh.json"
+            : request == FullHotpathRegression ? "result-popup-hotpaths.json"
             : request == SaveWatchSingle ? "result-save-watch-single.json"
             : request == SaveWatchResponse ? "result-save-watch-response.json"
             : request == SaveWatchAccount ? "result-save-watch-account.json"
@@ -1578,9 +1587,21 @@ public static partial class PopupStoreVerificationRunner
     {
         var assembly = typeof(PopupStoreVerificationRunner).Assembly;
         var names = new List<string>();
-        bool targeted = request == "run-reentry-first" || request == SizeHotpaths || request == SaveWatchSingle || request == SaveWatchResponse || request == ServerStability
+        bool targeted = request == "run-reentry-first" || request == UiR11 || request == UiR4 || request == SizeHotpaths || request == SaveWatchSingle || request == SaveWatchResponse || request == ServerStability
             || request == SaveWatchAccount || request == SaveWatchPopup || request == MailWatch || request == ErrorHandling || request == SingleWrites || request == MailHistoryRace || request == SessionExpiry || request == AdSessionExpiry || request == InquirySession || request == GoogleDisplay;
         string[] expectedMethods = request == "run-reentry-first" ? new[] { "PopupStoreAccountPhaseConnectionTests.AbandonedAccountGamePersistsNoRewardAndClosesWithoutBox" }
+            : request == UiR11 ? new[] {
+                "PopupStoreMaterialTests.R11_LastIntervalReturnsToPreviousAnchor",
+                "PopupStoreMaterialTests.R11_RealPlushButtonsRoundTripWithoutSelection",
+                "PopupStoreMaterialTests.R11_ViewportOnlyChangeRefreshesWithoutExplicitListRefresh"
+            }
+            : request == UiR4 ? new[] {
+                "PandaUiR4Tests.TintIsIdempotentAndDoesNotChangeInput",
+                "PandaUiR4Tests.ExistingTransitionIsPreserved",
+                "PandaUiR4Tests.PreservesAlphaFontContentAndAutoFit",
+                "PandaUiR4Tests.PopupActionDoesNotUnlockOrReparent",
+                "PandaUiR4Tests.ScaleBounds"
+            }
             : request == SizeHotpaths ? SizeHotpathMethods
             : request == SaveWatchSingle ? new[] { ReentryTest }
             : request == SaveWatchResponse ? SaveWatchMethods.Take(3).ToArray()
@@ -1591,6 +1612,10 @@ public static partial class PopupStoreVerificationRunner
             : request == SingleWrites ? SingleWriteMethods : request == MailHistoryRace ? MailHistoryRaceMethods : request == SessionExpiry ? SessionExpiryMethods : request == AdSessionExpiry ? AdSessionExpiryMethods : request == InquirySession ? InquirySessionMethods : request == GoogleDisplay ? GoogleDisplayMethods : null;
         var selected = request == "run-economy-audit" ? new[] { "EconomyBoundaryAuditTests" }
             : request == "run-reentry-first" ? new[] { "PopupStoreAccountPhaseConnectionTests" }
+            : request == UiR11 ? new[] { "PopupStoreMaterialTests" }
+            : request == UiR4 ? new[] { "PandaUiR4Tests" }
+            : request == UiRefresh ? new[] { "UIRefreshRegressionTests" }
+            : request == UiDeferredRefresh ? new[] { "UIDeferredRefreshRegressionTests" }
             : request == FullHotpathRegression ? new[] { "PopupStoreMaterialTests", "PopupStoreSalesCounterTests",
                 "PopupStoreExactOrderMatchTests", "PopupStoreOrderMatchTests", "PopupStoreUnorderedPackingTests", "PopupStorePackingTests" }
             : request == SizeHotpaths ? new[] { "ThirdFloorApprovedArtTests", "PopupStoreMaterialTests", "PopupStoreSalesCounterTests",
@@ -1732,9 +1757,16 @@ public static partial class PopupStoreVerificationRunner
                 SaveWatchMethods[0], SaveWatchMethods[1], SaveWatchMethods[2] + "(True)",
                 SaveWatchMethods[2] + "(False)"
             } : expectedMethods;
-            if (names.Count != expectedMethods.Length || !new HashSet<string>(names, StringComparer.Ordinal).SetEquals(expectedMethods)
-                || leaves.Length != expectedLeaves.Length || !new HashSet<string>(leaves, StringComparer.Ordinal).SetEquals(expectedLeaves))
-                throw new InvalidOperationException("The selected save-watch tests do not exactly match the expected methods and cases.");
+            int expectedCaseCount = request == UiR11 ? 8 : request == UiR4 ? 9 : expectedLeaves.Length;
+            bool leavesMatch = request == UiR11 || request == UiR4
+                ? leaves.Length == expectedCaseCount
+                    && leaves.All(name => expectedMethods.Any(method => name == method || name.StartsWith(method + "(", StringComparison.Ordinal)))
+                : leaves.Length == expectedLeaves.Length
+                    && new HashSet<string>(leaves, StringComparer.Ordinal).SetEquals(expectedLeaves);
+            if (names.Count != expectedMethods.Length
+                || !new HashSet<string>(names, StringComparer.Ordinal).SetEquals(expectedMethods)
+                || !leavesMatch)
+                throw new InvalidOperationException("The selected tests do not exactly match the expected methods and cases.");
             Debug.Log("POPUP_STORE_VERIFICATION_SELECTED: count=" + leaves.Length + "; tests=" + string.Join(", ", leaves));
         }
         if (leaves.Length == 0) throw new InvalidOperationException("NUnit discovered no popup-store cases.");

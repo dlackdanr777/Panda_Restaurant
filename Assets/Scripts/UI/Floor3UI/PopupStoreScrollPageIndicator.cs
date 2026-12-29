@@ -18,6 +18,8 @@ public sealed class PopupStoreScrollPageIndicator : MonoBehaviour
     // must not create a second set of dots beside its existing children.
     [SerializeField, HideInInspector] private List<Image> _dots = new List<Image>();
     private ScrollRect _boundScroll;
+    private PopupStoreMaterialList _source;
+    private float Step => _source ? _source.PageStep : _pageDistance;
     private RectTransform _lastContent, _lastViewport;
     private float _lastContentWidth = float.NaN, _lastViewportWidth = float.NaN;
     private float _lastDistance, _lastSpacing;
@@ -37,13 +39,12 @@ public sealed class PopupStoreScrollPageIndicator : MonoBehaviour
         float range = content != null && viewport != null ? content.rect.width - viewport.rect.width : 0;
         bool valid = isActiveAndEnabled && viewport != null && viewport.rect.width > 0
             && _activeSprite != null && _inactiveSprite != null
-            && Finite(range) && range > 1 && Finite(_pageDistance) && _pageDistance > 0
+            && Finite(range) && range > .5f && Finite(Step) && Step > 0
             && Finite(_spacing) && _spacing >= 0 && Finite(_dotSize.x) && Finite(_dotSize.y)
             && _dotSize.x > 0 && _dotSize.y > 0;
-        PageCount = valid ? Mathf.CeilToInt(range / _pageDistance) + 1 : 0;
+        PageCount = valid ? PopupStoreMaterialList.LastPage(range, Step) + 1 : 0;
         float normalized = valid ? Mathf.Clamp01(_boundScroll.horizontalNormalizedPosition) : 0;
-        CurrentPage = PageCount <= 0 ? 0 : normalized >= 1f - .00001f ? PageCount - 1
-            : Mathf.Clamp(Mathf.RoundToInt(normalized * range / _pageDistance), 0, PageCount - 1);
+        CurrentPage = valid ? PopupStoreMaterialList.NearestPage(range, Step, normalized * range) : 0;
         for (int i = _dots.Count; i < PageCount; i++)
         {
             var child = new GameObject("Scroll Page " + (i + 1), typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
@@ -76,6 +77,7 @@ public sealed class PopupStoreScrollPageIndicator : MonoBehaviour
         if (_boundScroll == _scroll) return;
         Unbind();
         _boundScroll = _scroll;
+        _source = _boundScroll ? _boundScroll.GetComponent<PopupStoreMaterialList>() : null;
         if (_boundScroll != null) _boundScroll.onValueChanged.AddListener(OnScrolled);
     }
 
@@ -83,6 +85,7 @@ public sealed class PopupStoreScrollPageIndicator : MonoBehaviour
     {
         if (_boundScroll != null) _boundScroll.onValueChanged.RemoveListener(OnScrolled);
         _boundScroll = null;
+        _source = null;
     }
 
     private void CacheGeometry(RectTransform content, RectTransform viewport)
@@ -91,7 +94,7 @@ public sealed class PopupStoreScrollPageIndicator : MonoBehaviour
         _lastViewport = viewport;
         _lastContentWidth = content != null ? content.rect.width : 0;
         _lastViewportWidth = viewport != null ? viewport.rect.width : 0;
-        _lastDistance = _pageDistance;
+        _lastDistance = Step;
         _lastDotSize = _dotSize;
         _lastSpacing = _spacing;
         _lastActive = _activeSprite;
@@ -114,7 +117,7 @@ public sealed class PopupStoreScrollPageIndicator : MonoBehaviour
         if (_boundScroll != _scroll || content != _lastContent || viewport != _lastViewport
             || (content != null ? content.rect.width : 0) != _lastContentWidth
             || (viewport != null ? viewport.rect.width : 0) != _lastViewportWidth
-            || _pageDistance != _lastDistance || _dotSize != _lastDotSize || _spacing != _lastSpacing
+            || Step != _lastDistance || _dotSize != _lastDotSize || _spacing != _lastSpacing
             || _activeSprite != _lastActive || _inactiveSprite != _lastInactive) Refresh();
     }
 

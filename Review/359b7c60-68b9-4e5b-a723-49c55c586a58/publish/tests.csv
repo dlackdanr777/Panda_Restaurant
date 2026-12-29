@@ -1,0 +1,14 @@
+testId,platform,target,method,runId,discovered,passed,failed,skipped,durationMs,result,expected,actual,evidence,notes
+PopupStoreMaterialTests.R11_,Unity2D,Editor Android,Explicit R11 filter,37bc4ede-3885-4014-8d65-c5dc6616dae5,8,7,1,0,1153,FAIL,8 PASS,7 PASS 1 FAIL,../local/r11-run1.json,Inactive SendMessage test harness assertion
+PopupStoreMaterialTests.R11_,Unity2D,Editor Android,Explicit R11 filter,4349e4ea-1448-4eee-b41a-7b5e833d0ebd,8,8,0,0,357,PASS,8 PASS,8 PASS,../local/r11-final.json,Final source
+PandaUiR4Tests,Unity2D,Editor Android,Explicit R4 filter,0d56b2c5-b659-4989-99e5-f036f61c924c,9,9,0,0,202,PASS,9 PASS,9 PASS,../local/r4-final.json,
+UIRefreshRegressionTests,Unity2D,Editor Android,Explicit fixture,6c05a817-d5a8-4762-a4ba-744dde7e678c,21,21,0,0,17418,PASS,21 PASS,21 PASS,../local/ui-refresh-final.json,
+UIDeferredRefreshRegressionTests,Unity2D,Editor Android,Explicit fixture,0cb8b959-8582-4903-b665-42e8e9db4fcf,6,5,1,0,4009,FAIL,6 PASS,5 PASS 1 FAIL,../local/ui-deferred-run1.json,Known hidden challenge stale description
+UIDeferredRefreshRegressionTests,Unity2D,Editor Android,Explicit fixture,1feaa96e-6c1d-42bd-96d7-1212ed52de6f,6,6,0,0,2941,PASS,6 PASS,6 PASS,../local/ui-deferred-final.json,Cache validation fixed
+run-popup-hotpaths,Unity2D,Editor Android,Material and popup hotpaths,34a86764-d0c2-432f-bbbc-490ee30e38ac,250,250,0,0,4895,PASS,250 PASS,250 PASS including 20 reentries,../local/popup-hotpaths-final.json,
+run-entry,Unity2D,Editor Android,Broad popup entry,fa690cb1-2df0-4134-a146-ee7e6ef7144c,2467,2438,29,0,119022,FAIL,2467 PASS,2438 PASS 29 asset/layout/entry contract failures,../local/entry-broad.json,Not used as R11 pass claim
+run-reentry,Unity2D,Editor Android,Focused reentry,71e4645a-2872-4abf-b92c-a338ce1cf178,175,173,2,0,23723,FAIL,175 PASS,173 PASS 2 untouched prefab byte checks,../local/entry-focused.json,
+popup-memory-evidence,Unity2D,Editor RenderTexture,5 resolutions x 6 states,89a8d998-c446-4a69-9c73-aa402045f15b,30,30,0,0,4078,PASS,30 PNG / 180 rows,30 PNG / 180 rows,after/report.json,Not GameView
+actual-gameview,Unity2D,Original Stage1 Play,User Play/observation,,0,0,0,0,,NOT_RUN,Same-session actual captures,Blocked by R5 GamerId restoration residue,,No account reset or forced Play exit
+android-device,Android,Quest/phone,Device and profiler,,0,0,0,0,,NOT_RUN,Device compile and runtime,Not run,,Compile defines verified only
+

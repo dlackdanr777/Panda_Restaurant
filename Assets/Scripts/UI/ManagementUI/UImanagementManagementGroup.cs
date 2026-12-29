@@ -4,6 +4,23 @@ using UnityEngine;
 public class UImanagementManagementGroup : UIManagementLayoutGroup
 {
     private GameManager _subscribedGameManager;
+    [SerializeField, Range(0f, 16f)] private float _valueInset = 4f;
+    private void PrepareValue(TextMeshProUGUI label)
+    {
+        if (!label) return;
+        PandaUiPolish.Label(label, TextAlignmentOptions.MidlineRight, PandaUiPolish.Ink);
+        var m = label.margin;
+        m.z = Mathf.Max(m.z, _valueInset);
+        label.margin = m;
+        if (!label.enableAutoSizing)
+        {
+            float size = label.fontSize;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = size * .78f;
+            label.fontSizeMax = size;
+        }
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+    }
 
     [SerializeField] private TextMeshProUGUI _tipPerMinuteValue;
     [SerializeField] private TextMeshProUGUI _totalMoneyValue;
@@ -20,10 +37,10 @@ public class UImanagementManagementGroup : UIManagementLayoutGroup
 
     public override void Init()
     {
-        PandaUiPolish.Label(_tipPerMinuteValue, TextAlignmentOptions.MidlineRight, PandaUiPolish.Ink);
-        PandaUiPolish.Label(_totalMoneyValue, TextAlignmentOptions.MidlineRight, PandaUiPolish.Ink);
-        PandaUiPolish.Label(_currentScoreValue, TextAlignmentOptions.MidlineRight, PandaUiPolish.Ink);
-        PandaUiPolish.Label(_totalCustomerValue, TextAlignmentOptions.MidlineRight, PandaUiPolish.Ink);
+        PrepareValue(_tipPerMinuteValue);
+        PrepareValue(_totalMoneyValue);
+        PrepareValue(_currentScoreValue);
+        PrepareValue(_totalCustomerValue);
         _subscribedGameManager = GameManager.Instance;
         _subscribedGameManager.OnChangeTipPerMinuteHandler += OnChangeTipPerMinuteEvent;
         UserInfo.OnAddCustomerCountHandler += OnAddCustomerEvent;

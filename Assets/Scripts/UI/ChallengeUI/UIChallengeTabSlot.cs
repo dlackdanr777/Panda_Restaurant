@@ -14,6 +14,28 @@ public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
     private TMP_FontAsset _lastCountFont;
     private float _countBase;
     private bool _highlighted;
+    [SerializeField, Range(1f, 1.30f)] private float _barHeightGain = 1.16f;
+    [SerializeField] private RectTransform _progressTrack;
+    private bool _trackPrepared;
+
+    private void PrepareTrack()
+    {
+        if (_trackPrepared || !_percentBar || !_countText) return;
+        _trackPrepared = true;
+        if (_countText.enableAutoSizing)
+        {
+            float originalCountMax = _countText.fontSizeMax;
+            _countText.fontSizeMax = originalCountMax * Mathf.Clamp(_readabilityGain, 1, 1.22f);
+        }
+        var track = _progressTrack ? _progressTrack : _percentBar.rectTransform.parent as RectTransform;
+        if (!track || track == transform || !track.IsChildOf(transform) ||
+            !_countText.transform.IsChildOf(track) || !_percentBar.transform.IsChildOf(track) ||
+            _descriptionText.transform.IsChildOf(track) || _rewardText.transform.IsChildOf(track) ||
+            track.anchorMin.y != track.anchorMax.y || track.GetComponent<ContentSizeFitter>() ||
+            track.GetComponent<LayoutGroup>() || track.rect.height <= 0 ||
+            track.rect.height > ((RectTransform)transform).rect.height * .32f) return;
+        track.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, track.rect.height * _barHeightGain);
+    }
 
 
     [Header("Components")]
@@ -120,7 +142,8 @@ public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
             && _fixedMoneyType == data.MoneyType
             && _fixedRewardMoney == data.RewardMoney
             && _fixedRewardScore == data.RewardScore
-            && string.Equals(_fixedDescription, data.Description, StringComparison.Ordinal);
+            && string.Equals(_fixedDescription, data.Description, StringComparison.Ordinal)
+            && string.Equals(_descriptionText.text, _fixedDescription, StringComparison.Ordinal);
     }
 
     private void BindFixedDisplay(ChallengeData data)
@@ -189,6 +212,7 @@ public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
 
     private void ShowCount(ChallengeData data)
     {
+        PrepareTrack();
         if (_countBase <= 0f) _countBase = _countText.fontSize;
         PandaUiPolish.Label(_countText, TextAlignmentOptions.Center, _countInk);
         string next = ChallengeManager.Instance.GetChallengeCountStr(data);

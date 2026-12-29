@@ -14,6 +14,84 @@ using Object = UnityEngine.Object;
 /// <summary>Authored assets and explicitly admitted memory-only instances. No scene loading, live accounts or SDK calls.</summary>
 public sealed class PopupStoreMaterialTests
 {
+    [TestCase(3240f, 600f, 6, 3000f)]
+    [TestCase(1230f, 600f, 3, 1200f)]
+    [TestCase(1200f, 600f, 2, 600f)]
+    [TestCase(184f, 600f, 1, 0f)]
+    [TestCase(.5f, 600f, 0, 0f)]
+    [TestCase(0f, 600f, 0, 0f)]
+    public void R11_LastIntervalReturnsToPreviousAnchor(float range, float step, int last, float expected)
+    {
+        Assert.AreEqual(last, PopupStoreMaterialList.LastPage(range, step));
+        float previous = PopupStoreMaterialList.AdjacentOffset(range, step, range, -1);
+        Assert.AreEqual(expected, previous, .001f);
+        if (last > 0)
+        {
+            Assert.AreEqual(last - 1, PopupStoreMaterialList.NearestPage(range, step, previous));
+            Assert.AreEqual(range, PopupStoreMaterialList.AdjacentOffset(range, step, previous, 1), .001f);
+        }
+    }
+
+    [Test]
+    public void R11_RealPlushButtonsRoundTripWithoutSelection()
+    {
+        using (var host = new Host())
+        {
+            var list = host.List(PopupStoreMaterialKind.Plush);
+            var scroll = Scroll(list);
+            var counter = host.Root.GetComponentInChildren<PopupStoreSalesCounter>(true);
+            int count = counter.Count;
+            var dots = list.GetComponentInChildren<PopupStoreScrollPageIndicator>(true);
+            Assert.IsNotNull(dots);
+            float range = Content(list).rect.width - scroll.viewport.rect.width;
+            Assert.That(range, Is.GreaterThan(list.PageStep));
+            scroll.horizontalNormalizedPosition = 0;
+            int last = Mathf.CeilToInt(range / list.PageStep);
+            Assert.Less(last, 100);
+            for (int p = 1; p <= last; ++p)
+            {
+                Button(list, true).onClick.Invoke();
+                dots.Refresh();
+                Assert.AreEqual(last + 1, dots.PageCount);
+                Assert.AreEqual(p, dots.CurrentPage);
+                Assert.That(scroll.horizontalNormalizedPosition * range,
+                    Is.EqualTo(Mathf.Min(p * list.PageStep, range)).Within(.05f));
+            }
+            Assert.IsFalse(Button(list, true).interactable);
+            for (int p = last - 1; p >= 0; --p)
+            {
+                Button(list, false).onClick.Invoke();
+                dots.Refresh();
+                Assert.AreEqual(last + 1, dots.PageCount);
+                Assert.AreEqual(p, dots.CurrentPage);
+                Assert.That(scroll.horizontalNormalizedPosition * range,
+                    Is.EqualTo(p * list.PageStep).Within(.05f));
+            }
+            Assert.IsFalse(Button(list, false).interactable);
+            Assert.AreEqual(count, counter.Count);
+        }
+    }
+
+    [Test]
+    public void R11_ViewportOnlyChangeRefreshesWithoutExplicitListRefresh()
+    {
+        using (var host = new Host())
+        {
+            var list = host.List(PopupStoreMaterialKind.Box);
+            var scroll = Scroll(list);
+            var originalWidth = scroll.viewport.rect.width;
+            int created = list.SlotCreateCount;
+            scroll.viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 180f);
+            InvokeLateUpdate(list);
+            Assert.IsTrue(scroll.enabled);
+            Assert.IsTrue(Button(list, true).interactable);
+            scroll.viewport.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, originalWidth);
+            InvokeLateUpdate(list);
+            Assert.IsFalse(scroll.enabled);
+            Assert.AreEqual(created, list.SlotCreateCount);
+        }
+    }
+
     private const string CatalogPath = "Assets/Resources/UI/PopupStore/PopupStoreMaterials.asset";
     private const string PrefabPath = "Assets/Resources/UI/PopupStore/UIPopupStore.prefab";
     private const string SpriteFolder = "Assets/Sprites/PopupStore/";
@@ -393,7 +471,7 @@ public sealed class PopupStoreMaterialTests
             var counts = lists.Select(list => new { list.SlotCreateCount, list.SlotBindCount }).ToArray();
             Assert.That(counts.Sum(count => count.SlotCreateCount), Is.EqualTo(38));
             Assert.That(counts.Sum(count => count.SlotBindCount), Is.EqualTo(38));
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 20; i++)
             {
                 root.SetActive(true);
                 foreach (var list in lists) Assert.That(list.Refresh(), Is.True);
@@ -579,6 +657,12 @@ public sealed class PopupStoreMaterialTests
     private static ScrollRect Scroll(PopupStoreMaterialList list) => (ScrollRect)Read(list, "_scrollRect");
     private static RectTransform Content(PopupStoreMaterialList list) => (RectTransform)Read(list, "_content");
     private static Button Button(PopupStoreMaterialList list, bool next) => (Button)Read(list, next ? "_nextButton" : "_previousButton");
+    private static void InvokeLateUpdate(PopupStoreMaterialList list)
+    {
+        var method = typeof(PopupStoreMaterialList).GetMethod("LateUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null);
+        method.Invoke(list, null);
+    }
     private static Image[] Icons(PopupStoreMaterialList list) => Content(list).GetComponentsInChildren<Image>(false);
     private static object Read(object target, string name) => Field(target, name).GetValue(target);
     private static void Write(object target, string name, object value) => Field(target, name).SetValue(target, value);

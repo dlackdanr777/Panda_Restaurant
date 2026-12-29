@@ -35,6 +35,62 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
 
     private GachaItemData _data;
 
+    [Header("Tip unit (optional authored reference)")]
+    [SerializeField] private TMP_Text _minuteCaption;
+    [SerializeField, Range(12f, 28f)] private float _minuteSize = 19f;
+    private string _originalUnit;
+    private bool _unitBound;
+
+    private void OnEnable()
+    {
+        if (!_unitBound && _tipPerMinuteLayout)
+        {
+            if (!_minuteCaption)
+            {
+                foreach (var label in _tipPerMinuteLayout.GetComponentsInChildren<TMP_Text>(true))
+                {
+                    if (!string.Equals((label.text ?? string.Empty).Trim(), "Per minutes", System.StringComparison.OrdinalIgnoreCase)) continue;
+                    if (_minuteCaption) { _minuteCaption = null; break; }
+                    _minuteCaption = label;
+                }
+            }
+            if (!_minuteCaption || !_minuteCaption.transform.IsChildOf(_tipPerMinuteLayout.transform)
+                || _minuteCaption == _tipPerMinuteLayout.Text) return;
+            _originalUnit = _minuteCaption.text;
+            _unitBound = true;
+        }
+        if (!_unitBound) return;
+        PandaLocale.Changed -= RefreshMinuteUnit;
+        PandaLocale.Changed += RefreshMinuteUnit;
+        RefreshMinuteUnit();
+    }
+
+    private void OnDisable() => PandaLocale.Changed -= RefreshMinuteUnit;
+
+    private void RefreshMinuteUnit()
+    {
+        if (!_minuteCaption) return;
+        string fallback = PandaLocale.Current.StartsWith("ko", System.StringComparison.OrdinalIgnoreCase)
+            ? "\uBD84\uB2F9 \uD301" : _originalUnit;
+        _minuteCaption.text = PandaLocale.Text("book.tipPerMinute", fallback);
+        PandaUiPolish.Label(_minuteCaption, TextAlignmentOptions.Center, PandaUiPolish.Ink);
+        _minuteCaption.enableAutoSizing = true;
+        _minuteCaption.fontSizeMin = 12f;
+        _minuteCaption.fontSizeMax = Mathf.Max(12f, _minuteSize);
+        _minuteCaption.textWrappingMode = TextWrappingModes.NoWrap;
+        var unitRect = _minuteCaption.rectTransform;
+        if (unitRect.anchorMin == unitRect.anchorMax && !unitRect.GetComponent<ContentSizeFitter>() &&
+            !unitRect.parent.GetComponent<LayoutGroup>())
+        {
+            // Preserve the top edge when enlarging the small caption below the amount.
+            float extra = Mathf.Max(0, 24f - unitRect.rect.height);
+            if (extra > 0)
+            {
+                unitRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 24f);
+                unitRect.anchoredPosition -= Vector2.up * (extra * (1f - unitRect.pivot.y));
+            }
+        }
+    }
 
     public void Init()
     {

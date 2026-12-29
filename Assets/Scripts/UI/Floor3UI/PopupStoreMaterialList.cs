@@ -237,6 +237,14 @@ public sealed class PopupStoreMaterialList : MonoBehaviour, IBeginDragHandler, I
     {
         if (!IsReady || _layingOut) return;
         var viewportSize = _scrollRect.viewport.rect.size;
+        if (viewportSize.x <= 0f && _layoutValid)
+        {
+            _layoutViewport = viewportSize;
+            _scrollRect.StopMovement();
+            _previousButton.interactable = false;
+            _nextButton.interactable = false;
+            return;
+        }
         _layingOut = true;
         try
         {
@@ -290,6 +298,41 @@ public sealed class PopupStoreMaterialList : MonoBehaviour, IBeginDragHandler, I
         finally { _layingOut = false; }
     }
 
+    // Keep the authored step. The last interval may be shorter than a full page.
+    public float PageStep => _pageDistance;
+
+    public static int LastPage(float range, float step)
+    {
+        if (range <= .5f || !Positive(range) || !Positive(step)) return 0;
+        return Mathf.Max(1, Mathf.CeilToInt(range / step));
+    }
+
+    public static int NearestPage(float range, float step, float offset)
+    {
+        int last = LastPage(range, step);
+        if (last == 0 || float.IsNaN(offset) || offset <= 0f) return 0;
+        if (offset >= range) return last;
+        int left = Mathf.Min(last - 1, Mathf.FloorToInt(offset / step));
+        float right = Mathf.Min(range, (left + 1) * step);
+        return offset - left * step < right - offset ? left : left + 1;
+    }
+
+    public static float AdjacentOffset(float range, float step, float offset, int direction)
+    {
+        int last = LastPage(range, step);
+        if (last == 0) return 0f;
+        int page = NearestPage(range, step, offset);
+        int target = Mathf.Clamp(page + System.Math.Sign(direction), 0, last);
+        // Free drags near an endpoint must still be able to reach that endpoint.
+        return target == last ? range : target * step;
+    }
+
+    private void LateUpdate()
+    {
+        if (!IsReady || _layingOut || !_scrollRect || !_scrollRect.viewport || !_content) return;
+        if (!_layoutViewport.Equals(_scrollRect.viewport.rect.size)) ApplyLayout();
+    }
+
     private void PreviousPage() => MovePage(-1);
     private void NextPage() => MovePage(1);
 
@@ -300,14 +343,15 @@ public sealed class PopupStoreMaterialList : MonoBehaviour, IBeginDragHandler, I
         float range = _content.rect.width - _scrollRect.viewport.rect.width;
         if (range <= .5f) return;
         _scrollRect.StopMovement();
-        _scrollRect.horizontalNormalizedPosition = Mathf.Clamp01(_scrollRect.horizontalNormalizedPosition + direction * _pageDistance / range);
+        float offset = Mathf.Clamp01(_scrollRect.horizontalNormalizedPosition) * range;
+        _scrollRect.horizontalNormalizedPosition = AdjacentOffset(range, _pageDistance, offset, direction) / range;
         _savedPosition = _scrollRect.horizontalNormalizedPosition;
         UpdateButtons();
     }
 
     private void OnScrolled(Vector2 position)
     {
-        if (!IsReady || _layingOut) return;
+        if (!IsReady || _layingOut || _scrollRect.viewport.rect.width <= 0f) return;
         CancelPendingClick();
         _savedPosition = Mathf.Clamp01(position.x);
         UpdateButtons();
