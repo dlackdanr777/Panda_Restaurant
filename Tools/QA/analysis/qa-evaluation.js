@@ -28,18 +28,19 @@ function assess(policy,o){
   if(o.decisionClass==='MANDATORY'||o.decisionClass==='CONTROLLED'||selected?.controlled===true||mandatoryActions.has(selected?.action))
     return {status:'EXCLUDED',reason:'초기화·탐색 필수 단계·통제 강제 행동은 성향 선택 점수에서 제외합니다.',points:null,maximumPoints:0};
   if(o.decisionClass!=='OPTIONAL')return missing('선택적 행동인지 의무·통제 행동인지 당시 구분이 없습니다.');
-  if(o.choicePending===true)return missing('선언된 반응 대기 중 관찰이 종료돼 이번 기회의 선택·접수 판단은 미완료입니다. 의도적 저축 대기나 성향 위반으로 바꾸지 않습니다.');
   if(o.candidateListIncomplete===true||!Array.isArray(o.candidates)||o.candidates.length>128||candidates.length!==o.candidates.length||new Set(candidates.map(x=>x.key)).size!==candidates.length)
     return missing('실제 적격 후보 목록이 누락됐거나 식별·적격성 자료가 불완전합니다.');
   if(o.selectedKey!==null&&!selected)return missing('선택 키가 당시 적격 후보와 연결되지 않습니다.');
   if(o.blockedByModal===true||o.cooldownActive===true||o.mandatoryWait===true)return noOpportunity('모달·쿨다운·필수 대기 구간입니다.');
   const investments=candidates.filter(x=>!x.placementOnly&&x.ownedAtOffer!==true&&(investmentActions.has(x.action)||x.investment===true)),gold=nonnegative(o.gold),reserve=nonnegative(o.reserveGold);
   const affordable=x=>x.currency==='Gold'&&gold!==null&&reserve!==null&&x.price!==null&&gold-x.price>=reserve;
+  const pending=()=>missing('선언된 반응 대기 상태이며 이 기회의 최종 선택·접수가 기록되지 않았습니다. 사용자 중지나 실행 종료가 원인이라고 단정하지 않습니다.');
   switch(policy){
     case 'persona-efficient':{
       const known=investments.filter(x=>x.price!==null&&x.effectValue!==null&&x.effectValue>0&&x.effectUnit&&x.currency);
       const comparable=known.filter(x=>known.some(y=>y.key!==x.key&&y.currency===x.currency&&y.effectUnit===x.effectUnit));
       if(!comparable.length)return investments.length>=2&&known.length<investments.length?missing('투자 대안의 실제 가격·증분 효과·단위가 일부 미수집입니다.'):noOpportunity('동일 재화·효과 단위의 양수 증분 투자 대안이 둘 미만입니다.');
+      if(o.choicePending===true)return pending();
       if(!selected||!comparable.some(x=>x.key===selected.key))return noOpportunity('이번 판단은 비교 가능한 투자 선택이 아닙니다. 다른 종류의 의무·영업 판단과 효율을 환산하지 않습니다.');
       const peers=comparable.filter(x=>x.currency===selected.currency&&x.effectUnit===selected.effectUnit);
       const better=peers.some(x=>x.price===0&&selected.price>0||x.price>0&&selected.price>0&&x.effectValue*selected.price>selected.effectValue*x.price);
@@ -47,6 +48,7 @@ function assess(policy,o){
     }
     case 'persona-random-buy':{
       if(investments.length<2)return noOpportunity('선택 가능한 투자 대안이 둘 미만입니다.');
+      if(o.choicePending===true)return pending();
       const p=object(o.randomProof);
       if(p?.rule==='SEEDED_FNV_VARIATION_V1'){
         const proofKeys=safeArray(p.candidateKeys),variations=object(p.variationsByKey);
@@ -66,6 +68,7 @@ function assess(policy,o){
     case 'persona-saver':{
       if(o.waitAllowed!==true||!investments.some(x=>x.price!==null&&x.price>0))return noOpportunity('선택적 지출과 대기가 동시에 있는 기회가 아닙니다.');
       if(gold===null||reserve===null||investments.some(x=>x.currency==='Gold'&&x.price===null))return missing('보유금·하한·실제 가격이 미수집입니다.');
+      if(o.choicePending===true)return pending();
       if(!selected)return verdict(true,'선택적 지출 대신 명시적으로 대기했습니다. 최종 잔액으로 대체한 평가는 아닙니다.');
       if(selected.currency!=='Gold'||selected.price===null)return missing('선택한 지출의 Gold 기준 원가가 없습니다. 다른 재화는 환산하지 않습니다.');
       return verdict(gold-selected.price>=reserve,'선택 전 '+gold+'G − 실제 비용 '+selected.price+'G와 선언 하한 '+reserve+'G를 대조했습니다.');
@@ -74,21 +77,25 @@ function assess(policy,o){
       if(o.waitAllowed!==true||!investments.length)return noOpportunity('투자와 대기를 함께 선택하는 기회가 아닙니다.');
       if(gold===null||reserve===null)return missing('보유금·하한이 미수집입니다.');
       const valid=investments.filter(affordable);if(!valid.length)return investments.some(x=>x.currency==='Gold'&&x.price===null)?missing('투자 가격이 미수집입니다.'):noOpportunity('하한을 지키며 살 수 있는 적격 Gold 투자가 없습니다.');
+      if(o.choicePending===true)return pending();
       return verdict(!!selected&&valid.some(x=>x.key===selected.key),'하한을 지키는 적격 투자 '+valid.length+'개 중 투자 기회를 이용했는지 확인했습니다. 지출액 크기는 가산하지 않습니다.');
     }
     case 'persona-collector':{
       const furniture=investments.filter(x=>x.action==='OpenGoalShop'||x.collectionCandidate===true);
       if(furniture.some(x=>typeof x.isNewSet!=='boolean'))return missing('실제 상품의 기존·새 세트 보유 구분이 미수집입니다.');
       if(!furniture.some(x=>x.isNewSet===true)||!furniture.some(x=>x.isNewSet===false))return noOpportunity('새 범주와 기존 범주의 적격 상품이 동시에 있지 않습니다.');
+      if(o.choicePending===true)return pending();
       return verdict(!!selected&&selected.isNewSet===true,'동시 후보에서 미보유 세트·범주 우선 기준을 대조했습니다. 다른 성향과의 선택 차이·인과효과는 별개입니다.');
     }
     case 'persona-staff':{
       const staff=investments.filter(x=>staffActions.has(x.action)||x.staffAction===true),other=investments.filter(x=>!staff.includes(x));
       if(!staff.length||!other.length)return noOpportunity('실제 직원 행동과 다른 투자가 함께 가능한 기회가 아닙니다.');
+      if(o.choicePending===true)return pending();
       return verdict(!!selected&&staff.some(x=>x.key===selected.key),'직원 행동 '+staff.map(x=>x.action+(x.price===0?'(무료)':x.price!==null?'(유료)':'(가격 미수집)')).join(', ')+'과 다른 적격 투자를 비교했습니다.');
     }
     case 'persona-active':case 'persona-relaxed':{
       if(!candidates.length)return noOpportunity('적격 행동이 없습니다.');
+      if(o.choicePending===true)return pending();
       if(o.timeBasis!==rules.timeBasis||nonnegative(o.firstObservedSeconds)===null||nonnegative(o.acceptedSeconds)===null||nonnegative(o.declaredDelaySeconds)===null||typeof o.accepted!=='boolean')return missing('동일 처리 시계의 최초 기회·선언 지연·접수 시각이 미수집입니다.');
       const reaction=o.acceptedSeconds-o.firstObservedSeconds,delay=o.declaredDelaySeconds;
       if(reaction<0)return missing('반응 시계가 역행했습니다.');
@@ -99,6 +106,7 @@ function assess(policy,o){
       if(!Array.isArray(o.attemptedActionKinds))return missing('이전에 실제 접수된 행동 종류가 미수집입니다.');
       const tried=new Set(o.attemptedActionKinds),fresh=candidates.filter(x=>!tried.has(x.action));
       if(!fresh.length||!candidates.some(x=>tried.has(x.action)))return noOpportunity('미시도 종류와 이미 접수한 종류가 함께 있지 않습니다.');
+      if(o.choicePending===true)return pending();
       return verdict(!!selected&&!tried.has(selected.action),'상품 ID 대신 실제 행동 종류의 신규 여부를 비교했습니다.');
     }
     case 'persona-stress':{
@@ -106,6 +114,7 @@ function assess(policy,o){
       const repeat=candidates.filter(x=>x.action===o.lastAcceptedAction);
       if(!repeat.length||!candidates.some(x=>x.action!==o.lastAcceptedAction))return noOpportunity('직전 행동이 다시 적격인 상태와 다른 종류 대안이 함께 있지 않습니다.');
       if(o.reeligibleAfterAccepted!==true)return missing('직전 접수 후 다시 적격이 된 실제 기회라는 연결이 없습니다.');
+      if(o.choicePending===true)return pending();
       return verdict(!!selected&&selected.action===o.lastAcceptedAction,'다시 적격인 직전 행동과 다른 대안 사이의 반복 선택입니다. 요청 접수와 실제 상태 변화는 별도입니다.');
     }
     default:return missing('지원하지 않는 성향 평가 계약입니다.');

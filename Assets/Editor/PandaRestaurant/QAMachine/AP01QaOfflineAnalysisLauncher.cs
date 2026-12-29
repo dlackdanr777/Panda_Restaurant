@@ -23,8 +23,8 @@ namespace PandaRestaurant.Editor.QAMachine
         private static readonly Dictionary<string, string> Pins = new Dictionary<string, string> {
             { "qa-analyze.js", "4442b762745f22e99c69cf93a9c94324ff76a03ed8e2047e24e41390e0ca8859" },
             { "qa-run-context.js", "351a65b426d6d134da658dbb5328826c1448e01758e95039246e9faa5cbaf689" },
-            { "qa-overview.js", "cb157b710b94ba2de4a492d3e33d2405da4e331920edf9dcaf3209b36273d910" },
-            { "qa-evaluation.js", "6f7a545bf4096a7368c6d8fe9a9fec7a102aaf85701024c6a5fb439bae74da88" },
+            { "qa-overview.js", "48a7ae7e446f9687428050c6d6650fe235d8b05ef235fd6c3e4b760f4ff362d4" },
+            { "qa-evaluation.js", "d5391b2bb94eeea22fe7891087bd24d1d8d41caa85c8e9a04e7436839d88f712" },
             { "qa-evaluation-rules.json", "3722f3837a712b22cd35ea13e5b5ca57d0e7adc85a99c797d7a009b495959660" },
             { "qa-feature-scope.js", "c765541d4e43f5e202f579651f0572549456c74359cf1748faac35967577a576" },
             { "qa-defined-rules.js", "a4a8992b86c074de030898832685b893c7598bb31bea504519cb1ea3df161a2c" },
