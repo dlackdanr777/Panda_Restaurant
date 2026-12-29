@@ -22,10 +22,12 @@ public class UIPaymentDia : MonoBehaviour
     public void Init(UIPayment uIPayment)
     {
         _dia01Slot.Init(uIPayment, MoneyType.Dia);
-        _dia02Slot.Init(uIPayment, MoneyType.Dia, 12,  1100,  "dia_12");
-        _dia03Slot.Init(uIPayment, MoneyType.Dia, 65,  5500,  "dia_65");
-        _dia04Slot.Init(uIPayment, MoneyType.Dia, 140, 11000, "dia_140");
-        _dia05Slot.Init(uIPayment, MoneyType.Dia, 450, 33000, "dia_450");
-        _dia06Slot.Init(uIPayment, MoneyType.Dia, 800, 55000, "dia_800");
+        InitProduct(_dia02Slot, uIPayment, PaymentProductCatalog.DiamondProducts[0]);
+        InitProduct(_dia03Slot, uIPayment, PaymentProductCatalog.DiamondProducts[1]);
+        InitProduct(_dia04Slot, uIPayment, PaymentProductCatalog.DiamondProducts[2]);
+        InitProduct(_dia05Slot, uIPayment, PaymentProductCatalog.DiamondProducts[3]);
+        InitProduct(_dia06Slot, uIPayment, PaymentProductCatalog.DiamondProducts[4]);
     }
+    private static void InitProduct(UIPaymentSlot slot, UIPayment ui, PaymentProductCatalog.DiamondProduct product)
+        => slot.Init(ui, MoneyType.Dia, product.Diamonds, product.PriceKrw, product.Id);
 }

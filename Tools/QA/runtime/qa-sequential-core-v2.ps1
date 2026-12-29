@@ -238,6 +238,56 @@ function Get-QaIntroSkipOption($s) {
     return [bool]$s.skipIntro
 }
 
+function Get-QaTestPurchaseOptions($s) {
+    $value=$s.testPurchaseOptions
+    if($null -eq $value){return $null} # Retained requests do not acquire a current payment setting.
+    $names=@('version','enabled','budgetKrw','budgetUnit','trigger','packageSelection','allowedSpends','minimumGold','diamondReserve')
+    $keys=if($value -is [Collections.IDictionary]){@($value.Keys)}else{@($value.psobject.Properties.Name)}
+    if($keys.Count -ne 9 -or @($names|Where-Object {$_ -cnotin $keys}).Count -ne 0 -or $value.version -ne 1 -or
+       ($value.version -isnot [int] -and $value.version -isnot [long]) -or $value.enabled -isnot [bool] -or
+       $value.budgetUnit -cne 'PER_RUN' -or $value.trigger -cne 'WHEN_SUPPORTED_SPEND_BLOCKED' -or
+       $value.packageSelection -cne 'MINIMUM_COST_TO_COVER_NEED'){throw 'Invalid local test-purchase contract.'}
+    foreach($key in @('budgetKrw','minimumGold','diamondReserve')){
+        $v=$value.$key
+        if(($v -isnot [int] -and $v -isnot [long]) -or $v -lt 0 -or $v -gt 1000000000){throw 'Virtual budget/reserve outside the bounded integer range.'}
+    }
+    $scope=@($value.allowedSpends);$allowed=@('GOLD_EXCHANGE','STAFF_GACHA','VIP_FURNITURE')
+    if($value.allowedSpends -isnot [Array] -or $scope.Count -lt 1 -or $scope.Count -gt 3 -or @($scope|Select-Object -Unique).Count -ne $scope.Count -or
+       @($scope|Where-Object {$_ -isnot [string] -or $_ -cnotin $allowed}).Count -ne 0 -or (!$value.enabled -and $value.budgetKrw -ne 0)){
+        throw 'Invalid purchase spend scope or disabled budget.'
+    }
+    return [ordered]@{version=1;enabled=[bool]$value.enabled;budgetKrw=[long]$value.budgetKrw;budgetUnit='PER_RUN';
+        trigger='WHEN_SUPPORTED_SPEND_BLOCKED';packageSelection='MINIMUM_COST_TO_COVER_NEED';
+        allowedSpends=@($allowed|Where-Object {$_ -cin $scope});minimumGold=[long]$value.minimumGold;diamondReserve=[long]$value.diamondReserve}
+}
+
+function Get-QaSettingsSnapshot($s) {
+    $p=Get-QaTestPurchaseOptions $s
+    return [ordered]@{policyId=$s.policyId;seed=$s.seed;tutorialMode=$s.tutorialMode;skipIntro=$s.skipIntro;
+        terminationConditions=(Get-QaTerminationConditions $s);psychologyMode=$s.psychologyMode;soundEnabled=$s.soundEnabled;
+        uiObservationEnabled=$s.uiObservationEnabled;executionPurpose=$s.executionPurpose;loadSlot=$s.loadSlot;saveSlot=$s.saveSlot;
+        testPurchaseEnabled=$(if($null -eq $p){$null}else{$p.enabled});budgetKrw=$(if($null -eq $p){$null}else{$p.budgetKrw});
+        budgetUnit=$(if($null -eq $p){$null}else{$p.budgetUnit})}
+}
+
+function Assert-QaTestPurchasePlanMatches($actual,$expected) {
+    $a=Get-QaTestPurchaseOptions $actual;$b=Get-QaTestPurchaseOptions $expected
+    if(($null -eq $a) -ne ($null -eq $b) -or ($null -ne $a -and ($a|ConvertTo-Json -Depth 10 -Compress) -cne ($b|ConvertTo-Json -Depth 10 -Compress))){throw 'Test-purchase settings differ from immutable request.'}
+}
+
+function Assert-QaTestPurchaseCapability([string]$assemblyPath) {
+    $assembly=[Mono.Cecil.AssemblyDefinition]::ReadAssembly($assemblyPath)
+    try {
+        $types=$assembly.MainModule.Types
+        foreach($name in @('AP01PlayerTestPayments','AP01PlayerDecisionEvidence','AP01QaRunSettings')){
+            if(@($types|Where-Object Name -ceq $name).Count -ne 1){throw 'Selected build does not support payment/evaluation evidence.'}
+        }
+        $boot=@($types|Where-Object Name -ceq 'AP01PlayerBootstrap')
+        $literals=@($boot.Methods|Where-Object HasBody|ForEach-Object {$_.Body.Instructions}|Where-Object {$_.OpCode.Code -ceq [Mono.Cecil.Cil.Code]::Ldstr}|ForEach-Object {[string]$_.Operand})
+        if('-qaTestPurchaseJson' -cnotin $literals){throw 'Build does not parse test-purchase options.'}
+    } finally {$assembly.Dispose()}
+}
+
 function Get-QaUiObservationOptions($s) {
     $names=@('executionPurpose','uiObservationEnabled','uiDiagnostic')
     $present=@($names|Where-Object {if($s -is [Collections.IDictionary]){$s.Contains($_)}else{$null -ne $s.psobject.Properties[$_]}}).Count
@@ -346,6 +396,19 @@ function Get-QaPlayerArguments($s) {
     $ui=Get-QaUiObservationOptions $s
     if($null -ne $ui){
         foreach($v in @('-qaExecutionPurpose',$ui.executionPurpose,'-qaUiObservation',([string]$ui.uiObservationEnabled).ToLowerInvariant(),'-qaUiDiagnostic',([string]$ui.uiDiagnostic).ToLowerInvariant())){$argsList.Add([string]$v)}
+    }
+    $purchase=Get-QaTestPurchaseOptions $s
+    if($null -ne $purchase){$argsList.Add('-qaTestPurchaseJson');$argsList.Add(($purchase|ConvertTo-Json -Depth 10 -Compress))}
+    if($s.commerceDiagnostic -and $s.commerceDiagnostic -cne 'none'){
+        if($s.commerceDiagnostic -cnotin @('all-spends','restore') -or $s.requestRunCount -ne 1 -or $s.recordKind -cne 'CONTROLLED_QA' -or
+           $s.executionPurpose -cne 'DIAGNOSTIC' -or $s.uiDiagnostic -or $s.tutorialMode -cne 'skip' -or $s.psychologyMode -cne 'off' -or
+           $null -eq $purchase -or $s.runtimeDiagnostic -cne 'none' -or $s.chipDiagnosticInput -or $configured -or
+           ($s.commerceDiagnostic -ceq 'all-spends' -and (!$purchase.enabled -or $purchase.budgetKrw -ne 11000)) -or
+           ($s.commerceDiagnostic -ceq 'restore' -and ($purchase.enabled -or $purchase.budgetKrw -ne 0)) -or
+           $s.seconds -ne 60 -or !$s.verificationSlotScope -or
+           ($s.commerceDiagnostic -ceq 'all-spends' -and ($slot.loadSlot -ne 0 -or $slot.saveSlot -ne 1)) -or
+           ($s.commerceDiagnostic -ceq 'restore' -and ($slot.loadSlot -ne 1 -or $slot.saveSlot -ne 0))){throw 'Commerce diagnostic requires its exact owned verification plan.'}
+        foreach($v in @('-qaCommerceDiagnostic',$s.commerceDiagnostic,'-qaCommerceDiagnosticRunId',$s.runId)){$argsList.Add([string]$v)}
     }
     $reviewedPersonaIds=@('persona-efficient','persona-random-buy','persona-saver','persona-spender','persona-collector','persona-staff','persona-active','persona-relaxed','persona-explorer','persona-stress')
     if($s.policyId -ilike 'persona-*' -and $s.policyId -cnotin $reviewedPersonaIds){throw 'Unreviewed or differently cased persona.'}
@@ -930,6 +993,7 @@ function Invoke-QaSupervisedCurrentFinalization($lease,$record,$groups) {
             foreach($field in @('mode','scenario','riskMode')){if($actualModel[$field] -cne $expectedModel[$field]){throw 'Current UI/worker model plan mismatch.'}}
             Assert-QaTerminationPlanMatches $steps[$i] $ui
             Assert-QaUiObservationPlanMatches $steps[$i] $ui
+            Assert-QaTestPurchasePlanMatches $steps[$i] $ui
         }
     }elseif($owner.owner -cne 'EXTERNAL_SEQUENTIAL' -or $owner.requestedRuns -ne $steps.Count){throw 'Current external request owner/plan mismatch.'}
     $groups=@($groups);$attempts=@($record.creationAttempts)

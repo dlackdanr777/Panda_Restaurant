@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 1,
+  "listVersion": "qa-support-20261229-v1",
+  "kind": "QA_SUPPORT_DEFINITIONS",
+  "scope": "독립적인 QA 지원 선언. 일반 게임 기능 목록과 ID로 대조하며 선언만으로 실행 성공을 판정하지 않습니다.",
+  "features": [
+    {
+      "id": "business",
+      "name": "손님 응대·영업·정산",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "coverageId": "business",
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "furniture-purchase",
+      "name": "1층 가구 구매·보유·배치",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "coverageId": "furniture-purchase",
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "staff-placement",
+      "name": "직원 고용·배치",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "coverageId": "staff-placement",
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "staff-growth",
+      "name": "직원 유료 성장",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "recipe-growth",
+      "name": "레시피 구매·성장",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "attendance",
+      "name": "출석 보상",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "first-tutorial",
+      "name": "첫 튜토리얼",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "popup-confirm",
+      "name": "게임 안내 팝업 확인",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "coverageId": "popup-confirm",
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "save",
+      "name": "게임 진행 저장",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "coverageId": "save",
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "restore",
+      "name": "게임 진행 불러오기",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "coverageId": "restore",
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "test-payment",
+      "name": "다이아 패키지 상품",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "diamond-gold-exchange",
+      "name": "다이아를 골드로 교환",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "staff-draw",
+      "name": "직원 뽑기·중복 보상",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "vip-furniture",
+      "name": "VIP층 다이아 가구 구매·배치",
+      "active": true,
+      "support": "SUPPORTED_LIMITED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "reason": "실제 QA 연결 경로와 동일 실행의 관측 근거가 있는 범위만 평가합니다. 미도달·불완전·연결 이상을 별도로 표시합니다."
+    },
+    {
+      "id": "challenge",
+      "name": "도전 과제",
+      "active": true,
+      "support": "UNSUPPORTED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "reason": "등록된 게임 기능이지만 자동 행동과 해당 기능의 업무 검사는 이번 지원 범위에 없습니다."
+    },
+    {
+      "id": "pictorial-book",
+      "name": "도감·꾸미기 조회",
+      "active": true,
+      "support": "UNSUPPORTED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "reason": "등록된 게임 기능이지만 자동 행동과 해당 기능의 업무 검사는 이번 지원 범위에 없습니다."
+    },
+    {
+      "id": "popup-store",
+      "name": "3층 팝업스토어 영업",
+      "active": true,
+      "support": "UNSUPPORTED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "reason": "등록된 게임 기능이지만 자동 행동과 해당 기능의 업무 검사는 이번 지원 범위에 없습니다."
+    },
+    {
+      "id": "rewarded-ad",
+      "name": "보상 광고",
+      "active": true,
+      "support": "UNSUPPORTED",
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/AutoPlay/AP01PlayerStage1Bridge.cs",
+          "symbol": "AP01PlayerStage1Bridge"
+        }
+      ],
+      "reason": "등록된 게임 기능이지만 자동 행동과 해당 기능의 업무 검사는 이번 지원 범위에 없습니다."
+    }
+  ]
+}

@@ -20,7 +20,7 @@ function summarize(report) {
   if (!ledger || !Array.isArray(ledger.entries)) return {status:'UNAVAILABLE',coverage:'NO_COLLECTED_LEDGER',sourceVerdict:report?.status || null};
   const entries=ledger.entries;
   if (entries.length>10000) throw Error('Ledger exceeds supported bound.');
-  const rows=[], categories={tutorialReward:[],coinCollection:[],furnitureSpend:[],recipeSpend:[],staffSpend:[],unclassified:[]};
+  const rows=[], categories={tutorialReward:[],coinCollection:[],furnitureSpend:[],recipeSpend:[],staffSpend:[],goldExchange:[],unclassified:[]};
   let continuity=true, math=true, order=true, missing=false, discrepancy=false, previous=safeInteger(ledger.opening), expectedSequence=1, lastClock=-1;
   for (const e of entries) {
     const before=safeInteger(e?.before),after=safeInteger(e?.after),observed=safeInteger(e?.observed),requested=safeInteger(e?.requested),at=clock(e?.processingSeconds);
@@ -34,6 +34,7 @@ function summarize(report) {
     let category='unclassified';
     if ((e?.source==='TUTORIAL_START_REWARD'||e?.source==='TUTORIAL_COMPLETION_REWARD') && observed!==null && observed>=0) category='tutorialReward';
     else if(e?.source==='COIN_COLLECTION' && observed!==null && observed>=0) category='coinCollection';
+    else if(e?.source==='GOLD_EXCHANGE' && observed!==null && observed>0) category='goldExchange';
     else if(e?.source==='FURNITURE_PURCHASE' && observed!==null && observed<=0) category='furnitureSpend';
     else if(e?.source==='RECIPE_PURCHASE' && observed!==null && observed<=0) category='recipeSpend';
     else if(e?.source==='STAFF_UPGRADE' && observed!==null && observed<=0) category='staffSpend';
@@ -67,7 +68,7 @@ function summarize(report) {
     sourceVerdict:report?.status || null,ledgerVerdict:ledger.status || null,opening,closing,observedNet:net,
     observedCategories:{tutorialReward:safeSum(categories.tutorialReward),coinCollection:safeSum(categories.coinCollection),
       furnitureSpend:safeSum(categories.furnitureSpend),recipeSpend:categories.recipeSpend.length?safeSum(categories.recipeSpend):null,
-      staffSpend:categories.staffSpend.length?safeSum(categories.staffSpend):null,unclassified:safeSum(categories.unclassified)},
+      staffSpend:categories.staffSpend.length?safeSum(categories.staffSpend):null,goldExchange:categories.goldExchange.length?safeSum(categories.goldExchange):null,unclassified:safeSum(categories.unclassified)},
     counts:{ledgerEntries:entries.length,unclassified:categories.unclassified.length},
     quality:{continuity,math,order,missingValues:missing,closingObserved:ledger.closingObserved===true,netObserved:ledger.netObserved===true,
       eventLimitReached:ledger.eventLimitReached===true,completeCoverageProven:false},
@@ -94,6 +95,11 @@ function compareRuns(a,b) {
   context('executionPurpose',a.inputEvidence?.purpose,b.inputEvidence?.purpose);
   context('observedGrowthGameSeconds',a.executionOverview?.timing?.growthIntervalGameSeconds,b.executionOverview?.timing?.growthIntervalGameSeconds);
   context('observedGrowthRealtimeSeconds',a.executionOverview?.timing?.growthRealtimeSeconds,b.executionOverview?.timing?.growthRealtimeSeconds);
+  context('testPurchaseOptions',a.inputs?.testPurchaseOptions,b.inputs?.testPurchaseOptions);
+  context('initialDiamonds',a.inputs?.observedOpeningDiamonds,b.inputs?.observedOpeningDiamonds);
+  context('initialCumulativeVirtualKrw',a.inputs?.observedOpeningCumulativeSpentKrw,b.inputs?.observedOpeningCumulativeSpentKrw);
+  context('personaEvaluationRulesVersion',a.personaEvaluation?.recordedRulesVersion??a.personaEvaluation?.rulesVersion,b.personaEvaluation?.recordedRulesVersion??b.personaEvaluation?.rulesVersion);
+  context('personaEvaluationRulesSha256',a.personaEvaluation?.recordedRulesSha256??a.personaEvaluation?.rulesSha256,b.personaEvaluation?.recordedRulesSha256??b.personaEvaluation?.rulesSha256);
   const bothCompleted=a.execution.runnerStatus==='COMPLETE' && b.execution.runnerStatus==='COMPLETE';
   const bothArithmetic=a.growthEconomy.status==='OBSERVED_ARITHMETIC_MATCH' && b.growthEconomy.status==='OBSERVED_ARITHMETIC_MATCH';
   const initialGoldEqual=Number.isSafeInteger(a.economy?.opening) && Number.isSafeInteger(b.economy?.opening) && a.economy.opening===b.economy.opening;
@@ -103,7 +109,8 @@ function compareRuns(a,b) {
     const n=BigInt(y)-BigInt(x);return n<=BigInt(Number.MAX_SAFE_INTEGER)&&n>=BigInt(Number.MIN_SAFE_INTEGER)?Number(n):null;
   }
   const first=a.growthEconomy.observedCategories || {}, second=b.growthEconomy.observedCategories || {};
-  const fields=['tutorialReward','coinCollection','furnitureSpend','recipeSpend','staffSpend','unclassified'].map(key=>({key,first:first[key]??null,second:second[key]??null,difference:diff(first[key],second[key])}));
+  const fields=['tutorialReward','coinCollection','goldExchange','furnitureSpend','recipeSpend','staffSpend','unclassified'].map(key=>({key,first:first[key]??null,second:second[key]??null,difference:diff(first[key],second[key])}));
+  for(const [key,get]of [['virtualKrw',x=>x.executionOverview?.testPurchase?.spentKrw],['finalDiamonds',x=>x.executionOverview?.testPurchase?.closing?.diamonds],['personaComplianceScore',x=>x.personaEvaluation?.score]])fields.push({key,first:get(a)??null,second:get(b)??null,difference:diff(get(a),get(b))});
   fields.push({key:'closing',first:a.economy?.closing??null,second:b.economy?.closing??null,difference:diff(a.economy?.closing,b.economy?.closing)});
   const catalogItems=summary=>['furniture','food','staff'].flatMap(kind=>(summary.inputEvidence?.catalog?.[kind]||[]).map(x=>({kind,...x})));
   const firstItems=new Map(catalogItems(a).map(x=>[x.kind+':'+x.id,x])),secondItems=new Map(catalogItems(b).map(x=>[x.kind+':'+x.id,x]));

@@ -15,8 +15,9 @@ const { summarize: summarizeMinuteTimeline } = require('./qa-minute-timeline');
 const { summarize: summarizeCollection, html: collectionHtml } = require('./qa-collection');
 const { aggregateIssueStatistics } = require('./qa-issue-statistics');
 const { createDefinedChecks } = require('./qa-defined-rules');
-const { buildOverview, overviewHtml, batchOverviewHtml, executionCsvRows } = require('./qa-overview');
+const { buildOverview, overviewHtml, batchOverviewHtml, executionCsvRows, aggregateBatchTestPurchases } = require('./qa-overview');
 const runContext = require('./qa-run-context');
+const personaEvaluator = require('./qa-evaluation');
 
 const MAX_JSON = 8 * 1024 * 1024;
 const MAX_RECORDS = 20000;
@@ -458,7 +459,12 @@ function analyze(dir) {
       psychologyConfigSha256:text(request.psychologyConfigSha256),
       preparationLimitSeconds:number(request.preparationLimitSeconds),watchdogSeconds:number(request.watchdogSeconds),
       unityRandomSeedApplied:typeof report?.unityRandomSeedApplied==='boolean'?report.unityRandomSeedApplied:null,
-      observedOpeningGold:number(ledger?.opening) },
+      observedOpeningGold:number(ledger?.opening),
+      testPurchaseEnabled:typeof request.testPurchaseOptions?.enabled==='boolean'?request.testPurchaseOptions.enabled:null,
+      testPurchaseBudgetKrw:number(request.testPurchaseOptions?.budgetKrw),testPurchaseBudgetUnit:text(request.testPurchaseOptions?.budgetUnit),
+      testPurchaseOptions:request.testPurchaseOptions&&typeof request.testPurchaseOptions==='object'?request.testPurchaseOptions:null,
+      observedOpeningDiamonds:number(report?.testPurchase?.opening?.diamonds),
+      observedOpeningCumulativeSpentKrw:number(report?.testPurchase?.opening?.cumulativeSpentKrw) },
     execution: { runnerStatus: text(result?.status), sourceVerdict: text(report?.status || result?.sourceStatus),
       forced: typeof result?.forceTerminated === 'boolean' ? result.forceTerminated : null,
       forceTerminationAttempted: typeof result?.forceTerminationAttempted === 'boolean' ? result.forceTerminationAttempted : null,
@@ -536,13 +542,30 @@ function analyze(dir) {
   const context=runContext.context({request,report,summary,inputEvidence:readJSON(path.join(dir,'input-evidence.json')),
     uiObservation:readJSON(path.join(dir,'ui-observations.json')),inputHash:hashes.inputEvidence,uiHash:hashes.uiObservation});
   summary.inputEvidence=context.input; summary.featureCoverage=context.featureCoverage; summary.uiObservation=context.ui;
-  summary.analysisProvenance={schemaVersion:1,reportFormatVersion:'QA_REPORT_20261228_V2',analyzerSha256:digest(__filename),
+  const personaEvaluationFile=path.join(dir,'persona-evaluation-evidence.json');
+  const personaEvaluationEvidence=readJSON(personaEvaluationFile);
+  hashes.personaEvaluationEvidence=digest(personaEvaluationFile);
+  const evaluationDescriptor=report?.personaEvaluationEvidence;
+  const evaluationBinding=!personaEvaluationEvidence?'NOT_COLLECTED':!evaluationDescriptor?'REPORT_DESCRIPTOR_NOT_COLLECTED':
+    evaluationDescriptor.runId===runId&&evaluationDescriptor.fileName==='persona-evaluation-evidence.json'&&['CAPTURED','PARTIAL'].includes(evaluationDescriptor.status)&&
+    typeof evaluationDescriptor.sha256==='string'&&evaluationDescriptor.sha256.toLowerCase()===hashes.personaEvaluationEvidence?'SAME_RUN_REPORT_HASH':'REPORT_DESCRIPTOR_MISMATCH';
+  summary.personaEvaluation=personaEvaluator.evaluate({request,report,evidence:evaluationBinding==='SAME_RUN_REPORT_HASH'?personaEvaluationEvidence:null,runId,inputEvidence:summary.inputEvidence});
+  summary.personaEvaluation.sourceBinding=evaluationBinding;
+  if(personaEvaluationEvidence&&evaluationBinding!=='SAME_RUN_REPORT_HASH')summary.personaEvaluation.reason='선택 기회 파일과 원 Player 보고서의 실행·파일 SHA 연결이 '+(evaluationBinding==='REPORT_DESCRIPTOR_NOT_COLLECTED'?'미수집입니다.':'일치하지 않습니다.')+' 이 파일을 실행 성향 점수로 사용하지 않습니다.';
+  summary.personaEvaluation.sourceSha256=hashes.personaEvaluationEvidence;
+  summary.analysisProvenance={schemaVersion:1,reportFormatVersion:'QA_REPORT_20261229_V3',analyzerSha256:digest(__filename),
+    evaluatorModuleSha256:digest(path.join(__dirname,'qa-evaluation.js')),evaluatorRulesSha256:personaEvaluator.rulesSha256,
+    featureScopeModuleSha256:digest(path.join(__dirname,'qa-feature-scope.js')),overviewModuleSha256:digest(path.join(__dirname,'qa-overview.js')),
     contextModuleSha256:digest(path.join(__dirname,'qa-run-context.js')),generatedUtc:new Date().toISOString(),
     sourceRunId:runId,sourceRequestSha256:hashes.request,sourcePlayerReportSha256:hashes.report,
     sourceAnalysis:'RUN_RECORDS_REANALYZED_TO_NEW_DIRECTORY',originalAnalysisId:null,
     scope:'Original run and original analysis are never overwritten. No original analysis selection was supplied; source identity is bound to the immutable run records.'};
   growthEconomy.inputEvidence={status:context.input.status,catalogSha256:context.input.catalogSha256};
-  summary.executionOverview=buildOverview({request,result,report,summary,plan,economy:growthEconomy,stream});
+  const runnerSettingsFile=path.join(dir,'runner-applied-settings.json'),runnerSettingsRaw=readJSON(runnerSettingsFile);
+  hashes.runnerSettingsReceipt=digest(runnerSettingsFile);
+  const runnerSettingsReceipt=runnerSettingsRaw?.runId===runId&&runnerSettingsRaw?.requestId===request.requestId&&/^[a-f0-9]{64}$/i.test(runnerSettingsRaw?.argvSha256||'')&&runnerSettingsRaw?.settings&&typeof runnerSettingsRaw.settings==='object'?runnerSettingsRaw:null;
+  summary.runnerSettingsEvidence={status:runnerSettingsReceipt?'SAME_RUN_RECEIPT':runnerSettingsRaw?'INVALID_OR_UNBOUND':'NOT_COLLECTED',sha256:hashes.runnerSettingsReceipt};
+  summary.executionOverview=buildOverview({request,result,report,summary,plan,economy:growthEconomy,stream,runnerSettingsReceipt});
   return { summary, plan, growthEconomy };
 }
 function compare(expected, actual) {
@@ -785,6 +808,7 @@ function analysisFiles(dir,sourceAnalysisPath=null) {
     }
     return {summary,plan,files:{'summary.json':json(summary),'overview.json':json(summary.executionOverview),'overview.html':overviewHtml(summary.executionOverview,reference.names),
       'execution-summary.csv':csv(executionCsvRows(summary.executionOverview)),
+      'persona-evaluation.json':json(summary.personaEvaluation),'persona-evaluation.csv':csv(personaEvaluator.csvRows(summary.personaEvaluation)),
       'feature-coverage.json':json(summary.featureCoverage),'feature-coverage.csv':csv(runContext.coverageRows(summary.featureCoverage,summary.runId)),
       'run-inputs.json':json(summary.inputEvidence),'run-inputs.csv':csv(runContext.inputRows(summary.inputEvidence,summary.runId)),
       'ui-observations.json':json(summary.uiObservation),'ui-observations.csv':csv(runContext.uiRows(summary.uiObservation)),...captures,
@@ -847,14 +871,18 @@ function run() {
       }catch(e){reports.push({runId:row.runId,overview:null,reportPath:null,error:'회차 보고서 생성 실패: '+String(e.message).slice(0,200)});}
     }
     result.executionReports=reports.map(x=>({runId:x.runId,reportPath:x.reportPath,error:x.error,overview:x.overview}));
+    result.testPurchaseAggregate=aggregateBatchTestPurchases(result,reports);
+    result.rows.forEach((row,i)=>{row.testPurchase=result.testPurchaseAggregate.perRun[i]??null;});
     lines[0].push('requestId','terminationConditions','terminationOutcome','matchedConditions','growthGameSeconds','growthBusinessIncome','completedCustomers','finalGold','reportPath','reportError','skipIntroRequested','skipIntroApplied','introObservationStatus','growthIntervalGameSeconds','growthRealtimeSeconds','growthClockBasis','growthPreparationSeconds','goalToCleanupSeconds','cleanupSeconds','finishToReportSeconds');
     reports.forEach((entry,i)=>{const v=entry.overview;lines[i+1].push(v?.requestId??null,v?.configuration.conditionsRequested?JSON.stringify(v.configuration.conditionsRequested):null,
       v?.outcome.code??null,v?.outcome.matchedConditions?.join('|')??null,v?.timing.growthGameSeconds??null,v?.economy.growthBusinessIncome??null,
       v?.finalSnapshot?.completedCustomers??null,v?.economy.finalBalance??null,entry.reportPath,entry.error,
       v?.configuration.rows.find(r=>r.key==='skipIntro')?.requested??null,v?.configuration.rows.find(r=>r.key==='skipIntro')?.applied??null,v?.introObservation?.status??null,
       v?.timing.growthIntervalGameSeconds??null,v?.timing.growthRealtimeSeconds??null,v?.timing.growthClockBasis??null,v?.timing.growthPreparationSeconds??null,v?.timing.goalToCleanupSeconds??null,v?.timing.cleanupSeconds??null,v?.timing.finishToReportSeconds??null);});
+    lines[0].push('testPurchaseRequestedEnabled','testPurchaseBudgetKrw','testPurchaseBudgetUnit','testPurchaseObservedEnabled','testPurchaseObservedSpentKrw','testPurchaseObservationStatus');
+    result.testPurchaseAggregate.perRun.forEach((row,i)=>lines[i+1].push(row.requestedEnabled,row.budgetKrw,row.budgetUnit,row.observedEnabled,row.observedSpentKrw,row.observationStatus));
     output(out,{'batch-observation.json':json(result),'batch-observation.csv':csv(lines),'batch-observation.html':doc,
-      'overview.html':batchOverviewHtml(result,reports),'overview.json':json({schemaVersion:1,tool:'qa-batch-execution-overview-v1',batchHash:result.batchHash,requestedRuns:result.requestedRuns,recordedRuns:result.recordedRuns,executionReports:result.executionReports}),...childFiles});
+      'overview.html':batchOverviewHtml(result,reports),'overview.json':json({schemaVersion:1,tool:'qa-batch-execution-overview-v1',batchHash:result.batchHash,requestedRuns:result.requestedRuns,recordedRuns:result.recordedRuns,testPurchaseAggregate:result.testPurchaseAggregate,executionReports:result.executionReports}),...childFiles});
     console.log(json({status:'OK',recordedRuns:result.recordedRuns,output:out}));
   } else if (mode === 'compare-persona' && args.length === 3) {
     const a=path.resolve(args[0]),b=path.resolve(args[1]),out=path.resolve(args[2]);
@@ -867,7 +895,8 @@ function run() {
     const effectCount=(side,code)=>Array.isArray(side?.observedEffects) ? side.observedEffects.filter(x=>x?.effect===code).length+'건 기록' : '미수집';
     const effectTable='<h2>별도로 기록된 상태 변화</h2><p>해당 표시는 기록된 동기 상태만 뜻하며 식사·전체 청소·수입 지급 완료는 미검증입니다. 기록이 없을 때 실제 상태가 없었다는 뜻은 아닙니다.</p><table><tr><th>관측</th><th>첫 실행</th><th>두 번째 실행</th></tr>'+Object.keys(effectLabels).map(k=>'<tr><td>'+htmlEscape(effectLabels[k])+'</td><td>'+htmlEscape(effectCount(result.evidence.first,k))+'</td><td>'+htmlEscape(effectCount(result.evidence.second,k))+'</td></tr>').join('')+'</table>';
     const document='<!doctype html><html lang="ko"><meta charset="utf-8"><title>플레이 행동 비교</title><style>body{font-family:system-ui;max-width:1000px;margin:40px auto;padding:0 24px;color:#17304b}td,th{border-bottom:1px solid #ccc;padding:12px;text-align:left}.note{background:#fff6df;padding:15px}</style><h1>플레이 행동 비교</h1><p>'+htmlEscape(result.firstRunId)+' → '+htmlEscape(result.secondRunId)+'</p><p>성향: '+htmlEscape(result.policy.first||'미수집')+' → '+htmlEscape(result.policy.second||'미수집')+'</p><p class="note">기록된 행동 접수 횟수를 나란히 표시합니다. 0은 읽어낸 접수가 없다는 뜻이며, 실제 시도가 없었다는 뜻은 아닙니다. 완료 여부, 기록 누락, 실제 플레이 조건 차이는 별도로 확인해야 합니다. 행동 차이의 원인을 성향이나 게임 버전으로 단정할 수 없습니다.</p><h2>실행 조건</h2><ul>'+result.conditions.map(c=>'<li>'+htmlEscape(conditionLabels[c.key]||c.key)+': '+htmlEscape(c.first??'미수집')+' → '+htmlEscape(c.second??'미수집')+' · '+htmlEscape(statusLabels[c.status]||'미확인')+'</li>').join('')+'</ul><p>마지막 Stage 시간 관측: '+htmlEscape(result.evidence.first?.lastObservedStageSeconds??'미수집')+'초 / '+htmlEscape(result.evidence.second?.lastObservedStageSeconds??'미수집')+'초 · 행동 완료: 미검증</p><table><tr><th>행동</th><th>첫 실행</th><th>두 번째 실행</th></tr>'+rows.slice(1).map(r=>'<tr>'+r.map(v=>'<td>'+htmlEscape(v??'미수집')+'</td>').join('')+'</tr>').join('')+'</table>';
-    output(out,{'persona-comparison.json':json(result),'persona-comparison.csv':csv(rows),'persona-comparison.html':document+effectTable});
+    const comparedRows=[['rowType','key','first','second','status'],...result.conditions.map(x=>['CONDITION',x.key,typeof x.first==='object'&&x.first!==null?JSON.stringify(x.first):x.first,typeof x.second==='object'&&x.second!==null?JSON.stringify(x.second):x.second,x.status]),...result.actions.map(x=>['ACCEPTED_ACTION',x.label,x.first,x.second,'RECORDED_COUNTS_ONLY'])];
+    output(out,{'persona-comparison.json':json(result),'persona-comparison.csv':csv(comparedRows),'persona-comparison.html':document+effectTable});
     console.log(json({status:'OK',comparison:result.interpretation,output:out}));
   } else if (mode === 'compare-growth' && args.length === 3) {
     const a=path.resolve(args[0]),b=path.resolve(args[1]),out=path.resolve(args[2]);

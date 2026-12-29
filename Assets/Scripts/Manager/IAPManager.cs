@@ -9,7 +9,7 @@ using UnityEngine;
 public sealed class IAPManager : MonoBehaviour
 {
     public static IAPManager Instance => null;
-    public static readonly Dictionary<string, int> ProductDiaMap = new Dictionary<string, int>();
+    public static readonly IReadOnlyDictionary<string, int> ProductDiaMap = PaymentProductCatalog.ProductDiaMap;
     public bool IsInitialized => false;
 
     public void BuyProduct(string productId, Action<int> onSuccess)
@@ -197,11 +197,7 @@ public class IAPManager : MonoBehaviour
 // Only the main thread enters this state machine. Each callback retains its own request identity.
 internal sealed class IapPurchaseFlow
 {
-    internal static readonly IReadOnlyDictionary<string, int> ProductDiaMap = new Dictionary<string, int>
-    {
-        { "dia_12", 12 }, { "dia_65", 65 }, { "dia_140", 140 },
-        { "dia_450", 450 }, { "dia_800", 800 }
-    };
+    internal static readonly IReadOnlyDictionary<string, int> ProductDiaMap = PaymentProductCatalog.ProductDiaMap;
 
     private enum Step { Store, Verify, Save, Confirm }
     private sealed class Request

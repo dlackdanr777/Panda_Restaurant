@@ -23,10 +23,12 @@ public class UIPaymentGold : MonoBehaviour
     public void Init(UIPayment uIPayment)
     {
         _coin01Slot.Init(uIPayment, MoneyType.Gold);
-        _coin02Slot.Init(uIPayment, MoneyType.Gold, 100000,  10);
-        _coin03Slot.Init(uIPayment, MoneyType.Gold, 600000, 50);
-        _coin04Slot.Init(uIPayment, MoneyType.Gold, 1500000, 100);
-        _coin05Slot.Init(uIPayment, MoneyType.Gold, 5000000, 300);
-        _coin06Slot.Init(uIPayment, MoneyType.Gold, 10000000, 500);
+        InitProduct(_coin02Slot, uIPayment, PaymentProductCatalog.GoldExchanges[0]);
+        InitProduct(_coin03Slot, uIPayment, PaymentProductCatalog.GoldExchanges[1]);
+        InitProduct(_coin04Slot, uIPayment, PaymentProductCatalog.GoldExchanges[2]);
+        InitProduct(_coin05Slot, uIPayment, PaymentProductCatalog.GoldExchanges[3]);
+        InitProduct(_coin06Slot, uIPayment, PaymentProductCatalog.GoldExchanges[4]);
     }
+    private static void InitProduct(UIPaymentSlot slot, UIPayment ui, PaymentProductCatalog.GoldExchange product)
+        => slot.Init(ui, MoneyType.Gold, product.Gold, product.DiamondCost);
 }

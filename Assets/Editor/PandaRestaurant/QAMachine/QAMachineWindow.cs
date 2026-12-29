@@ -1219,6 +1219,7 @@ namespace PandaRestaurant.Editor.QAMachine
                 filename == "summary.json" || filename == "growth-economy.csv" || filename == "growth-economy.json" || filename == "minute-timeline.csv" ||
                 filename == "minute-purchases.csv" || filename == "minute-timeline.json" || filename == "collection-observed.csv" || filename == "collection-observed.json" ||
                 filename == "persona-observed.csv" || filename == "persona-observed.json" || filename == "persona-counterfactual.csv" || filename == "psychology.csv" || filename == "psychology.json" ||
+                filename == "persona-evaluation.csv" || filename == "persona-evaluation.json" ||
                 filename == "issues.csv" || filename == "replay-plan.json" || filename == "feature-coverage.json" || filename == "feature-coverage.csv" ||
                 filename == "run-inputs.json" || filename == "run-inputs.csv" || filename == "ui-observations.json" || filename == "ui-observations.csv";
             if (!allowed) throw new ArgumentException("Unsupported report filename.");
@@ -1242,7 +1243,7 @@ namespace PandaRestaurant.Editor.QAMachine
             // Validate every existing source before creating any output.
             if (batch) ReadOfflineBatch(metadataPath, workspace); else ReadOfflineSummary(metadataPath, workspace);
             string[] names = batch ? new[] { "batch-observation.json", "batch-observation.csv", "overview.json" } : new[] { "summary.json", "overview.json", "execution-summary.csv", "growth-economy.csv", "growth-economy.json", "minute-timeline.csv", "minute-purchases.csv",
-                "minute-timeline.json", "collection-observed.csv", "collection-observed.json", "persona-observed.csv", "persona-observed.json", "persona-counterfactual.csv",
+                "minute-timeline.json", "collection-observed.csv", "collection-observed.json", "persona-observed.csv", "persona-observed.json", "persona-counterfactual.csv", "persona-evaluation.csv", "persona-evaluation.json",
                 "psychology.csv", "psychology.json", "issues.csv", "replay-plan.json", "feature-coverage.json", "feature-coverage.csv", "run-inputs.json", "run-inputs.csv", "ui-observations.json", "ui-observations.csv" };
             var sources = new List<string>();
             foreach (string name in names)

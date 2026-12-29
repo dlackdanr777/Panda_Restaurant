@@ -20,7 +20,14 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
     // not infer player feelings, create game events, or grant game resources.
     internal static class AP01PlayerPolicies
     {
-        internal const string Version = "1";
+        internal const string Version = "2";
+        internal static JObject ReadDecisionContext(IAPDecisionPolicy policy)
+        {
+#if PANDA_QA_EXPERIMENTAL_ACTIONS
+            if (policy is PersonaCandidate persona) return persona.DecisionContext();
+#endif
+            return new JObject { ["available"] = false };
+        }
         internal static IReadOnlyDictionary<string, int> FixedTraits(IAPDecisionPolicy policy)
         {
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
@@ -97,6 +104,10 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         private sealed class PersonaCandidate : IAPDecisionPolicy, IAPExperimentalPersona
         {
             private readonly string profile;
+            private readonly int policySeed;
+            private readonly Dictionary<string, int> lastVariationByKey = new Dictionary<string, int>(StringComparer.Ordinal);
+            private string lastVariationSelectedKey;
+            private bool variationAppliedToSelection;
             private readonly int collection, growth, efficiency, spending, saving, patience, exploration, repeatTolerance, activity, paymentIntent;
             private readonly Dictionary<string, int> traits;
             private readonly APGoalPolicy shop = new APGoalPolicy();
@@ -108,6 +119,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             private int consecutiveAccepted;
             private AP01RuntimePsychology psychology;
             private double readyDelayBase, readyDelayApplied;
+            private long effectiveGoldReserve;
             internal string Intent { get; private set; } = "UNKNOWN";
             internal void AttachPsychology(AP01RuntimePsychology model)
             {
@@ -115,10 +127,18 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                 psychology = model;
             }
             public IReadOnlyDictionary<string, int> Traits => traits;
+            internal JObject DecisionContext() => new JObject { ["available"] = true, ["profile"] = profile,
+                ["reserveGold"] = effectiveGoldReserve, ["waitingReason"] = WaitingReason, ["waitingKey"] = waitingKey,
+                ["readyAt"] = readyAt, ["declaredDelaySeconds"] = readyDelayApplied, ["choiceSalt"] = choiceSalt,
+                ["randomAlgorithm"] = "SEEDED_XORSHIFT32_FNV_STABLE_VARIATION", ["lastAcceptedAction"] = lastAcceptedAction?.ToString(),
+                ["consecutiveAccepted"] = consecutiveAccepted, ["traits"] = JObject.FromObject(traits),
+                ["randomProof"] = new JObject { ["rule"] = "SEEDED_FNV_VARIATION_V1", ["seed"] = policySeed, ["choiceSalt"] = choiceSalt,
+                    ["exploration"] = exploration, ["candidateKeys"] = new JArray(lastVariationByKey.Keys), ["variationsByKey"] = JObject.FromObject(lastVariationByKey),
+                    ["appliedToSelection"] = variationAppliedToSelection, ["selectedKey"] = lastVariationSelectedKey } };
             public string WaitingReason { get; private set; }
             internal PersonaCandidate(string profile, int seed)
             {
-                this.profile = profile;
+                this.profile = profile; policySeed = seed;
                 random = unchecked((uint)seed ^ 0x8a45f21du);
                 if (random == 0) random = 0x6d2b79f5u;
                 int collect = 50, g = 50, e = 50, c = 50, s = 50, p = 50, x = 50, repeat = 50, a = 50, pay = 20;
@@ -168,10 +188,11 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             {
                 if (state == null) throw new ArgumentNullException(nameof(state));
                 WaitingReason = null;
+                lastVariationByKey.Clear(); lastVariationSelectedKey = null; variationAppliedToSelection = false;
                 Intent = "OTHER";
                 string paymentSignal = !state.Gold.HasValue || !state.TargetOwned.HasValue ? "신호 입력 미확인" :
                     (state.TargetOwned == false && state.Gold.Value <= 500 && paymentIntent >= 60 ? "저잔액 모델 신호 일치" : "저잔액 모델 신호 불일치");
-                string paymentConsideration = paymentSignal + "; 유료 고려 판정 미확인, 무료 전용";
+                string paymentConsideration = state.PaymentOptions.Count == 0 ? paymentSignal + "; 현재 적격 로컬 테스트 과금·소비 후보 없음" : "실제 로컬 테스트 과금·다이아 후보 " + state.PaymentOptions.Count + "개; 확정 예산·보유 기준 적용";
                 // Once an owned recipe view is open, finish or close that
                 // transaction before choosing unrelated restaurant actions.
                 foreach (var action in new[] { APAction.RecipeSelect, APAction.RecipeBuy, APAction.RecipeClose })
@@ -206,7 +227,8 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                     (state.TargetId == null ? state.GoalEquipped : state.TargetEquipped) == false;
                 // Entry threshold is an explicit play-style assumption, not a
                 // game price or an invented deduction. Missing Gold is unknown.
-                long entryThreshold = Math.Max(0, saving - spending) * 30L;
+                long entryThreshold = Math.Max(Math.Max(0, saving - spending) * 30L, state.MinimumGoldReserve.GetValueOrDefault());
+                effectiveGoldReserve = entryThreshold;
                 bool reserveBlocked = false;
                 var options = new SortedDictionary<string, APDecision>(StringComparer.Ordinal);
                 foreach (var action in state.Available)
@@ -220,14 +242,13 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                             bool targetFreePlacement = freePlacement && string.Equals(target, state.TargetId, StringComparison.Ordinal);
                             if (!targetFreePlacement)
                             {
-                                if (!state.Gold.HasValue || state.Gold.Value < entryThreshold)
-                                { if (state.Gold.HasValue) reserveBlocked = true; continue; }
-                                // Preserve a modeled reserve after this actual listed price.
-                                // Missing metadata is not treated as a free purchase.
-                                if (state.FurnitureOptions.TryGetValue(target, out var info))
+                                bool diamondFurniture = state.FurnitureOptions.TryGetValue(target, out var priceInfo) && priceInfo != null && priceInfo.Currency == "Dia";
+                                if (diamondFurniture)
+                                { if (!state.Diamonds.HasValue || priceInfo.Price < 0 || state.Diamonds.Value < priceInfo.Price) continue; }
+                                else
                                 {
-                                    if (info == null || info.Price < 0 || state.Gold.Value < info.Price ||
-                                        state.Gold.Value - info.Price < entryThreshold)
+                                    if (!state.Gold.HasValue || state.Gold.Value < entryThreshold) { if (state.Gold.HasValue) reserveBlocked = true; continue; }
+                                    if (state.FurnitureOptions.TryGetValue(target, out var info) && (info == null || info.Price < 0 || state.Gold.Value < info.Price || state.Gold.Value - info.Price < entryThreshold))
                                     { if (info != null && info.Price >= 0 && state.Gold.Value >= info.Price) reserveBlocked = true; continue; }
                                 }
                             }
@@ -240,6 +261,9 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                             state.Gold.Value - staff.Price < entryThreshold)) continue;
                         if (action == APAction.StaffEquip && (!state.StaffEquipOptions.TryGetValue(target, out var equip) ||
                             equip == null || !string.Equals(equip.Target, target, StringComparison.Ordinal))) continue;
+                        if ((action == APAction.TestPurchase || action == APAction.ExchangeGold || action == APAction.StaffDraw) &&
+                            (!state.PaymentOptions.TryGetValue(target, out var spend) || spend == null || spend.Price < 0 ||
+                             (spend.Currency == "Dia" && (!state.Diamonds.HasValue || state.Diamonds.Value < spend.Price)))) continue;
                         var item = new APDecision { Action = action, TargetId = target };
                         if (rejected != null && rejected.Contains(item.Key)) continue;
                         if (options.Count >= 2048) throw new InvalidOperationException("Candidate limit exceeded.");
@@ -273,6 +297,12 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                             score = 100 + spending / 2 + growth / 2 + efficiency / 4 - saving / 2 +
                                 (profile == "persona-staff" ? 130 : 0);
                             break;
+                        case APAction.TestPurchase:
+                            score = 100 + paymentIntent + growth / 2 + efficiency / 2 - saving / 2 + (profile == "persona-staff" ? 80 : 0); break;
+                        case APAction.ExchangeGold:
+                            score = 100 + growth / 2 + efficiency / 2 + spending / 2 - saving / 2; break;
+                        case APAction.StaffDraw:
+                            score = 100 + spending / 2 + growth / 2 + collection / 4 - saving / 2 + (profile == "persona-staff" ? 130 : 0); break;
                         case APAction.QuestStaffGrant:
                         case APAction.StaffEquip:
                             score = 100 + growth / 2 + activity / 2 + (profile == "persona-staff" ? 130 : 0);
@@ -284,7 +314,8 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                         // These are policy weights, not game balance estimates:
                         // use actual catalog score/price and known current set ownership.
                         long scoreRatio = furniture.AddScore > 0 ? Math.Min(100L, (long)furniture.AddScore * 1000L / Math.Max(1, furniture.Price)) : 0;
-                        long budgetFraction = state.Gold.GetValueOrDefault() > 0 ? Math.Min(100L, (long)furniture.Price * 100L / state.Gold.Value) : 0;
+                        long currencyBalance = furniture.Currency == "Dia" ? state.Diamonds.GetValueOrDefault() : state.Gold.GetValueOrDefault();
+                        long budgetFraction = currencyBalance > 0 ? Math.Min(100L, (long)furniture.Price * 100L / currencyBalance) : 0;
                         score += (int)(scoreRatio * efficiency / 100L);
                         score += (int)(budgetFraction * (spending - saving) / 200L);
                         if (furniture.IsNewSet == true) score += collection / 2 + exploration / 4;
@@ -295,7 +326,9 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                     // adapter, not repeated polling or failed dispatches. It cannot create work.
                     if (lastAcceptedAction == item.Action)
                         score -= (100 - repeatTolerance) * Math.Min(3, consecutiveAccepted) / 4;
-                    score += StableVariation(item.Key);
+                    int actualVariation = StableVariation(item.Key);
+                    lastVariationByKey[item.Key] = actualVariation;
+                    score += actualVariation;
                     int baseScore = score;
                     if (baseScore > baseBestScore) { baseBestScore = baseScore; baseBest = item; }
                     // Preserve every real eligibility/reserve check and all transaction
@@ -329,7 +362,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                         (options.Count > scoreDetails.Count ? ",...(" + options.Count + "개)" : "") +
                         "; 상점기준 " + entryThreshold + "G; 반복접수 " + consecutiveAccepted +
                         "; 결제 성향 모델 신호 " + paymentIntent + "/100, " + paymentConsideration +
-                        " (미보유·잔액 500 이하·성향 60 이상이라는 가정; 상품·대안·예산 미확인; 제안·결제 없음); 반응대기 " + delay.ToString("0.00", CultureInfo.InvariantCulture) + "초 (모델 가정)";
+                        " (성향은 모델 가정; 실제 과금 아님; 확정된 로컬 예산만 허용); 반응대기 " + delay.ToString("0.00", CultureInfo.InvariantCulture) + "초 (모델 가정)";
                     if (psychology != null && psychology.Enabled)
                         detail += "; 동적심리 " + psychology.CurrentDecisionId + "; collection=" + collection + "→" + effectiveCollection +
                             "; 선택보정=" + (bestScore - selectedBaseScore) + "; 가정모델, 실제감정 아님";
@@ -348,7 +381,9 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                     if (best.Action == APAction.StaffEquip && state.StaffEquipOptions.TryGetValue(best.TargetId, out var equippedStaff))
                         detail += "; 보유 직원=" + equippedStaff.Name + "(" + equippedStaff.Id + "), 빈 역할=" + equippedStaff.Role +
                             "; 무상 배치, 직원 선호는 모델 가정; 실제 배치·활동·저장 별도";
+                    lastVariationSelectedKey = best.Key;
                     if (waiting) { WaitingReason = best.Key + "; " + detail; return null; }
+                    variationAppliedToSelection = true;
                     waitingKey = null;
                     best.Reason = detail;
                 }

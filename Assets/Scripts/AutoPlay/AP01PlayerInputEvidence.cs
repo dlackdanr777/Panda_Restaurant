@@ -13,7 +13,7 @@ using UnityEngine;
 internal static class AP01PlayerInputEvidence
 {
     internal static JObject Capture(string outputDirectory, string runId, string buildId,
-        string contentHash, string purpose, string diagnosticLabel = null)
+        string contentHash, string purpose, string diagnosticLabel = null, JObject commerceInput = null, JObject evaluationRules = null)
     {
         var descriptor = new JObject { ["schemaVersion"] = 1, ["runId"] = runId,
             ["status"] = "NOT_CAPTURED", ["fileName"] = "input-evidence.json" };
@@ -64,6 +64,9 @@ internal static class AP01PlayerInputEvidence
                 ["capturedUtc"] = DateTime.UtcNow.ToString("O"), ["capturedFrame"] = Time.frameCount,
                 ["source"] = "PLAYER_LOADED_DATA", ["purpose"] = purpose, ["diagnosticLabel"] = diagnosticLabel,
                 ["catalogSha256"] = catalogHash, ["catalog"] = catalog,
+                ["featureScope"] = AP01FeatureScopeEvidence.Capture(outputDirectory, buildId),
+                ["commerceInput"] = commerceInput?.DeepClone(),
+                ["personaEvaluationRules"] = evaluationRules?.DeepClone(),
                 ["accountAtCapture"] = new JObject { ["gold"] = UserInfo.Money, ["lifetimeIncome"] = UserInfo.TotalAddMoney,
                     ["stage"] = UserInfo.CurrentStage.ToString(), ["firstTutorialClear"] = UserInfo.IsFirstTutorialClear,
                     ["firstTutorialRewardGranted"] = UserInfo.FirstTutorialStartRewardGranted },

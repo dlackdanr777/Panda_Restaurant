@@ -76,6 +76,7 @@ internal sealed class AP01PlayerUiObservation
     private readonly Dictionary<string, JObject> screens = new Dictionary<string, JObject>(StringComparer.Ordinal);
     private readonly Dictionary<string, JObject> controlledCases = new Dictionary<string, JObject>(StringComparer.Ordinal);
     private readonly Dictionary<string, JObject> partialReasons = new Dictionary<string, JObject>(StringComparer.Ordinal);
+    private readonly Dictionary<string, JObject> occlusionPhases = new Dictionary<string, JObject>(StringComparer.Ordinal);
     private readonly JArray captures = new JArray();
     private readonly HashSet<string> capturedScreens = new HashSet<string>(StringComparer.Ordinal);
     private readonly Dictionary<int, string> expectedText = new Dictionary<int, string>();
@@ -226,8 +227,8 @@ internal sealed class AP01PlayerUiObservation
                 if ((code == "blocked" || code == "overlap") && expectedOcclusion.Contains(node.id))
                 { status = "EXPECTED"; context = "CONTROLLED_INTENTIONAL_MODAL"; detail = "통제 진단에서 의도한 모달 입력 차단입니다."; }
                 JObject navigationEvidence = null;
-                if (status != "EXPECTED" && code == "blocked" && TryExpectedNavigationOcclusion(target, node, out string modalContext, out navigationEvidence))
-                { status = "EXPECTED"; context = modalContext; detail = "실제 최상위 탐색 화면의 입력 그래픽이 다른 화면의 중심점을 가렸습니다. 배경 입력 차단 자체를 결함으로 세지 않습니다."; }
+                if (status != "EXPECTED" && code == "blocked" && TryClassifyNavigationOcclusion(target, node, out string modalStatus, out string modalContext, out string modalDetail, out navigationEvidence))
+                { status = modalStatus; context = modalContext; detail = modalDetail; }
                 if (code == "overflow")
                 {
                     var label = target.GetComponent<TMP_Text>();
@@ -246,6 +247,9 @@ internal sealed class AP01PlayerUiObservation
                 if (item != null && node.rayHitId != 0 && identities.TryGetValue(node.rayHitId, out var hit) && hit)
                 { item["inputHitTarget"] = ObjectPath(hit); item["inputHitStableTarget"] = StableTarget(hit); item["inputHitInstanceId"] = node.rayHitId; item["inputReceiverInstanceId"] = node.rayReceiverId; }
                 if (item != null && navigationEvidence != null) item["navigationOcclusionEvidence"] = navigationEvidence;
+                if (item != null && code == "safe") item["displayBoundaryEvidence"] = new JObject {
+                    ["basis"] = "RECT_EXCEEDS_SAFE_DISPLAY_BOUNDARY", ["inputResult"] = node.rayHitId != 0 && node.rayReceiverId == node.id ? "CENTER_RECEIVER_IS_TARGET" : "NOT_PROVEN",
+                    ["scope"] = "Bounds outside the display are observable; edge design intent and whole-button click success are not inferred." };
                 if (item != null) { var animator = target.GetComponentInParent<Animator>(); item["activeAnimatorObserved"] = animator && animator.isActiveAndEnabled; }
             }
         }
@@ -297,7 +301,13 @@ internal sealed class AP01PlayerUiObservation
         if (text.isTextOverflowing || text.isTextTruncated)
         {
             bool expected = text.overflowMode == TextOverflowModes.Ellipsis || text.overflowMode == TextOverflowModes.ScrollRect || text.GetComponentInParent<ScrollRect>() != null;
-            Add("TEXT_OVERFLOW", expected ? "EXPECTED" : "CANDIDATE", text.transform, expected ? "말줄임/스크롤 설정에 따른 표시 제한." : "생성된 텍스트가 표시 영역을 초과합니다. 의도된 레이아웃인지 확인이 필요합니다.");
+            var display = TextDisplayEvidence(text);
+            string basis = (string)display["basis"];
+            var finding = Add("TEXT_OVERFLOW", expected ? "EXPECTED" : "CANDIDATE", text.transform,
+                expected ? "말줄임/스크롤 설정에 따른 표시 제한." : basis == "STRUCTURAL_OVERFLOW_ONLY_NO_CLIP_PROOF"
+                    ? "텍스트 상자 구조상 초과입니다. 생성 글리프의 실제 잘림 근거가 없어 표시 문제는 미확정입니다."
+                    : "생성된 문자의 생략 또는 활성 표시 경계 초과 근거가 있습니다. 의도된 표시인지 확인이 필요합니다.", context: expected ? "INTENTIONAL_ELLIPSIS_OR_SCROLL" : basis);
+            if (finding != null) { finding["textDisplayEvidence"] = display; if (!expected && basis == "STRUCTURAL_OVERFLOW_ONLY_NO_CLIP_PROOF") finding["severity"] = "LOW"; }
         }
         if (expectedText.TryGetValue(text.GetInstanceID(), out string expectedSource) && source != expectedSource)
             Add("TEXT_SOURCE_MISMATCH", "CONFIRMED", text.transform, "QA 진단 원문과 실제 문자열 불일치. 운영 문자열의 의미를 자동 확정하는 검사가 아닙니다.");
@@ -446,23 +456,103 @@ internal sealed class AP01PlayerUiObservation
         known.key = "FONT=" + known.font + "|MODE=" + known.overflow + "|" + (counter ? "COUNTER=" + shape : "SOURCE=" + sha + "|LEN=" + sourceLength);
         textContexts[id] = known; return known;
     }
-    private bool TryExpectedNavigationOcclusion(Transform target, UiNode node, out string context, out JObject evidence)
+    private static JObject TextDisplayEvidence(TMP_Text text)
     {
-        context = null; evidence = null;
+        var evidence = new JObject { ["basis"] = "STRUCTURAL_OVERFLOW_ONLY_NO_CLIP_PROOF", ["isTextOverflowing"] = text.isTextOverflowing,
+            ["isTextTruncated"] = text.isTextTruncated, ["overflowMode"] = text.overflowMode.ToString(),
+            ["pixelVisibility"] = "NOT_OCR_OR_PIXEL_VERIFIED", ["scope"] = "Already-generated glyph geometry and active masks only; no forced layout, OCR or pixel classification." };
+        if (text.isTextTruncated) evidence["basis"] = "GENERATED_TEXT_TRUNCATED";
+        var canvas = text.canvas ? text.canvas.rootCanvas : null;
+        Camera camera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+        if (!canvas || (canvas.renderMode != RenderMode.ScreenSpaceOverlay && !camera)) { evidence["geometryStatus"] = "PROJECTION_UNCONFIRMED"; return evidence; }
+        Rect clip = camera ? camera.pixelRect : new Rect(0, 0, Screen.width, Screen.height);
+        int masks = 0, depth = 0;
+        var corners = new Vector3[4];
+        Func<RectTransform, Vector4, Rect> projected = (rt, padding) => {
+            if (padding == Vector4.zero) rt.GetWorldCorners(corners);
+            else { var local = rt.rect; float leftEdge = local.xMin + padding.x, bottomEdge = local.yMin + padding.y, rightEdge = Mathf.Max(leftEdge, local.xMax - padding.z), topEdge = Mathf.Max(bottomEdge, local.yMax - padding.w);
+                corners[0] = rt.TransformPoint(leftEdge, bottomEdge, 0); corners[1] = rt.TransformPoint(leftEdge, topEdge, 0); corners[2] = rt.TransformPoint(rightEdge, topEdge, 0); corners[3] = rt.TransformPoint(rightEdge, bottomEdge, 0); }
+            float left = float.PositiveInfinity, bottom = float.PositiveInfinity, right = float.NegativeInfinity, top = float.NegativeInfinity;
+            foreach (var corner in corners) { Vector2 point = RectTransformUtility.WorldToScreenPoint(camera, corner); left = Mathf.Min(left, point.x); bottom = Mathf.Min(bottom, point.y); right = Mathf.Max(right, point.x); top = Mathf.Max(top, point.y); }
+            return Rect.MinMaxRect(left, bottom, right, top); };
+        Rect textRect = projected(text.rectTransform, Vector4.zero);
+        evidence["textRectScreen"] = new JArray(textRect.x, textRect.y, textRect.width, textRect.height);
+        bool readMasks = !(text is MaskableGraphic maskable) || maskable.maskable;
+        for (var ancestor = text.transform.parent; ancestor && ++depth <= 32; ancestor = ancestor.parent)
+        {
+            var sorting = ancestor.GetComponent<Canvas>(); if (sorting && sorting.overrideSorting) readMasks = false;
+            if (!readMasks) continue;
+            var rect = ancestor as RectTransform; if (!rect) continue;
+            var rectMask = ancestor.GetComponent<RectMask2D>(); var mask = ancestor.GetComponent<Mask>();
+            if (!(rectMask && rectMask.isActiveAndEnabled) && !(mask && mask.isActiveAndEnabled && mask.graphic && mask.graphic.isActiveAndEnabled)) continue;
+            Rect area = projected(rect, rectMask && rectMask.isActiveAndEnabled ? rectMask.padding : Vector4.zero); masks++;
+            clip = Rect.MinMaxRect(Mathf.Max(clip.xMin, area.xMin), Mathf.Max(clip.yMin, area.yMin), Mathf.Min(clip.xMax, area.xMax), Mathf.Min(clip.yMax, area.yMax));
+        }
+        if (text.overflowMode == TextOverflowModes.Masking) { masks++; clip = Rect.MinMaxRect(Mathf.Max(clip.xMin, textRect.xMin), Mathf.Max(clip.yMin, textRect.yMin), Mathf.Min(clip.xMax, textRect.xMax), Mathf.Min(clip.yMax, textRect.yMax)); }
+        float x = float.PositiveInfinity, y = float.PositiveInfinity, xmax = float.NegativeInfinity, ymax = float.NegativeInfinity;
+        int count = 0, total = Math.Min(text.textInfo.characterCount, text.textInfo.characterInfo.Length);
+        for (int i = 0; i < total && i < 1024; i++)
+        {
+            var character = text.textInfo.characterInfo[i]; if (!character.isVisible) continue;
+            for (int vertexIndex = 0; vertexIndex < 2; vertexIndex++)
+            { Vector3 vertex = vertexIndex == 0 ? character.bottomLeft : character.topRight; Vector2 point = RectTransformUtility.WorldToScreenPoint(camera, text.transform.TransformPoint(vertex)); x = Mathf.Min(x, point.x); y = Mathf.Min(y, point.y); xmax = Mathf.Max(xmax, point.x); ymax = Mathf.Max(ymax, point.y); }
+            count++;
+        }
+        evidence["activeMaskCount"] = masks; evidence["visibleClipRectScreen"] = new JArray(clip.x, clip.y, clip.width, clip.height);
+        evidence["generatedVisibleGlyphsChecked"] = count; evidence["geometryStatus"] = total > 1024 || depth > 32 ? "BOUNDED_INCOMPLETE" : "OBSERVED";
+        if (count > 0)
+        {
+            var bounds = Rect.MinMaxRect(x, y, xmax, ymax); evidence["generatedGlyphBoundsScreen"] = new JArray(bounds.x, bounds.y, bounds.width, bounds.height);
+            bool cut = bounds.xMin < clip.xMin - .5f || bounds.yMin < clip.yMin - .5f || bounds.xMax > clip.xMax + .5f || bounds.yMax > clip.yMax + .5f;
+            evidence["generatedGlyphOutsideActiveClip"] = cut;
+            if (cut) evidence["basis"] = "GENERATED_GLYPH_EXCEEDS_ACTIVE_CLIP";
+        }
+        return evidence;
+    }
+    private bool TryClassifyNavigationOcclusion(Transform target, UiNode node, out string status, out string context, out string detail, out JObject evidence)
+    {
+        status = null; context = null; detail = null; evidence = null;
         if (node.rayHitId == 0 || !identities.TryGetValue(node.rayHitId, out var hit) || !hit) return false;
         var owner = hit.GetComponentInParent<UIView>();
-        if (!owner || !owner.isActiveAndEnabled || owner.VisibleState != VisibleState.Appeared || target.IsChildOf(owner.transform)) return false;
-        // Only the game's declared, settled top view is an intentional modal.
-        // An arbitrary overlay (including the covered-button diagnostic) is
-        // still a review candidate.
+        if (!owner || !owner.isActiveAndEnabled) return false;
+        evidence = new JObject { ["hitOwnerType"] = owner.GetType().FullName, ["hitOwnerInstanceId"] = owner.GetInstanceID(),
+            ["hitOwnerState"] = owner.VisibleState.ToString(), ["hitInstanceId"] = node.rayHitId, ["receiverInstanceId"] = node.rayReceiverId,
+            ["hitInsideOwner"] = hit.IsChildOf(owner.transform), ["targetInsideOwner"] = target.IsChildOf(owner.transform) };
         foreach (var navigation in navigations)
             if (navigation && !navigation.IsViewsInactive && ReferenceEquals(navigation.FirstView, owner))
             {
-                context = "TOP_NAVIGATION_VIEW_OCCLUSION|" + StableTarget(owner.transform);
-                evidence = new JObject { ["navigationType"] = navigation.GetType().FullName, ["navigationInstanceId"] = navigation.GetInstanceID(),
-                    ["topViewType"] = owner.GetType().FullName, ["topViewInstanceId"] = owner.GetInstanceID(), ["topViewStableTarget"] = StableTarget(owner.transform),
-                    ["topViewState"] = owner.VisibleState.ToString(), ["hitInstanceId"] = node.rayHitId, ["receiverInstanceId"] = node.rayReceiverId,
-                    ["hitInsideTopView"] = hit.IsChildOf(owner.transform), ["targetInsideTopView"] = false };
+                evidence["navigationType"] = navigation.GetType().FullName; evidence["navigationInstanceId"] = navigation.GetInstanceID();
+                evidence["topViewType"] = owner.GetType().FullName; evidence["topViewInstanceId"] = owner.GetInstanceID(); evidence["topViewStableTarget"] = StableTarget(owner.transform);
+                evidence["topViewState"] = owner.VisibleState.ToString(); evidence["hitInsideTopView"] = hit.IsChildOf(owner.transform); evidence["targetInsideTopView"] = target.IsChildOf(owner.transform);
+                if (target.IsChildOf(owner.transform)) return false;
+                // Read the real shop readiness contract; never match the name of a blocker.
+                bool? ready = owner is UIRestaurantAdmin admin ? admin.IsReadyForDetail : (bool?)null;
+                evidence["topViewDetailReady"] = ready.HasValue ? (JToken)new JValue(ready.Value) : JValue.CreateNull();
+                bool transition = owner.VisibleState == VisibleState.Appearing || owner.VisibleState == VisibleState.Disappearing || ready == false;
+                if (transition)
+                {
+                    string key = owner.GetInstanceID() + "|" + node.rayHitId;
+                    if (!occlusionPhases.TryGetValue(key, out var phase) && occlusionPhases.Count < 64)
+                    { phase = new JObject { ["firstSample"] = samples, ["lastSample"] = -1, ["samples"] = 0 }; occlusionPhases.Add(key, phase); }
+                    if (phase != null)
+                    {
+                        if ((int)phase["lastSample"] < samples - 1) { phase["samples"] = 0; phase["firstSample"] = samples; }
+                        if ((int)phase["lastSample"] != samples) phase["samples"] = (int)phase["samples"] + 1;
+                        phase["lastSample"] = samples; evidence["transitionObservation"] = phase.DeepClone();
+                    }
+                    bool persists = owner.VisibleState == VisibleState.Appeared && ready == false && ((int?)phase?["samples"] ?? 0) >= 3;
+                    status = persists ? "CANDIDATE" : "INCOMPLETE";
+                    context = (persists ? "PERSISTING_TOP_VIEW_NOT_READY" : "TOP_NAVIGATION_TRANSITION") + "|" + StableTarget(owner.transform) + "|HIT=" + node.rayHitId;
+                    detail = persists ? "최상위 화면은 등장 완료지만 실제 조작 준비 조건이 여러 샘플에서 충족되지 않았습니다. 지속 차단 검토 후보입니다."
+                        : "실제 최상위 화면의 전환·조작 준비 중 배경 입력 차단입니다. 정착 후 결함 판정을 보류합니다.";
+                }
+                else if (owner.VisibleState == VisibleState.Appeared)
+                {
+                    occlusionPhases.Remove(owner.GetInstanceID() + "|" + node.rayHitId);
+                    status = "EXPECTED"; context = "TOP_NAVIGATION_VIEW_OCCLUSION|" + StableTarget(owner.transform);
+                    detail = "실제 최상위 탐색 화면의 입력 그래픽이 다른 화면의 중심점을 가렸습니다. 배경 입력 차단 자체를 결함으로 세지 않습니다.";
+                }
+                else return false;
                 return true;
             }
         return false;
@@ -676,7 +766,7 @@ internal sealed class AP01PlayerUiObservation
     {
         memoryEnd = GC.GetTotalMemory(false);
         var record = Summary(); record["runId"] = runId;
-        record["observerVersion"] = "qa-ui-observation-v3"; record["lastFailure"] = lastFailure;
+        record["observerVersion"] = "qa-ui-observation-v4"; record["lastFailure"] = lastFailure;
         record["partialReasons"] = new JArray(partialReasons.Values.Select(value => value.DeepClone()));
         record["partialReasonsScope"] = "Compact per-sample frame/budget reasons only, not a full UI dump. Other exceptions/capture/context limits remain in lastFailure, capture entries and contextLimits. Empty legacy reasons do not prove complete observation.";
         record["deduplication"] = new JObject { ["skippedDuplicateTmpOverflowHits"] = duplicateTmpOverflowHits,

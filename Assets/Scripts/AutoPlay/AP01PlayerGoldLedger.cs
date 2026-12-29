@@ -84,6 +84,18 @@ internal sealed class AP01PlayerGoldLedger : IDisposable
     internal static bool TrySpendObservedGold(long cost, string source, string reference, string transactionId)
         => cost >= 0 && TryObserveMoney(-cost, source, reference, transactionId);
 
+    // TryBuyGold is the game's atomic two-wallet path; its QA-only notification
+    // below consumes this same short-lived source marker without another grant.
+    internal static bool ObserveGoldExchange(long amount, string reference, string transactionId, Func<bool> exchange)
+    {
+        if (amount <= 0 || exchange == null) return false;
+        var prior = pendingSource;
+        var context = AP01PlayerTransactionEvidence.Enter(transactionId, "GOLD_EXCHANGE", reference);
+        pendingSource = new SourceMarker { amount = amount, source = "GOLD_EXCHANGE", reference = reference, present = true };
+        try { return exchange(); }
+        finally { pendingSource = prior; AP01PlayerTransactionEvidence.Leave(context); }
+    }
+
     private static bool TryObserveMoney(long amount, string source, string reference, string transactionId)
     {
         var prior = pendingSource;
@@ -392,8 +404,10 @@ internal sealed class AP01TerminationConditions
         if (purchaseId.Length != 0)
         {
             var item = FurnitureDataManager.Instance.GetFurnitureData(purchaseId);
-            if (item == null || item.FloorType != ERestaurantFloorType.Floor1 || item.MoneyType != MoneyType.Gold || item.BuyPrice < 0 || item.UnlockData == null)
-                throw new ArgumentException("Purchase termination supports real Stage1 Gold furniture only: " + purchaseId);
+            if (item == null || item.BuyPrice < 0 || item.UnlockData == null ||
+                !((item.FloorType == ERestaurantFloorType.Floor1 && item.MoneyType == MoneyType.Gold) ||
+                  (item.FloorType == ERestaurantFloorType.Floor2 && item.MoneyType == MoneyType.Dia)))
+                throw new ArgumentException("Purchase termination requires supported registered Stage1 Gold or VIP diamond furniture: " + purchaseId);
             initiallyOwned = UserInfo.IsGiveFurniture(UserInfo.CurrentStage, purchaseId);
         }
         started = true; active = this;
@@ -417,6 +431,19 @@ internal sealed class AP01TerminationConditions
         else if (item.kind == "GAME_CONFIRMATION" && item.source == "FURNITURE_OWNERSHIP" && item.condition && item.amount >= 0 &&
             purchaseDebits.TryGetValue(item.id, out var debit) && debit.amount == -item.amount && UserInfo.IsGiveFurniture(UserInfo.CurrentStage, purchaseId))
         { purchaseConfirmed = true; purchaseTransactionId = item.id; }
+    }
+
+    // Only the exact owned bridge calls this after invoking the existing shop
+    // button and independently observing its registered price and new ownership.
+    internal static void ObserveLocalDiamondPurchase(string id, int before, int after, bool owned, string transactionId)
+    {
+        var observer = active;
+        if (observer == null || !observer.CanObserve() || observer.initiallyOwned || observer.purchaseId != id ||
+            string.IsNullOrWhiteSpace(transactionId) || before < 0 || after < 0 || !owned) return;
+        var item = FurnitureDataManager.Instance.GetFurnitureData(id);
+        if (item == null || item.MoneyType != MoneyType.Dia || item.FloorType != ERestaurantFloorType.Floor2 ||
+            item.BuyPrice < 0 || (long)before - after != item.BuyPrice || !UserInfo.IsGiveFurniture(UserInfo.CurrentStage, id)) return;
+        observer.purchaseConfirmed = true; observer.purchaseTransactionId = transactionId;
     }
 
     // Called only after the existing normal settlement path has committed.

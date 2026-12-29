@@ -21,13 +21,16 @@ namespace PandaRestaurant.Editor.QAMachine
         private const string NodeHash = "c817b866ab733d09e1a996acda3ce713fb6aa57cb950a276f94da5836998bd62";
         // Complete local require-closure files plus the Node binary.
         private static readonly Dictionary<string, string> Pins = new Dictionary<string, string> {
-            { "qa-analyze.js", "86f6a6f40967a3dac4db2accde5a6a6c83171a3794819e416c1d5e899b27c096" },
-            { "qa-run-context.js", "372081e427e973af67c6d69782e8c7dfc7d92842350e9e0f25d6a583ae28a0d5" },
-            { "qa-overview.js", "6177ee05af7a3653156928544c8bc0c4e821d4419681de8a67e74b10921303b4" },
+            { "qa-analyze.js", "4442b762745f22e99c69cf93a9c94324ff76a03ed8e2047e24e41390e0ca8859" },
+            { "qa-run-context.js", "351a65b426d6d134da658dbb5328826c1448e01758e95039246e9faa5cbaf689" },
+            { "qa-overview.js", "cb157b710b94ba2de4a492d3e33d2405da4e331920edf9dcaf3209b36273d910" },
+            { "qa-evaluation.js", "6f7a545bf4096a7368c6d8fe9a9fec7a102aaf85701024c6a5fb439bae74da88" },
+            { "qa-evaluation-rules.json", "3722f3837a712b22cd35ea13e5b5ca57d0e7adc85a99c797d7a009b495959660" },
+            { "qa-feature-scope.js", "c765541d4e43f5e202f579651f0572549456c74359cf1748faac35967577a576" },
             { "qa-defined-rules.js", "a4a8992b86c074de030898832685b893c7598bb31bea504519cb1ea3df161a2c" },
-            { "qa-economy.js", "9b912987114d8aa565e9a4d623924de88d726c3d3d4fcf11e5f2500a5c82a030" },
+            { "qa-economy.js", "518260a8cba7910029cac2f9ef2283f630456e29e6d458e44781d8fcc486a5fb" },
             { "qa-performance.js", "0cab18950e40c9e88ec2ee9536487c91d6c06071aeff98974ed2a9f5d2e0270c" },
-            { "qa-persona.js", "f5b4f4f68e89651c3066153d71160caa31ab0204c04e9e2ba6252254281d36bc" },
+            { "qa-persona.js", "32c6ff3be8786ec6b878becc302f06ba9fcb6aee803a011aad2a01746539e0f7" },
             { "qa-batch.js", "49355249453d9f625c348c02b83085777a8160cdbdd77066e774df36b35291e4" },
             { "qa-memory.js", "8d157006f0a049b21926828a994fb288be0f609dc6089a2babaf304852f1d501" },
             { "qa-minute-timeline.js", "661aab06cab58a514ea778ee33a1817386ca46ff4af7896a00d6c43bea5362b6" },
@@ -37,8 +40,8 @@ namespace PandaRestaurant.Editor.QAMachine
             { "qa-psychology-default.json", "7a2fa6dc789cfe98f93431f92d80c6f913949e78c182bb6e134fafa13ed9db63" },
             { "qa-psychology-report.js", "62173e7685e47d0ad2ddb786bd2aedee7c1ebbbe2df9be7a417f979d276d7954" }
         };
-        private static readonly string[] InputKeys = { "request", "result", "report", "stream", "playerLog", "diagnostic", "inputEvidence", "uiObservation" };
-        private static readonly string[] InputNames = { "request.json", "run-result.json", "collected/player-report.json", "simulation-events-v1.jsonl", "player.log", "player-diagnostic-v1.jsonl", "input-evidence.json", "ui-observations.json" };
+        private static readonly string[] InputKeys = { "request", "result", "report", "stream", "playerLog", "diagnostic", "inputEvidence", "uiObservation", "personaEvaluationEvidence", "runnerSettingsReceipt" };
+        private static readonly string[] InputNames = { "request.json", "run-result.json", "collected/player-report.json", "simulation-events-v1.jsonl", "player.log", "player-diagnostic-v1.jsonl", "input-evidence.json", "ui-observations.json", "persona-evaluation-evidence.json", "runner-applied-settings.json" };
         private static Process child;
         private static Stopwatch clock;
         private static Task stdoutDrain, stderrDrain;
@@ -61,7 +64,7 @@ namespace PandaRestaurant.Editor.QAMachine
         private const int SuiteNodeCount = 21;
         private const int SuiteBudgetSeconds = SuiteNodeCount * 122 + 30;
         private static readonly string[] SuitePolicies = { "persona-efficient", "persona-random-buy", "persona-saver", "persona-spender", "persona-collector", "persona-staff", "persona-active", "persona-relaxed", "persona-explorer", "persona-stress" };
-        private static readonly string[] SuiteRunFiles = { "summary.json", "replay-plan.json", "issues.csv", "growth-economy.csv", "growth-economy.json", "minute-timeline.csv", "minute-purchases.csv", "minute-timeline.json", "collection-observed.csv", "collection-observed.json", "persona-observed.csv", "persona-observed.json", "persona-counterfactual.csv", "psychology.csv", "psychology.json" };
+        private static readonly string[] SuiteRunFiles = { "summary.json", "replay-plan.json", "issues.csv", "growth-economy.csv", "growth-economy.json", "minute-timeline.csv", "minute-purchases.csv", "minute-timeline.json", "collection-observed.csv", "collection-observed.json", "persona-observed.csv", "persona-observed.json", "persona-counterfactual.csv", "psychology.csv", "psychology.json", "persona-evaluation.json", "persona-evaluation.csv" };
         public static bool Busy => child != null || suiteSelection != null;
         public static string Status { get; private set; } = "최근 수집 회차를 선택해 분석할 수 있습니다.";
 
@@ -548,23 +551,25 @@ namespace PandaRestaurant.Editor.QAMachine
             suiteStep++;
             if (suiteStep < SuiteNodeCount) { StartNextSuiteStep(); return; }
             var files = new JArray();
-            foreach (string relative in SuiteDataFiles()) files.Add(new JObject { ["path"] = relative, ["sha256"] = Hash(Path.Combine(suiteDirectory, relative)) });
+            foreach (string relative in SuiteDataFiles(true)) files.Add(new JObject { ["path"] = relative, ["sha256"] = Hash(Path.Combine(suiteDirectory, relative)) });
             var model = new JObject { ["schemaVersion"] = 1, ["tool"] = "qa-ui-persona-suite-analysis-v1", ["source"] = "EXPLICIT_PASS_SCOPED_SUITE",
                 ["status"] = "COMPLETE", ["smokeId"] = suiteSelection["smokeId"], ["buildId"] = suiteSelection["buildId"], ["case"] = suiteSelection["case"],
                 ["seconds"] = suiteSelection["seconds"], ["members"] = suiteSelection["entries"], ["steps"] = suiteOutputs, ["outputFiles"] = files,
                 ["sourceVerdictsPromoted"] = false, ["perNodeBudgetSeconds"] = 120, ["totalBudgetSeconds"] = SuiteBudgetSeconds,
+                ["assessmentSchemaVersion"] = 1,
                 ["scope"] = "묶음 오류 관측·개별 행동 보고서. 행동 접수는 완료가 아니며 실제 사람의 감정·동일 조건 성능 우열·인과를 확정하지 않습니다." };
             if (suiteStopRequested || suiteClock.Elapsed.TotalSeconds >= SuiteBudgetSeconds) { FailSuite("SUITE_STOP_OR_TOTAL_BUDGET"); return; }
             string path = Path.Combine(suiteDirectory, "suite-analysis.json"); WriteNewJson(path, model); ReadCompletedSuite(path);
             completedSuitePath = path; suiteTerminalWritten = true; ClearSuite(); Status = "묶음 오류 관측·개별 행동 보고서 완료 · 원본 판정 유지";
         }
 
-        private static IEnumerable<string> SuiteDataFiles()
+        private static IEnumerable<string> SuiteDataFiles(bool includeEvaluation = false)
         {
             yield return "source-selection.json";
             for (int i = 0; i < 10; i++)
             {
-                foreach (string file in SuiteRunFiles) yield return "run-" + i + "/" + file;
+                foreach (string file in SuiteRunFiles)
+                    if (includeEvaluation || (file != "persona-evaluation.json" && file != "persona-evaluation.csv")) yield return "run-" + i + "/" + file;
                 yield return "request-" + i + "/batch-observation.json"; yield return "request-" + i + "/batch-observation.csv";
             }
             yield return "aggregate/aggregate.json"; yield return "aggregate/issues.csv";
@@ -581,7 +586,7 @@ namespace PandaRestaurant.Editor.QAMachine
                 !(((string)model["case"] == "persona-suite10" && (int?)model["seconds"] == 60) || ((string)model["case"] == "persona-suite10-600" && (int?)model["seconds"] == 600)) ||
                 (int?)model["perNodeBudgetSeconds"] != 120 || (int?)model["totalBudgetSeconds"] != SuiteBudgetSeconds ||
                 !(model["outputFiles"] is JArray files)) throw new IOException("완료한 성향 묶음 분석 형식이 아닙니다.");
-            var expected = new HashSet<string>(SuiteDataFiles(), StringComparer.Ordinal); var seenRuns = new HashSet<string>(StringComparer.Ordinal); var seenRequests = new HashSet<string>(StringComparer.Ordinal);
+            var expected = new HashSet<string>(SuiteDataFiles((int?)model["assessmentSchemaVersion"] == 1), StringComparer.Ordinal); var seenRuns = new HashSet<string>(StringComparer.Ordinal); var seenRequests = new HashSet<string>(StringComparer.Ordinal);
             foreach (var file in files)
             {
                 string relative = (string)file["path"];

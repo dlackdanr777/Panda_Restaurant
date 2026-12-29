@@ -49,6 +49,14 @@ internal static class AP01SharedUiReservation
     }
     private static bool TerminationOptionsValid(JObject record)
     {
+        if (record["testPurchaseOptions"] != null) {
+            try {
+                if (!(record["testPurchaseOptions"] is JObject purchase) ||
+                    !JToken.DeepEquals(purchase, AP01QaRunSettings.ValidateTestPurchaseOptions(purchase)) ||
+                    !(record["sourceSettings"] is JObject) ||
+                    !JToken.DeepEquals(record["sourceSettings"], AP01QaRunSettings.SettingsSnapshot(record))) return false;
+            } catch { return false; }
+        } else if (record["sourceSettings"] != null) return false;
         bool uiAny = record["executionPurpose"] != null || record["uiObservationEnabled"] != null || record["uiDiagnostic"] != null;
         if (uiAny && ((string)record["executionPurpose"] != "NORMAL_PLAY" && (string)record["executionPurpose"] != "UI_FOCUS" && (string)record["executionPurpose"] != "DIAGNOSTIC" ||
             record["uiObservationEnabled"]?.Type != JTokenType.Boolean || record["uiDiagnostic"]?.Type != JTokenType.Boolean)) return false;
@@ -93,7 +101,7 @@ internal static class AP01SharedUiReservation
         for (int i = 0; i < steps.Count; i++)
         {
             if (!(steps[i] is JObject step) || !CanonicalId((string)step["runId"]) || !seen.Add((string)step["runId"])) return false;
-            foreach (string field in new[] { "buildId", "goalId", "policyId", "tutorialMode", "buildHash", "manifestHash", "loadSlot", "saveSlot", "recordKind", "runtimeDiagnostic", "verificationSlotScope", "chipDiagnosticInput", "chipDiagnosticSha256", "psychologyConfigSha256", "terminationConditions", "soundEnabled", "randomConfigurationSeed", "skipIntro", "executionPurpose", "uiObservationEnabled", "uiDiagnostic" })
+            foreach (string field in new[] { "buildId", "goalId", "policyId", "tutorialMode", "buildHash", "manifestHash", "loadSlot", "saveSlot", "recordKind", "runtimeDiagnostic", "verificationSlotScope", "chipDiagnosticInput", "chipDiagnosticSha256", "psychologyConfigSha256", "terminationConditions", "soundEnabled", "randomConfigurationSeed", "skipIntro", "executionPurpose", "uiObservationEnabled", "uiDiagnostic", "testPurchaseOptions" })
                 if (!JToken.DeepEquals(step[field], reservation[field])) return false;
             if (!ModelOptionsValid(step) ||
                 ModelOption(step, "psychologyMode", "off") != ModelOption(reservation, "psychologyMode", "off") ||
@@ -102,6 +110,7 @@ internal static class AP01SharedUiReservation
             if (!Integer(step["seconds"], (long)reservation["seconds"]) ||
                 !Integer(step["seed"], (long)reservation["seed"] + ((string)reservation["seedMode"] == "increment" ? i : 0)) ||
                 !Text(step["requestId"], id)) return false;
+            if (reservation["sourceSettings"] != null && !JToken.DeepEquals(step["sourceSettings"], AP01QaRunSettings.SettingsSnapshot(step))) return false;
         }
         return true;
     }

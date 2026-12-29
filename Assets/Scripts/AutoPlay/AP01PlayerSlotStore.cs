@@ -196,11 +196,13 @@ internal sealed class AP01PlayerSlotStore
 
     private JObject ValidatePayload(JObject input, bool saving)
     {
-        if (input == null || input.Count != Rows.Length)
+        if (input == null || (input.Count != Rows.Length &&
+            (input.Count != Rows.Length + 1 || !(input["qaCommerce"] is JObject))))
             throw new InvalidOperationException("Invalid QA snapshot.");
         var copy = ParseObject(input.ToString(Formatting.None));
         foreach (var row in Rows)
             if (!(copy[row] is JObject)) throw new InvalidOperationException("Invalid QA snapshot rows.");
+        if (copy["qaCommerce"] is JObject commerce) ValidateCommerce(commerce);
         RequireFields((JObject)copy["game"], GameFields);
         RequireType((JObject)copy["game"], JTokenType.Integer, "Money", "Dia", "UnlockStage");
         RequireType((JObject)copy["game"], JTokenType.Boolean, "IsFirstTutorialClear");
@@ -220,6 +222,29 @@ internal sealed class AP01PlayerSlotStore
         if (Encoding.UTF8.GetByteCount(copy.ToString(Formatting.None)) > MaxBytes / 2)
             throw new InvalidOperationException("QA snapshot exceeds size limit.");
         return copy;
+    }
+
+    internal static void ValidateCommerce(JObject commerce)
+    {
+        if ((commerce.Count != 5 && (commerce.Count != 6 || commerce["historicalSpendUnknown"]?.Type != JTokenType.Boolean)) ||
+            (commerce["historicalSpendUnknown"] != null && commerce["historicalSpendUnknown"].Type != JTokenType.Boolean) || commerce["schemaVersion"]?.Type != JTokenType.Integer ||
+            commerce["schemaVersion"].Value<long>() != 1 || commerce["cumulativeSpentKrw"]?.Type != JTokenType.Integer ||
+            commerce["cumulativeSpentKrw"].Value<long>() < 0 || !(commerce["processedPurchaseIds"] is JObject ids) || ids.Count > 4096 ||
+            commerce["sourceRunId"]?.Type != JTokenType.String || commerce["priceCatalogVersion"]?.Type != JTokenType.String)
+            throw new InvalidOperationException("Invalid saved QA commerce contract.");
+        string source = (string)commerce["sourceRunId"], version = (string)commerce["priceCatalogVersion"];
+        if (!Guid.TryParseExact(source, "N", out var id) || id == Guid.Empty || id.ToString("N") != source ||
+            !BoundedCommerceText(version, 128)) throw new InvalidOperationException("Invalid QA commerce source or catalog version.");
+        foreach (var item in ids.Properties())
+            if (!BoundedCommerceText(item.Name, 200) || item.Value.Type != JTokenType.String ||
+                !BoundedCommerceText((string)item.Value, 100)) throw new InvalidOperationException("Invalid saved QA purchase identity.");
+    }
+
+    private static bool BoundedCommerceText(string value, int maximum)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > maximum) return false;
+        foreach (char c in value) if (char.IsControl(c)) return false;
+        return true;
     }
 
     private static void RequireFields(JObject row, string[] fields)

@@ -74,7 +74,9 @@ internal static class AP01QaGameInputs
             records.Add(new JObject { ["path"] = relative, ["sha256"] = Hash(File.ReadAllBytes(full)) });
         }
         string fingerprint = Hash(Encoding.UTF8.GetBytes(string.Join("\n", records.Select(row => (string)row["path"] + "|" + (string)row["sha256"])) + "\n"));
-        return new JObject { ["schemaVersion"] = 1, ["scope"] = Scope, ["fingerprint"] = fingerprint, ["files"] = records };
+        return new JObject { ["schemaVersion"] = 1, ["scope"] = Scope, ["fingerprint"] = fingerprint, ["files"] = records,
+            ["featureScopeValidation"] = AP01QaFeatureInventoryValidation.Capture(project),
+            ["qaPaymentCatalog"] = AP01QaPaymentCatalogValidation.Capture(project) };
     }
     private static IEnumerable<string> EnumerateSafe(string directory)
     {
