@@ -161,6 +161,7 @@ GameObject:
   - component: {fileID: 4362982031414899783}
   - component: {fileID: 3010232277061099113}
   - component: {fileID: 4764690665418934114}
+  - component: {fileID: 725000000000001002}
   m_Layer: 5
   m_Name: Day Text
   m_TagString: Untagged
@@ -246,9 +247,9 @@ MonoBehaviour:
   m_fontSize: 35
   m_fontSizeBase: 35
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 14
+  m_fontSizeMax: 35
   m_fontStyle: 1
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -648,6 +649,7 @@ MonoBehaviour:
   _normalImages: {fileID: 7821452399705031664}
   _specialImages: {fileID: 8203985649682366429}
   _dayText: {fileID: 4764690665418934114}
+  _dayLocalizedLabel: {fileID: 725000000000001002}
   _giftCountText: {fileID: 1004891939343598418}
   _giftImage: {fileID: 1018236510065933817}
   _checkImage: {fileID: 353947001835098877}
@@ -777,7 +779,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: -85}
-  m_SizeDelta: {x: 150, y: 36.5231}
+  m_SizeDelta: {x: 150, y: 70}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &57857730805573170
 CanvasRenderer:
@@ -838,9 +840,9 @@ MonoBehaviour:
   m_fontSize: 35
   m_fontSizeBase: 35
   m_fontWeight: 400
-  m_enableAutoSizing: 0
-  m_fontSizeMin: 18
-  m_fontSizeMax: 72
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 22
+  m_fontSizeMax: 35
   m_fontStyle: 1
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -1121,3 +1123,18 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &725000000000001002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1599908411964490620}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 4764690665418934114}
+  key: attendance.day
+  cycle: {fileID: 0}

@@ -323216,6 +323216,7 @@ GameObject:
   - component: {fileID: 1104509314}
   - component: {fileID: 1104509313}
   - component: {fileID: 1104509312}
+  - component: {fileID: 725000000000001001}
   m_Layer: 5
   m_Name: Button
   m_TagString: Untagged
@@ -636802,7 +636803,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   label: {fileID: 118692178}
   key: language.current
-  cycle: {fileID: 1104509313}
+  cycle: {fileID: 0}
 --- !u!114 &725000000000000249
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -639607,3 +639608,19 @@ SceneRoots:
   - {fileID: 1892740250}
   - {fileID: 1659594122}
   - {fileID: 837359881}
+--- !u!114 &725000000000001001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1104509310}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b657cc4cf5f783251b1ca8817d6f10d4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  entryButton: {fileID: 1104509313}
+  currentLanguage: {fileID: 725000000000000244}
+  pickerPrefab: {fileID: 5876366165721643256, guid: 77db9794f085bb04ab8429396e830de8, type: 3}
+  pickerParent: {fileID: 543445879}

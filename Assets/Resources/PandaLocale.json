@@ -118,7 +118,7 @@
         },
         {
           "key": "language.current",
-          "text": "EN (Beta)"
+          "text": "English"
         },
         {
           "key": "kitchen",
@@ -343,6 +343,154 @@
         {
           "key": "story.jane",
           "text": "Jane"
+        },
+        {
+          "key": "languagePicker.title",
+          "text": "Choose language"
+        },
+        {
+          "key": "attendance.day",
+          "text": "Day {0}"
+        },
+        {
+          "key": "attendance.perfect",
+          "text": "Perfect attendance"
+        }
+      ]
+    },
+    {
+      "code": "ko",
+      "fontResource": "",
+      "entries": [
+        {
+          "key": "settings.title",
+          "text": "설정"
+        },
+        {
+          "key": "settings.language",
+          "text": "언어"
+        },
+        {
+          "key": "language.current",
+          "text": "한국어"
+        },
+        {
+          "key": "languagePicker.title",
+          "text": "언어 선택"
+        },
+        {
+          "key": "close",
+          "text": "닫기"
+        },
+        {
+          "key": "attendance.day",
+          "text": "{0}일"
+        },
+        {
+          "key": "attendance.perfect",
+          "text": "개근상"
+        }
+      ]
+    },
+    {
+      "code": "ja",
+      "fontResource": "Localization/Fonts/NotoSansJP-Regular SDF",
+      "entries": [
+        {
+          "key": "settings.title",
+          "text": "設定"
+        },
+        {
+          "key": "settings.language",
+          "text": "言語"
+        },
+        {
+          "key": "language.current",
+          "text": "日本語"
+        },
+        {
+          "key": "languagePicker.title",
+          "text": "言語を選択"
+        },
+        {
+          "key": "close",
+          "text": "閉じる"
+        },
+        {
+          "key": "attendance.day",
+          "text": "{0}日目"
+        },
+        {
+          "key": "attendance.perfect",
+          "text": "皆勤賞"
+        }
+      ]
+    },
+    {
+      "code": "zh-Hans",
+      "fontResource": "Localization/Fonts/NotoSansSC-Regular SDF",
+      "entries": [
+        {
+          "key": "settings.title",
+          "text": "设置"
+        },
+        {
+          "key": "settings.language",
+          "text": "语言"
+        },
+        {
+          "key": "language.current",
+          "text": "简体中文"
+        },
+        {
+          "key": "languagePicker.title",
+          "text": "选择语言"
+        },
+        {
+          "key": "close",
+          "text": "关闭"
+        },
+        {
+          "key": "attendance.day",
+          "text": "第{0}天"
+        },
+        {
+          "key": "attendance.perfect",
+          "text": "全勤奖"
+        }
+      ]
+    },
+    {
+      "code": "zh-Hant",
+      "fontResource": "Localization/Fonts/NotoSansTC-Regular SDF",
+      "entries": [
+        {
+          "key": "settings.title",
+          "text": "設定"
+        },
+        {
+          "key": "settings.language",
+          "text": "語言"
+        },
+        {
+          "key": "language.current",
+          "text": "繁體中文"
+        },
+        {
+          "key": "languagePicker.title",
+          "text": "選擇語言"
+        },
+        {
+          "key": "close",
+          "text": "關閉"
+        },
+        {
+          "key": "attendance.day",
+          "text": "第{0}天"
+        },
+        {
+          "key": "attendance.perfect",
+          "text": "全勤獎"
         }
       ]
     }
