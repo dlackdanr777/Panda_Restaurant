@@ -53,6 +53,21 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
 
     private GachaItemData _data;
 
+    private void CorrectOwnedCountCaption()
+    {
+        if (!_giveCountGroup) return;
+        TextMeshProUGUI caption = null;
+        foreach (var label in _giveCountGroup.GetComponentsInChildren<TextMeshProUGUI>(true))
+        {
+            if (label == _giveCountGroup.Text1) continue;
+            if (!System.String.Equals((label.text ?? string.Empty).Trim(),
+                "\uBCF4\uC720 \uAC2F\uC218", System.StringComparison.Ordinal)) continue;
+            if (caption) { caption = null; break; }
+            caption = label;
+        }
+        if (caption) caption.text = "\uBCF4\uC720 \uAC1C\uC218";
+    }
+
     [Header("Tip unit (optional authored reference)")]
     [SerializeField] private TMP_Text _minuteCaption;
     [SerializeField, Range(12f, 28f)] private float _minuteSize = 19f;
@@ -112,6 +127,7 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
 
     public void Init()
     {
+        CorrectOwnedCountCaption();
         // Keep the mask and all ownership checks. Only tint the page veil.
         if (_blackImage && _blackImage.TryGetComponent<Image>(out var veil) && veil != _itemImage)
         {

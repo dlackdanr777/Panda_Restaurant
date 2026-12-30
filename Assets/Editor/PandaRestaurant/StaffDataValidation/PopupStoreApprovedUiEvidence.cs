@@ -179,6 +179,7 @@ public static class PopupStoreApprovedUiEvidence
             screenshot.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
             screenshot.Apply(false, false);
             File.WriteAllBytes(path, screenshot.EncodeToPNG());
+            PandaUiClearance13.Scan(root, camera, Path.ChangeExtension(path, ".tsv"), true);
         }
         finally { RenderTexture.active = previous; if (screenshot != null) Object.DestroyImmediate(screenshot); }
         var score = root.GetComponent<PopupStoreScore>();
@@ -191,6 +192,10 @@ public static class PopupStoreApprovedUiEvidence
 
     private static readonly Dictionary<string, string> LabelKeys = new Dictionary<string, string>
     {
+        ["Next Grade"] = "popup.grade.next",
+        ["Phase Goal Label"] = "popup.grade.phase",
+        ["Panel Title"] = "popup.material.category",
+        ["Daily Business Tickets HUD"] = "popup.hud.tickets",
         ["Daily Business Tickets"] = "popup.business.tickets",
         ["Daily Business Tickets Help"] = "popup.business.help",
         ["Daily Business Reset Time"] = "popup.business.reset",

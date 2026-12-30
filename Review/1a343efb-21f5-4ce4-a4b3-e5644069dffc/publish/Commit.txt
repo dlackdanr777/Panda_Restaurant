@@ -1,0 +1,7 @@
+[Fix] 판다 팝업스토어 등급 게이지와 전체 UI 침범 검사 개선
+
+- 다음 등급 제목과 진행 게이지의 중심·간격을 5해상도에서 정렬하고 Box/Ribbon 제목 높이 보완
+- 메모리 Preview ID를 소유자 검증 후 원래 상태로 복원하고 두 회차 정상 Play/종료 및 workspace 동등성 확인
+- 26개 실제 GameView 화면 trace1/8/final 검사, R13 Gauge 30/30, 관련 회귀 430건 통과
+- R12.1 fixture·도감 문구·ID 복사 오탈자 수정 및 104개 이미지 후보는 이동 근거 부족으로 HOLD
+- 215 전체 검수 중 26 REVIEW/189 NOT_RUN, 기기·실제 5해상도 GameView·after 영상은 미실행

@@ -39,8 +39,13 @@ public sealed class FurnitureKitchenRefreshTests
             var csv = Resources.Load<TextAsset>(resource);
             Assert.That(csv, Is.Not.Null, resource);
             foreach (string row in csv.text.Split('\n').Skip(1))
-                if (string.IsNullOrWhiteSpace(row.Split(',')[0]))
-                    UnityEngine.TestTools.LogAssert.Expect(LogType.Error, "Id값이 이상합니다: " + row.Split(',')[0].Trim());
+            {
+                string[] cells = Utility.SplitCsvLine(row);
+                if (Utility.IsCsvDataEndRow(cells)) continue;
+                if (string.IsNullOrWhiteSpace(cells[0]))
+                    UnityEngine.TestTools.LogAssert.Expect(LogType.Error,
+                        "Id값이 이상합니다: " + cells[0].Trim());
+            }
         }
         using (var fonts = new StaffGachaOfflineFonts())
             UiSpriteOptimizationAudit.CaptureSlotInventory(view =>

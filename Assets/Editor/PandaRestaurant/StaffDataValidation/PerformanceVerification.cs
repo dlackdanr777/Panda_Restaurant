@@ -1530,6 +1530,10 @@ internal static class PerformanceVerification
             string kind = tmp ? "TMP" : "GFX";
             csv.WriteLine(FormattableString.Invariant($"{id},{sample},{Time.frameCount},{Screen.width},{Screen.height},{graphic.GetInstanceID()},{kind},{rect.center.x:F2},{rect.center.y:F2},{rect.width:F2},{rect.height:F2},{ratio:F4},{visible},{(tmp && tmp.isTextOverflowing ? 1 : 0)},{(tmp && tmp.isTextTruncated ? 1 : 0)},{scroll}"));
         }
+        if (sample == 1 || sample == 8)
+            PandaUiClearance13.Scan(root.gameObject, null,
+                Path.Combine(AlbumFolder, $"{id}_trace{sample}.tsv"),
+                id == "P_PopupBusiness");
         if (sample == 0 || sample == 1 || sample == 4 || sample == 7 || sample == 8)
         {
             string png = Path.Combine(AlbumFolder, $"{id}_trace{sample}.png");
@@ -1589,6 +1593,9 @@ internal static class PerformanceVerification
             yield break;
         }
         if (live) AuditPandaUi(id, root);
+        PandaUiClearance13.Scan(root.gameObject, null,
+            Path.Combine(AlbumFolder, id + "_final.tsv"),
+            id == "P_PopupBusiness");
         string path = Path.Combine(AlbumFolder, $"{id}_{Screen.width}x{Screen.height}__{Mode.Split('-').Last()}.png");
         if (File.Exists(path)) throw new IOException("Duplicate capture");
         ScreenCapture.CaptureScreenshot(path);

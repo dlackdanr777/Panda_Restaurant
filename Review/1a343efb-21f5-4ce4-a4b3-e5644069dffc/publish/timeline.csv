@@ -1,0 +1,22 @@
+evidenceId,timeUtc,kind,expectation,observation,status
+R132-HANDOFF-01,2026-12-29T14:44:26Z,handoff,ZIP 18개 SHA-256 일치,18/18 OK,PASS
+R132-BEFORE-01,2026-12-29T14:46:23Z,memory-before,R12.1 prefab 30프레임 보존,30 PNG / 360 layout rows / workspace unchanged,PASS
+R132-IDENTITY-01,2026-12-29T14:51:05Z,identity-policy,8개 정책 사례 통과,8/8 PASS,PASS
+R132-PLAY-01,2026-12-29T15:06:09Z,identity-cycle-1,소유 ID 설치 후 정상 종료/복원,CanStart true; GamerId/Backend/SDK false; workspace true,PASS
+R132-PLAY-02,2026-12-29T15:22:44Z,identity-cycle-2,동일 2회 재진입/복원,CanStart true; GamerId/Backend/SDK false; workspace snapshot equal,PASS
+R132-CLEAR-01,2026-12-29T15:13:09Z,clearance,5해상도 prefab geometry 6건,6/6 PASS,PASS
+R132-REVIEW-01,2026-12-29T15:52:38Z,copy-review,10개 후보 검사,10/10 PASS,PASS
+R132-AFTER-01,2026-12-29T15:15:09Z,memory-after,R13 prefab 30프레임 생성,30 PNG + 60 TSV + 30 details TSV,PASS
+R132-GAUGE-01,2026-12-29T15:15:09Z,gauge-before,원본 Gauge 30건,30 FIX_REQUIRED,FAIL
+R132-GAUGE-02,2026-12-29T15:15:09Z,gauge-after,수정 Gauge 30건,30 PASS,PASS
+R132-VIEWS-01,2026-12-29T15:40:25Z,gameview-views,6개 상세 UI,6 COMPLETE; traced 36 PNG + 36 TSV,PASS
+R132-CORE-01,2026-12-29T15:54:24Z,gameview-core,16개 HUD/상점/도감/업적/가챠,16 COMPLETE; latest traced 96 PNG + 96 TSV,PASS
+R132-FLOOR-01,2026-12-29T15:44:07Z,gameview-floor,4개 Floor/Popup,4 COMPLETE; traced 24 PNG + 24 TSV,PASS
+R132-FURN-01,2026-12-29T15:23:39Z,furniture-regression,fixture 10건,10/10 PASS,PASS
+R132-HOTPATH-01,2026-12-29T15:25:00Z,popup-hotpath,재료/주문/포장 250건,250/250 PASS,PASS
+R132-MANUAL-01,2026-12-29T16:01:18Z,manual-policy,수동 Play/AP 정책 57건,57/57 PASS,PASS
+R132-COVERAGE-01,2026-12-30T00:00:00Z,full-audit,215 계획 유지,26 REVIEW / 189 NOT_RUN; compare exit 2,INCOMPLETE
+R132-ASSET-01,2026-12-29T15:04:42Z,image-queue,104개 검수 후보,104/104 exists + GUID match; moves 0,HOLD
+R132-DEVICE-01,,device,Android 기기/프로파일러,미실행,NOT_RUN
+R132-VIDEO-01,,actual-video,3~8초 실제 UI 전환 영상,미실행,NOT_RUN
+

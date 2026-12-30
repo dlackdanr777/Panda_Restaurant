@@ -1,0 +1,407 @@
+﻿path,status,rects,labels
+Assets/Guest_Anim/Pudding_Set/Customer67_푸디베어.prefab,CANDIDATE,0,0
+Assets/Guest_Anim/Pudding_Set/Customer68_푸디캣.prefab,CANDIDATE,0,0
+Assets/Guest_Anim/Pudding_Set/Customer69_푸디폭스.prefab,CANDIDATE,0,0
+Assets/Guest_Anim/Pudding_Set/Customer70_푸디카우.prefab,CANDIDATE,0,0
+Assets/Guest_Anim/Pudding_Set/Customer71_푸디버니.prefab,CANDIDATE,0,0
+Assets/Guest_Anim/Pudding_Set/Customer72_푸디칙.prefab,CANDIDATE,0,0
+Assets/Guest_Anim/Pudding_Set/Customer73_푸디도그.prefab,CANDIDATE,0,0
+Assets/Guest_Anim/Pudding_Set/Customer74_푸디팽.prefab,CANDIDATE,0,0
+Assets/Guest_Anim/Pudding_Set/Customer75_푸디어.prefab,CANDIDATE,0,0
+Assets/Guest_Anim/Pudding_Set/Customer76_푸디오.prefab,CANDIDATE,0,0
+Assets/Guest_Anim/Pudding_Set/Customer77_푸램.prefab,CANDIDATE,0,0
+Assets/Prefabs/Customer/EatScrumble_Anim.prefab,CANDIDATE,0,0
+Assets/Prefabs/Effect/Garbage Animation.prefab,CANDIDATE,0,0
+Assets/Prefabs/Effect/UI Fire Effect.prefab,CANDIDATE,1,0
+Assets/Prefabs/Effect/UI Star Effect.prefab,CANDIDATE,2,0
+Assets/Prefabs/Effect/조리기 이펙트.prefab,CANDIDATE,0,0
+Assets/Prefabs/Floor3/ThirdFloorApprovedArt.prefab,CANDIDATE,0,0
+Assets/Prefabs/Floor3/ThirdFloorFairyHouse.prefab,CANDIDATE,0,0
+Assets/Prefabs/Floor3/ThirdFloorFairyPlayArea.prefab,CANDIDATE,0,0
+Assets/Prefabs/Kitchen/Big Graduation.prefab,CANDIDATE,0,0
+Assets/Prefabs/Kitchen/Burner Timer.prefab,CANDIDATE,4,0
+Assets/Prefabs/Kitchen/SmallGraduation.prefab,CANDIDATE,0,0
+Assets/Prefabs/Kitchen/설거지 이펙트.prefab,CANDIDATE,0,0
+Assets/Prefabs/MiniGame/Correct Image.prefab,CANDIDATE,1,0
+Assets/Prefabs/MiniGame/MiniGame1 Item Slot.prefab,CANDIDATE,3,0
+Assets/Prefabs/MiniGame/Select Frame Arrow Image.prefab,CANDIDATE,1,0
+Assets/Prefabs/MiniGame/Select Frame Item Image.prefab,CANDIDATE,3,0
+Assets/Prefabs/Restaurant/식당_배달접시.prefab,CANDIDATE,0,0
+Assets/Prefabs/Table/GuideButton.prefab,CANDIDATE,1,0
+Assets/Prefabs/Table/OrderButton.prefab,CANDIDATE,3,0
+Assets/Prefabs/Table/ServingButton.prefab,CANDIDATE,2,0
+Assets/Prefabs/Touch Effect/펑 효과_01.prefab,CANDIDATE,0,0
+Assets/Prefabs/Touch Effect/펑 효과_02.prefab,CANDIDATE,0,0
+Assets/Prefabs/Touch Effect/펑 효과_03.prefab,CANDIDATE,0,0
+Assets/Prefabs/Touch Effect/펑 효과_04.prefab,CANDIDATE,0,0
+Assets/Prefabs/Touch Effect/펑 효과_05.prefab,CANDIDATE,0,0
+Assets/Prefabs/UI/DropCoin/Drop Coin Button.prefab,CANDIDATE,1,0
+Assets/Prefabs/UI/UIAttendance/UIAttendance Slot.prefab,CANDIDATE,14,2
+Assets/Prefabs/UI/UIChallenge/UI Challenge Tab Slot.prefab,CANDIDATE,23,8
+Assets/Prefabs/UI/UIGacha/GachaCard Slot.prefab,CANDIDATE,20,5
+Assets/Prefabs/UI/UIGacha/GachaItem Slot.prefab,CANDIDATE,8,0
+Assets/Prefabs/UI/UIMailbox/MailBox Slot.prefab,CANDIDATE,16,6
+Assets/Prefabs/UI/UIManagement/Full Star.prefab,CANDIDATE,1,0
+Assets/Prefabs/UI/UIManagement/Half Star.prefab,CANDIDATE,1,0
+Assets/Prefabs/UI/UIManagement/Set Count Group.prefab,CANDIDATE,4,2
+Assets/Prefabs/UI/UIManagement/UI Management Layout Staff Slot.prefab,CANDIDATE,3,1
+Assets/Prefabs/UI/UIPictorialBook/UI Customer Skin Slot.prefab,CANDIDATE,8,1
+Assets/Prefabs/UI/UIPictorialBook/UI Customer Slot.prefab,CANDIDATE,15,6
+Assets/Prefabs/UI/UIPictorialBook/UI GachaItem Slot.prefab,CANDIDATE,13,0
+Assets/Prefabs/UI/UIPictorialBook/UI Order Food Slot.prefab,CANDIDATE,7,1
+Assets/Prefabs/UI/UIPictorialBook/UIStatusPreview Slot.prefab,CANDIDATE,15,2
+Assets/Prefabs/UI/UIPictorialBook/UIStatusSlot.prefab,CANDIDATE,6,3
+Assets/Prefabs/UI/UIRestaurantAdmin/UIRestaurant FoodType Slot.prefab,CANDIDATE,27,11
+Assets/Prefabs/UI/UIRestaurantAdmin/UIRestaurantAdminTabSlot.prefab,CANDIDATE,4,1
+Assets/Prefabs/UI/UIRestaurantAdmin/UIRestaurantSlot.prefab,CANDIDATE,25,10
+Assets/Prefabs/UI/UIRestaurantAdmin/UIRestaurantStaffSlot.prefab,CANDIDATE,35,12
+Assets/Prefabs/UI/UIStaffSkin/UIStaffSkinSlot.prefab,CANDIDATE,30,10
+Assets/Prefabs/UI/UserReport UI .prefab,CANDIDATE,21,13
+Assets/Prefabs/배경/Star Light 2D.prefab,CANDIDATE,0,0
+Assets/Prefabs/토루루 응원/STAFF11_어리버리 토루루_응원 (1).prefab,CANDIDATE,0,0
+Assets/Prefabs/토루루 응원/STAFF11_어리버리 토루루_응원 (2).prefab,CANDIDATE,0,0
+Assets/Prefabs/토루루 응원/STAFF11_어리버리 토루루_응원 (3).prefab,CANDIDATE,0,0
+Assets/Prefabs/토루루 응원/STAFF11_어리버리 토루루_응원 (4).prefab,CANDIDATE,0,0
+Assets/Prefabs/토루루 응원/STAFF11_어리버리 토루루_응원.prefab,CANDIDATE,0,0
+Assets/Rainy Forest/Prefabs/fog.prefab,CANDIDATE,0,0
+Assets/Rainy Forest/Prefabs/rain system.prefab,CANDIDATE,0,0
+Assets/Rainy Forest/Scenes/Rainy Forest.unity,CANDIDATE,0,0
+Assets/Resources/Manager/TouchManager/TouchCanvas.prefab,CANDIDATE,1,0
+Assets/Resources/Manager/TouchManager/UITouchImage.prefab,CANDIDATE,2,0
+Assets/Resources/ObjectPool/Coin.prefab,CANDIDATE,0,0
+Assets/Resources/ObjectPool/Effect/UIEffect1.prefab,CANDIDATE,2,0
+Assets/Resources/ObjectPool/Effect/UIEffect2.prefab,CANDIDATE,2,0
+Assets/Resources/ObjectPool/Effect/UIEffect3.prefab,CANDIDATE,2,0
+Assets/Resources/ObjectPool/Garbage/Garbage.prefab,CANDIDATE,0,0
+Assets/Resources/ObjectPool/GatecrasherCustomer.prefab,CANDIDATE,0,0
+Assets/Resources/ObjectPool/NormalCustomer.prefab,CANDIDATE,0,0
+Assets/Resources/ObjectPool/SmokeParticle.prefab,CANDIDATE,0,0
+Assets/Resources/ObjectPool/SpecialCustomer.prefab,CANDIDATE,0,0
+Assets/Resources/ObjectPool/Staff/Chef.prefab,CANDIDATE,0,0
+Assets/Resources/ObjectPool/Staff/Cleaner.prefab,CANDIDATE,0,0
+Assets/Resources/ObjectPool/Staff/Guard.prefab,CANDIDATE,0,0
+Assets/Resources/ObjectPool/Staff/Marketer.prefab,CANDIDATE,0,0
+Assets/Resources/ObjectPool/Staff/Staff.prefab,CANDIDATE,0,0
+Assets/Resources/ObjectPool/Staff/Waiter.prefab,CANDIDATE,0,0
+Assets/Resources/ObjectPool/TMP.prefab,CANDIDATE,1,1
+Assets/Resources/ObjectPool/TouchEffect.prefab,CANDIDATE,7,0
+Assets/Resources/ObjectPool/UICoin.prefab,CANDIDATE,1,0
+Assets/Resources/ObjectPool/UIDia.prefab,CANDIDATE,1,0
+Assets/Resources/ObjectPool/UIScore.prefab,CANDIDATE,1,0
+Assets/Resources/SequentialCommandManager/DontTouchCanvas.prefab,CANDIDATE,2,0
+Assets/Resources/UI/FadeCanvas.prefab,CANDIDATE,2,0
+Assets/Resources/UI/GachaCollection/TokenExchangeEntryButton.prefab,CANDIDATE,3,1
+Assets/Resources/UI/GachaCollection/TokenExchangeView.prefab,CANDIDATE,145,34
+Assets/Resources/UI/PopupManager Canvas.prefab,CANDIDATE,1,0
+Assets/Resources/UI/PopupStore/Account/PopupStoreAccountPhaseConfiguration.asset,CANDIDATE,0,0
+Assets/Resources/UI/PopupStore/Account/PopupStorePhasePreviewView.prefab,CANDIDATE,60,13
+Assets/Resources/UI/PopupStore/Account/PopupStorePhaseRewardView.prefab,CANDIDATE,23,4
+Assets/Resources/UI/PopupStore/PopupStoreMaterials.asset,CANDIDATE,0,0
+Assets/Resources/UI/PopupStore/PopupStoreRewardTable_R0.asset,CANDIDATE,0,0
+Assets/Resources/UI/PopupStore/PopupStoreRewardTable_R1.asset,CANDIDATE,0,0
+Assets/Resources/UI/PopupStore/UIPopupStore.prefab,CANDIDATE,188,52
+Assets/Resources/UI/UIPopup.prefab,CANDIDATE,12,4
+Assets/Resources/UI/UITimeDisplay.prefab,CANDIDATE,3,1
+Assets/Scenes/FirstLoadingScene.unity,CANDIDATE,7,3
+Assets/Scenes/GetHashScene.unity,CANDIDATE,8,4
+Assets/Scenes/IntroScene.unity,CANDIDATE,58,5
+Assets/Scenes/LoadingScene.unity,CANDIDATE,7,1
+Assets/Scenes/Stage1.unity,CANDIDATE,2259,498
+Assets/Scripts/Camera/UICamera.cs,CANDIDATE,0,0
+Assets/Scripts/Effect/UIEffectType.cs,CANDIDATE,0,0
+Assets/Scripts/Effect/UIParticleEffect.cs,CANDIDATE,0,0
+Assets/Scripts/FeverSystem/FeverUI/UIFever.cs,CANDIDATE,0,0
+Assets/Scripts/FirstLoadingScene/UIFirstLoadingScene.cs,CANDIDATE,0,0
+Assets/Scripts/Loading/UILoadingBar.cs,CANDIDATE,0,0
+Assets/Scripts/Loading/UILoadingScene.cs,CANDIDATE,0,0
+Assets/Scripts/MiniGame/MiniGame1/UIMiniGame1GridLayout.cs,CANDIDATE,0,0
+Assets/Scripts/MiniGame/UIMiniGameController.cs,CANDIDATE,0,0
+Assets/Scripts/MiniGame/UIMiniGameResultGroup.cs,CANDIDATE,0,0
+Assets/Scripts/Muks/UI/Enums/VisibleState.cs,CANDIDATE,0,0
+Assets/Scripts/Muks/UI/Mobile/MobileUINavigation.cs,CANDIDATE,0,0
+Assets/Scripts/Muks/UI/Mobile/MobileUIView.cs,CANDIDATE,0,0
+Assets/Scripts/Muks/UI/NavigationData.cs,CANDIDATE,0,0
+Assets/Scripts/Muks/UI/Pc/PcUIHeader.cs,CANDIDATE,0,0
+Assets/Scripts/Muks/UI/Pc/PcUINavigation.cs,CANDIDATE,0,0
+Assets/Scripts/Muks/UI/Pc/PcUIView.cs,CANDIDATE,0,0
+Assets/Scripts/Muks/UI/Structure/ViewDicStruct.cs,CANDIDATE,0,0
+Assets/Scripts/Muks/UI/UINavigation.cs,CANDIDATE,0,0
+Assets/Scripts/Muks/UI/UINavigationCoordinator.cs,CANDIDATE,0,0
+Assets/Scripts/Muks/UI/UIView.cs,CANDIDATE,0,0
+Assets/Scripts/Notification/UINotificationImage.cs,CANDIDATE,0,0
+Assets/Scripts/Notification/UINotificationMessage.cs,CANDIDATE,0,0
+Assets/Scripts/Notification/UINotificationParent.cs,CANDIDATE,0,0
+Assets/Scripts/Scenes/IntroScene/UIIntroSkip.cs,CANDIDATE,0,0
+Assets/Scripts/Test/UITest.cs,CANDIDATE,0,0
+Assets/Scripts/Touch/UITouchImage.cs,CANDIDATE,0,0
+Assets/Scripts/Tutorial/UIMiniGameTutorial.cs,CANDIDATE,0,0
+Assets/Scripts/Tutorial/UITutorial.cs,CANDIDATE,0,0
+Assets/Scripts/Tutorial/UITutorialDescriptionNPC.cs,CANDIDATE,0,0
+Assets/Scripts/Tutorial/UITutorialSkip.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Ad/UIAdPopup.cs,CANDIDATE,0,0
+Assets/Scripts/UI/AttendanceUI/UIAttendance.cs,CANDIDATE,0,0
+Assets/Scripts/UI/AttendanceUI/UIAttendanceNotification.cs,CANDIDATE,0,0
+Assets/Scripts/UI/AttendanceUI/UIAttendanceSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ButtonPressEffect.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ButtonPressTargetEffect.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ChallengeUI/UIChallenge.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ChallengeUI/UIChallengeNotification.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ChallengeUI/UIChallengeTab.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ChallengeUI/UIChallengeTabSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ChallengeUI/UIMainChallenge.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ChallengeUI/UIMainChallengeNotification.cs,CANDIDATE,0,0
+Assets/Scripts/UI/CustomerCallFill.cs,CANDIDATE,0,0
+Assets/Scripts/UI/CustomerTutorialUI/UICustomerTutorial.cs,CANDIDATE,0,0
+Assets/Scripts/UI/CustomerTutorialUI/UICustomerTutorialTab.cs,CANDIDATE,0,0
+Assets/Scripts/UI/FillAmountButton.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/IPopupStorePhasePreviewClock.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/IPopupStorePhasePreviewSupply.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreAccountPhaseBootstrap.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreAccountPhaseBridge.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreAccountPhaseConfiguration.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreAccountRecoveryPresentation.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreAdmissionHost.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreBusinessAccessPolicy.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreBusinessAccessSettings.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreBusinessClock.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreBusinessStartTransaction.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreCurrentGradeHud.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreCustomerEntrance.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreCustomerPatience.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreCustomerVisualClip.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreDailyUsage.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreExactOrderMatch.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreExitConfirmation.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreFinalGuideLayout.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreGradeSession.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreMaterialCatalog.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreMaterialItem.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreMaterialList.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreMaterialVisual.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreOrder.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreOrderDisplay.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreOrderMatch.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreOrderProgress.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreOrderVisualLayout.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePacking.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePackingPresentation.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePaddedFillVisual.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePauseController.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePhaseDefinition.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePhasePreview.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePhasePreviewOrderSource.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePhasePreviewPolish.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePhasePreviewView.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePhaseProfile.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePhaseResult.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePhaseRewardPresentation.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePhaseRewardRoll.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStorePhaseSession.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreResultPanel.AccountRecovery.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreResultPanel.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreResultPanel.PhasePreview.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreRewardBox.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreRewardDecision.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreRewardPersistence.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreRewardRecovery.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreRewardRevealPreview.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreRewardSession.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreRewardTable.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreRewardTransaction.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreSalesCounter.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreScore.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreScorePolicySnapshot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreScrollPageIndicator.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreSessionLifetime.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreSound.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreSound.Intro.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreSpeechFrameVisual.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreSpriteVisualBounds.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreStartController.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreStartPanel.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/PopupStoreUnorderedOrderMatch.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/UIFloor3.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Floor3UI/UIPopupStore.cs,CANDIDATE,0,0
+Assets/Scripts/UI/FurnitureUI/UIFurniture.cs,CANDIDATE,0,0
+Assets/Scripts/UI/FurnitureUI/UIFurniturePreview.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/GachaAcquisitionBadge.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/GachaButtonInputSound.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/GachaCapsule.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/GachaCollectionMachineHud.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/GachaCollectionUiElements.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/GachaCollectionUiTheme.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/GachaMachineParent.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/GachaPaymentChoiceView.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/GachaResultCardPopup.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/GachaRoundedPanel.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/StaffGachaResultPresentation.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/TokenExchangeView.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/TokenExchangeViewportFitter.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UIBouncingBall.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UICapsule.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UIGacha.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UIGachaButton.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UIGachaCardSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UIGachaCollection.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UIGachaItemList.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UIGachaItemSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UIGachaPayment.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UIItemGacha.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UISkinGacha.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UISkinGachaCard.cs,CANDIDATE,0,0
+Assets/Scripts/UI/GachaUI/UIStaffGacha.cs,CANDIDATE,0,0
+Assets/Scripts/UI/HoleClickHandler.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Kitchen/UIBurnerTimer.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Kitchen/UIKitchen.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Kitchen/UIKitchenPreview.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MailUI/UIMailAlarm.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MailUI/UIMailbox.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MailUI/UIMailDetailPopup.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MailUI/UIMailSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MainSceneUI/UIAddCutomerController.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MainUI/CurrencyArrival.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MainUI/UIDia.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MainUI/UIDropDownButton.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MainUI/UIDropDownMenuNotification.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MainUI/UIMain.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MainUI/UIMarketerImage.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MainUI/UIMoney.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MainUI/UIScore.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MainUI/UISkinToken.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ManagementUI/StaffPreview/UIManagementStaffPreview.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ManagementUI/UIManagement.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ManagementUI/UIManagementLayout.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ManagementUI/UIManagementLayoutGroup.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ManagementUI/UIManagementLayoutStaffGroup.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ManagementUI/UIManagementLayoutStaffSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ManagementUI/UImanagementManagementGroup.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ManagementUI/UIManagementSatisfactionGroup.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ManagementUI/UIManagementSetCount.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ManagementUI/UIManagementSetEffect.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ManagementUI/UIScoreImage.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MiniGameUI/UIMiniGame.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MiniGameUI/UIMiniGameFeverTime.cs,CANDIDATE,0,0
+Assets/Scripts/UI/MiniGameUI/UIMiniGameJarGroup.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PandaLocalizedLabel.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PandaUiPolish.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PaymentUI/UIPayment.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PaymentUI/UIPaymentAdSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PaymentUI/UIPaymentDia.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PaymentUI/UIPaymentGold.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PaymentUI/UIPaymentSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/Status/UIStatus.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/Status/UIStatusItemPreview.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/Status/UIStatusPreview.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/Status/UIStatusPreviewSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/Status/UIStatusSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/UICustomerBlackImage.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/UICustomerPictorialBook.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/UICustomerSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/UICustomerView.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/UIOrderFoodSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/UIPictorialBook.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/UIPictorialBookCustomerSkin.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/UIPictorialBookCustomerSkinSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/UIPictorialBookGachaItem.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/UIPictorialBookGachaItemSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/UIPictorialBookGachaItemView.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PictorialBookUI/UIPictorialBookNotification.cs,CANDIDATE,0,0
+Assets/Scripts/UI/PopupUI/UIPopup.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RecipeUI/UIFoodType.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RecipeUI/UIRecipePreview.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RecipeUI/UIRecipeSelectSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RecipeUI/UIRecipeTab.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RecipeUI/UIRestaurantAdminFoodTypeSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RestaurantAdminUI/UIEquipButtonGroup.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RestaurantAdminUI/UIFloorButtonGroup.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RestaurantAdminUI/UIFurnitureTab.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RestaurantAdminUI/UIKitchenTab.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RestaurantAdminUI/UIKitchenTabSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RestaurantAdminUI/UIRestaurantAdmin.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RestaurantAdminUI/UIRestaurantAdminSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RestaurantAdminUI/UIRestaurantAdminTab.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RestaurantAdminUI/UIRestaurantAdminTabButton.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RestaurantAdminUI/UIStaffTab.cs,CANDIDATE,0,0
+Assets/Scripts/UI/RestaurantAdminUI/UIStaffTabSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/SatisfactionUI/UISatisfaction.cs,CANDIDATE,0,0
+Assets/Scripts/UI/ScrollingImage.cs,CANDIDATE,0,0
+Assets/Scripts/UI/SettingUI/UISetting.cs,CANDIDATE,0,0
+Assets/Scripts/UI/SettingUI/UISettingButton.cs,CANDIDATE,0,0
+Assets/Scripts/UI/SettingUI/UISettingUserId.cs,CANDIDATE,0,0
+Assets/Scripts/UI/StaffUI/UIRestaurantAdminStaffSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/StaffUI/UIStaff.cs,CANDIDATE,0,0
+Assets/Scripts/UI/StaffUI/UIStaffPreview.cs,CANDIDATE,0,0
+Assets/Scripts/UI/StaffUI/UIStaffSelectSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/StaffUI/UIStaffSkillEffect.cs,CANDIDATE,0,0
+Assets/Scripts/UI/StaffUI/UIStaffSkin.cs,CANDIDATE,0,0
+Assets/Scripts/UI/StaffUI/UIStaffSkinSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/TimeSkipUI/UITimeSkip.cs,CANDIDATE,0,0
+Assets/Scripts/UI/TipUI/UITip.cs,CANDIDATE,0,0
+Assets/Scripts/UI/TipUI/UITipText.cs,CANDIDATE,0,0
+Assets/Scripts/UI/Tutorial/UITutorialCanvas.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIBetaTestSurvey/UIBetaTestSurvey.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIButtonAndImage.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIButtonAndPressEffect.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIButtonAndText.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIButtonAndTwoText.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIButtonImageText.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIFloorEquipButton.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIHorizontalScrollSwipe.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIImageAndImage.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIImageAndText.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIImageFillAmount.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIImageSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIItemStar.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIMainCanvas.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIMainScene.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIMiniGameCanvas.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIOpenURLButton.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UIScroll.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UITabSlot.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UITextAndText.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UITimeDisplay.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UITitleAndDescription.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UITweenFillAmountImage.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UITweenImageAlpha.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UpgradeUI/UIRecipeUpgrade.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UpgradeUI/UIStaffUpgrade.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UpgradeUI/UIUpgradeAreaGroup.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UpgradeUI/UIUpgradeStaffLevelArea.cs,CANDIDATE,0,0
+Assets/Scripts/UI/UserReportUI/UIUserReport.cs,CANDIDATE,0,0
+Assets/Scripts/UI/WorldToSceenPositionButton.cs,CANDIDATE,0,0
+Assets/Scripts/UI/층잠금/UIFloorLock.cs,CANDIDATE,0,0
+Assets/Sprites/UI/Notice/Notice.prefab,CANDIDATE,11,3
+Assets/Sprites/이펙트/설거지_보글/이펙트_설거지_버블.prefab,CANDIDATE,0,0
+Assets/TextMesh Pro/Examples & Extras/Prefabs/Text Popup.prefab,CANDIDATE,2,1
+Assets/TextMesh Pro/Examples & Extras/Prefabs/TextMeshPro - Prefab 1.prefab,CANDIDATE,1,1
+Assets/TextMesh Pro/Examples & Extras/Prefabs/TextMeshPro - Prefab 2.prefab,CANDIDATE,1,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/01-  Single Line TextMesh Pro.unity,CANDIDATE,1,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/02 - Multi-line TextMesh Pro.unity,CANDIDATE,1,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/03 - Line Justification.unity,CANDIDATE,4,4
+Assets/TextMesh Pro/Examples & Extras/Scenes/04 - Word Wrapping.unity,CANDIDATE,1,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/05 - Style Tags.unity,CANDIDATE,5,4
+Assets/TextMesh Pro/Examples & Extras/Scenes/06 - Extra Rich Text Examples.unity,CANDIDATE,3,2
+Assets/TextMesh Pro/Examples & Extras/Scenes/07 - Superscript & Subscript Example.unity,CANDIDATE,1,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/08 - Improved Text Alignment.unity,CANDIDATE,2,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/09 - Margin Tag Example.unity,CANDIDATE,5,3
+Assets/TextMesh Pro/Examples & Extras/Scenes/10 - Bullets & Numbered List Example.unity,CANDIDATE,4,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/11 - The Style Tag.unity,CANDIDATE,3,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/12 - Link Example.unity,CANDIDATE,4,2
+Assets/TextMesh Pro/Examples & Extras/Scenes/12a - Text Interactions.unity,CANDIDATE,3,2
+Assets/TextMesh Pro/Examples & Extras/Scenes/13 - Soft Hyphenation.unity,CANDIDATE,2,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/14 - Multi Font & Sprites.unity,CANDIDATE,1,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/15 - Inline Graphics & Sprites.unity,CANDIDATE,3,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/16 - Linked text overflow mode example.unity,CANDIDATE,7,4
+Assets/TextMesh Pro/Examples & Extras/Scenes/17 - Old Computer Terminal.unity,CANDIDATE,4,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/18 - ScrollRect & Masking & Layout.unity,CANDIDATE,76,24
+Assets/TextMesh Pro/Examples & Extras/Scenes/19 - Masking Texture & Soft Mask.unity,CANDIDATE,3,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/20 - Input Field with Scrollbar.unity,CANDIDATE,20,7
+Assets/TextMesh Pro/Examples & Extras/Scenes/21 - Script Example.unity,CANDIDATE,0,0
+Assets/TextMesh Pro/Examples & Extras/Scenes/22 - Basic Scripting Example.unity,CANDIDATE,2,0
+Assets/TextMesh Pro/Examples & Extras/Scenes/23 - Animating Vertex Attributes.unity,CANDIDATE,2,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/24 - Surface Shader Example.unity,CANDIDATE,2,2
+Assets/TextMesh Pro/Examples & Extras/Scenes/25 - Sunny Days Example.unity,CANDIDATE,3,1
+Assets/TextMesh Pro/Examples & Extras/Scenes/26 - Dropdown Placeholder Example.unity,CANDIDATE,31,7
+Assets/TextMesh Pro/Examples & Extras/Scenes/27 - Double Pass Shader Example.unity,CANDIDATE,2,2
+Assets/TextMesh Pro/Examples & Extras/Scenes/28 - HDRP Shader Example.unity,CANDIDATE,3,3
+Assets/TextMesh Pro/Examples & Extras/Scenes/Benchmark (Floating Text).unity,CANDIDATE,0,0

@@ -1,0 +1,24 @@
+metricId,featureId,environment,unit,samples,value,status,notes
+gauge_before_fix_required,unity.uiux.panda.067,R11 memory RT,count,30,30,FAIL,VerifyGauge pixels-only
+gauge_after_pass,unity.uiux.panda.067,R13 memory RT,count,30,30,PASS,VerifyGauge Rect + PNG
+gauge_after_2000_offset,unity.uiux.panda.067,Actual GameView and RT,px,3,-0.6,PASS,trace1 trace8 final
+gauge_after_2000_gap,unity.uiux.panda.067,Actual GameView and RT,px,3,12,PASS,trace1 trace8 final
+identity_play_cycles,unity.uiux.panda.067,Original offline Play,count,2,2,PASS,Normal Stop; no account reset
+identity_final_can_start,unity.uiux.panda.067,Editor boolean,count,1,1,PASS,Snapshot
+identity_gamer_id_present,unity.uiux.panda.067,Editor boolean,count,1,0,PASS,No raw ID recorded
+identity_sdk,unity.uiux.panda.067,Editor boolean,count,1,0,PASS,SDK/init false
+identity_workspace_equal,unity.uiux.panda.067,Editor snapshot boolean,count,1,1,PASS,Original SessionState JSON equals current
+actual_gameview_screens,unity.uiux.panda.067,Original Stage1 2000x1000,count,1,26,PASS,6 views + 16 core + 4 floor
+actual_gameview_png,unity.uiux.panda.067,Original Stage1 2000x1000,count,1,156,PASS,6 images per screen including 5 trace/final
+actual_gameview_tsv,unity.uiux.panda.067,Original Stage1 2000x1000,count,1,156,PASS,clearance + details pairs for trace1/8/final
+rt_png,unity.uiux.panda.067,Memory RenderTexture,count,1,30,PASS,5 resolutions x 6 states
+rt_layout_rows,unity.uiux.panda.067,Memory RenderTexture,count,1,360,PASS,12 labels x 30
+coverage_planned,unity.uiux.panda.067,ReviewUI plan,count,1,215,PLAN,43 screens x 5 resolutions
+coverage_review,unity.uiux.panda.067,Actual stable GameView,count,1,26,REVIEW,Only 2000x1000
+coverage_not_run,unity.uiux.panda.067,Remaining plan,count,1,189,NOT_RUN,Other states/resolutions
+compare_exit,unity.uiux.panda.067,ReviewUI compare,code,1,2,INCOMPLETE,323 findings / no all-pass
+asset_queue,unity.uiux.panda.067,Static review,count,1,104,HOLD,All exists and GUID matches
+asset_moves,unity.uiux.panda.067,Original project,count,1,0,HOLD,No OBSERVED path-level evidence
+new_guid_count,unity.uiux.panda.067,Source meta,count,1,5,PASS,Duplicates 0
+actual_device_fps,unity.uiux.panda.067,Android device,FPS,0,,NOT_RUN,No device run
+

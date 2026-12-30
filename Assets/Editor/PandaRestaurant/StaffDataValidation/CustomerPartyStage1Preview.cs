@@ -36,6 +36,55 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
     };
     private static readonly int[] EncounterVisitOptions = { 0, 24, 49 };
     private static CustomerPartyOwnedMemory memory;
+    private const string PreviewIdentity = "ORIGINAL-MANUAL-MEMORY";
+    private static CustomerPartyOwnedMemory identityScope;
+    private static BackendManager identityOwner;
+    private static string priorBlankId;
+
+    internal static bool CanReturnPreviewIdentity(bool owned, bool offline, string before, string current)
+    {
+        return owned && offline && string.IsNullOrEmpty(before)
+            && string.Equals(current, PreviewIdentity, StringComparison.Ordinal);
+    }
+
+    private static void InstallPreviewIdentity()
+    {
+        Require(identityScope == null && string.IsNullOrEmpty(UserInfo.GamerId)
+            && memory != null && memory.Owner != null && memory.Owner.IsEditorOfflineOwner
+            && ReferenceEquals(memory.Owner, BackendManager.ExistingInstance)
+            && !BackEnd.Backend.IsInitialized && !BackEnd.Backend.IsLogin, "Preview identity admission failed");
+        priorBlankId = UserInfo.GamerId;
+        identityScope = memory;
+        identityOwner = memory.Owner;
+        UserInfo.SetGamerId(PreviewIdentity);
+    }
+
+    private static bool ReleaseOwnedPreview()
+    {
+        bool offline = !BackEnd.Backend.IsInitialized && !BackEnd.Backend.IsLogin;
+        bool owned = memory != null && ReferenceEquals(identityScope, memory)
+            && !ReferenceEquals(identityOwner, null) && ReferenceEquals(identityOwner, memory.Owner)
+            && ReferenceEquals(identityOwner, BackendManager.ExistingInstance);
+        if (!offline || (identityScope != null && !owned)
+            || (memory != null && !ReferenceEquals(memory.Owner, null) &&
+                !ReferenceEquals(memory.Owner, BackendManager.ExistingInstance)))
+        {
+            Debug.LogError("Preview owner or SDK state changed. Cleanup requires inspection.");
+            return false;
+        }
+        bool mayRestore = CanReturnPreviewIdentity(owned, offline, priorBlankId, UserInfo.GamerId);
+        memory?.Dispose();
+        if (!ReferenceEquals(BackendManager.ExistingInstance, null)
+            || BackEnd.Backend.IsInitialized || BackEnd.Backend.IsLogin) return false;
+        if (mayRestore && CanReturnPreviewIdentity(owned, true, priorBlankId, UserInfo.GamerId))
+            UserInfo.SetGamerId(priorBlankId);
+        if (!string.IsNullOrEmpty(UserInfo.GamerId)) return false;
+        identityScope = null;
+        identityOwner = null;
+        priorBlankId = null;
+        return true;
+    }
+
     internal const string OwnerNonceKey = "Panda.PartyManual.OwnerNonce";
     internal const string ApMemoryOwnerKey = "Panda.AP01.MemoryStateOwner";
     internal const string ApMemoryStateKey = "Panda.AP01.MemoryState";
@@ -264,6 +313,8 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
     {
         reason = null;
         if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) reason = "현재 Play/컴파일을 먼저 종료하세요.";
+        else if (identityScope != null || !string.IsNullOrEmpty(UserInfo.GamerId))
+            reason = "Preview identity not clear. Prior session left untouched.";
         else if (!IsApAdmissionSafe(pendingApOwner, SessionState.GetString("Panda.AP01.OwnedSessionId", ""),
             SessionState.GetString(OwnerNonceKey, ""), SessionState.GetString("Panda.AP01.ExternalFenceOwner", ""),
             SessionState.GetString(ApMemoryOwnerKey, ""), SessionState.GetString(ApMemoryStateKey, ""),
@@ -333,6 +384,7 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
     public static void PrepareMemoryBeforeAwake()
     {
         Require(CustomerPartyManualPlayBootstrap.Active && !BackEnd.Backend.IsInitialized && !BackEnd.Backend.IsLogin, "Offline fence missing");
+        Require(identityScope == null && string.IsNullOrEmpty(UserInfo.GamerId), "Existing identity must not be replaced");
         string bootstrapNonce = SessionState.GetString(OwnerNonceKey, "");
         if (!string.IsNullOrEmpty(bootstrapNonce))
         {
@@ -357,7 +409,7 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
             memory.Initialize(true);
             Require(ReferenceEquals(BackendManager.ExistingInstance, memory.Owner) && memory.LoggedIn
                 && memory.Owner.IsEditorOfflineOwner, "Lifecycle memory owner not installed");
-            UserInfo.SetGamerId("ORIGINAL-MANUAL-MEMORY");
+            InstallPreviewIdentity();
             return;
         }
         foreach (var alarm in roots.SelectMany(r => r.GetComponentsInChildren<UIMailAlarm>(true))) alarm.enabled = false;
@@ -388,7 +440,7 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
             SessionState.GetBool(EncounterPrepKey, false) ? SessionState.GetString(EncounterCustomerKey, "") : null,
             SessionState.GetInt(EncounterVisitsKey, 0), SessionState.GetBool(FairyPrepKey, false));
         Require(ReferenceEquals(BackendManager.ExistingInstance, memory.Owner) && memory.LoggedIn, "Memory owner not installed");
-        UserInfo.SetGamerId("ORIGINAL-MANUAL-MEMORY");
+        InstallPreviewIdentity();
         if (SessionState.GetBool(ModeKey, false)) ((Dictionary<string, int>)Field(typeof(UserInfo), "_giveRecipeLevelDic").GetValue(null)).Remove("FOOD04");
         Debug.Log("PARTY_MANUAL_MEMORY_BEFORE_AWAKE: SDK initialized=" + BackEnd.Backend.IsInitialized);
     }
@@ -677,13 +729,14 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
         bool ownsApAdGuard = !string.IsNullOrEmpty(exitingNonce) && string.Equals(exitingNonce,
             SessionState.GetString("Panda.AP01.OwnedSessionId", ""), StringComparison.Ordinal);
         bool isApSession = !string.IsNullOrEmpty(exitingNonce) || CustomerPartyManualPlayBootstrap.ApExternalFenceArmed;
+        bool identityReleased = false;
         bool apMemoryReleased = false;
         bool apPoolReleased = false;
         bool apCoinReleased = false;
         bool apFenceReleased = false;
         try
         {
-            if (!isApSession) memory?.Dispose();
+            if (!isApSession) identityReleased = ReleaseOwnedPreview();
             else if (ownsApAdGuard && string.Equals(exitingNonce,
                 SessionState.GetString(ApMemoryOwnerKey, ""), StringComparison.Ordinal))
             {
@@ -692,15 +745,15 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
                     && (memoryState == "created" || memoryState == "creating")
                     && ReferenceEquals(BackendManager.ExistingInstance, memory.Owner))
                 {
-                    memory.Dispose();
-                    apMemoryReleased = ReferenceEquals(memory.Owner, null)
+                    identityReleased = ReleaseOwnedPreview();
+                    apMemoryReleased = identityReleased && ReferenceEquals(memory.Owner, null)
                         && ReferenceEquals(BackendManager.ExistingInstance, null)
                         && !BackEnd.Backend.IsInitialized && !BackEnd.Backend.IsLogin;
                 }
                 else if (memory == null && memoryState == "not-created"
                     && ReferenceEquals(BackendManager.ExistingInstance, null)
                     && !BackEnd.Backend.IsInitialized && !BackEnd.Backend.IsLogin)
-                    apMemoryReleased = true;
+                    apMemoryReleased = identityReleased = identityScope == null && string.IsNullOrEmpty(UserInfo.GamerId);
                 if (apMemoryReleased) SessionState.SetString(ApMemoryStateKey, "released");
             }
             if (isApSession && ownsApAdGuard && apMemoryReleased
@@ -746,7 +799,7 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
                     Debug.LogError("AP external fence owner could not be confirmed during cleanup.");
                 }
             }
-            if (!isApSession || apMemoryReleased) memory = null;
+            if (identityReleased && (!isApSession || apMemoryReleased)) memory = null;
             controller = null; tables = null; settings = null; ready = prepared = guideBound = false;
             fairyReviewHabitat = null; fairyReviewArea = null; nextFairyReviewLookup = 0d;
             MainScene.SuppressEditorDebugGrantsForTesting = false;
@@ -763,19 +816,22 @@ public sealed partial class CustomerPartyStage1Preview : EditorWindow
             if (!isApSession || (apMemoryReleased && apPoolReleased && apFenceReleased)) SessionState.EraseString(OwnerNonceKey);
             if (!CustomerPartyManualPlayBootstrap.Lifecycle) SessionState.EraseBool(FairyPrepKey);
             if (reloadLocked) { reloadLocked = false; EditorApplication.UnlockReloadAssemblies(); }
-            status = isApSession && (!apMemoryReleased || !apPoolReleased || !apFenceReleased)
+            bool identityOK = identityReleased && identityScope == null && string.IsNullOrEmpty(UserInfo.GamerId)
+                && ReferenceEquals(BackendManager.ExistingInstance, null) && !BackEnd.Backend.IsInitialized && !BackEnd.Backend.IsLogin;
+            if (!identityOK) Debug.LogError("PARTY_MANUAL_IDENTITY_RESTORE_UNCONFIRMED");
+            status = !identityOK ? "Preview cleanup requires inspection." : isApSession && (!apMemoryReleased || !apPoolReleased || !apFenceReleased)
                 ? "자동 플레이 정리 또는 보호 해제를 확인하지 못해 소유 보호를 유지합니다."
                 : "테스트 종료. 메모리 계정은 폐기되었고 원래 편집 Scene으로 돌아왔습니다.";
-            Debug.Log("PARTY_MANUAL_STOPPED: memory=" + (isApSession && !apMemoryReleased ? "release-unconfirmed" : "released")
+            Debug.Log("PARTY_MANUAL_STOPPED: memory=" + (!identityOK || (isApSession && !apMemoryReleased) ? "release-unconfirmed" : "released")
                 + "; AP coin cleanup=" + (isApSession ? (apCoinReleased ? "confirmed" : "unconfirmed") : "not-applicable")
                 + "; AP pool cleanup=" + (isApSession ? (apPoolReleased ? "confirmed" : "unconfirmed") : "not-applicable")
                 + "; SDK initialized=" + BackEnd.Backend.IsInitialized);
             string managerAfter = ReadManagerWitness();
             if (CustomerPartyManualPlayBootstrap.Performance)
-                PerformanceVerification.Restored(managerAfter == SessionState.GetString(ManagerWitnessKey, "")
+                PerformanceVerification.Restored(identityOK && managerAfter == SessionState.GetString(ManagerWitnessKey, "")
                     && JsonUtility.ToJson(ReadWorkspace()) == SessionState.GetString("Panda.PartyManual.Workspace", ""));
             if (CustomerPartyManualPlayBootstrap.Lifecycle)
-                LifecycleRegressionTests.Restored(managerAfter == SessionState.GetString(ManagerWitnessKey, "")
+                LifecycleRegressionTests.Restored(identityOK && managerAfter == SessionState.GetString(ManagerWitnessKey, "")
                     && JsonUtility.ToJson(ReadWorkspace()) == SessionState.GetString("Panda.PartyManual.Workspace", ""));
             Debug.Log("PARTY_MANUAL_MANAGER_RESTORE: matches=" + (managerAfter == SessionState.GetString(ManagerWitnessKey, ""))
                 + "; before=" + SessionState.GetString(ManagerWitnessKey, "") + "; after=" + managerAfter);

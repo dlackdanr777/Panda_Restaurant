@@ -34,6 +34,10 @@ public static partial class PopupStoreVerificationRunner
     private const string R12Detail = "run-r12-detail";
     private const string R12RecipeRegression = "run-r12-recipe-regression";
     private const string R12FairyRegression = "run-r12-fairy-regression";
+    private const string R132Identity = "run-r132-identity";
+    private const string R132Clearance = "run-r132-clearance";
+    private const string R132Review = "run-r132-review";
+    private const string R132ManualRegression = "run-r132-manual-regression";
     private const string SizeHotpaths = "run-size-hotpaths";
     private const string FullHotpathRegression = "run-popup-hotpaths";
     private static readonly string[] SizeHotpathMethods =
@@ -498,6 +502,8 @@ public static partial class PopupStoreVerificationRunner
             RunApprovedUiOperation("PopupStoreApprovedUiEvidence", "Run", new object[] { request.Substring("ui-evidence-".Length) });
         else if (request == "r12-image-index")
             RunApprovedUiOperation("PandaUiImageReview12", "RunIndex", null);
+        else if (request == "r132-identity-inspect")
+            RunApprovedUiOperation("PandaIdentityGuard132Tests", "InspectState", null);
         else if (request.StartsWith("ui-capture-", StringComparison.Ordinal)) CaptureApprovedUiGameView(request);
         else if (request.StartsWith("ui-gameview-", StringComparison.Ordinal))
         {
@@ -1515,7 +1521,9 @@ public static partial class PopupStoreVerificationRunner
                 && request != "run-reentry" && request != "run-floor3-p0"
                 && request != UiR11 && request != UiR4 && request != UiRefresh && request != UiDeferredRefresh
                 && request != R12Furniture && request != R12Detail && request != R12RecipeRegression
-                && request != R12FairyRegression
+                && request != R12FairyRegression && request != R132Identity
+                && request != R132Clearance && request != R132Review
+                && request != R132ManualRegression
                 && request != SaveWatchSingle && request != SaveWatchResponse && request != ServerStability
                 && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch
                 && request != ErrorHandling && request != SingleWrites && request != MailHistoryRace && request != SessionExpiry && request != AdSessionExpiry && request != InquirySession && request != GoogleDisplay && request != SizeHotpaths && request != FullHotpathRegression)
@@ -1580,6 +1588,10 @@ public static partial class PopupStoreVerificationRunner
             : request == R12Detail ? "result-r12-detail.json"
             : request == R12RecipeRegression ? "result-r12-recipe-regression.json"
             : request == R12FairyRegression ? "result-r12-fairy-regression.json"
+            : request == R132Identity ? "result-r132-identity.json"
+            : request == R132Clearance ? "result-r132-clearance.json"
+            : request == R132Review ? "result-r132-review.json"
+            : request == R132ManualRegression ? "result-r132-manual-regression.json"
             : request == FullHotpathRegression ? "result-popup-hotpaths.json"
             : request == SaveWatchSingle ? "result-save-watch-single.json"
             : request == SaveWatchResponse ? "result-save-watch-response.json"
@@ -1632,6 +1644,10 @@ public static partial class PopupStoreVerificationRunner
             : request == R12Detail ? new[] { "PandaUiDetail12Tests" }
             : request == R12RecipeRegression ? new[] { "KimchiRecipeGuidanceTests" }
             : request == R12FairyRegression ? new[] { "EnhancementFairyStage1Tests", "EnhancementFairyTests" }
+            : request == R132Identity ? new[] { "PandaIdentityGuard132Tests" }
+            : request == R132Clearance ? new[] { "PandaUiClearance13Tests" }
+            : request == R132Review ? new[] { "PandaUiReview13Tests" }
+            : request == R132ManualRegression ? new[] { "CustomerPartyManualPlayTests", "PopupStoreSessionLifetimeTests" }
             : request == FullHotpathRegression ? new[] { "PopupStoreMaterialTests", "PopupStoreSalesCounterTests",
                 "PopupStoreExactOrderMatchTests", "PopupStoreOrderMatchTests", "PopupStoreUnorderedPackingTests", "PopupStorePackingTests" }
             : request == SizeHotpaths ? new[] { "ThirdFloorApprovedArtTests", "PopupStoreMaterialTests", "PopupStoreSalesCounterTests",

@@ -25,6 +25,6 @@ public class UISettingUserId : MonoBehaviour
         }
 
         GUIUtility.systemCopyBuffer = copyStr;
-        PopupManager.Instance.ShowDisplayText("UserID 복사가 완료됬습니다.");
+        PopupManager.Instance.ShowDisplayText("UserID \uBCF5\uC0AC\uB97C \uC644\uB8CC\uD588\uC2B5\uB2C8\uB2E4.");
     }
 }
