@@ -1,0 +1,27 @@
+Start HEAD: ea5fa5c2a6e8aaa5c068083b08d39118ecd535cf
+End HEAD: ea5fa5c2a6e8aaa5c068083b08d39118ecd535cf (uncommitted)
+Product paths (9):
+Assets/Scripts/Server/BackendManager.cs
+Assets/Scripts/Server/GoogleLoginManager.cs
+Assets/Scripts/UI/PandaUiPolish.cs
+Assets/Scripts/UI/SettingUI/UISetting.cs
+Assets/Scripts/UI/SettingUI/UISettingUserId.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaSettingsIdentity15Tests.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaSettingsIdentity15Tests.cs.meta
+Assets/Scripts/Server/BackendSettingsIdentity15.cs
+Assets/Scripts/Server/BackendSettingsIdentity15.cs.meta
+Scene/Prefab/font/material: unchanged
+PopupStoreVerificationRunner: unchanged
+Asset move/delete/quarantine: none
+Stage/commit/push: none
+Git status snapshot:
+ M Assets/Scripts/Server/BackendManager.cs
+ M Assets/Scripts/Server/GoogleLoginManager.cs
+ M Assets/Scripts/UI/PandaUiPolish.cs
+ M Assets/Scripts/UI/SettingUI/UISetting.cs
+ M Assets/Scripts/UI/SettingUI/UISettingUserId.cs
+?? Assets/Editor/PandaRestaurant/StaffDataValidation/PandaSettingsIdentity15Tests.cs
+?? Assets/Editor/PandaRestaurant/StaffDataValidation/PandaSettingsIdentity15Tests.cs.meta
+?? Assets/Scripts/Server/BackendSettingsIdentity15.cs
+?? Assets/Scripts/Server/BackendSettingsIdentity15.cs.meta
+?? Review/0fc6138c-5f47-465b-ad14-dee7926d8a00/

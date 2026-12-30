@@ -1,0 +1,19 @@
+﻿metricId,unit,value,status,notes
+r15_fixture_handoff,count,15,PASS,9 identity + 6 copy fixtures
+r15_fixture_race,count,4,PASS,token once/old/missing + completion policy
+google_cache,count,4,PASS,existing Google display suite
+session_expiry,count,7,PASS,existing session suite
+r14_value_stats,count,6,PASS,focused after PandaUiPolish margin
+r14_challenge,count,12,PASS,TYPE01/count display fixture
+ui_refresh,count,21,PASS,focused UI refresh
+r15_actual_screens,count,0,NOT_RUN,Settings/Login/SessionExpired 15 rows
+r15_r14_gameview,count,22,PASS,6 views + 16 core at 2000x1000
+required_value_rows,count,16,PASS,trace1/7/8/final score+effect
+required_bad,count,0,PASS,all DRAW_CANDIDATE
+challenge_flat_rows,count,0,PASS,two 150x18 target tracks; no fully blank row
+track_pixel_change,count,0,PASS,R15 crop identical to R14 at 2000x1000; no track fix
+r15_source_paths,count,9,PASS,8 handoff + PandaUiPolish visual
+r15_new_guid,count,2,PASS,duplicates 0
+unity_player_errors,count,0,PASS,normal build
+unity_editor_errors,count,0,PASS,normal build
+qa_player_errors,count,15,BLOCKED,unrelated existing AP/Tween errors

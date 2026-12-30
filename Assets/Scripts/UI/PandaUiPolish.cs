@@ -61,7 +61,12 @@ public static class PandaUiPolish
     {
         if (!group || !group.Text) return;
         if (signs) signs.HideComparisonLeaves(group.Text.transform);
-        group.Text.alignment = TextAlignmentOptions.Center;
+        var label = group.Text;
+        label.alignment = TextAlignmentOptions.Center;
+        var margin = label.margin;
+        float scale = label.canvas ? Mathf.Max(.0001f, label.canvas.scaleFactor) : 1f;
+        margin.x = Mathf.Max(margin.x, 6f / scale);
+        label.margin = margin;
         var rect = group.transform as RectTransform;
         if (!rect || rect.parent == null || rect.parent.GetComponent<LayoutGroup>()) return;
         if (!Mathf.Approximately(rect.anchorMin.x, rect.anchorMax.x)) return;

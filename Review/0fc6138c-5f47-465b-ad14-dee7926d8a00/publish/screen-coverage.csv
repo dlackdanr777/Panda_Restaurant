@@ -1,0 +1,16 @@
+﻿screen,resolution,state,language,status,expected,actual
+Settings,1280x720,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+Settings,2000x1000,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+Settings,2160x1620,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+Settings,1920x1080,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+Settings,2400x1080,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+Login,1280x720,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+Login,2000x1000,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+Login,2160x1620,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+Login,1920x1080,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+Login,2400x1080,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+SessionExpired,1280x720,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+SessionExpired,2000x1000,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+SessionExpired,2160x1620,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+SessionExpired,1920x1080,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only
+SessionExpired,2400x1080,stable,ko,NOT_RUN,offline GameView entry bridge unavailable without user input/network exposure,No capture; existing Google/session tests only

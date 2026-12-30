@@ -1,0 +1,15 @@
+﻿evidenceId,timeUtc,kind,observation,status
+R15-HANDOFF,2026-12-30T04:27:48.637Z,handoff,Panda_R151 ZIP CRC/PACKAGE_OK; 8 paths; 2 base divergences; forward check failed,REVIEW_REQUIRED
+R15-A-COMPILE,2026-12-30T04:34:22.755Z,compile,Session token helper/product and Editor fixtures loaded,PASS
+R15-B-COMPILE,2026-12-30T04:35:21.951Z,compile,Settings display/copy product assembly loaded,PASS
+R15-C-COMPILE,2026-12-30T04:37:49.694Z,compile,Google privacy logs loaded,PASS
+R15-FIXTURE-18,2026-12-30T04:38:32.022Z,test,15 handoff + 3 token fixtures; 18/18 PASS,PASS
+R15-VALUE-FAIL,2026-12-30T04:45:39.256Z,play,6-screen album PARTIAL; required values OUTSIDE from lossyScale margin,FAIL
+R15-VALUE-PASS,2026-12-30T04:52:34.445Z,compile,Canvas.scaleFactor margin correction loaded,PASS
+R15-VALUE-GAMEVIEW,2026-12-30T04:52:53.2420794Z,play,COMPLETE 2000x1000 restored=True unavailable=0,PASS
+R15-CORE-GAMEVIEW,2026-12-30T04:55:02.8264739Z,play,COMPLETE 2000x1000 restored=True unavailable=0,PASS
+R15-FIXTURE-19,,test,15 handoff + 4 token/canApply/session fixtures; 19/19 PASS,PASS
+R15-BUILD,,build,Normal Android/Editor C# 0 errors; QA Player 15 unrelated errors,PARTIAL
+R15-REWARD,,analysis,ConfirmNewLink/restart/logout/AddDia risk remains open; no persistence evidence,INCOMPLETE
+R15-SCREENS,,screen,Settings/Login/SessionExpired 15 rows NOT_RUN,NOT_RUN
+R15-DEVICE,,device,Android device/profiler not run,NOT_RUN

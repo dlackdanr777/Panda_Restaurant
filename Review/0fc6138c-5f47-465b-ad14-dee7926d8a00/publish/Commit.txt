@@ -1,0 +1,7 @@
+[Fix] 판다 설정 ID 세션 경계와 안전 복사 복구
+
+- FetchGamerIdAsync의 오래된 응답·중복 완료를 request/account/generation 기준으로 단일 소비하도록 고쳤다
+- Settings는 실제 GamerId만 표시·복사하고 없거나 QA인 경우 비활성 또는 QA 표시로 제한했다
+- R14 Furniture/Kitchen icon-value 여백을 Canvas scale 기준으로 보정하고 실제 22개 GameView 화면을 재검증했다
+- R15 fixture 19건, 기존 Google/Session 11건, R14 집중 회귀 39건과 Android/Editor C# 0 오류를 확인했다
+- Settings/Login/SessionExpired 실제 15행, 20회 재진입, 기기와 100다이아 영속 지급은 미실행 또는 위험 미해결이다

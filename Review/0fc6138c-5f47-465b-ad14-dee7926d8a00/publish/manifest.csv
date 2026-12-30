@@ -1,0 +1,27 @@
+﻿evidenceId,path,kind,bytes,sha256,width,height,status,notes
+R15-0ae5bf5ad529,after/P_UIChallenge_Daily_trace8.png,png,848237,2f8ecdcdac43b4f1ee510c1ddb8c7ef0e63f7f39c2f71c77e147cf02f06884a4,2000,1000,PUBLISH,no personal ID or account data
+R15-e0f98a67edcf,after/P_UIChallenge_Weekly_trace8.png,png,849834,5c2ad6496def48c42937f547b312de23712135b058b42bf411e2a445e8374cf2,2000,1000,PUBLISH,no personal ID or account data
+R15-43efb5afadcb,after/P_UIFurniture_trace8.png,png,756293,a360e1221b7aa63d6f49187c13933c07184bc8a6e86bfe266da87c878c5539d8,2000,1000,PUBLISH,no personal ID or account data
+R15-d73e147b6d69,after/P_UIKitchen_trace8.png,png,762494,5cf2ddc5dd7457a2b93d9c55025ca605bc593b63865e609d3fe344b1f4f71612,2000,1000,PUBLISH,no personal ID or account data
+R15-2d67c0f48c09,before/P_UIChallenge_Daily_trace8.png,png,843048,ca50ec809032db7704da12708975c65e16c7d87f8800d4b0fd7c32505f3215ff,2000,1000,PUBLISH,no personal ID or account data
+R15-fb263c4a3d2e,before/P_UIChallenge_Weekly_trace8.png,png,845934,98b7e3e79d9da025837376ec73c7e2380d27c4f21f4b59cda269debf1336313b,2000,1000,PUBLISH,no personal ID or account data
+R15-58ef2c596394,before/P_UIFurniture_trace8.png,png,773837,93fdd172d4ffb8670d81de485fd77bf088dabfca6f1f2724b2549bb14cea4d14,2000,1000,PUBLISH,no personal ID or account data
+R15-08241b42edf5,before/P_UIKitchen_trace8.png,png,780220,cffd3cbccd6247757d93120b307e96ef0062c0668666ca865540ac5dc625bd9f,2000,1000,PUBLISH,no personal ID or account data
+R15-652d5876e7e7,changes.txt,txt,1363,e794388a57974cf56b6da19916c9727f61239c21ad4eeb3cf1fcc8d75676b551,,,PUBLISH,no personal ID or account data
+R15-373f919cc4bd,Commit.txt,txt,714,8ef28d1e3d3505fff8b9c3b1b26955f91782661e0b5c176ca114f9e489b6e60e,,,PUBLISH,no personal ID or account data
+R15-e482f45b5482,details/P_UIChallenge_Daily_trace8-after-4x.png,png,3986,2a161f94b4137a8d6e956b673b52cd57a8f056b59c12167a1fe5077a629ea42b,600,72,PUBLISH,no personal ID or account data
+R15-f004485ce506,details/P_UIChallenge_Weekly_trace8-after-4x.png,png,4219,76f268530cbc74c9f82bea028344162633cc15967f3f25d200f27a6329a8a0a9,600,72,PUBLISH,no personal ID or account data
+R15-be5244b0374a,details/P_UIFurniture-effect-after-4x.png,png,9566,134fd0df37a564e18d5b9476562673c7d0b449dd2b0dd9315e00a2423b673b5b,1092,180,PUBLISH,no personal ID or account data
+R15-50309047d802,details/P_UIFurniture-effect-before-4x.png,png,9672,44b985f9e8cd7eed110a17c4ff17e3696f0f747b4962556c711d98da55532175,1092,180,PUBLISH,no personal ID or account data
+R15-50fc4933359a,details/P_UIFurniture-score-after-4x.png,png,5973,fcb43fed13777de489045597c0a398f49c1eb63dbc3b5bf915c1eb837f83f5d1,1092,160,PUBLISH,no personal ID or account data
+R15-f3dc2a9a5b7b,details/P_UIFurniture-score-before-4x.png,png,6134,960d4f35770d5590d291016edd12ac1f118c578403d83e5f7db60d386d3f3f99,1092,160,PUBLISH,no personal ID or account data
+R15-95efeb8eb291,details/P_UIKitchen-effect-after-4x.png,png,9667,8195153b26e79bb7da9debea1da36331c4e4385751a89ce9b8c7092937346c14,1092,180,PUBLISH,no personal ID or account data
+R15-24b881c5aa62,details/P_UIKitchen-effect-before-4x.png,png,9799,825acc5c918e4bbd4c65bc4a9e9318b9ba63900c5da162ea99cc3b1baa2af091,1092,180,PUBLISH,no personal ID or account data
+R15-33e05018127c,details/P_UIKitchen-score-after-4x.png,png,5826,3d7c6e3c48aee5bc4f10e3842284de260e764457a43ffad849594aef310b7614,1092,160,PUBLISH,no personal ID or account data
+R15-6ee38b2dd154,details/P_UIKitchen-score-before-4x.png,png,5839,c53652e9d3946dc576f6cc938ca3f18e78f1f83018e998c4bbe5db473b3885ac,1092,160,PUBLISH,no personal ID or account data
+R15-58d204a5a05d,metrics.csv,csv,1133,66ecc3729e5271ec05eaac88774b61eb0eeadc4253c04bb5c61ac4b2af0df865,,,PUBLISH,no personal ID or account data
+R15-db95d4207ee2,Outstanding.csv,csv,653,0229568b3601c08731f6adedc123a4a5ca09015f3d3991e20644aa8744bf8107,,,PUBLISH,no personal ID or account data
+R15-932857cb9ed1,Review.md,md,5104,f7c5bfb4a5be52bc230485adc9f8d2c3a922efede25bb35e51e589e75e81afe1,,,PUBLISH,no personal ID or account data
+R15-1a1a03534823,screen-coverage.csv,csv,2517,c3c9962005da9d1cd9a1e4b31338b0e855cf27d3bd4b1d7bc6d549f3a71f6efa,,,PUBLISH,no personal ID or account data
+R15-c3152f022360,tests.csv,csv,6915,5b837a8abfdebc170e88ef922d615ed2fae0e0b549e845f8b385bce422ec1e4c,,,PUBLISH,no personal ID or account data
+R15-981969726f10,timeline.csv,csv,1427,5f2d509fa6619c1a6ad2008b7facd8172f873051c2b9ecf0252fa128fa5445b0,,,PUBLISH,no personal ID or account data
