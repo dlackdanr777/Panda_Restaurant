@@ -109,10 +109,10 @@ public class UICustomerView : MonoBehaviour
             _normalSkinFrameImage.gameObject.SetActive(true);
             _effectLeftArrowButton.gameObject.SetActive(false);
             _effectRightArrowButton.gameObject.SetActive(false);
-            _npcNameText.text = string.Empty;
-            _tendencyTypeText.text = string.Empty;
-            _descriptionText.text = string.Empty;
-            _effectDescription.text = string.Empty;
+            PandaEnglish.Clear(_npcNameText);
+            PandaEnglish.Clear(_tendencyTypeText);
+            PandaEnglish.Clear(_descriptionText);
+            PandaEnglish.Clear(_effectDescription);
             SetScaleImage(1);
             _data = null;
             return;
@@ -150,12 +150,12 @@ public class UICustomerView : MonoBehaviour
             _blackImage.gameObject.SetActive(true);
             _blackImage.SetData(data);
             HideOrderFoodSlots();
-            _npcNameText.text = "???";
-            _tendencyTypeText.text = "???";
-            _descriptionText.text = "???";
+            PandaEnglish.Bind(_npcNameText, "customer.unknown", "customer.unknown", "???");
+            PandaEnglish.Bind(_tendencyTypeText, "customer.unknown", "customer.unknown", "???");
+            PandaEnglish.Bind(_descriptionText, "customer.unknown", "customer.unknown", "???");
 
             imageColor = Utility.GetColor(ColorType.NoGive);
-            _effectDescription.text = "???";
+            PandaEnglish.Bind(_effectDescription, "customer.unknown", "customer.unknown", "???");
 
         }
         else
@@ -169,9 +169,9 @@ public class UICustomerView : MonoBehaviour
 
                 imageColor = Utility.GetColor(ColorType.NoGive);
                 SetOrderFood(data);
-                _npcNameText.text = "???";
-                _tendencyTypeText.text = "???";
-                _descriptionText.text = description;
+                PandaEnglish.Bind(_npcNameText, "customer.unknown", "customer.unknown", "???");
+                PandaEnglish.Bind(_tendencyTypeText, "customer.unknown", "customer.unknown", "???");
+                PandaEnglish.BindData(_descriptionText, skinData == null ? "customer" : "customerskin", skinData == null ? data.Id : skinData.Id, "description", description);
             }
 
             else
@@ -181,20 +181,20 @@ public class UICustomerView : MonoBehaviour
                 SetOrderFood(data);
 
                 imageColor = Utility.GetColor(ColorType.Give);
-                _npcNameText.text = nameText;
-                _descriptionText.text = description;
+                PandaEnglish.BindData(_npcNameText, skinData == null ? "customer" : "customerskin", skinData == null ? data.Id : skinData.Id, "name", nameText);
+                PandaEnglish.BindData(_descriptionText, skinData == null ? "customer" : "customerskin", skinData == null ? data.Id : skinData.Id, "description", description);
 
                 if (data is NormalCustomerData)
                 {
                     NormalCustomerData normalData = (NormalCustomerData)data;
-                    _tendencyTypeText.text = Utility.GetTendencyTypeToStr(normalData.TendencyType);
+                    PandaEnglish.BindResolver(_tendencyTypeText, "customer.tendency:" + data.Id, () => Utility.GetTendencyTypeToStr(normalData.TendencyType));
                 }
                 else
                 {
-                    _tendencyTypeText.text = string.Empty;
+                    PandaEnglish.Clear(_tendencyTypeText);
                 }
 
-                _effectDescription.text = Utility.GetCustomerEffectDescription(data);
+                PandaEnglish.BindResolver(_effectDescription, "customer.effect:" + data.Id, () => Utility.GetCustomerEffectDescription(data));
 
             }
         }
@@ -246,7 +246,7 @@ public class UICustomerView : MonoBehaviour
         if (_data == null)
         {
             DebugLog.LogError("스킨 뷰를 열 수 없습니다. 고객 데이터가 없습니다.");
-            PopupManager.Instance.ShowPopup("오류 발생", "스킨 뷰를 열 수 없습니다. 고객 데이터가 없습니다.");
+            PopupManager.Instance.ShowPopup(() => PandaEnglish.Text("customer.error.title", "\uc624\ub958 \ubc1c\uc0dd"), () => PandaEnglish.Text("customer.error.noData", "\uc2a4\ud0a8 \ubdf0\ub97c \uc5f4 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4. \uace0\uac1d \ub370\uc774\ud130\uac00 \uc5c6\uc2b5\ub2c8\ub2e4."));
             return;
         }
 
@@ -285,12 +285,12 @@ public class UICustomerView : MonoBehaviour
         Dictionary<int, string> visitCountFoodDic = normalData.GetVisitCountFoodDic();
         foreach (var food in visitCountFoodDic)
         {
-            SetOrderFoodSlot(food.Value, food.Key <= visitCount, "방문 " + Utility.SetStringColor(food.Key.ToString(), ColorType.Negative) + "회");
+            SetOrderFoodSlot(food.Value, food.Key <= visitCount, string.Empty, food.Key);
         }
     }
 
 
-    private void SetOrderFoodSlot(string foodId, bool isUnlock, string lockText)
+    private void SetOrderFoodSlot(string foodId, bool isUnlock, string lockText, int requiredVisits = 0)
     {
         if (string.IsNullOrWhiteSpace(foodId))
         {
@@ -322,7 +322,7 @@ public class UICustomerView : MonoBehaviour
             }
             else
             {
-                slot.EnableLockGroup(lockText);
+                slot.EnableLockGroup(lockText, requiredVisits);
             }
 
             return;
@@ -430,14 +430,14 @@ public class UICustomerView : MonoBehaviour
                 _orderFoodParent2.gameObject.SetActive(false);
                 _orderFoodParent3.gameObject.SetActive(false);
                 _effectDescription.gameObject.SetActive(false);
-                _effectTitle.text = "주문 요리1";
+                PandaEnglish.Bind(_effectTitle, "customer.orderDish.1", "customer.orderDish.1", "\uc8fc\ubb38 \uc694\ub9ac1");
                 break;
             case CustomerEffectType.OrderFood2:
                 _orderFoodParent2.gameObject.SetActive(true);
                 _orderFoodParent1.gameObject.SetActive(false);
                 _orderFoodParent3.gameObject.SetActive(false);
                 _effectDescription.gameObject.SetActive(false);
-                _effectTitle.text = "주문 요리2";
+                PandaEnglish.Bind(_effectTitle, "customer.orderDish.2", "customer.orderDish.2", "\uc8fc\ubb38 \uc694\ub9ac2");
                 break;
 
             case CustomerEffectType.OrderFood3:
@@ -445,7 +445,7 @@ public class UICustomerView : MonoBehaviour
                 _orderFoodParent1.gameObject.SetActive(false);
                 _orderFoodParent2.gameObject.SetActive(false);
                 _effectDescription.gameObject.SetActive(false);
-                _effectTitle.text = "주문 요리3";
+                PandaEnglish.Bind(_effectTitle, "customer.orderDish.3", "customer.orderDish.3", "\uc8fc\ubb38 \uc694\ub9ac3");
                 break;
 
             case CustomerEffectType.Effect:
@@ -453,8 +453,8 @@ public class UICustomerView : MonoBehaviour
                 _orderFoodParent1.gameObject.SetActive(false);
                 _orderFoodParent2.gameObject.SetActive(false);
                 _orderFoodParent3.gameObject.SetActive(false);
-                _effectTitle.text = "특수 효과";
-                _effectDescription.text = Utility.GetCustomerEffectDescription(_data);
+                PandaEnglish.Bind(_effectTitle, "customer.specialEffect", "customer.specialEffect", "\ud2b9\uc218 \ud6a8\uacfc");
+                PandaEnglish.BindResolver(_effectDescription, "customer.effect:" + _data.Id, () => Utility.GetCustomerEffectDescription(_data));
                 break;
         }
     }

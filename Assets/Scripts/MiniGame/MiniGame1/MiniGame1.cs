@@ -479,7 +479,7 @@ public class MiniGame1 : MiniGameSystem
         _startTimer.ShowClearImage();
         yield return YieldCache.WaitForSeconds(2f);
         _startTimer.ResetTimer();
-        _resultGroup.SetResult(foodData.ThumbnailSprite, foodData.Name);
+        _resultGroup.SetResult(foodData.ThumbnailSprite, foodData.Name, foodData.Id);
         yield return YieldCache.WaitForSeconds(1f);
         _screenButton.gameObject.SetActive(true);
         _screenButton.onClick.RemoveAllListeners();

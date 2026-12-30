@@ -52,20 +52,21 @@ public class UIRestaurantAdminStaffSlot : UIRestaurantAdminSlot
         _boundSkin = skin; _boundSprite = sprite; _boundName = name; _boundRank = data.Rank;
         SetFrame(data.Rank);
         EquipGroupSetActive(equipped);
-        if (equipped) SetEquipText(Utility.StaffTypeStringConverter(role));
+        if (equipped) SetEquippedRolePresentation(role);
         if (!owned) SetGacha(sprite);
         else
         {
             SetOwnedVisual();
             if (floor <= ERestaurantFloorType.Floor3) SetUse(sprite, name, "배치중", floor);
             else SetOperate(sprite, name, "배치하기");
+            BindName("staff", data.Id, data.Name);
         }
         return true;
     }
 
     public void SetEquipText(string typeText)
     {
-        if (_equipGroup.Text1.text != typeText) _equipGroup.SetText1(typeText);
+        PandaEnglish.Clear(_equipGroup.Text1, typeText);
     }
 
     public void EquipGroupSetActive(bool value)
@@ -175,5 +176,10 @@ public class UIRestaurantAdminStaffSlot : UIRestaurantAdminSlot
     private static void SetActive(GameObject target, bool active)
     {
         if (target.activeSelf != active) target.SetActive(active);
+    }
+    public void SetEquippedRolePresentation(EquipStaffType role)
+    {
+        Utility.BindStaffRole(_equipGroup.Text1, role);
     }
+
 }

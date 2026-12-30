@@ -120,24 +120,24 @@ public sealed class PopupStorePhasePreview : MonoBehaviour, IPopupStorePhasePrev
         ? Session.CurrentPhase.TimeLimitSeconds : Session?.RemainingSeconds ?? 0d;
     public PopupStoreGradeTier SecuredGrade => Session == null || Session.State == PopupStorePhaseState.Abandoned
         || Session.State == PopupStorePhaseState.Faulted ? PopupStoreGradeTier.None : Session.HighestClearedGrade;
-    public string HudText => Session == null ? "단계 프리뷰 준비"
-        : GoalText + " | 확보 "
-            + (SecuredGrade == PopupStoreGradeTier.None ? "없음" : SecuredGrade + "상자");
-    public string GoalText => Session == null ? "단계 프리뷰 준비"
-        : "도전 " + Session.CurrentPhase.Grade + " · 목표 "
-            + (Session.Profile.GoalMetric == PopupStorePhaseGoalMetric.CumulativeScore
-                ? Session.CurrentPhase.TargetScore + "점"
-                : Session.PhaseSuccessfulOrders + "/" + Session.CurrentPhase.TargetSuccessfulOrders + "건");
+    public string HudText => Session == null ? PandaEnglish.Text("popupstore.phase.previewReady", "단계 프리뷰 준비")
+        : SecuredGrade == PopupStoreGradeTier.None
+            ? PandaEnglish.Format("popupstore.goal.hudNone", "{0} | 확보 없음", GoalText)
+            : PandaEnglish.Format("popupstore.goal.hud", "{0} | 확보 {1}상자", GoalText, SecuredGrade);
+    public string GoalText => Session == null ? PandaEnglish.Text("popupstore.phase.previewReady", "단계 프리뷰 준비")
+        : Session.Profile.GoalMetric == PopupStorePhaseGoalMetric.CumulativeScore
+            ? PandaEnglish.Format("popupstore.goal.score", "도전 {0} · 목표 {1}점", Session.CurrentPhase.Grade, Session.CurrentPhase.TargetScore)
+            : PandaEnglish.Format("popupstore.goal.orders", "도전 {0} · 목표 {1}/{2}건", Session.CurrentPhase.Grade, Session.PhaseSuccessfulOrders, Session.CurrentPhase.TargetSuccessfulOrders);
     public float GoalProgress => Session == null ? 0f
         : Session.Profile.GoalMetric == PopupStorePhaseGoalMetric.CumulativeScore
             ? (float)Session.TotalScore / Session.CurrentPhase.TargetScore
             : (float)Session.PhaseSuccessfulOrders / Session.CurrentPhase.TargetSuccessfulOrders;
-    public string TransitionText => LastError != null ? "진행 확인 필요"
-        : IsAccountMode && (Session == null || Session.State == PopupStorePhaseState.Ready) ? "6단계 도전"
-        : IsAccountMode && Session.IsTerminal ? "게임 종료"
+    public string TransitionText => LastError != null ? PandaEnglish.Text("popupstore.phase.check", "진행 확인 필요")
+        : IsAccountMode && (Session == null || Session.State == PopupStorePhaseState.Ready) ? PandaEnglish.Text("popupstore.phase.ready", "6단계 도전")
+        : IsAccountMode && Session.IsTerminal ? PandaEnglish.Text("popupstore.result.gameOver", "게임 종료")
         : Session == null || Session.State == PopupStorePhaseState.Ready ? "6단계 검수 · 미지급"
-        : Session.State == PopupStorePhaseState.Clearing ? "전달·퇴장 정리 중"
-        : Session.State == PopupStorePhaseState.ClearNotice ? Session.CurrentPhase.Grade + " 통과!"
+        : Session.State == PopupStorePhaseState.Clearing ? PandaEnglish.Text("popupstore.phase.clearing", "전달·퇴장 정리 중")
+        : Session.State == PopupStorePhaseState.ClearNotice ? PandaEnglish.Format("popupstore.phase.passed", "{0} 통과!", Session.CurrentPhase.Grade)
         : Session.State == PopupStorePhaseState.Countdown ? CountdownText
         : Session.IsTerminal ? "프리뷰 종료 · 실제 미지급" : "6단계 검수 · 미지급";
 
@@ -667,8 +667,8 @@ public sealed class PopupStorePhasePreview : MonoBehaviour, IPopupStorePhasePrev
         bool requestPending = false, bool confirmedTicketExhaustion = false)
     {
         if (_view == null) return false;
-        _view.RenderTutorial(show, canStart, "이용권 "
-            + (remaining < 0 ? "—" : remaining.ToString()) + "/" + (limit < 0 ? "—" : limit.ToString()));
+        _view.RenderTutorial(show, canStart, string.Empty);
+        _view.RenderTicketCount(remaining, limit);
         if (IsAccountMode) _view.RenderAccountAdmission(requestPending, canStart && AccountAuthorityReady, status,
             confirmedTicketExhaustion && remaining == 0 && limit > 0 && AccountAuthorityReady);
         if (_originalClose != null && _originalClose.gameObject.activeSelf != (!show && _closeWasActive))

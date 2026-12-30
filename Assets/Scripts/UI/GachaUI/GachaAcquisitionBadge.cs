@@ -33,7 +33,7 @@ public sealed class GachaAcquisitionBadge : MonoBehaviour
             labelObject.transform.SetParent(root.transform, false);
             var label = labelObject.GetComponent<TextMeshProUGUI>();
             label.font = font;
-            label.text = "신규!";
+            PandaEnglish.Bind(label, "gacha.badge", "gacha.badge.new", "신규!");
             label.fontSize = 30;
             label.fontStyle = FontStyles.Bold;
             label.alignment = TextAlignmentOptions.Center;

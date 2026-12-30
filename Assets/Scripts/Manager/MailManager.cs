@@ -113,6 +113,9 @@ public class MailManager : MonoBehaviour
     }
 
     public string GetReceiveStatusText(MailData mail)
+        => PandaMailPresentation.Status(GetReceiveStatusSourceText(mail));
+
+    public string GetReceiveStatusSourceText(MailData mail)
     {
         if (mail == null) return string.Empty;
         var entry = mail.SourceQuery == null ? null :
@@ -1392,6 +1395,9 @@ public class MailManager : MonoBehaviour
     }
 
     public string GetReceiveStatusText(MailData mail)
+        => PandaMailPresentation.Status(GetReceiveStatusSourceText(mail));
+
+    public string GetReceiveStatusSourceText(MailData mail)
     {
         if (mail == null) return string.Empty;
         var entry = mail.SourceQuery == null ? null :

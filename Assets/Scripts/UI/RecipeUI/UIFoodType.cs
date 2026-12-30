@@ -18,11 +18,12 @@ public class UIFoodType : MonoBehaviour
 
     public void SetFoodType(FoodType type)
     {
+        PandaEnglish.BindResolver(_foodTypeImage.Text, "category.food:" + type, () => Utility.FoodTypeStringConverter(type));
         if (_foodType == type)
             return;
 
         _foodType = type;
-        _foodTypeImage.SetText(Utility.FoodTypeStringConverter(type));
+
         switch (_foodType)
         {
             case FoodType.Cozy:

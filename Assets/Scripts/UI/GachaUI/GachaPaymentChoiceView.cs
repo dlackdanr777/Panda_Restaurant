@@ -147,10 +147,12 @@ public sealed class GachaPaymentChoiceView : MonoBehaviour, IPointerClickHandler
         _choose = choose;
         _diamondIcon.sprite = diamondIcon;
         _diamondIcon.enabled = diamondIcon != null;
-        _product.text = (machine == GachaMachineKind.Staff ? "스텝" : "아이템") +
+        string kind = machine == GachaMachineKind.Staff ? "staff" : "item";
+        string korean = (machine == GachaMachineKind.Staff ? "스텝" : "아이템") +
             (eleven ? " 10+1회 뽑기\n진행하시겠습니까?" : " 1회 뽑기\n진행하시겠습니까?");
-        _diamondText.text = "다이아 x" + (eleven ? 100 : 10);
-        _ticketText.text = "뽑기권 x" + (eleven ? 10 : 1);
+        PandaEnglish.Bind(_product, "gacha.payment:" + kind, "gacha.payment." + kind + (eleven ? ".multi" : ".single"), korean);
+        PandaEnglish.Bind(_diamondText, "gacha.payment.diamonds", "gacha.payment.diamonds", "다이아 x{0}", eleven ? 100 : 10);
+        PandaEnglish.Bind(_ticketText, "gacha.payment.tickets", "gacha.payment.tickets", "뽑기권 x{0}", eleven ? 10 : 1);
         _diamonds.interactable = true;
         _tickets.interactable = ticketAvailable;
         gameObject.SetActive(true);

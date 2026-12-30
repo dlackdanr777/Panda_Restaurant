@@ -78,7 +78,7 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
         _itemImage.transform.localScale = new Vector3(1f, 1f, 1f);
         _itemImage.TweenScale(new Vector3(0.9f, 0.9f, 0.9f), 0.35f, Ease.OutBack);
         _itemImage.TweenScale(Vector3.one, 0.15f, Ease.OutBack);
-        _descriptionText.text = _data.Description;
+        PandaEnglish.BindData(_descriptionText, "item", _data.Id, "description", _data.Description);
     }
 
 
@@ -94,24 +94,26 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
             _upgradeButton.gameObject.SetActive(false);
             _giveCountGroup.gameObject.SetActive(false);
             SetStar(Rank.Length);
-            _itemNameText.text = string.Empty;
-            _descriptionText.text = string.Empty;
+            PandaEnglish.Clear(_itemNameText);
+            PandaEnglish.Clear(_descriptionText);
+            PandaEnglish.Clear(_effectDescriptionText);
+            PandaEnglish.Clear(_itemCountText);
             _data = null;
             return;
         }
 
-        if (UserInfo.IsGiveGachaItem(_data))
+        bool shownOwned = UserInfo.IsGiveGachaItem(_data);
+        if (shownOwned)
         {
             _blackImage.gameObject.SetActive(false);
             _giveItemFillAmount.SetActive(true);
             _upgradeButton.gameObject.SetActive(true);
             _giveCountGroup.gameObject.SetActive(true);
-            _itemNameText.text = _data.Name;
             int requiredItemCount = UserInfo.GetUpgradeRequiredItemCount(_data);
             int giveItemCount = UserInfo.GetGiveItemCount(_data);
             int level = UserInfo.GetGachaItemLevel(_data);
             _giveCountGroup.SetText1(giveItemCount.ToString());
-            _itemCountText.text = requiredItemCount == 0 ? "최대 업그레이드" : requiredItemCount <= giveItemCount ? "업그레이드" : giveItemCount + "/" + requiredItemCount;
+            SetUpgradeCountPresentation(_data, requiredItemCount, giveItemCount);
             _giveItemFillAmount.SetFillAmount(requiredItemCount == 0 ? 1 : giveItemCount <= 0 ? 0 : (float)giveItemCount / requiredItemCount);
             if (UserInfo.IsGachaItemUpgradeEnabled(_data))
             {
@@ -131,17 +133,16 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
             _giveItemFillAmount.SetActive(false);
             _upgradeButton.gameObject.SetActive(false);
             _giveCountGroup.gameObject.SetActive(false);
-            _itemNameText.text = "???";
+            PandaEnglish.Clear(_itemNameText, "???");
         }
 
         _itemImage.gameObject.SetActive(true);
         _addScoreLayout.gameObject.SetActive(true);
         _tipPerMinuteLayout.gameObject.SetActive(true);
 
-        _descriptionText.text = _data.Description;
+        SetLocalizedPresentation(_data, UserInfo.GetGachaItemLevel(_data), UserInfo.IsGachaItemMaxLevel(_data), shownOwned);
         _addScoreLayout.SetText(_data.AddScore.ToString());
         _tipPerMinuteLayout.SetText(Utility.ConvertToMoney(_data.TipPerMinute));
-        _effectDescriptionText.text = Utility.GetGachaItemEffectDescription(_data);
         SetStar(_data.Rank);
         _itemImage.sprite = _data.Sprite;
         Utility.ChangeImagePivot(_itemImage);
@@ -210,9 +211,22 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
         }
         else
         {
-            PopupManager.Instance.ShowDisplayText("알 수 없는 오류 발생");
+            PopupManager.Instance.ShowDisplayText(() => PandaEnglish.Text("item.upgrade.error", "알 수 없는 오류 발생"));
         }
     }
     
 
+    public void SetLocalizedPresentation(GachaItemData data, int level, bool isMaxLevel, bool owned)
+    {
+        if (owned) PandaEnglish.BindData(_itemNameText,"item",data.Id,"name",data.Name);
+        else PandaEnglish.Clear(_itemNameText,"???");
+        PandaEnglish.BindData(_descriptionText,"item",data.Id,"description",data.Description);
+        PandaEnglish.BindResolver(_effectDescriptionText,"item:"+data.Id+":effect",()=>Utility.GetGachaItemEffectDescription(data,level<=0?1:level,isMaxLevel));
+    }
+
+    public void SetUpgradeCountPresentation(GachaItemData data,int requiredItemCount,int giveItemCount)
+    {
+            PandaEnglish.Bind(_itemCountText, "item:" + data.Id + ":upgrade", requiredItemCount == 0 ? "item.upgrade.max" : requiredItemCount <= giveItemCount ? "item.upgrade.available" : "item.upgrade.quantity",
+                requiredItemCount == 0 ? "최대 업그레이드" : requiredItemCount <= giveItemCount ? "업그레이드" : "{0}/{1}", giveItemCount, requiredItemCount);
+    }
 }

@@ -160,20 +160,7 @@ public class UIStaffGacha : GachaMachineParent
             _questLabel = _questButton.transform.Find("Text")?.GetComponent<TextMeshProUGUI>();
             if (_questLabel != null)
             {
-                // This copy has no price icon: use its own inset content area, not the
-                // narrower paid-label box. Preserve the source button art and dimensions.
-                RectTransform labelRect = _questLabel.rectTransform;
-                labelRect.anchorMin = Vector2.zero;
-                labelRect.anchorMax = Vector2.one;
-                labelRect.pivot = Vector2.one * 0.5f;
-                labelRect.offsetMin = new Vector2(24f, 16f);
-                labelRect.offsetMax = new Vector2(-24f, -16f);
-                _questLabel.enableWordWrapping = false;
-                _questLabel.enableAutoSizing = true;
-                _questLabel.fontSizeMax = _questLabel.fontSize;
-                _questLabel.fontSizeMin = Mathf.Min(32f, _questLabel.fontSizeMax);
-                _questLabel.alignment = TextAlignmentOptions.Center;
-                _questLabel.margin = Vector4.zero;
+                ConfigureQuestLabelPresentation(_questLabel);
             }
         }
         _singleButton.gameObject.SetActive(false);
@@ -186,8 +173,7 @@ public class UIStaffGacha : GachaMachineParent
         if (_questPress == null) _questPress = _questButton.GetComponent<ButtonPressEffect>();
         if (_questPress != null) _questPress.Interactable = available;
         if (_questLabel != null)
-            _questLabel.text = available ? "무료 뽑기" :
-                (_questOwner.LastCompletedQuestStaffGrant?.QuestId == _questId ? "획득 완료" : "확인 중");
+            SetQuestLabelPresentation(_questLabel,_questId,available,_questOwner.LastCompletedQuestStaffGrant?.QuestId == _questId);
     }
 
     private void OnQuestStaffButtonClicked()
@@ -200,7 +186,7 @@ public class UIStaffGacha : GachaMachineParent
         if (!_questOwner.TryStartQuestStaffGrant(out _, out string error))
         {
             DebugLog.Log(error);
-            PopupManager.Instance.ShowDisplayText("직원을 받을 수 없습니다. 현재 진행 상태를 확인해 주세요.");
+            PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("gacha.error", "직원을 받을 수 없습니다. 현재 진행 상태를 확인해 주세요."));
         }
         UpdateQuestButton();
     }
@@ -257,6 +243,7 @@ public class UIStaffGacha : GachaMachineParent
     internal GachaCapsule ResultFinalCapsule => _capsule;
     internal Button ResultScreenButton => _screenButton;
     internal Button ResultSkipButton => _skipButton;
+    public bool IsResultCloseReady => ActiveDisplay != null && ActiveDisplay.IsResultCloseReady;
     internal Capsule ResultCapsuleColor => _capsuleColors != null && _capsuleColors.Length > 0 ? _capsuleColors[0] : null;
     internal IReadOnlyList<UIGachaCardSlot> ResultCardSlots { get { EnsureResultSlots(); return _getStaffSlotList; } }
     private StaffGachaPurchaseDisplay ActiveDisplay => IsQuestEntry ? _questDisplay : _purchaseDisplay;
@@ -359,7 +346,7 @@ public class UIStaffGacha : GachaMachineParent
     {
         if (button == null) return;
         var label = button.transform.Find("Text")?.GetComponent<TextMeshProUGUI>();
-        if (label != null) label.SetText(text); // Preserve the original icon/text RectTransforms.
+        if (label != null) PandaEnglish.Bind(label, "gacha.draw.short", type == StaffGachaPurchaseType.Multi ? "gacha.draw.multi.short" : "gacha.draw.single.short", text); // Preserve the original icon/text RectTransforms.
         Transform priceGroup = button.transform.Find("Money Image");
         if (priceGroup != null)
         {
@@ -372,7 +359,7 @@ public class UIStaffGacha : GachaMachineParent
         if (description != null)
         {
             description.gameObject.SetActive(true);
-            description.SetText(type == StaffGachaPurchaseType.Multi ? "1회 추가" : "1회");
+            PandaEnglish.Bind(description, "gacha.draw.bonus", type == StaffGachaPurchaseType.Multi ? "gacha.draw.bonus" : "gacha.draw.single.short", type == StaffGachaPurchaseType.Multi ? "1회 추가" : "1회");
         }
     }
 
@@ -442,7 +429,7 @@ public class UIStaffGacha : GachaMachineParent
 
         if (label != null)
         {
-            label.SetText("준비 중");
+            PandaEnglish.Bind(label, "gacha.draw.unavailable", "gacha.unavailable", "준비 중");
             label.rectTransform.anchoredPosition = Vector2.zero;
         }
     }
@@ -785,7 +772,7 @@ public class UIStaffGacha : GachaMachineParent
             {
                 DebugLog.Log(error);
                 if (!_hasExplicitPurchaseDisplayOwner)
-                    PopupManager.Instance.ShowDisplayText("직원 뽑기를 진행할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+                    PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("gacha.error", "직원 뽑기를 진행할 수 없습니다. 잠시 후 다시 시도해 주세요."));
             }
         }
         finally { _startingPurchaseFromInput = false; RefreshPurchaseButtonState(); }
@@ -859,4 +846,27 @@ public class UIStaffGacha : GachaMachineParent
         _gachaCard.TweenScale(Vector3.one * 1f, 0.2f, Ease.OutBack);
 
     }
+    public static void ConfigureQuestLabelPresentation(TextMeshProUGUI label)
+    {
+                // This copy has no price icon: use its own inset content area, not the
+                // narrower paid-label box. Preserve the source button art and dimensions.
+                RectTransform labelRect = label.rectTransform;
+                labelRect.anchorMin = Vector2.zero;
+                labelRect.anchorMax = Vector2.one;
+                labelRect.pivot = Vector2.one * 0.5f;
+                labelRect.offsetMin = new Vector2(24f, 16f);
+                labelRect.offsetMax = new Vector2(-24f, -16f);
+                label.enableWordWrapping = false;
+                label.enableAutoSizing = true;
+                label.fontSizeMax = label.fontSize;
+                label.fontSizeMin = Mathf.Min(32f, label.fontSizeMax);
+                label.alignment = TextAlignmentOptions.Center;
+                label.margin = Vector4.zero;
+    }
+
+    public static void SetQuestLabelPresentation(TMP_Text label,string questId,bool available,bool claimed)
+    {
+        PandaEnglish.Bind(label,"gacha.quest:"+questId,available?"gacha.free":claimed?"gacha.claimed":"gacha.checking",available?"무료 뽑기":claimed?"획득 완료":"확인 중");
+    }
+
 }

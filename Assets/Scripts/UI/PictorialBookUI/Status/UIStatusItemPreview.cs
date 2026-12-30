@@ -47,11 +47,9 @@ public class UIItemPreview : MonoBehaviour
 
     private void UpdateData()
     {
-        _itemNameText.text = _data.Name;
-        _descriptionText.text = _data.Description;
+        SetLocalizedPresentation(_data, UserInfo.GetGachaItemLevel(_data), UserInfo.IsGachaItemMaxLevel(_data));
         _addScoreLayout.SetText(_data.AddScore.ToString());
         _tipPerMinuteLayout.SetText(Utility.ConvertToMoney(_data.TipPerMinute));
-        _effectDescriptionText.text = Utility.GetGachaItemEffectDescription(_data);
         SetStar(_data.Rank);
         _itemImage.sprite = _data.Sprite;
         Utility.ChangeImagePivot(_itemImage);
@@ -105,5 +103,11 @@ public class UIItemPreview : MonoBehaviour
                 _specialFrameImage.gameObject.SetActive(false);
                 break;
         }
+    }
+    public void SetLocalizedPresentation(GachaItemData data, int level, bool isMaxLevel)
+    {
+        PandaEnglish.BindData(_itemNameText, "item", data.Id, "name", data.Name);
+        PandaEnglish.BindData(_descriptionText, "item", data.Id, "description", data.Description);
+        PandaEnglish.BindResolver(_effectDescriptionText, "item:"+data.Id+":effect", () => Utility.GetGachaItemEffectDescription(data,level<=0?1:level,isMaxLevel));
     }
 }

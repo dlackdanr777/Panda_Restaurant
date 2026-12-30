@@ -205,8 +205,8 @@ public sealed class PopupStoreScore : MonoBehaviour
             var popup = GetComponentInParent<UIPopupStore>(true);
             if (popup == null || _scoreText == null || _scoreText.GetComponentInParent<UIPopupStore>(true) != popup)
                 throw new InvalidOperationException("The score TMP must belong to this popup.");
-            string text = string.Format(CultureInfo.InvariantCulture, _format ?? "점수 {0}", TotalScore);
-            if (_scoreText.text != text) _scoreText.text = text;
+            string text = PandaEnglish.Format("popupstore.score", _format ?? "점수 {0}", TotalScore);
+            if (_scoreText.text != text) PandaEnglish.Bind(_scoreText, "popupstore.score", "popupstore.score", _format ?? "점수 {0}", TotalScore);
             _lastHudError = null;
         }
         catch (Exception exception)

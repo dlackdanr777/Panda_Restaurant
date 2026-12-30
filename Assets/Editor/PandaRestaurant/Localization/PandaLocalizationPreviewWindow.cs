@@ -247,6 +247,25 @@ public sealed class PandaLocalizationPreviewWindow : EditorWindow
                 }
                 view.ClosePickerByButton();
             }
+            int configuredDays = Resources.Load<TextAsset>("Attendance/AttendanceREWARD").text.Split('\n').Skip(1).Count(row => !string.IsNullOrWhiteSpace(row));
+            bool configuredAttendancePassed = true;
+            foreach (string language in new[] { "ko", "en" })
+            {
+                PandaLocale.SetLanguage(language, false);
+                foreach (var size in new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(1024, 768) })
+                {
+                    view.SetResolution(size.x, size.y);
+                    for (int day = 1; day <= configuredDays; day++)
+                    {
+                        view.SetDay(day);
+                        configuredAttendancePassed &= view.AttendanceLabel.DataIdentifier == "attendance.day:" + day
+                            && ReferenceEquals(view.CurrentAttendanceData, ReadField<AttendanceData>(view.Attendance, "_data"));
+                        observations.AddRange(view.Observe(language));
+                    }
+                }
+            }
+            Add(checks, "All configured attendance days use the actual reward data and three supported viewports",
+                configuredAttendancePassed && configuredDays > 0, configuredDays + " configured reward rows; ko/en; 1920x1080, 1280x720, 1024x768. SetData only; no reward or save action.");
             PandaLocale.SetLanguage("en", false);
             view.SetPerfect();
             view.SetResolution(1280, 720);

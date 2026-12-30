@@ -8,9 +8,10 @@ public class UISettingUserId : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _idText;
 
 
-    public void Init(string userId)
+    public void Init(string userId, bool isStatus = false)
     {
-        _idText.text = userId;
+        if (isStatus) PandaEnglish.Bind(_idText, "settings.userId", "settings.notSignedIn", userId);
+        else PandaEnglish.Clear(_idText, userId);
         _copyButton.onClick.AddListener(OnCopyButtonClicked);
     }
 
@@ -25,6 +26,6 @@ public class UISettingUserId : MonoBehaviour
         }
 
         GUIUtility.systemCopyBuffer = copyStr;
-        PopupManager.Instance.ShowDisplayText("UserID 복사가 완료됬습니다.");
+        PopupManager.Instance.ShowDisplayText(() => PandaEnglish.Text("settings.userId.copied", "UserID \ubcf5\uc0ac\uac00 \uc644\ub8cc\ub418\uc5c8\uc2b5\ub2c8\ub2e4."));
     }
 }

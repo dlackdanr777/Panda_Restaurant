@@ -20,12 +20,18 @@ public class UIMiniGameResultGroup : MonoBehaviour
 
 
 
-    public void SetResult(Sprite sprite, string text)
+    public void SetResult(Sprite sprite, string text, string recipeId = null)
     {
         _image.sprite = sprite;
         SoundManager.Instance.PlayEffectAudio(EffectType.UI, _audioClip);
-        _text.SetText(text);
+        if (string.IsNullOrEmpty(recipeId)) PandaEnglish.Clear(_text, text);
+        else BindRecipeName(_text, recipeId, text);
         Show();
+    }
+
+    public static void BindRecipeName(TMP_Text target, string recipeId, string korean)
+    {
+        PandaEnglish.BindData(target, "recipe", recipeId, "name", korean);
     }
 
     public void Show()

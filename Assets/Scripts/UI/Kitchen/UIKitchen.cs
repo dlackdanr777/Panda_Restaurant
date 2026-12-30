@@ -201,8 +201,7 @@ public class UIKitchen : MobileUIView
         _currentType = type;
         _currentTypeDataList = KitchenUtensilDataManager.Instance.GetSortKitchenUtensilDataList(type, _currentFloorType);
         string typeLabel = Utility.KitchenUtensilTypeStringConverter(type);
-        if (_typeText1.text != typeLabel)
-            _typeText1.text = typeLabel;
+        PandaEnglish.BindResolver(_typeText1, "category.kitchen:" + type, () => Utility.KitchenUtensilTypeStringConverter(type));
 
         SetPreviewOptimized();
         RefreshSlots();
@@ -316,7 +315,10 @@ public class UIKitchen : MobileUIView
 
             SlotState state = ComputeSlotState(data);
             if (states[i].Equals(state))
+            {
+                slot.BindName("kitchen", data.Id, data.Name);
                 continue;
+            }
 
             states[i] = state;
             if (state.State == StateUse || state.State == StateOperate)
@@ -335,6 +337,7 @@ public class UIKitchen : MobileUIView
     // 간소화된 ProcessEquippedSlot
     private void ProcessEquippedSlot(KitchenUtensilData data, UIRestaurantAdminFoodTypeSlot slot, SlotState state)
     {
+        slot.BindName("kitchen", data.Id, data.Name);
         ERestaurantFloorType floorType = state.State == StateUse ? (ERestaurantFloorType)state.A : ERestaurantFloorType.Error;
 
         string statusText = floorType switch
@@ -345,26 +348,27 @@ public class UIKitchen : MobileUIView
 
         if (floorType <= ERestaurantFloorType.Floor3)
         {
-            slot.SetUse(data.ThumbnailSprite, data.Name, statusText, floorType);
+            slot.SetUse(data.ThumbnailSprite, PandaEnglish.DataText("kitchen", data.Id, "name", data.Name), statusText, floorType);
         }
         else
         {
-            slot.SetOperate(data.ThumbnailSprite, data.Name, statusText);
+            slot.SetOperate(data.ThumbnailSprite, PandaEnglish.DataText("kitchen", data.Id, "name", data.Name), statusText);
         }
     }
 
     // ProcessUnequippedSlot은 그대로 유지
     private void ProcessUnequippedSlot(KitchenUtensilData data, UIRestaurantAdminFoodTypeSlot slot, SlotState state)
     {
+        slot.BindName("kitchen", data.Id, data.Name);
         if (state.State == StateLock)
         {
-            slot.SetLock(data.ThumbnailSprite, data.Name);
+            slot.SetLock(data.ThumbnailSprite, PandaEnglish.DataText("kitchen", data.Id, "name", data.Name));
             return;
         }
 
         if (state.State == StateLowScore)
         {
-            slot.SetLowReputation(data.ThumbnailSprite, data.Name, data.BuyScore.ToString());
+            slot.SetLowReputation(data.ThumbnailSprite, PandaEnglish.DataText("kitchen", data.Id, "name", data.Name), data.BuyScore.ToString());
             return;
         }
 
@@ -373,20 +377,20 @@ public class UIKitchen : MobileUIView
         if (data.MoneyType == MoneyType.Gold)
         {
             if (state.State == StateBuyable)
-                slot.SetEnoughPrice(data.ThumbnailSprite, data.Name, priceText, data.MoneyType);
+                slot.SetEnoughPrice(data.ThumbnailSprite, PandaEnglish.DataText("kitchen", data.Id, "name", data.Name), priceText, data.MoneyType);
             else
-                slot.SetNotEnoughMoneyPrice(data.ThumbnailSprite, data.Name, priceText);
+                slot.SetNotEnoughMoneyPrice(data.ThumbnailSprite, PandaEnglish.DataText("kitchen", data.Id, "name", data.Name), priceText);
         }
         else if (data.MoneyType == MoneyType.Dia)
         {
             if (state.State == StateBuyable)
-                slot.SetEnoughPrice(data.ThumbnailSprite, data.Name, priceText, data.MoneyType);
+                slot.SetEnoughPrice(data.ThumbnailSprite, PandaEnglish.DataText("kitchen", data.Id, "name", data.Name), priceText, data.MoneyType);
             else
-                slot.SetNotEnoughDiaPrice(data.ThumbnailSprite, data.Name, priceText);
+                slot.SetNotEnoughDiaPrice(data.ThumbnailSprite, PandaEnglish.DataText("kitchen", data.Id, "name", data.Name), priceText);
         }
         else
         {
-            slot.SetEnoughPrice(data.ThumbnailSprite, data.Name, priceText, data.MoneyType);
+            slot.SetEnoughPrice(data.ThumbnailSprite, PandaEnglish.DataText("kitchen", data.Id, "name", data.Name), priceText, data.MoneyType);
         }
     }
 
@@ -476,11 +480,11 @@ public class UIKitchen : MobileUIView
         CompletePurchasePresentation();
     }
 
-    protected virtual void ShowPurchaseRejected(string error) => PopupManager.Instance.ShowDisplayText(error);
+    protected virtual void ShowPurchaseRejected(string error) => PopupManager.Instance.ShowDisplayText(() => Utility.GetShopFailureDisplay(error));
 
     protected virtual void CompletePurchasePresentation()
     {
-        PopupManager.Instance.ShowDisplayText("새로운 주방 기구를 구매했어요!");
+        PopupManager.Instance.ShowDisplayText(() => PandaEnglish.Text("shop.kitchenBought", "새로운 주방 기구를 구매했어요!"));
     }
 
     private void OnGiveEvent() => MarkDirty(DirtyFlags.Ownership);

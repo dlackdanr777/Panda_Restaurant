@@ -61,7 +61,7 @@ public class StaffWaiter : Staff
     public void ShowFood(FoodData data)
     {
         _foodRenderer.gameObject.SetActive(true);
-        _foodRenderer.sprite = data.Sprite;
+        PandaLocalizedImage.SetSprite(_foodRenderer, data.Sprite);
 
         if (data.Sprite == null) return;
 

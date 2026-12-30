@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 032f60101e7d5a24ca52901259bace95, type: 3}
+  m_Name: PandaLocalizedSprites
+  m_EditorClassIdentifier: 
+  variants:
+  - source: {fileID: 21300000, guid: 07d4cb1080408d448bc87609622c323e, type: 3}
+    english: {fileID: 21300000, guid: 4630db20ac27ce7459820b5b7ae03144, type: 3}
+  - source: {fileID: 21300000, guid: 46ca951716a30bc40adde964bb0f205e, type: 3}
+    english: {fileID: 21300000, guid: 8ccd60441d1287140aff669a34cb959b, type: 3}
+  - source: {fileID: 21300000, guid: a3e71aaec3328bb4fb272c958f60d8b0, type: 3}
+    english: {fileID: 21300000, guid: 5b24548f4f82cd04caf3fa57cb6c359e, type: 3}
+  - source: {fileID: 21300000, guid: 2d6a1196fac8dfc4c8d4cefdd79ccffe, type: 3}
+    english: {fileID: 21300000, guid: bb548a9e74184804ba95d75450426f0a, type: 3}
+  - source: {fileID: 21300000, guid: 00140299ac84a7449844bb9f7be9a4f9, type: 3}
+    english: {fileID: 21300000, guid: 5e717e23d6af4ce48b414128b7171a43, type: 3}
+  - source: {fileID: 21300000, guid: 871e3cedab7b7c34caae22fe6c48e523, type: 3}
+    english: {fileID: 21300000, guid: a88e8c758b764a94586f84138cf28e44, type: 3}
+  - source: {fileID: 21300000, guid: c8469a0bf8a64310b1aa2753f624455f, type: 3}
+    english: {fileID: 21300000, guid: ddf788bac92bf724c912d2882e7772ea, type: 3}
+  - source: {fileID: 21300000, guid: 2795940da5f54df2b7ada5724ef8c925, type: 3}
+    english: {fileID: 21300000, guid: e0b9a05df782c4f47aba16477daf0336, type: 3}

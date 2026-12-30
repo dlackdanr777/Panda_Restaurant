@@ -1138,6 +1138,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002000}
   - component: {fileID: 3766078832437298747}
   - component: {fileID: 2362127256539742642}
   - component: {fileID: 2476357722210351764}
@@ -1976,6 +1977,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002001}
   - component: {fileID: 5850417025410004269}
   - component: {fileID: 5079502253691562487}
   - component: {fileID: 8946846305459751802}
@@ -2188,6 +2190,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002002}
   - component: {fileID: 8328740416476919790}
   - component: {fileID: 6308111668193860988}
   - component: {fileID: 3202065814285448003}
@@ -2628,3 +2631,54 @@ MonoBehaviour:
   label: {fileID: 8835409515534420120}
   key: report
   cycle: {fileID: 0}
+--- !u!114 &725000000000002000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4472264540797988110}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 2476357722210351764}
+  key: ui.8ecf5fef270b63346a38d693a6ff3b53.2476357722210351764
+  cycle: {fileID: 0}
+  englishAutoSizeOverride: 1
+  englishMinimumSize: 18
+  englishMaximumSize: 29
+--- !u!114 &725000000000002001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6158410956923873977}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 8946846305459751802}
+  key: ui.8ecf5fef270b63346a38d693a6ff3b53.8946846305459751802
+  cycle: {fileID: 0}
+--- !u!114 &725000000000002002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8645744110566677469}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 3202065814285448003}
+  key: ui.8ecf5fef270b63346a38d693a6ff3b53.3202065814285448003
+  cycle: {fileID: 0}
+  englishAutoSizeOverride: 1
+  englishMinimumSize: 18
+  englishMaximumSize: 29

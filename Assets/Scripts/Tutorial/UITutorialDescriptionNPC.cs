@@ -103,7 +103,7 @@ public class UITutorialDescriptionNPC : MobileUIView
         _descriptionText3.gameObject.SetActive(false);
         _descriptionText4.gameObject.SetActive(false);
         _descriptionText2.Text.maxVisibleCharacters = int.MaxValue;
-        _descriptionText2.SetText(text);
+        PandaEnglish.Clear(_descriptionText2.Text, text);
         _screenButton.gameObject.SetActive(false);
         _skipButton.gameObject.SetActive(false);
         foreach (var cursor in _cursorObjs) cursor.SetActive(false);
@@ -163,7 +163,7 @@ public class UITutorialDescriptionNPC : MobileUIView
     }
 
 
-    public Coroutine ShowDescription1Text(string str)
+    public Coroutine ShowDescription1Text(string str, string localizationKey = null, object[] formatArgs = null)
     {
         _descriptionText1.gameObject.SetActive(true);
         _descriptionText2.gameObject.SetActive(false);
@@ -171,11 +171,11 @@ public class UITutorialDescriptionNPC : MobileUIView
         _descriptionText4.gameObject.SetActive(false);
         if (_textCoroutine != null)
             StopCoroutine(_textCoroutine);
-        _textCoroutine = StartCoroutine(ShowDescriptionTextRoutine(_descriptionText1, str, 0.05f));
+        _textCoroutine = StartCoroutine(ShowDescriptionTextRoutine(_descriptionText1, str, 0.05f, localizationKey, formatArgs));
         return _textCoroutine;
     }
 
-    public Coroutine ShowDescription2Text(string str)
+    public Coroutine ShowDescription2Text(string str, string localizationKey = null, object[] formatArgs = null)
     {
         _descriptionText2.gameObject.SetActive(true);
         _descriptionText1.gameObject.SetActive(false);
@@ -183,11 +183,11 @@ public class UITutorialDescriptionNPC : MobileUIView
         _descriptionText4.gameObject.SetActive(false);
         if (_textCoroutine != null)
             StopCoroutine(_textCoroutine);
-        _textCoroutine = StartCoroutine(ShowDescriptionTextRoutine(_descriptionText2, str, 0.05f));
+        _textCoroutine = StartCoroutine(ShowDescriptionTextRoutine(_descriptionText2, str, 0.05f, localizationKey, formatArgs));
         return _textCoroutine;
     }
 
-    public Coroutine ShowDescription3Text(string str)
+    public Coroutine ShowDescription3Text(string str, string localizationKey = null, object[] formatArgs = null)
     {
         _descriptionText3.gameObject.SetActive(true);
         _descriptionText1.gameObject.SetActive(false);
@@ -195,12 +195,12 @@ public class UITutorialDescriptionNPC : MobileUIView
         _descriptionText4.gameObject.SetActive(false);
         if (_textCoroutine != null)
             StopCoroutine(_textCoroutine);
-        _textCoroutine = StartCoroutine(ShowDescriptionTextRoutine(_descriptionText3, str, 0.05f));
+        _textCoroutine = StartCoroutine(ShowDescriptionTextRoutine(_descriptionText3, str, 0.05f, localizationKey, formatArgs));
         return _textCoroutine;
     }
 
 
-        public Coroutine ShowDescription4Text(string str)
+        public Coroutine ShowDescription4Text(string str, string localizationKey = null, object[] formatArgs = null)
     {
         _descriptionText4.gameObject.SetActive(true);
         _descriptionText1.gameObject.SetActive(false);
@@ -209,7 +209,7 @@ public class UITutorialDescriptionNPC : MobileUIView
 
         if (_textCoroutine != null)
             StopCoroutine(_textCoroutine);
-        _textCoroutine = StartCoroutine(ShowDescriptionTextRoutine(_descriptionText4, str, 0.05f));
+        _textCoroutine = StartCoroutine(ShowDescriptionTextRoutine(_descriptionText4, str, 0.05f, localizationKey, formatArgs));
         return _textCoroutine;
     }
 
@@ -252,7 +252,13 @@ public class UITutorialDescriptionNPC : MobileUIView
 #endif
 
 
-    private IEnumerator ShowDescriptionTextRoutine(UIImageAndText text, string str, float duration)
+    public static void BindLocalizedText(TMPro.TMP_Text label, string korean, string key, object[] args = null)
+    {
+        if (string.IsNullOrEmpty(key)) PandaEnglish.Clear(label, korean ?? string.Empty);
+        else PandaEnglish.Bind(label, key, key, korean, args ?? Array.Empty<object>());
+    }
+
+    private IEnumerator ShowDescriptionTextRoutine(UIImageAndText text, string str, float duration, string localizationKey, object[] formatArgs)
     {
         EndGuidancePassthrough();
         int lifetime = ++_textLifetime;
@@ -264,9 +270,10 @@ public class UITutorialDescriptionNPC : MobileUIView
         // Resolve line breaks and auto size for the complete string before revealing it.
         var label = text.Text;
         label.maxVisibleCharacters = int.MaxValue;
-        label.text = str ?? string.Empty;
+        BindLocalizedText(label, str, localizationKey, formatArgs);
         label.ForceMeshUpdate();
         int count = label.textInfo.characterCount;
+        string revealLanguage = PandaLocale.Current;
         label.maxVisibleCharacters = 0;
         TweenWait tween = Tween.Wait(0.2f, () =>
         {
@@ -278,6 +285,7 @@ public class UITutorialDescriptionNPC : MobileUIView
         // TMP character indices exclude markup. Hide the rest without rebuilding substrings.
         for (int shown = 1; shown <= count; ++shown)
         {
+            if (revealLanguage != PandaLocale.Current) break;
             label.maxVisibleCharacters = shown;
             yield return YieldCache.WaitForSeconds(duration);
             if (lifetime != _textLifetime || !gameObject.activeInHierarchy) yield break;

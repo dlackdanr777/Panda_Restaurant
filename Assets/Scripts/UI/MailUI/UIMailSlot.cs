@@ -57,14 +57,12 @@ public class UIMailSlot : MonoBehaviour
     {
         if (_data == null) return;
 
-        if (_senderText != null)  _senderText.text  = GetAuthorDisplayName(_data.Author);
-        string receiveStatus = MailManager.Instance.GetReceiveStatusText(_data);
-        if (_contentText != null) _contentText.text = string.IsNullOrEmpty(receiveStatus) ? GetContentPreview(_data.Content) : receiveStatus;
+        SetLocalizedPresentation(_data, MailManager.Instance.GetReceiveStatusSourceText(_data), GetAuthorSourceName(_data.Author));
 
         // ── NPC 이미지: 쿠폰 우편이거나 발신자가 "운영팀"이면 어드민 스프라이트 ──
         if (_npcImage != null)
         {
-            bool isAdmin = _data.PostType == PostType.Coupon || _data.Author == "운영자" || _data.Author == "운영팀";
+            bool isAdmin = PandaMailPresentation.Role(_data.PostType, _data.Author) == PandaMailPresentation.SenderRole.Administration;
             if (isAdmin)
             {
                 _npcImage.sprite = _adminSprite;
@@ -133,10 +131,14 @@ public class UIMailSlot : MonoBehaviour
         // }
 
         bool isReceived = MailManager.Instance.IsReceiveDisplayComplete(_data);
-        bool hasItem    = _data.Items != null && _data.Items.Count > 0;
-
-        // 아이템 있는 미수령: 받기 버튼 / 아이템 없는 미수령: 읽기 버튼
+        bool hasItem = _data.Items != null && _data.Items.Count > 0;
         bool available = MailManager.Instance.CanReceive(_data);
+        SetReceiptPresentation(hasItem, isReceived, available);
+    }
+
+    // Receives the existing canonical booleans; this method only changes the current view.
+    public void SetReceiptPresentation(bool hasItem, bool isReceived, bool available)
+    {
         bool canReceive = available && hasItem;
         bool canRead    = available && !hasItem;
         _receiveButton.gameObject.SetActive(canReceive);
@@ -166,8 +168,16 @@ public class UIMailSlot : MonoBehaviour
         return content;
     }
 
-    /// <summary>발신자 ID를 표시 이름으로 변환합니다.</summary>
-    private string GetAuthorDisplayName(string author)
+    public void SetLocalizedPresentation(MailData mail, string receiveStatus, string senderSourceName = null)
+    {
+        if (mail == null) { PandaEnglish.Clear(_senderText); PandaEnglish.Clear(_contentText); return; }
+        PandaMailPresentation.BindSender(_senderText, mail.Author, senderSourceName);
+        PandaEnglish.BindResolver(_contentText, "mail:" + mail.InDate + ":summary",
+            () => string.IsNullOrEmpty(receiveStatus) ? GetContentPreview(mail.Content) : PandaMailPresentation.Status(receiveStatus));
+    }
+
+    /// <summary>Normal data updates snapshot the source name once; locale callbacks never access a data manager.</summary>
+    private string GetAuthorSourceName(string author)
     {
         if (string.IsNullOrEmpty(author)) return author;
         if (author.StartsWith("STAFF", System.StringComparison.OrdinalIgnoreCase))
@@ -186,8 +196,8 @@ public class UIMailSlot : MonoBehaviour
     {
         if (string.IsNullOrEmpty(itemId)) return null;
 
-        if (itemId == "Dia" || itemId == "다이아") return _diaSprite;
-        if (itemId == "Gold" || itemId == "코인")  return _goldSprite;
+        if (PandaMailPresentation.Currency(itemId) == PandaMailPresentation.CurrencyKind.Diamonds) return _diaSprite;
+        if (PandaMailPresentation.Currency(itemId) == PandaMailPresentation.CurrencyKind.Coins) return _goldSprite;
 
         try { return ItemManager.Instance.GetGachaItemData(itemId)?.Sprite; } catch { }
         try { return FoodDataManager.Instance.GetFoodData(itemId)?.ThumbnailSprite; } catch { }

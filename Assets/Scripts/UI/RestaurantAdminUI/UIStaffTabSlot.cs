@@ -34,7 +34,6 @@ public class UIStaffTabSlot : MonoBehaviour
         else
             _staffImage.sprite = _staffData.Sprite;
 
-        string typeStr = Utility.StaffTypeStringConverter(type);
-        _typeText.text = typeStr;
+        PandaEnglish.BindResolver(_typeText, "staff.role:" + type, () => Utility.StaffTypeStringConverter(type));
     }
 }

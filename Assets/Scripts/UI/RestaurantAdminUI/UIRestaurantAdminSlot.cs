@@ -28,6 +28,32 @@ public class UIRestaurantAdminSlot : MonoBehaviour
     [SerializeField] private Sprite _diaPriceSprite;
 
 
+    private string _nameKind, _nameId, _nameKorean;
+
+    public void BindName(string kind, string id, string korean)
+    {
+        _nameKind = kind; _nameId = id; _nameKorean = korean;
+        string field = PandaLocale.HasTranslation("en", PandaEnglish.DataKey(kind, id, "cardName")) ? "cardName"
+            : kind == "recipe" && id == "FOOD32" ? "shortName" : "name";
+        PandaEnglish.BindData(_nameText, kind, id, field, korean);
+    }
+
+    private void SetPortraitName(string name)
+    {
+        if (!string.IsNullOrEmpty(_nameKind) && (name == _nameKorean || name == PandaEnglish.DataText(_nameKind, _nameId, "name", _nameKorean)))
+            BindName(_nameKind, _nameId, _nameKorean);
+        else
+            PandaEnglish.Clear(_nameText, name);
+    }
+
+    private void BindState(TMPro.TMP_Text target, string korean)
+    {
+        bool staff = this is UIRestaurantAdminStaffSlot;
+        string key = korean == "배치중" ? (staff ? "staff.assigned" : "shop.placed") : korean == "배치하기" ? (staff ? "staff.assign" : "shop.place") : korean == "뽑기" ? "gacha.draw" : korean == "무료" ? "shop.free" : korean == "아이템 필요" ? "shop.itemRequired" : korean == "아이템 보유" ? "shop.itemOwned" : string.Empty;
+        if (string.IsNullOrEmpty(key)) PandaEnglish.Clear(target, korean);
+        else PandaEnglish.Bind(target, "shop.state:" + korean, key, korean);
+    }
+
     public void Init(UnityAction onButtonClicked)
     {
         _button.onClick.AddListener(onButtonClicked);
@@ -40,7 +66,7 @@ public class UIRestaurantAdminSlot : MonoBehaviour
         SetPortrait(sprite, name, Utility.GetColor(ColorType.Give));
         if (_useImage != null)
         {
-            if (_useImage.Text1.text != text) _useImage.SetText1(text);
+            BindState(_useImage.Text1, text);
             string floorText = Utility.GetFloorStrEngByType(floor);
             if (_useImage.Text2.text != floorText) _useImage.SetText2(floorText);
         }
@@ -58,7 +84,7 @@ public class UIRestaurantAdminSlot : MonoBehaviour
     {
         SetPlacementState(false);
         SetPortrait(sprite, name, portraitColor);
-        if (_operateImage != null && _operateImage.Text.text != text) _operateImage.SetText(text);
+        if (_operateImage != null) BindState(_operateImage.Text, text);
     }
 
     private void SetPlacementState(bool inUse)
@@ -83,9 +109,9 @@ public class UIRestaurantAdminSlot : MonoBehaviour
 
     private void SetPortrait(Sprite sprite, string name, Color color)
     {
-        if (_image.sprite != sprite) _image.sprite = sprite;
+        PandaLocalizedImage.SetSprite(_image, sprite);
         if (_image.color != color) _image.color = color;
-        if (_nameText.text != name) _nameText.text = name;
+        SetPortraitName(name);
     }
 
 
@@ -103,10 +129,10 @@ public class UIRestaurantAdminSlot : MonoBehaviour
         _lockImgae?.SetActive(false);
         _priceImage.SetSprite(type == MoneyType.Gold ? _moneyPriceSprite : _diaPriceSprite);
 
-        _image.sprite = sprite;
+        PandaLocalizedImage.SetSprite(_image, sprite);
         _image.color = Utility.GetColor(ColorType.NoGive);
-        _nameText.text = name;
-        _priceImage.SetText(text);
+        SetPortraitName(name);
+        BindState(_priceImage.Text, text);
     }
 
 
@@ -123,10 +149,10 @@ public class UIRestaurantAdminSlot : MonoBehaviour
         _alarmImage?.SetActive(false);
         _lockImgae?.SetActive(false);
 
-        _image.sprite = sprite;
+        PandaLocalizedImage.SetSprite(_image, sprite);
         _image.color = Utility.GetColor(ColorType.NoGive);
-        _nameText.text = name;
-        _notEnoughPriceImage.SetText(text);
+        SetPortraitName(name);
+        BindState(_notEnoughPriceImage.Text, text);
     }
 
 
@@ -143,10 +169,10 @@ public class UIRestaurantAdminSlot : MonoBehaviour
         _alarmImage?.SetActive(false);
         _lockImgae?.SetActive(false);
 
-        _image.sprite = sprite;
+        PandaLocalizedImage.SetSprite(_image, sprite);
         _image.color = Utility.GetColor(ColorType.NoGive);
-        _nameText.text = name;
-        _notEnoughDiaPriceImage.SetText(text);
+        SetPortraitName(name);
+        BindState(_notEnoughDiaPriceImage.Text, text);
     }
 
 
@@ -164,9 +190,9 @@ public class UIRestaurantAdminSlot : MonoBehaviour
         _alarmImage?.SetActive(false);
 
         _image.color = Utility.GetColor(ColorType.None);
-        _image.sprite = _questionMarkSprite;
-        _nameText.text = name;
-        _scoreImage?.SetText(text);
+        PandaLocalizedImage.SetSprite(_image, _questionMarkSprite);
+        SetPortraitName(name);
+        if (_scoreImage != null) PandaEnglish.Clear(_scoreImage.Text, text);
     }
 
     public void SetNeedItem(Sprite sprite, string name, string needItemId)
@@ -183,11 +209,11 @@ public class UIRestaurantAdminSlot : MonoBehaviour
         _alarmImage?.SetActive(false);
 
         _image.color = Utility.GetColor(ColorType.NoGive);
-        _image.sprite = sprite;
-        _nameText.text = name;
+        PandaLocalizedImage.SetSprite(_image, sprite);
+        SetPortraitName(name);
 
         GachaItemData data = ItemManager.Instance.GetGachaItemData(needItemId);
-        _needItemImage?.SetText("아이템 필요");
+        if (_needItemImage != null) BindState(_needItemImage.Text, "아이템 필요");
         _needItemImage.SetSprite(data.Sprite);
     }
 
@@ -205,11 +231,11 @@ public class UIRestaurantAdminSlot : MonoBehaviour
         _alarmImage?.SetActive(true);
 
         _image.color = Utility.GetColor(ColorType.NoGive);
-        _image.sprite = sprite;
-        _nameText.text = name;
+        PandaLocalizedImage.SetSprite(_image, sprite);
+        SetPortraitName(name);
 
         GachaItemData data = ItemManager.Instance.GetGachaItemData(needItemId);
-        _needItemImage?.SetText("아이템 보유");
+        if (_needItemImage != null) BindState(_needItemImage.Text, "아이템 보유");
         _needItemImage.SetSprite(data.Sprite);
     }
 
@@ -228,8 +254,8 @@ public class UIRestaurantAdminSlot : MonoBehaviour
         _alarmImage?.SetActive(false);
 
         _image.color = Utility.GetColor(ColorType.None);
-        _image.sprite = _questionMarkSprite;
-        _nameText.text = name;
+        PandaLocalizedImage.SetSprite(_image, _questionMarkSprite);
+        SetPortraitName(name);
     }
 
 
@@ -247,7 +273,7 @@ public class UIRestaurantAdminSlot : MonoBehaviour
         _alarmImage?.SetActive(false);
 
         _image.color = Utility.GetColor(ColorType.None);
-        _image.sprite = sprite;
-        _nameText.text = name;
+        PandaLocalizedImage.SetSprite(_image, sprite);
+        SetPortraitName(name);
     }
 }

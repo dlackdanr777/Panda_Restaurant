@@ -79,6 +79,8 @@ public class UIKitchenTab : UIRestaurantAdminTab
             BasicData newData = UserInfo.GetEquipKitchenUtensil(UserInfo.CurrentStage, _floorType, (KitchenUtensilType)i);
             Sprite newSprite = newData?.ThumbnailSprite;
             _slots[i].UpdateUI(newSprite, _typeStringCache[i]);
+            KitchenUtensilType currentType = (KitchenUtensilType)i;
+            PandaEnglish.BindResolver(_slots[i].TypeText, "category.kitchen:" + currentType, () => Utility.KitchenUtensilTypeStringConverter(currentType));
         }
     }
 

@@ -25,7 +25,7 @@ public class UIImageAndText : MonoBehaviour
 
     public void SetSprite(Sprite sprite)
     {
-        _image.sprite = sprite;
+        PandaLocalizedImage.SetSprite(_image, sprite);
     }
 
     public void SetText(string text)

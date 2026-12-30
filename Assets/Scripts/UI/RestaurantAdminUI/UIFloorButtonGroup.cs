@@ -117,7 +117,7 @@ public class UIFloorButtonGroup : MonoBehaviour
         // 텍스트 업데이트
         if (_floorText != null)
         {
-            _floorText.text = floorText;
+            PandaEnglish.Bind(_floorText, "floor.destination", floorText == "VIP룸" ? "category.floor.Floor2" : "category.floor.Floor1", floorText);
         }
     }
 

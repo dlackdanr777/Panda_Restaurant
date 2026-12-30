@@ -35,7 +35,26 @@ public class UITimeDisplay : MonoBehaviour
         if (_showCoroutine != null)
             StopCoroutine(_showCoroutine);
 
-        _showCoroutine = StartCoroutine(ShowRoutione(description));
+        SetLocalizedText(description);
+        _showCoroutine = StartCoroutine(ShowRoutione());
+    }
+
+    public void SetLocalizedText(string description)
+    {
+        PandaEnglish.BindSource(_text, "toast.message", description);
+    }
+
+    public void Show(System.Func<string> description)
+    {
+        gameObject.SetActive(true);
+        if (_showCoroutine != null) StopCoroutine(_showCoroutine);
+        SetLocalizedText(description);
+        _showCoroutine = StartCoroutine(ShowRoutione());
+    }
+
+    public void SetLocalizedText(System.Func<string> description)
+    {
+        PandaEnglish.BindResolver(_text, "toast:message", description);
     }
 
     public void Stop()
@@ -46,10 +65,9 @@ public class UITimeDisplay : MonoBehaviour
     }
 
 
-    private IEnumerator ShowRoutione(string description)
+    private IEnumerator ShowRoutione()
     {
         _canvasGroup.TweenStop();
-        _text.text = description;
 
         _canvasGroup.TweenAlpha(1, _showDuration, _showTweenMode);
         yield return YieldCache.WaitForSeconds(_showDuration + _waitDuration);

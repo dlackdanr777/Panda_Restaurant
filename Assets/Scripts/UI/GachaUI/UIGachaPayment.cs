@@ -86,7 +86,7 @@ public partial class UIGacha
         var label = button.transform.Find("Text")?.GetComponent<TextMeshProUGUI>();
         if (label != null)
         {
-            label.text = eleven ? "10+1회 뽑기" : "1회 뽑기";
+            PandaEnglish.Bind(label, "gacha.draw.action", eleven ? "gacha.draw.multi" : "gacha.draw.single", eleven ? "10+1회 뽑기" : "1회 뽑기");
         }
         var money = button.transform.Find("Money Image");
         if (money != null) money.gameObject.SetActive(false);

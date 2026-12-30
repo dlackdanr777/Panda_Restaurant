@@ -14,6 +14,7 @@ public class UIStaffSkinSlot : MonoBehaviour
 
     private StaffSkinData _skinData;
     private StaffData _customerData;
+    private bool _giveSkinSubscribed;
 
     private Action<StaffData, StaffSkinData> _onClickAction;
 
@@ -23,6 +24,7 @@ public class UIStaffSkinSlot : MonoBehaviour
         _button.onClick.AddListener(OnButtonClicked);
 
         UserInfo.OnGiveStaffSkinHandler += OnGiveStaffSkin;
+        _giveSkinSubscribed = true;
     }
 
     private void SetData(StaffData data)
@@ -31,14 +33,14 @@ public class UIStaffSkinSlot : MonoBehaviour
         {
             _customerData = null;
             _skinImage.sprite = null;
-            _nameText.text = string.Empty;
+            PandaEnglish.Clear(_nameText);
             return;
         }
 
         _customerData = data;
         _skinImage.sprite = data.ThumbnailSprite;
         _skinImage.color = Utility.GetColor(ColorType.None);
-        _nameText.text = data.Name;
+        SetLocalizedName(data, null);
     }
 
     public void SetData(StaffData data, StaffSkinData skinData)
@@ -62,7 +64,7 @@ public class UIStaffSkinSlot : MonoBehaviour
         _skinData = skinData;
         _skinImage.sprite = skinData.ThumbnailSprite;
         _skinImage.color = UserInfo.IsGiveStaffSkin(skinData.Id) ? Utility.GetColor(ColorType.None) : Utility.GetColor(ColorType.NoGive);
-        _nameText.text = skinData.Name;
+        SetLocalizedName(data, skinData);
 
         switch (skinData.Rank)
         {
@@ -102,6 +104,13 @@ public class UIStaffSkinSlot : MonoBehaviour
 
     private void OnDestroy()
     {
-        UserInfo.OnGiveStaffSkinHandler -= OnGiveStaffSkin;
+        if (_giveSkinSubscribed) UserInfo.OnGiveStaffSkinHandler -= OnGiveStaffSkin;
     }
+    public void SetLocalizedName(StaffData data, StaffSkinData skinData)
+    {
+        if (skinData != null) PandaEnglish.BindData(_nameText, "staffskin", skinData.Id, "name", skinData.Name);
+        else if (data != null) PandaEnglish.BindData(_nameText, "staff", data.Id, "name", data.Name);
+        else PandaEnglish.Clear(_nameText);
+    }
+
 }

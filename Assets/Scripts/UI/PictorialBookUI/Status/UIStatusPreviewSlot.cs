@@ -31,29 +31,10 @@ public class UIStatusPreviewSlot : MonoBehaviour
         gameObject.SetActive(true);
         _gachaItemSlot.SetData(data);
         UpgradeType upgradeType = data.UpgradeType;
-        _nameText.SetText(data.Name);
 
-        string descriptionEndStr = upgradeType >= UpgradeType.UPGRADE02 && upgradeType <= UpgradeType.UPGRADE09
-            ? "단축"
-            : "증가";
-        StringBuilder descriptionStr = new StringBuilder();
-        if (upgradeType == UpgradeType.UPGRADE30)
-        {
-            descriptionStr.Append(Utility.SetStringColor(((int)Math.Abs(Utility.GetGachaItemEffectValue(_data))).ToString(), ColorType.Positive));
-            descriptionStr.Append("명 ");
-        }
-        else if (upgradeType == UpgradeType.UPGRADE29)
-        {
-            descriptionStr.Append(Utility.SetStringColor(Mathf.Abs(Utility.GetGachaItemEffectValue(_data)).ToString("F3"), ColorType.Positive));
-            descriptionStr.Append("초 ");
-        }
-        else
-        {
-            descriptionStr.Append(Utility.SetStringColor(Mathf.Abs(Utility.GetGachaItemEffectValue(_data)).ToString("F3"), ColorType.Positive));
-            descriptionStr.Append("% ");
-        }
-        descriptionStr.Append(descriptionEndStr);
-        _descriptionText.SetText(descriptionStr.ToString());
+        UpgradeType shownType = data.UpgradeType;
+        float shownValue = Utility.GetGachaItemEffectValue(data);
+        PandaStatusPresentation.BindItem(_nameText,_descriptionText,data,shownValue);
     }
 
     private void OnButtonClicked()

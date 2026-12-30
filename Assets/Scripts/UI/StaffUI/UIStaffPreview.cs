@@ -97,7 +97,7 @@ public class UIStaffPreview : MonoBehaviour
             _coolTimeGroup.gameObject.SetActive(false);
             _selectGroup.ImageColor = new Color(1, 1, 1, 0);
             _selectGroup.SetText(string.Empty);
-            _descriptionText.SetText(string.Empty);
+            PandaEnglish.Clear(_descriptionText);
             return;
         }
         else
@@ -123,11 +123,11 @@ public class UIStaffPreview : MonoBehaviour
         {
             ApplyOwnedTextStyle();
             SetTimeIconVisibility(true);
-            _selectGroup.SetText(data.Name);
-            _staffEffectGroup.SetText2(Utility.GetStaffEffectDescription(data, level));
-            _skillGroup.SetText2(Utility.GetStaffSkillDescription(data));
+            _selectGroup.SetName(data);
+            PandaEnglish.BindResolver(_staffEffectGroup.Text2, "staff:" + data.Id + ":effect", () => Utility.GetStaffEffectDescription(data, level));
+            PandaEnglish.BindResolver(_skillGroup.Text2, "staff:" + data.Id + ":skill", () => Utility.GetStaffSkillDescription(data));
             SetRuntimeSkillTimes(data, level);
-            _descriptionText.SetText(data.Description);
+            PandaEnglish.BindData(_descriptionText, "staff", data.Id, "description", data.Description);
             _levelGroup.gameObject.SetActive(true);
             _levelGroup.SetText(data.IsMaxLevel(level) ? "Lv.Max" : "Lv." + level);
             ERestaurantFloorType furnitureFloorType = UserInfo.GetEquipStaffFloorType(UserInfo.CurrentStage, data);
@@ -136,14 +136,14 @@ public class UIStaffPreview : MonoBehaviour
             {
                 _equipTextGroup.gameObject.SetActive(true);
                 EquipStaffType equipType = UserInfo.GetEquipStaffType(UserInfo.CurrentStage, data);
-                _equipTextGroup.SetText1(Utility.StaffTypeStringConverter(equipType));
+                SetEquippedRolePresentation(equipType);
             }
 
             switch (furnitureFloorType)
             {
                 case ERestaurantFloorType.Floor1:
                     _usingButton.gameObject.SetActive(true);
-                    _usingButton.SetCenterText("배치중");
+                    SetAssignmentLabelPresentation(true);
                     _usingButton.SetLeftText(Utility.GetFloorStrEngByType(ERestaurantFloorType.Floor1));
                     _usingButton.SetBackgroundColor(Utility.GetFloorColor(ERestaurantFloorType.Floor1));
                     _usingButton.SetLeftImageColor(Utility.GetFloorBoldColor(ERestaurantFloorType.Floor1));
@@ -152,7 +152,7 @@ public class UIStaffPreview : MonoBehaviour
 
                 case ERestaurantFloorType.Floor2:
                     _usingButton.gameObject.SetActive(true);
-                    _usingButton.SetCenterText("배치중");
+                    SetAssignmentLabelPresentation(true);
                     _usingButton.SetLeftText(Utility.GetFloorStrEngByType(ERestaurantFloorType.Floor2));
                     _usingButton.SetBackgroundColor(Utility.GetFloorColor(ERestaurantFloorType.Floor2));
                     _usingButton.SetLeftImageColor(Utility.GetFloorBoldColor(ERestaurantFloorType.Floor2));
@@ -161,7 +161,7 @@ public class UIStaffPreview : MonoBehaviour
 
                 case ERestaurantFloorType.Floor3:
                     _usingButton.gameObject.SetActive(true);
-                    _usingButton.SetCenterText("배치중");
+                    SetAssignmentLabelPresentation(true);
                     _usingButton.SetLeftText(Utility.GetFloorStrEngByType(ERestaurantFloorType.Floor3));
                     _usingButton.SetBackgroundColor(Utility.GetFloorColor(ERestaurantFloorType.Floor3));
                     _usingButton.SetLeftImageColor(Utility.GetFloorBoldColor(ERestaurantFloorType.Floor3));
@@ -170,32 +170,21 @@ public class UIStaffPreview : MonoBehaviour
 
                 case ERestaurantFloorType.Length:
                     _equipButton.gameObject.SetActive(true);
-                    _equipButton.SetText("배치하기");
+                    SetAssignmentLabelPresentation(false);
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
 
                     break;
 
                 case ERestaurantFloorType.Error:
                     _equipButton.gameObject.SetActive(true);
-                    _equipButton.SetText("배치하기");
+                    SetAssignmentLabelPresentation(false);
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
                     break;
             }
         }
         else
         {
-            ApplyUnownedTextStyle();
-            SetTimeIconVisibility(false);
-            _selectGroup.ImageColor = Utility.GetColor(ColorType.NoGive);
-            _selectGroup.SetText("???");
-            _staffEffectGroup.SetText2("???");
-            _skillGroup.SetText2("???");
-            if (_skillTimeGroup != null)
-                _skillTimeGroup.SetText2("???");
-            _coolTimeGroup.SetText2("???");
-            _descriptionText.SetText("???");
-            _buyButton.gameObject.SetActive(true);
-            _buyButton.SetText("뽑기");
+            SetUnownedPresentation();
         }
     }
 
@@ -383,5 +372,32 @@ public class UIStaffPreview : MonoBehaviour
     {
         UserInfo.OnUpgradeStaffHandler -= UpdateUI;
         UserInfo.OnChangeStaffSkinHandler -= UpdateUI;
+    }
+    public void SetEquippedRolePresentation(EquipStaffType role)
+    {
+        Utility.BindStaffRole(_equipTextGroup.Text1, role);
     }
+
+    public void SetUnownedPresentation()
+    {
+            ApplyUnownedTextStyle();
+            SetTimeIconVisibility(false);
+            _selectGroup.ImageColor = Utility.GetColor(ColorType.NoGive);
+            _selectGroup.SetText("???");
+            PandaEnglish.Clear(_staffEffectGroup.Text2, "???");
+            PandaEnglish.Clear(_skillGroup.Text2, "???");
+            if (_skillTimeGroup != null)
+                _skillTimeGroup.SetText2("???");
+            _coolTimeGroup.SetText2("???");
+            PandaEnglish.Clear(_descriptionText, "???");
+            _buyButton.gameObject.SetActive(true);
+            PandaEnglish.Bind(_buyButton.Text, "gacha.draw", "gacha.draw", "뽑기");
+    }
+
+    public void SetAssignmentLabelPresentation(bool assigned)
+    {
+        if(assigned) PandaEnglish.Bind(_usingButton.CenterText,"staff.assigned","staff.assigned","배치중");
+        else PandaEnglish.Bind(_equipButton.Text,"staff.assign","staff.assign","배치하기");
+    }
+
 }

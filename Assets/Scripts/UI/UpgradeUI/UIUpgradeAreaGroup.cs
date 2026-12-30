@@ -8,11 +8,11 @@ public class UIUpgradeAreaGroup : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _text1;
     [SerializeField] private TextMeshProUGUI _text2;
 
-    public void SetData(int level, string text1, string text2)
+    public void SetData(int level, string text1, string text2, string dataId = "recipe.upgrade")
     {
-        _levelText.text = "Lv." + level;
-        _text1.text = text1;
-        _text2.text = text2;
+        PandaEnglish.BindResolver(_levelText, dataId, () => "Lv." + level);
+        PandaEnglish.BindResolver(_text1, dataId, () => text1);
+        PandaEnglish.BindResolver(_text2, dataId, () => text2);
     }
 
 }

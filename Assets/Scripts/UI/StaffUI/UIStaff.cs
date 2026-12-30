@@ -368,7 +368,7 @@ public class UIStaff : MobileUIView
         _currentType = type;
         _currentTypeDataList = CreateDisplayDataList(
             StaffDataManager.Instance.GetStaffDataList(type, _currentFloorType));
-        _typeText.text = Utility.StaffTypeStringConverter(type);
+        PandaEnglish.BindResolver(_typeText, "staff.role:" + type, () => Utility.StaffTypeStringConverter(type));
 
         SetStaffPreviewOptimized(previousPreview);
         RefreshSlots();

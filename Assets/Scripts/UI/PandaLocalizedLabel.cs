@@ -17,12 +17,29 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
     [SerializeField] bool applyLanguageFont = true;
     [SerializeField] bool fallbackToKoreanOnMissingGlyphs = true;
 
+    [Header("English typography (this label only)")]
+    [SerializeField] bool englishAutoSizeOverride;
+    [SerializeField, Min(1)] float englishMinimumSize = 18;
+    [SerializeField, Min(1)] float englishMaximumSize = 36;
+    [SerializeField] bool englishMarginOverride;
+    [SerializeField] Vector4 englishMargin;
+    [SerializeField] bool englishVerticalAlignmentOverride;
+    [SerializeField] VerticalAlignmentOptions englishVerticalAlignment = VerticalAlignmentOptions.Geometry;
+    [SerializeField] bool englishWrappingOverride;
+    [SerializeField] TextWrappingModes englishWrappingMode = TextWrappingModes.Normal;
+    [SerializeField] bool englishLineSpacingOverride;
+    [SerializeField] float englishLineSpacing;
+    [SerializeField] bool englishOverflowOverride;
+    [SerializeField] TextOverflowModes englishOverflowMode = TextOverflowModes.Overflow;
+
     public enum GlyphCheckStatus { NotChecked, Complete, MissingFont, MissingCharacters, ExternalTextChanged }
     public PandaLocale.LocalizationResult LastResult { get; private set; }
     public GlyphCheckStatus GlyphStatus { get; private set; }
     public uint[] MissingCharacters { get; private set; } = Array.Empty<uint>();
     public bool UsedGlyphFallback { get; private set; }
     public string DataIdentifier { get; private set; }
+    public TMP_FontAsset OriginalFont => initialFont ? initialFont : (label ? label.font : null);
+    public Material OriginalMaterial => initialMaterial ? initialMaterial : (label ? label.fontSharedMaterial : null);
     public bool DisplayedTranslation => LastResult != null && LastResult.Status == PandaLocale.TranslationStatus.Translated
         && GlyphStatus == GlyphCheckStatus.Complete && !UsedGlyphFallback;
 
@@ -32,6 +49,14 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
     Material initialMaterial;
     Button subscribedCycle;
     bool initialized, explicitContent, cycleBindingDisabled;
+    int typographyProperties;
+    bool initialAutoSize;
+    float initialSize, initialMinimumSize, initialMaximumSize;
+    Vector4 initialMargin;
+    VerticalAlignmentOptions initialVerticalAlignment;
+    TextWrappingModes initialWrappingMode;
+    TextOverflowModes initialOverflowMode;
+    float initialLineSpacing;
 
     void OnEnable()
     {
@@ -46,6 +71,8 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
     {
         PandaLocale.Changed -= ApplyLanguage;
         RemoveOwnedCycleListener();
+        RestoreTypography();
+        appliedLanguage = null;
     }
 
     void Initialize()
@@ -54,6 +81,15 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
         if (!explicitContent) source = label.text;
         initialFont = label.font;
         initialMaterial = label.fontSharedMaterial;
+        initialSize = label.fontSize;
+        initialAutoSize = label.enableAutoSizing;
+        initialMinimumSize = label.fontSizeMin;
+        initialMaximumSize = label.fontSizeMax;
+        initialMargin = label.margin;
+        initialVerticalAlignment = label.verticalAlignment;
+        initialWrappingMode = label.textWrappingMode;
+        initialOverflowMode = label.overflowMode;
+        initialLineSpacing = label.lineSpacing;
         initialized = true;
     }
 
@@ -63,6 +99,7 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
         RemoveOwnedCycleListener();
         if (label != target)
         {
+            RestoreTypography();
             label = target;
             initialized = false;
             explicitContent = false;
@@ -103,6 +140,15 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
     {
         cycleBindingDisabled = true;
         RemoveOwnedCycleListener();
+    }
+
+    public void Unbind()
+    {
+        PandaLocale.Changed -= ApplyLanguage;
+        RemoveOwnedCycleListener();
+        RestoreTypography();
+        appliedLanguage = null;
+        enabled = false;
     }
 
     void UpdateCycleBinding()
@@ -162,9 +208,65 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
             if (label.fontSharedMaterial != material) label.fontSharedMaterial = material;
             appliedFont = selectedFont;
         }
+        ApplyTypography(translated && !UsedGlyphFallback && PandaLocale.Current == "en");
         appliedLanguage = PandaLocale.Current;
         rendered = next;
         if (label.text != next) label.text = next;
+    }
+
+    // A resolver owns its current text; it can still use this label's Inspector typography.
+    public void ApplyResolverTypography(TMP_Text target, bool english)
+    {
+        if (label != target) { RestoreTypography(); label = target; initialized = false; }
+        Initialize();
+        ApplyTypography(english);
+    }
+
+    public void RestoreResolverTypography() { RestoreTypography(); }
+
+    void ApplyTypography(bool english)
+    {
+        if (!english) { RestoreTypography(); return; }
+        if (!englishAutoSizeOverride && !englishMarginOverride && !englishVerticalAlignmentOverride
+            && !englishWrappingOverride && !englishLineSpacingOverride && !englishOverflowOverride) return;
+        if (englishAutoSizeOverride)
+        {
+            if ((typographyProperties & 1) == 0)
+            {
+                initialAutoSize = label.enableAutoSizing; initialSize = label.fontSize;
+                initialMinimumSize = label.fontSizeMin; initialMaximumSize = label.fontSizeMax;
+            }
+            typographyProperties |= 1;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = Mathf.Max(1, englishMinimumSize);
+            label.fontSizeMax = Mathf.Max(label.fontSizeMin, englishMaximumSize);
+        }
+        if (englishMarginOverride)
+        { if ((typographyProperties & 2) == 0) initialMargin = label.margin; typographyProperties |= 2; label.margin = englishMargin; }
+        if (englishVerticalAlignmentOverride)
+        { if ((typographyProperties & 4) == 0) initialVerticalAlignment = label.verticalAlignment; typographyProperties |= 4; label.verticalAlignment = englishVerticalAlignment; }
+        if (englishWrappingOverride)
+        { if ((typographyProperties & 8) == 0) initialWrappingMode = label.textWrappingMode; typographyProperties |= 8; label.textWrappingMode = englishWrappingMode; }
+        if (englishLineSpacingOverride)
+        { if ((typographyProperties & 16) == 0) initialLineSpacing = label.lineSpacing; typographyProperties |= 16; label.lineSpacing = englishLineSpacing; }
+        if (englishOverflowOverride)
+        { if ((typographyProperties & 32) == 0) initialOverflowMode = label.overflowMode; typographyProperties |= 32; label.overflowMode = englishOverflowMode; }
+    }
+
+    void RestoreTypography()
+    {
+        if (!label || typographyProperties == 0) return;
+        if ((typographyProperties & 1) != 0)
+        {
+            label.enableAutoSizing = initialAutoSize; label.fontSize = initialSize;
+            label.fontSizeMin = initialMinimumSize; label.fontSizeMax = initialMaximumSize;
+        }
+        if ((typographyProperties & 2) != 0) label.margin = initialMargin;
+        if ((typographyProperties & 4) != 0) label.verticalAlignment = initialVerticalAlignment;
+        if ((typographyProperties & 8) != 0) label.textWrappingMode = initialWrappingMode;
+        if ((typographyProperties & 16) != 0) label.lineSpacing = initialLineSpacing;
+        if ((typographyProperties & 32) != 0) label.overflowMode = initialOverflowMode;
+        typographyProperties = 0;
     }
 
     static bool HasVisibleCharacters(TMP_FontAsset font, string visible, out uint[] missing)
@@ -368,6 +470,14 @@ public static class PandaLocale
     }
 
     public static void NextLanguage() { Ensure(); SetLanguage(supported[(state.Active + 1) % supported.Length].Code); }
+
+    // Pure catalog availability for an explicit display variant; does not change selection.
+    public static bool HasTranslation(string languageCode, string key)
+    {
+        Ensure();
+        int index = Find(languageCode);
+        return index >= 0 && !string.IsNullOrEmpty(key) && state.Values[index].ContainsKey(key);
+    }
 
     public static LocalizationResult GetText(string key, string korean)
     {

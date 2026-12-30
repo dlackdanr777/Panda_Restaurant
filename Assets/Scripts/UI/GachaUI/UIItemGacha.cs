@@ -801,7 +801,7 @@ public class UIItemGacha : GachaMachineParent
         PaymentInfo.SavePaymentData();
     }
 
-    protected virtual void ReportPurchaseError(string error) => PopupManager.Instance.ShowDisplayText(error);
+    protected virtual void ReportPurchaseError(string error) => PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("gacha.error", error));
 
     private bool _capsuleContentNeedsFit;
     private bool _capsuleLayoutCaptured;

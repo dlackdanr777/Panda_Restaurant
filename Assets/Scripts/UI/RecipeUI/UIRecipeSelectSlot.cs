@@ -43,12 +43,17 @@ public class UIRecipeSelectSlot : MonoBehaviour
 
     public void SetSprite(Sprite sprite)
     {
-        _image.sprite = sprite;
+        PandaLocalizedImage.SetSprite(_image, sprite);
+    }
+
+    public void SetLocalizedName(FoodData data)
+    {
+        PandaEnglish.BindData(_nameText, "recipe", data.Id, data.Id == "FOOD32" ? "shortName" : "name", data.Name);
     }
 
     public void SetText(string text)
     {
-        _nameText.text = text;
+        PandaEnglish.Bind(_nameText, "recipe.custom", "", text);
     }
 
 

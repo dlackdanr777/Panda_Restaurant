@@ -64,6 +64,8 @@ public class UIStaffTab : UIRestaurantAdminTab
             SkinData newSkinData = newData != null ? UserInfo.GetEquipStaffSkin(UserInfo.CurrentStage, newData.Id) : null;
             Sprite newSprite = newSkinData != null ? newSkinData.ThumbnailSprite : newData?.ThumbnailSprite;
             _slots[i].UpdateUI(newSprite, _typeStringCache[i]);
+            EquipStaffType shownType = (EquipStaffType)i;
+            PandaEnglish.BindResolver(_slots[i].TypeText, "staff.role:" + shownType, () => Utility.StaffTypeStringConverter(shownType));
         }
     }
 

@@ -70,6 +70,8 @@ public class UIFloorLock : MobileUIView
         });
     }
 
+    public void SetLocalizedTitle(string korean) => PandaEnglish.BindSource(_titleText, "floor.lock", korean);
+
     public void SetData(int score, MoneyType moneyType, int moneyAmount, ERestaurantFloorType floorType, Action onUnlock = null)
     {
         _uiNav.Push("UIFloorLock");
@@ -80,26 +82,26 @@ public class UIFloorLock : MobileUIView
         
         if (!UserInfo.IsScoreValid(score))
         {
-            _titleText.SetText("평점이 부족합니다,,,");
+            SetLocalizedTitle("평점이 부족합니다,,,");
             _buttonGroup.gameObject.SetActive(false);
             return;
         }
 
         if (!UserInfo.IsDiaValid(moneyAmount) && moneyType == MoneyType.Dia)
         {
-            _titleText.SetText("다이아가 부족합니다,,,");
+            SetLocalizedTitle("다이아가 부족합니다,,,");
             _buttonGroup.gameObject.SetActive(false);
             return;
         }
 
         if (!UserInfo.IsMoneyValid(moneyAmount) && moneyType == MoneyType.Gold)
         {
-            _titleText.SetText("골드가 부족합니다,,,");
+            SetLocalizedTitle("골드가 부족합니다,,,");
             _buttonGroup.gameObject.SetActive(false);
             return;
         }
         _buttonGroup.gameObject.SetActive(true);
-        _titleText.SetText("잠금을 해제하시겠습니까?");
+        SetLocalizedTitle("잠금을 해제하시겠습니까?");
         _moneyText.SetText(Utility.ConvertToMoney(moneyAmount));
     }
 

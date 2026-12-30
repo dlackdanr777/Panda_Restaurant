@@ -8,7 +8,7 @@ public class UIOrderFoodSlot : MonoBehaviour
 
     public void SetSprite(Sprite sprite)
     {
-        _image.sprite = sprite;
+        PandaLocalizedImage.SetSprite(_image, sprite);
         Utility.ChangeImagePivot(_image);
     }
 
@@ -22,10 +22,12 @@ public class UIOrderFoodSlot : MonoBehaviour
         _image.color = color;
     }
 
-    public void EnableLockGroup(string text)
+    public void EnableLockGroup(string text, int requiredVisits = 0)
     {
         _lockGroup.gameObject.SetActive(true);
-        _lockGroup.SetText(text);
+        if (requiredVisits > 0)
+            PandaEnglish.Bind(_lockGroup.Text, "customer.visits:" + requiredVisits, "customer.visits", "\ubc29\ubb38 {0}\ud68c", Utility.SetStringColor(requiredVisits.ToString(), ColorType.Negative));
+        else PandaEnglish.Clear(_lockGroup.Text, text);
     }
 
     public void DisableLockGroup()

@@ -128,7 +128,7 @@ public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
             _moneyImage.gameObject.SetActive(false);
         }
 
-        _descriptionText.text = data.Description;
+        SetLocalizedDescription(data);
         _rewardText.text = Utility.ConvertToMoney(data.RewardMoney);
 
         if (data.RewardScore <= 0)
@@ -142,6 +142,12 @@ public class UIChallengeTabSlot : RecyclableScrollSlot<ChallengeData>
             _andImage.SetActive(true);
             _scoreTextGroup.SetText1(Utility.ConvertToMoney(data.RewardScore));
         }
+    }
+
+    public void SetLocalizedDescription(ChallengeData data)
+    {
+        if (data == null) { PandaEnglish.Clear(_descriptionText); return; }
+        PandaEnglish.BindResolver(_descriptionText, "challenge:" + data.Id, () => PandaEnglish.ChallengeText(data));
     }
 
     public void UpdatePercent(ChallengeType type)

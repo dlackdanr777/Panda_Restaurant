@@ -44,10 +44,10 @@ public class UIsetting : MobileUIView
 #else
         _userId.Init(BackendManager.Instance.IsLogin
             ? (string.IsNullOrEmpty(UserInfo.GamerId) ? Backend.UserNickName : UserInfo.GamerId)
-            : "로그인안됨");
+            : "로그인안됨", !BackendManager.Instance.IsLogin);
 #endif
         _homePageButton.onClick.AddListener(OnHomepageButtonClicked);
-        _privacyButton.onClick.AddListener(() => PopupManager.Instance.ShowDisplayText("현재 지원하지 않는 버튼입니다."));
+        _privacyButton.onClick.AddListener(() => PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("settings.message", "현재 지원하지 않는 버튼입니다.")));
         if (_googleLinkButton != null)
             _googleLinkButton.AddListener(OnGoogleLinkButtonClicked);
         UpdateGoogleLinkUI();
@@ -65,7 +65,7 @@ public class UIsetting : MobileUIView
         _alramButton.IsOn(SoundManager.Instance.IsVibration);
         _musicButton.IsOn(0 < SoundManager.Instance.GetVolume(AudioType.BackgroundAudio));
         _soundEffectButton.IsOn(0 < SoundManager.Instance.GetVolume(AudioType.EffectAudio));
-        _versionText.SetText($"Ver: {Application.version}");
+        SetVersionPresentation(Application.version);
         UpdateGoogleLinkUI();
         TweenData tween = _animeUI.TweenScale(new Vector3(1, 1, 1), _showDuration, _showTweenMode);
         tween.OnComplete(() =>
@@ -111,21 +111,8 @@ public class UIsetting : MobileUIView
         return;
 #endif
         bool isLinked = GoogleLoginManager.IsGoogleLinkedForDisplay();
-        if (_googleLinkButton != null)
-            _googleLinkButton.gameObject.SetActive(!isLinked);
-        if (_googleLinkText != null)
-        {
-            _googleLinkText.gameObject.SetActive(isLinked);
-            if (isLinked)
-            {
-                string cached = GoogleLoginManager.GetLinkedGoogleDisplayName();
-                _googleLinkText.SetText2(!string.IsNullOrEmpty(cached) && cached.Contains("@")
-                    ? cached : "구글 계정 연동됨");
-            }
-        }
-
-        if(_userId != null)
-            _userId.gameObject.SetActive(!isLinked);
+        string cached = isLinked && _googleLinkText != null ? GoogleLoginManager.GetLinkedGoogleDisplayName() : null;
+        SetLinkedAccountPresentation(isLinked,cached);
     }
 
 
@@ -143,7 +130,7 @@ public class UIsetting : MobileUIView
     {
         if (_googleLoginManager == null)
         {
-            PopupManager.Instance.ShowDisplayText("GoogleLoginManager가 연결되지 않았습니다.");
+            PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("settings.message", "GoogleLoginManager가 연결되지 않았습니다."));
             return;
         }
 
@@ -151,15 +138,15 @@ public class UIsetting : MobileUIView
             onNewLink: () =>
             {
                 // 이 구글 계정에 연동된 뒤끝 ID 없음 → 현재 계정과 연동 여부 확인
-                BackendManager.Instance.ShowPopup("구글 연동", "연동하시겠습니까?");
-                BackendManager.Instance.SetPopupButton1("예", () =>
+                BackendManager.Instance.ShowPopup(() => PandaEnglish.SourceText("settings.message", "구글 연동"), () => PandaEnglish.SourceText("settings.message", "연동하시겠습니까?"));
+                BackendManager.Instance.SetPopupButton1(() => PandaEnglish.SourceText("settings.message", "예"), () =>
                 {
                     _googleLoginManager.ConfirmNewLink();
                     UpdateGoogleLinkUI();
                     UserInfo.AddDia(100);
-                    PopupManager.Instance.ShowDisplayText("구글 연동이 완료되었습니다.\n다이아 100개를 지급했습니다.");
+                    PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("settings.message", "구글 연동이 완료되었습니다.\n다이아 100개를 지급했습니다."));
                 });
-                BackendManager.Instance.SetPopupButton2("아니오", () =>
+                BackendManager.Instance.SetPopupButton2(() => PandaEnglish.SourceText("settings.message", "아니오"), () =>
                 {
                     _googleLoginManager.CancelNewLink();
                 });
@@ -167,8 +154,8 @@ public class UIsetting : MobileUIView
             onExistingOtherAccount: () =>
             {
                 // 이 구글 계정에 연동된 다른 뒤끝 ID 있음 → 해당 계정으로 전환 여부 확인
-                BackendManager.Instance.ShowPopup("구글 연동", "연동된 계정이 있습니다.\n해당 계정으로 로그인하시겠습니까?");
-                BackendManager.Instance.SetPopupButton1("예", () =>
+                BackendManager.Instance.ShowPopup(() => PandaEnglish.SourceText("settings.message", "구글 연동"), () => PandaEnglish.SourceText("settings.message", "연동된 계정이 있습니다.\n해당 계정으로 로그인하시겠습니까?"));
+                BackendManager.Instance.SetPopupButton1(() => PandaEnglish.SourceText("settings.message", "예"), () =>
                 {
                     _googleLoginManager.SwitchToLinkedAccount(
                         onSuccess: () =>
@@ -177,32 +164,53 @@ public class UIsetting : MobileUIView
                         },
                         onFail: () =>
                         {
-                            PopupManager.Instance.ShowDisplayText("계정 전환에 실패했습니다.\n다시 시도해주세요.");
+                            PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("settings.message", "계정 전환에 실패했습니다.\n다시 시도해주세요."));
                         }
                     );
                 });
-                BackendManager.Instance.SetPopupButton2("아니오", () =>
+                BackendManager.Instance.SetPopupButton2(() => PandaEnglish.SourceText("settings.message", "아니오"), () =>
                 {
                     _googleLoginManager.CancelExistingAccountSwitch(
-                        onFail: () => PopupManager.Instance.ShowDisplayText("원래 계정 복구에 실패했습니다.\n앱을 재시작해 주세요.")
+                        onFail: () => PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("settings.message", "원래 계정 복구에 실패했습니다.\n앱을 재시작해 주세요."))
                     );
                 });
             },
             onAlreadyLinked: () =>
             {
                 // 이미 현재 계정과 이 구글 계정이 연동되어 있음
-                PopupManager.Instance.ShowDisplayText("이미 현재 계정과 연동된 구글 계정입니다.");
+                PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("settings.message", "이미 현재 계정과 연동된 구글 계정입니다."));
             },
             onFail: () =>
             {
-                PopupManager.Instance.ShowDisplayText("구글 연동에 실패했습니다.\n다시 시도해주세요.");
+                PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("settings.message", "구글 연동에 실패했습니다.\n다시 시도해주세요."));
             }
         );
     }
 #else
     private void OnGoogleLinkButtonClicked()
     {
-        PopupManager.Instance.ShowDisplayText("구글 연동은 Android 기기에서만 지원됩니다.");
+        PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("settings.message", "구글 연동은 Android 기기에서만 지원됩니다."));
     }
 #endif
+    public void SetVersionPresentation(string version)
+        => PandaEnglish.Bind(_versionText, "settings.version", "settings.version", "Ver: {0}", version);
+
+    public void SetLinkedAccountPresentation(bool isLinked,string cached)
+    {
+        if (_googleLinkButton != null)
+            _googleLinkButton.gameObject.SetActive(!isLinked);
+        if (_googleLinkText != null)
+        {
+            _googleLinkText.gameObject.SetActive(isLinked);
+            if (isLinked)
+            {
+                if (!string.IsNullOrEmpty(cached) && cached.Contains("@")) PandaEnglish.Clear(_googleLinkText.Text2, cached);
+                else PandaEnglish.Bind(_googleLinkText.Text2, "settings.google", "settings.google.linked", "구글 계정 연동됨");
+            }
+        }
+
+        if(_userId != null)
+            _userId.gameObject.SetActive(!isLinked);
+    }
+
 }

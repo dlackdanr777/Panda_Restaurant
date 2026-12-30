@@ -301,6 +301,7 @@ GameObject:
   - component: {fileID: 6790115813114803450}
   - component: {fileID: 1912049267223181180}
   - component: {fileID: 1256260294954666854}
+  - component: {fileID: 725000000000005000}
   m_Layer: 5
   m_Name: Recive Icon
   m_TagString: Untagged
@@ -606,6 +607,7 @@ GameObject:
   - component: {fileID: 7892432668275387741}
   - component: {fileID: 867377331861210133}
   - component: {fileID: 2804543277446477829}
+  - component: {fileID: 725000000000005001}
   m_Layer: 5
   m_Name: Read Icon
   m_TagString: Untagged
@@ -874,6 +876,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002000}
   - component: {fileID: 8034151937389777040}
   - component: {fileID: 7216353242843408426}
   - component: {fileID: 5356946972285095401}
@@ -975,7 +978,7 @@ MonoBehaviour:
   m_lineSpacingMax: 0
   m_paragraphSpacing: 0
   m_charWidthMaxAdj: 0
-  m_TextWrappingMode: 0
+  m_TextWrappingMode: 1
   m_wordWrappingRatios: 0.4
   m_overflowMode: 0
   m_linkedTextComponent: {fileID: 0}
@@ -1239,6 +1242,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002001}
   - component: {fileID: 3118718533275565695}
   - component: {fileID: 4915784448090381882}
   - component: {fileID: 598174365260730842}
@@ -1739,6 +1743,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002002}
   - component: {fileID: 641314602007493244}
   - component: {fileID: 59516223538352013}
   - component: {fileID: 1872455427455253395}
@@ -1898,3 +1903,84 @@ MonoBehaviour:
   label: {fileID: 257606124442534550}
   key: claim
   cycle: {fileID: 0}
+--- !u!114 &725000000000002000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5097268475952562308}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 5356946972285095401}
+  key: ui.e3be8801daf767148b2f74c545da7e27.5356946972285095401
+  cycle: {fileID: 0}
+--- !u!114 &725000000000002001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6511239025799497788}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 598174365260730842}
+  key: ui.e3be8801daf767148b2f74c545da7e27.598174365260730842
+  cycle: {fileID: 0}
+--- !u!114 &725000000000002002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9069561664103870216}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1872455427455253395}
+  key: ui.e3be8801daf767148b2f74c545da7e27.1872455427455253395
+  cycle: {fileID: 0}
+  englishMarginOverride: 1
+  englishMargin: {x: 37.824852, y: 0, z: 0, w: 0}
+--- !u!114 &725000000000005000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1561025553188265895}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 1256260294954666854}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 00140299ac84a7449844bb9f7be9a4f9, type: 3}
+  englishSprite: {fileID: 21300000, guid: 5e717e23d6af4ce48b414128b7171a43, type: 3}
+  englishHiddenOverlays: []
+--- !u!114 &725000000000005001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3431927307378429054}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 2804543277446477829}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 871e3cedab7b7c34caae22fe6c48e523, type: 3}
+  englishSprite: {fileID: 21300000, guid: a88e8c758b764a94586f84138cf28e44, type: 3}
+  englishHiddenOverlays: []

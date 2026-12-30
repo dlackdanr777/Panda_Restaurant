@@ -36,9 +36,9 @@ public class UIGachaCardSlot : MonoBehaviour
         SetImage(data);
         UpdateFrame(data);
         SetName(data);
-        _descriptionText.SetText(item.IsNew ? "신규 획득" : "중복 획득\n판다토큰 +" + item.PandaTokenReward);
-        _effectText.SetText(Utility.GetStaffEffectDescription(data.StaffData, 1));
-        _typeText.SetText(Utility.StaffTypeStringConverter(StaffDataManager.GetStaffGroupTypeFromData(data.StaffData)));
+        PandaEnglish.Bind(_descriptionText, "gacha.result:" + data.Id, item.IsNew ? "gacha.acquired.new" : "gacha.acquired.duplicate", item.IsNew ? "신규 획득" : "중복 획득\n판다토큰 +{0}", item.PandaTokenReward);
+        PandaEnglish.BindResolver(_effectText, "gacha:" + data.Id + ":effect", () => Utility.GetStaffEffectDescription(data.StaffData, 1));
+        PandaEnglish.BindResolver(_typeText, "gacha:" + data.Id + ":type", () => Utility.StaffTypeStringConverter(StaffDataManager.GetStaffGroupTypeFromData(data.StaffData)));
         _itemStar.SetStar(data.Rank);
         GachaAcquisitionBadge.Bind(transform, _nameText.font, item.IsNew, _star1Frame.rectTransform);
         return true;
@@ -78,42 +78,57 @@ public class UIGachaCardSlot : MonoBehaviour
 
     private void SetDescription(GachaData data)
     {
-        _descriptionText.SetText(data.Description ?? string.Empty);
+        PandaEnglish.BindData(_descriptionText, DataKind(data), data.Id, "description", data.Description ?? string.Empty);
     }
 
 
     private void SetName(GachaData data)
     {
-        _nameText.SetText(string.IsNullOrWhiteSpace(data.Name) ? data.Id : data.Name);
+        PandaEnglish.BindData(_nameText, DataKind(data), data.Id, "name", string.IsNullOrWhiteSpace(data.Name) ? data.Id : data.Name);
     }
 
     private void SetEffect(GachaData data)
+    {
+        int level = 1;
+        bool isMaxLevel = false;
+        if (data is GachaItemData item)
+        {
+            level = UserInfo.GetGachaItemLevel(item);
+            if (level <= 0) level = 1;
+            isMaxLevel = UserInfo.IsGachaItemMaxLevel(item);
+        }
+        else if (data is GachaStaffData staff && staff.StaffData != null)
+            level = UserInfo.IsGiveStaff(UserInfo.CurrentStage, staff.StaffData) ? UserInfo.GetStaffLevel(UserInfo.CurrentStage, staff.StaffData) : 1;
+        SetLocalizedEffect(data, level, isMaxLevel);
+    }
+
+    public void SetLocalizedEffect(GachaData data, int level, bool isMaxLevel)
     {
         if (data is SkinData)
         {
             SkinData skinData = (SkinData)data;
             if (data is StaffSkinData staffSkinData)
             {
-                _effectText.SetText(Utility.GetStaffSkinEffectDescription(staffSkinData));
+                PandaEnglish.BindResolver(_effectText, "gacha:" + data.Id + ":effect", () => Utility.GetStaffSkinEffectDescription(staffSkinData));
             }
 
             else if (data is CustomerSkinData customerSkinData)
             {
-                _effectText.SetText(Utility.GetCustomerSkinEffectDescription(customerSkinData));
+                PandaEnglish.BindResolver(_effectText, "gacha:" + data.Id + ":effect", () => Utility.GetCustomerSkinEffectDescription(customerSkinData));
             }
 
         }
         else if (data is GachaItemData itemData)
         {
-            _effectText.SetText(Utility.GetGachaItemEffectDescription(itemData));
+            PandaEnglish.BindResolver(_effectText, "gacha:" + data.Id + ":effect", () => Utility.GetGachaItemEffectDescription(itemData, level, isMaxLevel));
         }
         else if (data is GachaStaffData staffGachaData && staffGachaData.StaffData != null)
         {
-            _effectText.SetText(Utility.GetStaffEffectDescription(staffGachaData.StaffData));
+            PandaEnglish.BindResolver(_effectText, "gacha:" + data.Id + ":effect", () => Utility.GetStaffEffectDescription(staffGachaData.StaffData, level));
         }
         else
         {
-            _effectText.SetText(string.Empty);
+            PandaEnglish.Clear(_effectText);
         }
 
     }
@@ -135,8 +150,7 @@ public class UIGachaCardSlot : MonoBehaviour
                     return;
                 }
 
-                string typeStr = Utility.StaffTypeStringConverter(StaffDataManager.Instance.GetStaffGroupType(staffData));
-                _typeText.SetText(typeStr);
+                PandaEnglish.BindResolver(_typeText, "gacha:" + data.Id + ":type", () => Utility.StaffTypeStringConverter(StaffDataManager.GetStaffGroupTypeFromData(staffData)));
             }
 
             else if (data is CustomerSkinData)
@@ -149,8 +163,7 @@ public class UIGachaCardSlot : MonoBehaviour
                     return;
                 }
 
-                string typeStr = "손님";
-                _typeText.SetText(typeStr);
+                SetCustomerTypePresentation();
             }
         }
 
@@ -159,15 +172,15 @@ public class UIGachaCardSlot : MonoBehaviour
             StaffData staffData = staffGachaData.StaffData;
             if (staffData == null)
             {
-                _typeText.SetText("직원");
+                PandaEnglish.Bind(_typeText, "gacha.type", "gacha.type.staff", "직원");
                 return;
             }
 
-            _typeText.SetText(Utility.StaffTypeStringConverter(StaffDataManager.GetStaffGroupTypeFromData(staffData)));
+            PandaEnglish.BindResolver(_typeText, "gacha:" + data.Id + ":type", () => Utility.StaffTypeStringConverter(StaffDataManager.GetStaffGroupTypeFromData(staffData)));
         }
         else
         {
-            _typeText.SetText("아이템");
+            PandaEnglish.Bind(_typeText, "gacha.type", "gacha.type.item", "아이템");
         }
 
     }
@@ -216,11 +229,23 @@ public class UIGachaCardSlot : MonoBehaviour
     {
         GachaAcquisitionBadge.Bind(transform, _nameText.font, false, _star1Frame.rectTransform);
         _skinImage.sprite = null;
-        _nameText.SetText(string.Empty);
-        _descriptionText.SetText(string.Empty);
-        _effectText.SetText(string.Empty);
-        _typeText.SetText(string.Empty);
+        PandaEnglish.Clear(_nameText);
+        PandaEnglish.Clear(_descriptionText);
+        PandaEnglish.Clear(_effectText);
+        PandaEnglish.Clear(_typeText);
         UpdateFrame(null);
         _itemStar.SetStar(Rank.Normal1);
     }
+    private static string DataKind(GachaData data)
+    {
+        if (data is GachaStaffData) return "staff";
+        if (data is StaffSkinData) return "staffskin";
+        if (data is CustomerSkinData) return "customerskin";
+        if (data is GachaRecipeData) return "recipe";
+        return "item";
+    }
+
+    public void SetCustomerTypePresentation()
+        => PandaEnglish.Bind(_typeText, "gacha.type", "gacha.type.customer", "손님");
+
 }

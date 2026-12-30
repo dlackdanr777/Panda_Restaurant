@@ -37,10 +37,10 @@ public class FloorUnlockTutorial : MonoBehaviour
         _uiTutorial.PopEnabled = true;
         
         yield return YieldCache.WaitForSeconds(1f);
-        yield return _descriptionNPC.ShowDescription1Text("이제 2층을 운영할 수 있습니다!");
-        yield return _descriptionNPC.ShowDescription1Text("그동안 모아둔 가구와 스텝을\n2층에도 새롭게 배치할 수 있어요.");
-        yield return _descriptionNPC.ShowDescription1Text("적절히 스텝을 배치해야\n가게가 자동으로 운영됩니다.");
-        yield return _descriptionNPC.ShowDescription1Text("기존 공간과는 다른 분위기로\n2층을 꾸며보는 건 어떨까요?");
+        yield return _descriptionNPC.ShowDescription1Text("\uc774\uc81c 2\uce35\uc744 \uc6b4\uc601\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4!", "tutorial.FloorUnlockTutorial.01");
+        yield return _descriptionNPC.ShowDescription1Text("\uadf8\ub3d9\uc548 \ubaa8\uc544\ub454 \uac00\uad6c\uc640 \uc2a4\ud15d\uc744\n2\uce35\uc5d0\ub3c4 \uc0c8\ub86d\uac8c \ubc30\uce58\ud560 \uc218 \uc788\uc5b4\uc694.", "tutorial.FloorUnlockTutorial.02");
+        yield return _descriptionNPC.ShowDescription1Text("\uc801\uc808\ud788 \uc2a4\ud15d\uc744 \ubc30\uce58\ud574\uc57c\n\uac00\uac8c\uac00 \uc790\ub3d9\uc73c\ub85c \uc6b4\uc601\ub429\ub2c8\ub2e4.", "tutorial.FloorUnlockTutorial.03");
+        yield return _descriptionNPC.ShowDescription1Text("\uae30\uc874 \uacf5\uac04\uacfc\ub294 \ub2e4\ub978 \ubd84\uc704\uae30\ub85c\n2\uce35\uc744 \uafb8\uba70\ubcf4\ub294 \uac74 \uc5b4\ub5a8\uae4c\uc694?", "tutorial.FloorUnlockTutorial.04");
         yield return YieldCache.WaitForSeconds(0.02f);
         _tutorialNav.Pop("UITutorialDescription");
         _tutorialNav.Pop("UITutorial");

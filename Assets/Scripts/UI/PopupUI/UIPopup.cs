@@ -107,18 +107,45 @@ public class UIPopup : MonoBehaviour
         ShowInternal(title, description, null, false);
     }
 
+    public void Show(Func<string> title, Func<string> description)
+    {
+        ShowInternal(null, null, null, false, skipLocalizedText: true);
+        SetLocalizedText(title, description);
+    }
+
     public void ShowSessionExpired(string title, string description)
     {
         if (_animeUI.TryGetComponent(out Muks.Tween.TweenTransformScale tween)) tween.Clear();
         ShowInternal(title, description, null, false, true);
     }
 
-    public void ShowCustomerEncounter(string customerName, string message, Sprite portrait)
+    public void ShowCustomerEncounter(string customerName, string message, Sprite portrait, string customerId = null, string encounterKey = null)
     {
         ShowInternal(customerName, message, portrait, true);
+        SetEncounterLocalizedText(customerName, message, customerId, encounterKey);
     }
 
-    private void ShowInternal(string title, string description, Sprite portrait, bool isEncounter, bool immediate = false)
+    public void SetEncounterLocalizedText(string customerName, string message, string customerId, string encounterKey)
+    {
+        if (!string.IsNullOrEmpty(customerId))
+            PandaEnglish.BindData(_titleText, "customer", customerId, "name", customerName);
+        if (!string.IsNullOrEmpty(encounterKey))
+            PandaEnglish.Bind(_descriptionText, customerId + ":" + encounterKey, encounterKey, message);
+    }
+
+    public void SetLocalizedText(string title, string description)
+    {
+        PandaEnglish.BindSource(_titleText, "popup.title", title);
+        PandaEnglish.BindSource(_descriptionText, "popup.body", description);
+    }
+
+    public void SetLocalizedText(Func<string> title, Func<string> description)
+    {
+        PandaEnglish.BindResolver(_titleText, "popup:title", title);
+        PandaEnglish.BindResolver(_descriptionText, "popup:body", description);
+    }
+
+    private void ShowInternal(string title, string description, Sprite portrait, bool isEncounter, bool immediate = false, bool skipLocalizedText = false)
     {
 #if PANDA_QA_PLAYER && !UNITY_EDITOR
         qaCustomerEncounter = isEncounter;
@@ -126,8 +153,7 @@ public class UIPopup : MonoBehaviour
         gameObject.SetActive(true);
         _button1.gameObject.SetActive(false);
         _button2.gameObject.SetActive(false);
-        _titleText.text = title;
-        _descriptionText.text = description;
+        if (!skipLocalizedText) SetLocalizedText(title, description);
 
         _shownScale = isEncounter ? Vector3.one * 0.82f : Vector3.one;
         if (_backgroundImage != null) _backgroundImage.enabled = !isEncounter;
@@ -168,17 +194,31 @@ public class UIPopup : MonoBehaviour
     public void SetButton1(string buttonText, Action buttonClicked)
     {
         _button1.gameObject.SetActive(true);
-        _button1.SetText(buttonText);
+        PandaEnglish.BindSource(_button1.Text, "popup.button", buttonText);
         _onButton1Clicked = buttonClicked;
     }
 
     public void SetButton2(string buttonText, Action buttonClicked)
     {
         _button2.gameObject.SetActive(true);
-        _button2.SetText(buttonText);
+        PandaEnglish.BindSource(_button2.Text, "popup.button", buttonText);
         _onButton2Clicked = buttonClicked;
     }
 
+
+    public void SetButton1(Func<string> label, Action callback)
+    {
+        _button1.gameObject.SetActive(true);
+        PandaEnglish.BindResolver(_button1.Text, "popup:button1", label);
+        _onButton1Clicked = callback;
+    }
+
+    public void SetButton2(Func<string> label, Action callback)
+    {
+        _button2.gameObject.SetActive(true);
+        PandaEnglish.BindResolver(_button2.Text, "popup:button2", label);
+        _onButton2Clicked = callback;
+    }
 
     public void Hide()
     {

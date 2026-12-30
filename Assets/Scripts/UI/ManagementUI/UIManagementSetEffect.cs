@@ -102,7 +102,7 @@ public class UIManagementSetEffect : MonoBehaviour
                 {
                     if (!_eqipCountList1[j].gameObject.activeSelf)
                     {
-                        _eqipCountList1[j].SetData(furnitureData.Name, furnitureData.FoodType);
+                        _eqipCountList1[j].SetData("furniture", furnitureData.Id, furnitureData.Name, furnitureData.FoodType);
                         _eqipCountList1[j].gameObject.SetActive(true);
                         isEnd = true;
                         break;
@@ -116,7 +116,7 @@ public class UIManagementSetEffect : MonoBehaviour
                 {
                     if (!_eqipCountList2[j].gameObject.activeSelf)
                     {
-                        _eqipCountList2[j].SetData(furnitureData.Name, furnitureData.FoodType);
+                        _eqipCountList2[j].SetData("furniture", furnitureData.Id, furnitureData.Name, furnitureData.FoodType);
                         _eqipCountList2[j].gameObject.SetActive(true);
                         break;
                     }
@@ -137,7 +137,7 @@ public class UIManagementSetEffect : MonoBehaviour
                 {
                     if (!_eqipCountList1[j].gameObject.activeSelf)
                     {
-                        _eqipCountList1[j].SetData(data.Name, data.FoodType);
+                        _eqipCountList1[j].SetData("kitchen", data.Id, data.Name, data.FoodType);
                         _eqipCountList1[j].gameObject.SetActive(true);
                         isEnd = true;
                         break;
@@ -151,7 +151,7 @@ public class UIManagementSetEffect : MonoBehaviour
                 {
                     if (!_eqipCountList2[j].gameObject.activeSelf)
                     {
-                        _eqipCountList2[j].SetData(data.Name, data.FoodType);
+                        _eqipCountList2[j].SetData("kitchen", data.Id, data.Name, data.FoodType);
                         _eqipCountList2[j].gameObject.SetActive(true);
                         break;
                     }
@@ -170,7 +170,7 @@ public class UIManagementSetEffect : MonoBehaviour
 
         if (page == 0 || (isSlot2Active && page == 1))
         {
-            _setTitleText.text = _currentSetEffectType == SetEffectType.Furniture ? "적용 가구 목록" : "적용 기구 목록";
+            SetListPresentation(_currentSetEffectType);
             return;
         }
 
@@ -178,9 +178,7 @@ public class UIManagementSetEffect : MonoBehaviour
         {
             FoodType foodType = _currentSetEffectType == SetEffectType.Furniture ? UserInfo.GetEquipFurnitureFoodType(UserInfo.CurrentStage, _currentFloorType) : UserInfo.GetEquipKitchenUtensilFoodType(UserInfo.CurrentStage, _currentFloorType);
             Debug.Log(foodType);
-            bool setEnabled = foodType != FoodType.None;
-            _setTitleText.text = setEnabled ? Utility.FoodTypeStringConverter(foodType) + " 적용중" : "비활성화";
-            _setDescriptionText.text = !setEnabled ? "적용중인 효과 없음" : _currentSetEffectType == SetEffectType.Furniture ? Utility.GetFurnitureFoodTypeSetEffectDescription(foodType) : Utility.GetKitchenFoodTypeSetEffectDescription(foodType);
+            SetEffectPresentation(_currentSetEffectType,foodType);
         }
     }
 
@@ -239,6 +237,22 @@ public class UIManagementSetEffect : MonoBehaviour
     {
         FoodType foodType = _currentSetEffectType == SetEffectType.Furniture ? UserInfo.GetEquipFurnitureFoodType(UserInfo.CurrentStage, _currentFloorType) : UserInfo.GetEquipKitchenUtensilFoodType(UserInfo.CurrentStage, _currentFloorType);
         bool setEnabled = foodType != FoodType.None;
-        _setDescriptionText.text = !setEnabled ? "적용중인 효과 없음" : _currentSetEffectType == SetEffectType.Furniture ? Utility.GetFurnitureFoodTypeSetEffectDescription(foodType) : Utility.GetKitchenFoodTypeSetEffectDescription(foodType);
+        PandaEnglish.BindResolver(_setDescriptionText, "management.set:" + foodType + ":effect", () => !setEnabled
+            ? PandaEnglish.Text("management.set.noEffect", "적용중인 효과 없음")
+            : _currentSetEffectType == SetEffectType.Furniture ? Utility.GetFurnitureFoodTypeSetEffectDescription(foodType) : Utility.GetKitchenFoodTypeSetEffectDescription(foodType));
     }
+    public void SetListPresentation(SetEffectType type)
+        => PandaEnglish.Bind(_setTitleText,"management.set.list",type==SetEffectType.Furniture?"management.set.furniture":"management.set.kitchen",type==SetEffectType.Furniture?"적용 가구 목록":"적용 기구 목록");
+
+    public void SetEffectPresentation(SetEffectType type,FoodType foodType)
+    {
+        bool setEnabled = foodType != FoodType.None;
+        PandaEnglish.BindResolver(_setTitleText, "management.set:" + foodType, () => setEnabled
+            ? PandaEnglish.Format("management.set.active", "{0} 적용중", Utility.FoodTypeStringConverter(foodType))
+            : PandaEnglish.Text("management.set.inactive", "비활성화"));
+        PandaEnglish.BindResolver(_setDescriptionText, "management.set:" + foodType + ":effect", () => !setEnabled
+        ? PandaEnglish.Text("management.set.noEffect", "적용중인 효과 없음")
+        : type == SetEffectType.Furniture ? Utility.GetFurnitureFoodTypeSetEffectDescription(foodType) : Utility.GetKitchenFoodTypeSetEffectDescription(foodType));
+    }
+
 }

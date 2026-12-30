@@ -25,7 +25,7 @@ public class UIManagementLayoutStaffSlot : MonoBehaviour
         {
             _staffData = null;
             _staffImage.sprite = null;
-            _staffTypeText.text = string.Empty;
+            PandaEnglish.Clear(_staffTypeText);
             gameObject.SetActive(false);
             return;
         }
@@ -34,7 +34,7 @@ public class UIManagementLayoutStaffSlot : MonoBehaviour
         _staffData = staffData;
         SkinData skinData = UserInfo.GetEquipStaffSkin(UserInfo.CurrentStage, staffData.Id);
         _staffImage.sprite = skinData != null ? skinData.ThumbnailSprite : staffData.ThumbnailSprite;
-        _staffTypeText.text = Utility.StaffTypeStringConverter(type);
+        PandaEnglish.BindResolver(_staffTypeText, "staff.role:" + type, () => Utility.StaffTypeStringConverter(type));
     }
 
     private void OnButtonClicked()

@@ -190,7 +190,7 @@ public sealed class PopupStorePhaseRewardPresentation : MonoBehaviour
         {
             _shownSprite = gradeSprite; _disclaimer = disclaimer; _close = closeCallback;
             _amountText.text = "+" + amount.ToString(CultureInfo.InvariantCulture) + "D";
-            _disclaimerText.text = disclaimer;
+            PopupStoreEnglishPresentation.Bind(_disclaimerText, disclaimer);
         }
         BindListeners(); _visible = true; LastError = null; Render();
         if (firstPresentation && !_suppressAcquisitionSounds)

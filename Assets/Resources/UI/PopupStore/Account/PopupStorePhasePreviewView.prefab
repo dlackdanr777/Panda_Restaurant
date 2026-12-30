@@ -669,6 +669,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002000}
   - component: {fileID: 1464256184669332656}
   - component: {fileID: 5638167009026219256}
   - component: {fileID: 4119260471038388707}
@@ -1643,6 +1644,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002001}
   - component: {fileID: 3189296427058318308}
   - component: {fileID: 7022253302704578468}
   - component: {fileID: 7439708505041253535}
@@ -5436,3 +5438,38 @@ MonoBehaviour:
   label: {fileID: 1655010180068961937}
   key: play
   cycle: {fileID: 0}
+--- !u!114 &725000000000002000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1523651027951101692}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 4119260471038388707}
+  key: ui.968ae38d8cbb4572b6e7ada117d1634b.4119260471038388707
+  cycle: {fileID: 0}
+--- !u!114 &725000000000002001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3126628521826413541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 7439708505041253535}
+  key: ui.968ae38d8cbb4572b6e7ada117d1634b.7439708505041253535
+  cycle: {fileID: 0}
+  englishAutoSizeOverride: 1
+  englishMinimumSize: 18
+  englishMaximumSize: 31
+  englishWrappingOverride: 1
+  englishWrappingMode: 0

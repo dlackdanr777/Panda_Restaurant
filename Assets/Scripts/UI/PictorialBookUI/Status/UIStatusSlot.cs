@@ -23,27 +23,9 @@ public class UIStatusSlot : MonoBehaviour
 
     public void UpdateUI()
     {
-        string descriptionEndStr = _upgradeType >= UpgradeType.UPGRADE02 && _upgradeType <= UpgradeType.UPGRADE09
-            ? "단축"
-            : "증가";
-        StringBuilder descriptionStr = new StringBuilder();
-        if (_upgradeType == UpgradeType.UPGRADE30)
-        {
-            descriptionStr.Append(Utility.SetStringColor(((int)Math.Abs(GameManager.Instance.GetGachaItemUpgradeValue(_upgradeType))).ToString(), ColorType.Positive));
-            descriptionStr.Append("명 ");
-        }
-        else if (_upgradeType == UpgradeType.UPGRADE29)
-        {
-            descriptionStr.Append(Utility.SetStringColor(Mathf.Abs(GameManager.Instance.GetGachaItemUpgradeValue(_upgradeType)).ToString("F3"), ColorType.Positive));
-            descriptionStr.Append("초 ");
-        }
-        else
-        {
-            descriptionStr.Append(Utility.SetStringColor(Mathf.Abs(GameManager.Instance.GetGachaItemUpgradeValue(_upgradeType)).ToString("F3"), ColorType.Positive));
-            descriptionStr.Append("% ");
-        }
-        descriptionStr.Append(descriptionEndStr);
-        _descriptionText.SetText(descriptionStr.ToString());
+        UpgradeType shownType = _upgradeType;
+        float shownValue = GameManager.Instance.GetGachaItemUpgradeValue(shownType);
+        PandaStatusPresentation.BindCategory(_nameText,_descriptionText,shownType,shownValue);
     }
 
     public void SetData(UpgradeType upgradeType)
@@ -51,30 +33,10 @@ public class UIStatusSlot : MonoBehaviour
         _upgradeType = upgradeType;
 
         _iconImage.sprite = ItemManager.Instance.GetUpgradeIcon(upgradeType);
-        _nameText.SetText(Utility.GetGachaItemUpgradeTypeName(upgradeType));
 
-        string descriptionEndStr = upgradeType >= UpgradeType.UPGRADE02 && upgradeType <= UpgradeType.UPGRADE09
-            ? "단축"
-            : "증가";
-        StringBuilder descriptionStr = new StringBuilder();
-        if (upgradeType == UpgradeType.UPGRADE30)
-        {
-            descriptionStr.Append(Utility.SetStringColor(((int)Math.Abs(GameManager.Instance.GetGachaItemUpgradeValue(upgradeType))).ToString(), ColorType.Positive));
-            descriptionStr.Append("명 ");
-        }
-        else if (upgradeType == UpgradeType.UPGRADE29)
-        {
-            descriptionStr.Append(Utility.SetStringColor(Mathf.Abs(GameManager.Instance.GetGachaItemUpgradeValue(upgradeType)).ToString("F3"), ColorType.Positive));
-            descriptionStr.Append("초 ");
-        }
-        else
-        {
-            descriptionStr.Append(Utility.SetStringColor(Mathf.Abs(GameManager.Instance.GetGachaItemUpgradeValue(upgradeType)).ToString("F3"), ColorType.Positive));
-            descriptionStr.Append("% ");
-        }
-
-        descriptionStr.Append(descriptionEndStr);
-        _descriptionText.SetText(descriptionStr.ToString());
+        UpgradeType shownType = _upgradeType;
+        float shownValue = GameManager.Instance.GetGachaItemUpgradeValue(shownType);
+        PandaStatusPresentation.BindCategory(_nameText,_descriptionText,shownType,shownValue);
         UpdateFoodType(upgradeType);
     }
 

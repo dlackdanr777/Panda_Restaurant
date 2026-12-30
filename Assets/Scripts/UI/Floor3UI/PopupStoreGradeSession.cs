@@ -161,12 +161,15 @@ public sealed class PopupStoreGradeSession : MonoBehaviour
                 || _progressImage.GetComponentInParent<UIPopupStore>(true) != popup
                 || _progressFrame.GetComponentInParent<UIPopupStore>(true) != popup)
                 throw new InvalidOperationException("Grade TMP and progress images must belong to this popup.");
-            string label = _current.Grade == PopupStoreGradeTier.None ? _noneText : _current.Grade.ToString();
+            string label = _current.Grade == PopupStoreGradeTier.None ? PandaEnglish.Text("popupstore.grade.none", _noneText) : _current.Grade.ToString();
             string text = _current.IsValid
                 ? string.Format(CultureInfo.InvariantCulture, IsFinalized ? _finalFormat : _liveFormat, label)
                 : _invalidText;
             _gradeText.enabled = _showHud;
-            if (_gradeText.text != text) _gradeText.text = text;
+            if (_gradeText.text != text) PandaEnglish.BindResolver(_gradeText, "popupstore.grade", () => _current.IsValid
+                ? PandaEnglish.Format(IsFinalized ? "popupstore.grade.final" : "popupstore.grade.live", IsFinalized ? _finalFormat : _liveFormat,
+                    _current.Grade == PopupStoreGradeTier.None ? PandaEnglish.Text("popupstore.grade.none", _noneText) : _current.Grade.ToString())
+                : PandaEnglish.Text("popupstore.grade.invalid", _invalidText));
             _progressFrame.enabled = _showHud && _showProgress;
             _progressImage.enabled = _showHud && _showProgress;
             _progressImage.fillAmount = _current.IsValid ? _current.Progress : 0f;
@@ -189,7 +192,7 @@ public sealed class PopupStoreGradeSession : MonoBehaviour
             || _progressFrame.GetComponentInParent<UIPopupStore>(true) != GetComponent<UIPopupStore>()
             || float.IsNaN(progress) || float.IsInfinity(progress)) return false;
         _gradeText.enabled = _showHud;
-        _gradeText.text = label ?? string.Empty;
+        PandaEnglish.BindResolver(_gradeText, "popupstore.phase.transition", () => _clock.PhasePreviewAuthority is PopupStorePhasePreview preview ? preview.TransitionText : label ?? string.Empty);
         _progressFrame.enabled = _showHud && _showProgress;
         _progressImage.enabled = _showHud && _showProgress;
         _progressImage.fillAmount = Mathf.Clamp01(progress);

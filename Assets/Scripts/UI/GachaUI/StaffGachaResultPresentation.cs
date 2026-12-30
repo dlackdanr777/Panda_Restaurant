@@ -32,6 +32,7 @@ public sealed class StaffGachaPurchaseDisplay
     private bool _previousStarted, _previousComponents, _captured;
     private enum Phase { Closed, Machine, Card, Accumulating, CapsuleMoving, CapsuleOpening, Summary }
     private Phase _phase;
+    public bool IsResultCloseReady => IsVisible && _phase == Phase.Summary;
     private int _revealed, _selected;
     private float _nextInput, _nextSlot;
     private bool _cardTextAcknowledged;
@@ -412,14 +413,17 @@ public sealed class StaffGachaPurchaseDisplay
         if (_labelButton != button) { _labelButton = button; _label = button.GetComponentInChildren<TextMeshProUGUI>(true); }
         if (_label != null)
         {
-            string text = _phase == Phase.Summary ? "닫기" : "건너뛰기";
-            if (!string.Equals(_label.text, text)) _label.text = text;
+            bool close = _phase == Phase.Summary;
+            SetResultActionLabel(_label,close);
         }
         if (show && button.transform.GetSiblingIndex() != button.transform.parent.childCount - 1) button.transform.SetAsLastSibling();
     }
 
     private Button _labelButton;
     private TextMeshProUGUI _label;
+
+    public static void SetResultActionLabel(TMP_Text label,bool close)
+        => PandaEnglish.Bind(label,"gacha.result.action",close?"close":"gacha.skip",close?"닫기":"건너뛰기");
 
     public void AcknowledgeResult(bool notify = true)
     {

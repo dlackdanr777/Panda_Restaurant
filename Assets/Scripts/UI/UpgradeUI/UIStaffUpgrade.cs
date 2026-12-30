@@ -72,38 +72,14 @@ public class UIStaffUpgrade : MobileUIView
 
         if (_currentData == null || !UserInfo.IsGiveStaff(UserInfo.CurrentStage, _currentData))
         {
-            _levelText.text = "확인 필요";
-            _lowerFrame.gameObject.SetActive(false);
-            _maxLevelGroup.gameObject.SetActive(false);
+            SetUnavailablePresentation();
             return;
         }
 
         int level = UserInfo.GetStaffLevel(UserInfo.CurrentStage, _currentData);
-        _selectGroup.SetSprite(_currentData.ThumbnailSprite);
-        _selectGroup.SetText(_currentData.Name);
-
-
-        if(!_currentData.IsMaxLevel(level) && _currentData.UpgradeEnable(level))
-        {
-            _levelText.text = "Lv." + level;
-            _lowerFrame.gameObject.SetActive(true);
-            _maxLevelGroup.gameObject.SetActive(false);
- 
-            _currentLevelGroup.SetLevelText(level);
-            _currentLevelGroup.SetEffectText(Utility.GetStaffEffectDescription(_currentData, level));
-            _nextLevelGroup.SetLevelText(level + 1);
-            _nextLevelGroup.SetEffectText(Utility.GetStaffEffectDescription(_currentData, level + 1));
-        }
-        else
-        {
-            _levelText.text = "Lv.Max";
-            _lowerFrame.gameObject.SetActive(false);
-            _maxLevelGroup.gameObject.SetActive(true);
-            _maxLevelGroup.SetLevelText(level);
-            _maxLevelGroup.SetEffectText(Utility.GetStaffEffectDescription(_currentData, level));
-            return;
-        }
-
+        bool showNextLevel = !_currentData.IsMaxLevel(level) && _currentData.UpgradeEnable(level);
+        SetLocalizedPresentation(_currentData, level, showNextLevel);
+        if (!showNextLevel) return;
 
         if (UserInfo.IsScoreValid(_currentData.GetUpgradeMinScore(level)))
         {
@@ -142,7 +118,7 @@ public class UIStaffUpgrade : MobileUIView
     {
         if (_currentData == null || !UserInfo.IsGiveStaff(UserInfo.CurrentStage, _currentData))
         {
-            PopupManager.Instance.ShowDisplayText("현재 직원 정보를 확인할 수 없습니다.");
+            PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("staff.upgrade", "현재 직원 정보를 확인할 수 없습니다."));
             UpdateData();
             return;
         }
@@ -173,11 +149,11 @@ public class UIStaffUpgrade : MobileUIView
             // The runtime rechecks the account, saved level and cost, commits both values, then publishes events.
             if (!UserInfo.UpgradeStaff(UserInfo.CurrentStage, _currentData))
             {
-                PopupManager.Instance.ShowDisplayText("현재 직원 상태에서는 업그레이드할 수 없습니다.");
+                PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("staff.upgrade", "현재 직원 상태에서는 업그레이드할 수 없습니다."));
                 UpdateData();
                 return;
             }
-            PopupManager.Instance.ShowDisplayText("직원 업그레이드를 완료했어요!");
+            PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("staff.upgrade", "직원 업그레이드를 완료했어요!"));
             SoundManager.Instance.PlayEffectAudio(EffectType.UI, _upgradeSound);
             _flashEffect.Emit(1);
             UpdateData();
@@ -190,6 +166,43 @@ public class UIStaffUpgrade : MobileUIView
             PopupManager.Instance.ShowTextLackScore();
             return;
         }
+    }
+
+    public void SetLocalizedPresentation(StaffData data,int level,bool showNextLevel)
+    {
+        _selectGroup.SetSprite(data.ThumbnailSprite);
+        PandaEnglish.BindData(_selectGroup.Text, "staff", data.Id, "name", data.Name);
+
+
+        if(showNextLevel)
+        {
+            PandaEnglish.Clear(_levelText, "Lv." + level);
+            _lowerFrame.gameObject.SetActive(true);
+            _maxLevelGroup.gameObject.SetActive(false);
+ 
+            _currentLevelGroup.SetLevelText(level);
+            _currentLevelGroup.BindEffect(data, level);
+            _nextLevelGroup.SetLevelText(level + 1);
+            _nextLevelGroup.BindEffect(data, level + 1);
+        }
+        else
+        {
+            PandaEnglish.Clear(_levelText, "Lv.Max");
+            _lowerFrame.gameObject.SetActive(false);
+            _maxLevelGroup.gameObject.SetActive(true);
+            _maxLevelGroup.SetLevelText(level);
+            _maxLevelGroup.BindEffect(data, level);
+            return;
+        }
+
+
+
+    }
+    public void SetUnavailablePresentation()
+    {
+        PandaEnglish.Bind(_levelText,"staff.upgrade","staff.upgrade.check","확인 필요");
+        _lowerFrame.gameObject.SetActive(false);
+        _maxLevelGroup.gameObject.SetActive(false);
     }
 
 }
