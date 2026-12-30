@@ -1,3 +1,141 @@
+# L10N-EN-02A — 영어 마감 보정 결과
+
+현재 판정 기준: 2026-12-30 15:33:38 KST. 프로젝트: C:/Users/MOONAIN/Downloads/CookingProject01/Panda_Restaurant
+
+## 최종 판정
+
+**직원 역할 두 곳의 가독성 보정과 미확정 이미지3개 분류, 가능한 독립 UI 회귀를 완료했다. 영어 전체 완료 판정은 보류한다.** 인트로·로딩 브랜드2개는 사용자 정책 대기이며, 정상 Unity Play·Stop/Play·일반 앱 재실행·Android는 미실시이다. 서버 자유 원문과 SDK·스토어 자체 화면은 영어 번역 성공으로 집계하지 않는다.
+
+이 문서 상단과 현재 Coverage.csv가 EN-02A의 현재 결과이다. 아래 접힌 EN-02 기록의 193개와 역할 실패12개는 과거 기준이며 현재 Changes/잔여가 아니다. 작업 시작 HEAD는 cb68112e152791125b304c6d8e9b9102dd7d067b이고 이전 EN-02가 커밋된 상태였다. 이전193개를 이번 집계에 재사용하지 않았다. 번역 정본은 Assets/Resources/PandaLocale.json 한 곳이며 이 문서에 전체 번역문을 복제하지 않았다.
+
+## 직원 역할 두 위치의 수정 전후
+
+| 정확한 대상 | 원래 표시 | 최종 표시 |
+|---|---|---|
+| Assets/Scenes/Stage1.unity / TMP1570410103 | Rect150×10, 기본12·Auto8–12, 실제영어11.45 | Rect150×30, 영어 Auto22–24·실제24, 영어 Dovemayo, margin0, Geometry·NoWrap |
+| Assets/Prefabs/UI/UIRestaurantAdmin/UIRestaurantStaffSlot.prefab / TMP1206591898654958714 | 같은 원래 설정, 실제영어11.45 | 같은 최종 설정, 목록의 원래0.75배율 유지 |
+
+카드 외곽·부모 배치·리본115×115·이름·수치·아이콘·하단 Assigned는 유지했다. 영어 역할 위치는(4.46,4.46), 리본 상태 위치는(19.59,19.59)로 Inspector에서 편집한다. 역할의 공유 원래 위치(21.7,21.7)와 상태의 원래 위치(7.2,7.2)는 유지하며 영어 전용 위치 설정을 해제·언어 복귀하면 복원한다. 리본 상태 두 연결만 Assigned→In Use로 줄였고 다른 Assigned 문구는 유지했다. 상태는 기존25 크기를 유지하고 영어 Dovemayo를 사용한다.
+
+글꼴은 기존 Dovemayo_gothic SDF 자산을 참조하며 새 글꼴이나 글꼴 자산 수정은 없다. PandaLocalizedLabel에 기본 null인 라벨별 영어 글꼴과 기본 off인 위치 설정을 추가하고, 모델 resolver도 같은 Inspector 설정을 사용한다. 미설정 라벨의 선택 동작을 유지한다. 한국어·일본어·간체·번체의 기존 fallback 표시로 복귀할 때 원래 영덕 글꼴·material·정렬·margin·위치를 검사했다.
+
+| 한국어 원문 | 최종 영어 | 근거 |
+|---|---|---|
+| 매니저 | Manager | 기존 직무 유지 |
+| 주방장 | Chef | 기존 직무 유지 |
+| 웨이터 | Waiter | 기존 직무 유지 |
+| 청소부 | Cleaner | 기존 직무 유지 |
+| 치어리더 | Promoter | MarketerAction.PerformAction→CustomerController.AddTabCount의 손님 유치 기능에 맞는 짧은 표기. Enum·ID·능력치·동작은 유지 |
+| 경호원 | Guard | 기존 직무 유지 |
+
+1차 큰 영덕 글꼴 배치는 Manager와 상태가 겹쳐 반려했다. 2차 순서·좌표 변경은 TMP 측정상 통과했으나 흰 리본 테두리와 글자가 합쳐져 반려했다. 3차는 **같은24/25 크기**에서 기존 Dovemayo의 Latin 획과 위치를 사용했다. 실제 캡처에서 두 줄·붉은 내부·흰 외곽선이 분리되고 이름·별·상태·인접 카드 침범이 없어 수용했다. 줄임말·Ellipsis·역할 숨김·마스크 가림·추가 축소로 통과시키지 않았다.
+
+### 화면 배율과 실제 크기
+
+원래 높이10은 local units이며 화면10픽셀이 아니다. 저장된 CanvasScaler와 Main0.9, 실제 목록 Content/Grid/Viewport mask 및 기존 세 카드 Prefab을 사용했다. 아래는 Manager의 영어24 크기 실제 투영값이다.
+
+| 해상도 | Canvas scale | 상세 nominal / ink px | 목록 nominal / ink px | 목록 두 줄 gap px |
+|---|---:|---:|---:|---:|
+| 1920×1080 | 1.000000 | 21.601 /18.923 | 16.198 /14.190 | 1.778 |
+| 1280×720 | 0.666667 | 14.400 /12.615 | 10.800 /9.461 | 1.185 |
+| 1024×768 | 0.564920 | 12.202 /10.690 | 9.152 /8.018 | 1.004 |
+
+1024의 원래 목록 카드는 여전히 작다. 여섯 역할 중 최소 ink는 Promoter 목록의 약6.078px이며 이 값을 숨기지 않는다. 실제 원본 해상도에서 역할 단어와 두 줄이 구분되는지 확인했고 기존11.45 크기보다 명확해졌다. 화면 확대 캡처만으로 통과시키지 않았다.
+
+최종 실행은 2026-12-30 15:27:06 KST. **고유14연결=역할12(2곳×6직무)+리본상태2**. 역할36회+상태36회=72 영어 after 관측이며 해상도별 반복을 고유 연결에 더하지 않는다. before 역할36회도 별도이다. 영어 누락·한글 대체·글리프 누락·넘침·잘림·이웃 겹침0, 재사용·비활성 재진입·KO/기존 외국어 font/material/위치 복원은 통과했다.
+
+근거는 Logs/Localization/L10N_EN_02A/roles-result.json, role-final-visual-review.json/.md, role-source-edits.json이다. 수정 전후 캡처는 roles-before-직무-해상도.png / roles-after-직무-해상도.png, 한국어 복귀는 roles-korean-restored-해상도.png다. 반려2차는 roles-attempt-02-result.json과 roles-attempt-02-*.png로 구분했다. Scene/Prefab 사본·백업은 만들지 않았다.
+
+## 고유 연결 분모와 현재 잔여
+
+| 항목 | 현재 값 | 해석 |
+|---|---:|---|
+| 등록 키 / 실제 연결 canonical 키 | 3,186 /2,999 | 기존 값을 유지. 등록 자체가 화면 통과를 뜻하지 않음 |
+| authored / factory 연결 | 6,859 /12 | 전체 실제 발견 연결6,871 |
+| 가독성까지 통과한 연결 | 6,871 | EN-02의 기존 통과6,859를 유지하고 원래 실패 역할12개를 이번에 해결. 전역 검사를 다시 실행했다는 뜻은 아님 |
+| 기존 가독성 실패12 | 0 잔여 | 원래6,871 분모에 포함되어 있었다. factory12개와 다른 집합 |
+| 활성 확정 텍스트 누락 /미연결 /한글 대체 | 각각0 | 기존 생산자·소비자 확인 범위와 이번14연결 회귀 결과 |
+| 글리프 누락 /넘침 /필수 잘림 /가독성 실패 | 각각0 | 이번 역할 두 곳 보정 및 기존 EN-02 독립 표시 결과. 기기 전체 완료 의미 아님 |
+| 출처 분류 잔여 등록 키 | 187 | UI 초기/휴면145+그 밖의 휴면·레거시·미사용42, 미분류0. 통과 연결 분모 밖 |
+| 브랜드 로고 | 2 대기 | 활성 한글 이미지, 영문 브랜드 정책 없음 |
+| 이미지 사용 미확정 | 0 | 아래3개는 근거 있는 현재 미사용 분류 |
+| 외부·과거 임의 원문 | 건수 확정 불가 | 의도된 원문 보존, 영어 성공 제외 |
+
+숫자·키 없는 표시24와 추가 튜토리얼 스트레스264도 번역 연결 분모에 더하지 않는다. 현재 Coverage.csv는 통과·실패·미실시·의도된 제외를 구분한다.
+
+## 미확정 이미지3개와 브랜드2개
+
+| 파일 | 현재 판정 | 확인 근거 |
+|---|---|---|
+| Assets/Sprites/배경/입간판.png | 현재 사용하지 않는다는 근거 있음 | 실제 그림은 OPEN. GUID 직접 참조·동적 이름·Resources·bundle·atlas 연결0 |
+| Assets/Sprites/Intro/UI_인트로_3번씬_팝업.png | 현재 사용하지 않는다는 근거 있음 | 글자 없는 녹색 바탕. 동일 경로 조사0 |
+| Assets/Sprites/UI/UIAttendance/출석부_상위 타이틀.png | 현재 사용하지 않는다는 근거 있음 | 글자 없는 제목판. AttendanceUI_Atlas_.spriteatlasv2:22 packable 멤버1만 있고 표시 소비자0. atlas 포함 자체를 현재 표시로 보지 않음 |
+
+기존 세 이미지에 한정해 실제 그림·GUID·직렬화 Scene/Prefab·Resources·SpriteAtlas·동적 사용을 대조했다. 텍스트8,421파일, 런타임 C#773후보, atlas64개 및 Unity AssetDatabase 직렬화681자산의 읽기 전용 의존성 질의가 일치했다. Assets/Resources 밖이고 bundle label이 비어 있으며 현재 동적 로드 경로와 이름 일치가 없다. 자산이나 참조를 지워 미해결 수를 줄이지 않았다. 근거: image-residual-decisions.md, image-residual-reference-audit.json, image-residuals-result.json.
+
+기존1,964개 이미지 전수 시각 검토를 반복하지 않았다. 기존 현재 사용 추적1,961개와 이번 근거상 미사용3개를 구분한다. 기존 게임 실행용 영어8쌍은 유지했고 이번 새 실행용 이미지는0개다. Logs의 검수 캡처는 실행용 자산이 아니다.
+
+인트로 Assets/Sprites/Intro/UI_인트로_4번씬_모두의 레스토랑.png 및 로딩 Assets/Sprites/Loading/로딩_타이틀.png는 현재 사용된다. 별도 승인된 영어 브랜드 정책이 없어 **원본 보존·브랜드 결정 대기**다. 영어 게임명과 로고 원화를 임의로 확정하지 않았다.
+
+## 가능한 통합·저장·재실행 검수
+
+| 환경/항목 | 실제 상태 | 범위 또는 미실시 이유 |
+|---|---|---|
+| 독립 EditMode UI | 통과 | 이번 역할·상태14연결, 실제 생산 binding/원래 UI 구조·데이터 재사용·재활성화·KO 복귀 |
+| 공통 다섯 언어/선택기·출석 회귀 | core11+UI22 모두 통과 | 최종15:27:16 KST, 실제 picker 버튼·열기/닫기·5언어·메모리 저장/ReloadPreferences 복원. PlayerPrefs 디스크 재실행 증거가 아님 |
+| Shop Furniture/Staff/Recipes/Kitchen 목록→상세→A/B교체 | 기존 EN-02 독립 표시 검수 유지 | 이번에 전역 검사를 이유 없이 재실행하지 않음. 정상 navigation 증거와 구분 |
+| 정상 Unity Play | 미실시 | FirstLoadingScene은 서버 상태·로그인·데이터 복원과 광고 SDK 부팅을 요구. 일반 메모리 Play도 WatchAdButton.Awake의 SDK 준비를 보장해 차단하지 못함 |
+| Editor Stop/Play 재진입 | 미실시 | 같은 정상 시작 제약. 강한 AP 검수 경로는 RuntimeValidated=false로 프로젝트가 시작을 막고 있어 우회하지 않음 |
+| 일반 앱 프로세스 재실행 | 미실시 | 실제 SDK·로그인·계정 시작을 수행하지 않음. 메모리 ReloadPreferences와 구분 |
+| Android 실행 | 미실시 | 기기/앱/빌드를 실행하지 않음. Android 모듈 부재를 원인으로 주장하지 않음 |
+| 실계정 결제·광고·보상·뽑기·서버 저장 | 실행하지 않음 | 표시 검사만 수행. 계정·게임 저장 구조·ID·가격·능력치·보상·소유·진행 유지 |
+| 원어민 최종 승인 | 미실시 | 독립 표시 수용과 별도 |
+
+기존 검수환경을 조사했으며 새 QA 시뮬레이터·대형 격리 시스템을 만들지 않았다. 정상 시작 제약과 실제 소스 위치는 integration-investigation.md에 기록했다. 자유 우편 본문·과거 저장 원문·알 수 없는 외부 오류 상세는 의도된 원문 보존이고, SDK·스토어 자체 화면은 미실시다. 둘 다 게임 고정 문구의 영어 성공에 합산하지 않는다.
+
+사용자가 허용된 정상 환경에서 확인할 최소 순서(저장된 Scene·handler 확인, 이번 실행 완료 아님): FirstLoadingScene 정상 시작 → 튜토리얼 완료 계정 Stage1(미완료는 IntroScene 기존 완료/건너뛰기) → 메인 펼침 메뉴 → 설정 → 언어 → English → Shop의 Furniture / Staff / Recipes / Kitchen에서 상품A 상세 후B 선택 → 닫고 다시 열기 → 한국어 후English 재선택. 마지막으로 Unity Stop/Play, 일반 앱 종료/재실행을 각각 확인한다. 기대 결과는 최신 상품 영어 유지와 English 선택 복원이며 구매·보상·광고·뽑기는 필요 없다.
+
+## 원본 보존과 현재 커밋 집계
+
+Git 명령은 읽기 전용도 실행하지 않았다. HEAD/tree/blob/index를 직접 읽어 추적12,064파일 전체와 ignore 밖 새 파일을 비교하는 동등한 읽기 전용 수단을 사용했다. GitHub Desktop 선택·스테이징·커밋·브랜치·ref/index는 조작하지 않았다. 작업 시작197경로는 HEAD canonical과 일치했고 별도 기존 사용자 미커밋 변경은 발견되지 않았다.
+
+**전체 Changes 10개 / 커밋 포함 10개 / 제외·보류 0개**
+
+수정10·신규0·삭제0·이름변경0. .meta도 전체에 포함하는 방식이며 이번 변경 .meta는0개다. N=M+K(10=10+0), 경로 중복0, staged0이며 사용자 선택 상태를 조작하지 않았다. 현재 목록은 이전193개와 별개이며 전부 이번 EN-02A 변경이다. 확인 시각은2026-12-30 15:33:38 KST이고 최종 문서 반영 후 같은 전체 스캔으로 재확인한다.
+
+포함 파일 전체 목록:
+
+- AGENTS.md
+- Assets/Editor/PandaRestaurant/Localization/EN02StaffChecks.cs
+- Assets/Editor/PandaRestaurant/Localization/PandaEnglishVerification.cs
+- Assets/Prefabs/UI/UIRestaurantAdmin/UIRestaurantStaffSlot.prefab
+- Assets/Resources/PandaLocale.json
+- Assets/Scenes/Stage1.unity
+- Assets/Scripts/UI/PandaEnglishResolver.cs
+- Assets/Scripts/UI/PandaLocalizedLabel.cs
+- Docs/Localization/L10N_EN_02_Coverage.csv
+- Docs/Localization/L10N_EN_02_Result.md
+
+제외·보류 변경 파일 전체 목록: **없음(0개)**. Logs·검수 캡처·집계 도구·Library·Temp는 ignore된 검수/생성물로 현재 Changes 밖이다. 변경 없는 원본 글꼴3개와 브랜드2개도 제외 Changes 숫자에 더하지 않는다. 포함 목록은 기능 소스·Prefab·Scene뿐 아니라 기존 검수 코드·AGENTS·결과 문서·Coverage를 포함한다.
+
+근거: Logs/Localization/L10N_EN_02A/changes-final.json 및 read-only-changes-method.md. authoritative=true, errors0, HEAD/index 전후 동일, 전체12,064개 추적파일과 ignore 밖 새 파일을 읽었다.
+
+기존 세 글꼴의 원시 SHA256은 작업 시작과 종료에 동일하고, 검수 중 source font memory glyph/atlas/dirty도 보존했다. 사용자 Scene setup·dirty·선택 보존 검사도 통과했다. Unity가 자산 본문이 없는 package meta를 자동 제거한 부작용은 최종 종료 후 그 한 파일만 검증된 원래 HEAD/index 내용과 CRLF162bytes로 보존했으며 현재 변경 후보가 아니다. 근거 orphan-meta-preservation.json. 다른 기존 사용자 변경·미저장 Scene·글꼴을 임의 원복하지 않았다.
+
+AGENTS.md에 앞으로도 전체 Changes·포함·제외·수정/신규/삭제/rename·meta·전체 복사 가능한 경로를 최종 채팅에 보고하는 규칙을 추가했고 원래 규칙은 보존했다.
+
+한국어 Commit Summary: 직원 영어 리본 가독성과 현지화 마감 보고 보정
+
+Description:
+- 기존 카드 안에서 여섯 직무와 In Use 리본의 영어 글꼴·위치·높이를 보정하고 다섯 언어 복원 및 재사용 회귀를 확인한다.
+- 미확정 이미지3개를 근거상 현재 미사용으로 분류하고 브랜드·외부 원문·정상 실행·기기 미실시를 구분한다.
+- Coverage와 결과 문서, 전체 Changes·전체 파일 목록 보고 규칙을 갱신한다.
+
+## 이전 EN-02 기록
+
+<details>
+<summary>2026-12-30 05:17:54 KST의 EN-02 과거 기록 — 아래193개와 실패12개는 현재 집계가 아님</summary>
+
 # L10N-EN-02 — 영어 전체 적용 및 기존 UI 영역 표시 결과
 
 확인 기준: 2026-12-30 05:17:54 KST. 프로젝트: C:/Users/MOONAIN/Downloads/CookingProject01/Panda_Restaurant
@@ -392,3 +530,6 @@ Description:
 - 브랜드 로고2개와 높이10인 직무 칸2곳의 가독성 및 정상 Play/Android/원어민 승인 잔여 명시
 
 실제 커밋·푸시·머지·브랜치 변경은 수행하지 않았다.
+
+
+</details>

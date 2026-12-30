@@ -38,14 +38,14 @@ public sealed class PandaEnglishResolver : MonoBehaviour
     public void Refresh()
     {
         if (!target || display == null) return;
-        // This English expansion uses the original Korean font's Latin glyphs.
-        // Existing Japanese/Chinese keys use PandaLocalizedLabel; new missing keys retain Korean.
-        if (originalFont && target.font != originalFont) target.font = originalFont;
-        if (originalMaterial && target.fontSharedMaterial != originalMaterial) target.fontSharedMaterial = originalMaterial;
         LastText = display() ?? string.Empty;
         target.text = LastText;
         var typography = target.GetComponent<PandaLocalizedLabel>();
         if (!typography) { typography = target.gameObject.AddComponent<PandaLocalizedLabel>(); typography.Unbind(); }
+        TMP_FontAsset selectedFont = typography.SelectLanguageFont(originalFont, PandaLocale.Current == "en");
+        Material selectedMaterial = selectedFont == originalFont ? originalMaterial : (selectedFont ? selectedFont.material : originalMaterial);
+        if (selectedFont && target.font != selectedFont) target.font = selectedFont;
+        if (selectedMaterial && target.fontSharedMaterial != selectedMaterial) target.fontSharedMaterial = selectedMaterial;
         // Keep the text resolver as the only language subscriber and text owner.
         typography.ApplyResolverTypography(target, PandaLocale.Current == "en");
     }

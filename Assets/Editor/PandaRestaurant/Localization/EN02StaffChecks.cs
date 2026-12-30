@@ -854,5 +854,230 @@ public static class EN02StaffChecks
         }
     }
 
+
+    [Serializable] public sealed class RoleClosureReport
+    {
+        public string utc;
+        public readonly Report before = new Report(), after = new Report(), beforeStates = new Report(), afterStates = new Report();
+        public readonly List<RoleGeometry> geometry = new List<RoleGeometry>();
+        public readonly List<string> checks = new List<string>();
+        public bool localeRestore, foreignTypographyRestored, inactiveReentry, reusedRoleBinding, allPassed;
+    }
+    [Serializable] public sealed class RoleGeometry
+    {
+        public string phase, source, localId, role, text, resolution;
+        public float rectWidth, rectHeight, fontSize, minimumSize, maximumSize, canvasScale, pixelsPerUnit, nominalFontPixels, inkNormalPixels, assignedGap, assignedGapPixels;
+        public string margin, alignment, wrapping, assignedText;
+        public float assignedFontSize;
+        public bool assignedAbove;
+        public string[] parentScales, overlappingText, neighboringRegions, overlappingIcons;
+        public bool maskClipped, outsideViewport;
+    }
+    sealed class RoleStyle
+    {
+        public TMP_Text text;
+        public Vector2 size, position;
+        public readonly Dictionary<string,object> english = new Dictionary<string,object>();
+    }
+
+    // Focused EN-02A closure uses the same passive saved-UI loader and measurement functions.
+    public static RoleClosureReport RunRoleClosure(string outputDirectory)
+    {
+        if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("EditMode only.");
+        Directory.CreateDirectory(outputDirectory);targetSources.Clear();
+        var result=new RoleClosureReport{utc=DateTime.UtcNow.ToString("O")};
+        var data=Resources.LoadAll<StaffData>("StaffData").OrderBy(item=>item.Id).ToArray();
+        if(data.Length<3)throw new InvalidOperationException("Actual staff data missing.");
+        var scene=EditorSceneManager.NewPreviewScene();
+        var host=new GameObject("EN02A saved staff role preview",typeof(RectTransform),typeof(Canvas));
+        host.hideFlags=HideFlags.HideAndDontSave;SceneManager.MoveGameObjectToScene(host,scene);
+        var cameraObject=new GameObject("EN02A staff role camera",typeof(Camera));
+        cameraObject.hideFlags=HideFlags.HideAndDontSave;SceneManager.MoveGameObjectToScene(cameraObject,scene);
+        var camera=cameraObject.GetComponent<Camera>();camera.scene=scene;camera.orthographic=true;
+        camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=new Color32(54,42,35,255);
+        var canvas=host.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=10;
+        try
+        {
+            using(PandaLocale.BeginPreview("en",new PandaLocale.MemoryPreferenceStore(),fontResolver:_=>null))
+            foreach(var size in new[]{new Vector2Int(1920,1080),new Vector2Int(1280,720),new Vector2Int(1024,768)})
+            {
+                var texture=new RenderTexture(size.x,size.y,24);camera.targetTexture=texture;
+                var cards=new List<EN02SerializedLayout>();
+                try
+                {
+                    using(var layout=EN02SerializedLayout.BuildAtRect("Assets/Scenes/Stage1.unity",377949157,host.transform,typeof(UIStaffPreview),typeof(UIStaffSelectSlot),typeof(UIItemStar)))
+                    {
+                        Open(layout);layout.RefreshViewport();
+                        layout.Get<RectTransform>(100977338).gameObject.SetActive(false);
+                        var view=layout.Get<UIStaffPreview>(391691775);Call(view,"ApplyOwnedTextStyle");
+                        foreach(string name in new[]{"_buyButton","_notEnoughMoneyButton","_scoreButton","_equipButton"})
+                        {var hidden=Field<Component>(view,name);if(hidden)hidden.gameObject.SetActive(false);}
+                        layout.Get<RectTransform>(1566447252).gameObject.SetActive(false);
+                        var selected=Field<UIStaffSelectSlot>(view,"_selectGroup");
+                        var level=Field<UIImageAndText>(view,"_levelGroup");EN02SerializedLayout.SetDisplayActive(level.gameObject,true);level.SetText("Lv.1");
+                        selected.SetName(data[0]);selected.SetSprite(data[0].ThumbnailSprite?data[0].ThumbnailSprite:data[0].Sprite);
+                        Field<UIItemStar>(selected,"_itemStar").SetStar(data[0].Rank,false);
+                        PandaEnglish.BindData(Field<TMP_Text>(view,"_descriptionText"),"staff",data[0].Id,"description",data[0].Description);
+                        PandaEnglish.BindResolver(Field<UITextAndText>(view,"_staffEffectGroup").Text2,data[0].Id,()=>Utility.GetStaffEffectDescription(data[0],1));
+                        PandaEnglish.BindResolver(Field<UITextAndText>(view,"_skillGroup").Text2,data[0].Id,()=>Utility.GetStaffSkillDescription(data[0]));
+                        EN02SerializedLayout.SetDisplayActive(Field<UITextAndText>(view,"_equipTextGroup").gameObject,true);
+                        var content=layout.Get<RectTransform>(968720500);
+                        for(int i=0;i<3;i++)
+                        {
+                            var card=EN02SerializedLayout.BuildAtRect("Assets/Prefabs/UI/UIRestaurantAdmin/UIRestaurantStaffSlot.prefab",3623714017654893123,content,typeof(UIRestaurantAdminStaffSlot));
+                            cards.Add(card);Open(card);var cv=card.Get<UIRestaurantAdminStaffSlot>(7961986341052693660);
+                            var item=data[i];cv.SetOwnedVisual();cv.SetUse(item.ThumbnailSprite?item.ThumbnailSprite:item.Sprite,item.Name,"배치중",ERestaurantFloorType.Floor1);
+                            cv.BindName("staff",item.Id,item.Name);cv.SetFrame(item.Rank);cv.EquipGroupSetActive(true);
+                        }
+                        LayoutRebuilder.ForceRebuildLayoutImmediate(content);Canvas.ForceUpdateCanvases();
+                        var targets=new[]{layout.Get<TMP_Text>(1570410103),cards[0].Get<TMP_Text>(1206591898654958714)};
+                        var allTargets=new[]{targets[0]}.Concat(cards.Select(card=>card.Get<TMP_Text>(1206591898654958714))).ToArray();
+                        var statusTargets=allTargets.Select(target=>target.transform.parent.GetComponentsInChildren<TMP_Text>(true).First(other=>other!=target)).ToArray();
+                        var styles=allTargets.Concat(statusTargets).Select(RememberRoleStyle).ToArray();
+                        foreach(string phase in new[]{"before","after"})
+                        {
+                            PandaLocale.SetLanguage("ko",false);
+                            foreach(var style in styles)
+                            {
+                                var label=style.text.GetComponent<PandaLocalizedLabel>();
+                                foreach(var property in style.english)Set(label,property.Key,property.Value);
+                                style.text.rectTransform.sizeDelta=style.size;style.text.rectTransform.anchoredPosition=style.position;
+                                if(phase=="before")
+                                {
+                                    Set(label,"englishAutoSizeOverride",false);Set(label,"englishMarginOverride",false);Set(label,"englishWrappingOverride",false);Set(label,"englishAnchoredPositionOverride",false);Set(label,"englishFontOverride",null);
+                                    if(allTargets.Contains(style.text))
+                                    {style.text.rectTransform.sizeDelta=new Vector2(150,10);style.text.rectTransform.anchoredPosition=new Vector2(21.7f,21.7f);}
+                                    else Set(label,"englishVerticalAlignmentOverride",false);
+                                }
+                            }
+                            PandaLocale.SetLanguage("en",false);
+                            foreach(EquipStaffType role in Enum.GetValues(typeof(EquipStaffType)).Cast<EquipStaffType>().Where(item=>item<EquipStaffType.Length))
+                            {
+                                view.SetEquippedRolePresentation(role);Utility.BindStaffRole(layout.Get<TMP_Text>(466233421),role);
+                                foreach(var card in cards)card.Get<UIRestaurantAdminStaffSlot>(7961986341052693660).SetEquippedRolePresentation(role);
+                                // The former EN-02 name is shown only in the before fixture.
+                                if(phase=="before"&&role==EquipStaffType.Marketer)foreach(var target in allTargets)target.text="Cheerleader";
+                                if(phase=="before")foreach(var status in statusTargets){status.text="Assigned";Set(status.GetComponent<PandaLocalizedLabel>(),"rendered","Assigned");}
+                                for(int i=0;i<targets.Length;i++)
+                                {
+                                    Measure(phase=="before"?result.before:result.after,i==0?"Staff preview equipped badge":"Restaurant equipped badge",new Row{kind="staff-role",id=role.ToString()},"equipped role",targets[i],size,"category.staff."+role);
+                                    result.geometry.Add(MeasureRoleGeometry(phase,targets[i],role,size,camera));
+                                    var state=targets[i].transform.parent.GetComponentsInChildren<TMP_Text>(true).First(other=>other!=targets[i]);
+                                    foreach(var face in new[]{targets[i],state})
+                                    {var binding=face.GetComponent<PandaLocalizedLabel>();if(phase=="before"?face.font!=binding.OriginalFont:(face.font==binding.OriginalFont||face.font.faceInfo.familyName!="Dovemayo_gothic"))throw new InvalidOperationException("Role/state font did not follow the expected before/English face.");}
+                                    Measure(phase=="before"?result.beforeStates:result.afterStates,"Staff ribbon state",new Row{kind="staff-badge-state",id="assigned"},"assignment ribbon state",state,size);
+                                }
+                                Capture(camera,texture,outputDirectory,"roles-"+phase+"-"+role+"-"+size.x+"x"+size.y,phase=="before"?result.before:result.after);
+                            }
+                        }
+                        foreach(EquipStaffType role in Enum.GetValues(typeof(EquipStaffType)).Cast<EquipStaffType>().Where(item=>item<EquipStaffType.Length))
+                        {
+                            view.SetEquippedRolePresentation(role);foreach(var card in cards)card.Get<UIRestaurantAdminStaffSlot>(7961986341052693660).SetEquippedRolePresentation(role);
+                            foreach(string language in new[]{"ko","ja","zh-Hans","zh-Hant"})
+                            {
+                                PandaLocale.SetLanguage(language,false);
+                                foreach(var target in allTargets.Concat(statusTargets))
+                                {
+                                    bool isRole=allTargets.Contains(target);string expected=isRole?Utility.StaffTypeStringConverter(role):"배치 중";var label=target.GetComponent<PandaLocalizedLabel>();
+                                    bool wrongSize=isRole?(Mathf.Abs(target.fontSizeMax-12)>.01f||Mathf.Abs(target.fontSizeMin-8)>.01f):(target.enableAutoSizing||Mathf.Abs(target.fontSize-25)>.01f);
+                                    Vector2 expectedPosition=isRole?new Vector2(21.7f,21.7f):new Vector2(7.2f,7.2f);
+                                    if(target.text!=expected||wrongSize||Vector2.Distance(target.rectTransform.anchoredPosition,expectedPosition)>.001f||target.margin!=new Vector4(0,0,0,-3.1842937f)||target.font!=label.OriginalFont||target.fontSharedMaterial!=label.OriginalMaterial)
+                                        throw new InvalidOperationException("Non-English staff role/state or authored typography/position did not restore: "+language+"/"+role+"/"+target.text);
+                                }
+                                foreach(var target in targets)result.geometry.Add(MeasureRoleGeometry("after-"+language,target,role,size,camera));
+                            }
+                            EN02SerializedLayout.SetDisplayActive(layout.Root,false);PandaLocale.SetLanguage("en",false);EN02SerializedLayout.SetDisplayActive(layout.Root,true);layout.RefreshViewport();
+                            foreach(var card in cards)EN02SerializedLayout.SetDisplayActive(card.Root,true);
+                            foreach(var target in allTargets)
+                                if(target.text!=PandaLocale.Text("category.staff."+role, string.Empty)||target.fontSizeMin<21.9f||target.fontSizeMax<23.9f||Vector2.Distance(target.rectTransform.anchoredPosition,new Vector2(4.46f,4.46f))>.001f)
+                                    throw new InvalidOperationException("Reopened English staff role did not retain the current role: "+role);
+                            foreach(var status in statusTargets)if(status.text!="In Use"||Mathf.Abs(status.fontSize-25)>.001f||Vector2.Distance(status.rectTransform.anchoredPosition,new Vector2(19.59f,19.59f))>.001f)throw new InvalidOperationException("Reopened ribbon state lost its text, font or English position.");
+                            foreach(var target in allTargets.Concat(statusTargets))if(target.font==target.GetComponent<PandaLocalizedLabel>().OriginalFont||target.font.faceInfo.familyName!="Dovemayo_gothic")throw new InvalidOperationException("Reopened English ribbon lost its explicit Latin face.");
+                        }
+                        PandaLocale.SetLanguage("ko",false);Capture(camera,texture,outputDirectory,"roles-korean-restored-"+size.x+"x"+size.y,result.after);PandaLocale.SetLanguage("en",false);
+                        result.checks.Add(size+": actual saved StaffUI CanvasScaler, Main0.9, Content/Grid/Viewport mask, three existing card Prefabs; six roles on both exact targets; Korean, Japanese and both Chinese existing fallback paths restore original font/material/typography; English inactive reopening retains the latest role.");
+                    }
+                }
+                finally
+                {
+                    foreach(var card in cards)card.Dispose();camera.targetTexture=null;UnityEngine.Object.DestroyImmediate(texture);
+                }
+            }
+            result.localeRestore=result.foreignTypographyRestored=result.inactiveReentry=result.reusedRoleBinding=true;
+            result.allPassed=result.after.missing==0&&result.after.missingEnglish==0&&result.after.koreanFallback==0&&result.after.overflow==0&&result.after.clipping==0&&result.after.smallText==0
+                &&result.afterStates.missing==0&&result.afterStates.missingEnglish==0&&result.afterStates.koreanFallback==0&&result.afterStates.overflow==0&&result.afterStates.clipping==0
+                &&result.geometry.Where(item=>item.phase=="after").All(item=>item.assignedGapPixels>=1f)
+                &&result.geometry.Where(item=>item.phase!="before").All(item=>!item.maskClipped&&!item.outsideViewport&&item.overlappingText.Length==0&&item.overlappingIcons.Length==0&&item.assignedGap>=0);
+            result.checks.Add("Before values are restored only inside the nonpersistent preview:150x10,position21.7/21.7,authored Auto8-12 and original margin. No Scene/Prefab copy or backup is created; all source fonts are detached by the existing loader before activation.");
+        }
+        finally{UnityEngine.Object.DestroyImmediate(host);UnityEngine.Object.DestroyImmediate(cameraObject);EditorSceneManager.ClosePreviewScene(scene);}
+        File.WriteAllText(Path.Combine(outputDirectory,"staff-role-checks.json"),EN02Json.Token(result).ToString());return result;
+    }
+    static RoleStyle RememberRoleStyle(TMP_Text target)
+    {
+        var result=new RoleStyle{text=target,size=target.rectTransform.sizeDelta,position=target.rectTransform.anchoredPosition};
+        var label=target.GetComponent<PandaLocalizedLabel>();
+        if(((int)label.GetType().GetField("typographyProperties",Private).GetValue(label)&64)!=0)result.position=(Vector2)label.GetType().GetField("initialAnchoredPosition",Private).GetValue(label);
+        foreach(string name in new[]{"englishAutoSizeOverride","englishMinimumSize","englishMaximumSize","englishMarginOverride","englishMargin","englishVerticalAlignmentOverride","englishVerticalAlignment","englishWrappingOverride","englishWrappingMode","englishAnchoredPositionOverride","englishAnchoredPosition","englishFontOverride"})
+            result.english[name]=label.GetType().GetField(name,Private).GetValue(label);
+        return result;
+    }
+    static RoleGeometry MeasureRoleGeometry(string phase,TMP_Text target,EquipStaffType role,Vector2Int resolution,Camera camera)
+    {
+        Canvas.ForceUpdateCanvases();target.ForceMeshUpdate(true,true);var ink=EN02SerializedLayout.VisibleGlyphBounds(target);
+        var location=Location(target,"staff role closure","equipped role");
+        Func<Vector3,Vector2> project=point=>camera.WorldToScreenPoint(target.transform.TransformPoint(point));
+        Vector2 origin=project(Vector3.zero),up=project(Vector3.up);float pixels=Vector2.Distance(origin,up);
+        var result=new RoleGeometry{phase=phase,source=location.source,localId=location.id,role=role.ToString(),text=target.text,resolution=resolution.x+"x"+resolution.y,
+            rectWidth=target.rectTransform.rect.width,rectHeight=target.rectTransform.rect.height,fontSize=target.fontSize,minimumSize=target.fontSizeMin,maximumSize=target.fontSizeMax,
+            canvasScale=target.canvas.scaleFactor,pixelsPerUnit=pixels,nominalFontPixels=target.fontSize*pixels,inkNormalPixels=ink.size.y*pixels,
+            margin=target.margin.ToString(),alignment=target.verticalAlignment.ToString(),wrapping=target.textWrappingMode.ToString()};
+        var scales=new List<string>();for(Transform t=target.transform;t;t=t.parent)scales.Add(t.name+":"+t.localScale);result.parentScales=scales.ToArray();
+        var sibling=target.transform.parent.GetComponentsInChildren<TMP_Text>(true).First(text=>text!=target);
+        sibling.ForceMeshUpdate(true,true);var siblingInk=EN02SerializedLayout.VisibleGlyphBounds(sibling);result.assignedText=sibling.text;result.assignedFontSize=sibling.fontSize;
+        var siblingCorners=new[]{new Vector3(siblingInk.min.x,siblingInk.min.y),new Vector3(siblingInk.max.x,siblingInk.max.y)}.Select(point=>target.transform.InverseTransformPoint(sibling.transform.TransformPoint(point))).ToArray();
+        result.assignedGap=Mathf.Max(ink.min.y-siblingCorners.Max(point=>point.y),siblingCorners.Min(point=>point.y)-ink.max.y);result.assignedGapPixels=result.assignedGap*pixels;result.assignedAbove=siblingCorners.Min(point=>point.y)>=ink.max.y;
+        var card=target.transform.parent.parent;var overlaps=new List<string>();
+        foreach(var other in card.GetComponentsInChildren<TMP_Text>(false).Where(text=>text!=target))
+        {
+            other.ForceMeshUpdate(true,true);var otherInk=EN02SerializedLayout.VisibleGlyphBounds(other);if(otherInk.size==Vector3.zero)continue;
+            var points=new[]{new Vector3(otherInk.min.x,otherInk.min.y),new Vector3(otherInk.max.x,otherInk.min.y),new Vector3(otherInk.max.x,otherInk.max.y),new Vector3(otherInk.min.x,otherInk.max.y)}
+                .Select(point=>target.transform.InverseTransformPoint(other.transform.TransformPoint(point))).ToArray();
+            var targetPolygon=new[]{new Vector2(ink.min.x,ink.min.y),new Vector2(ink.max.x,ink.min.y),new Vector2(ink.max.x,ink.max.y),new Vector2(ink.min.x,ink.max.y)};
+            if(RolePolygonsOverlap(targetPolygon,points.Select(point=>(Vector2)point).ToArray()))overlaps.Add(other.name);
+        }
+        result.overlappingText=overlaps.ToArray();
+        var regions=new List<string>();var iconOverlaps=new List<string>();
+        var ownPolygon=new[]{new Vector2(ink.min.x,ink.min.y),new Vector2(ink.max.x,ink.min.y),new Vector2(ink.max.x,ink.max.y),new Vector2(ink.min.x,ink.max.y)};
+        foreach(string name in new[]{"Level Frame","RE02 Rank Stars","Alarm Image","Lock Image","UseImage"})
+        {
+            var region=card.Find(name) as RectTransform;if(!region)continue;
+            var corners=new Vector3[4];region.GetWorldCorners(corners);
+            regions.Add(name+" active="+region.gameObject.activeInHierarchy+" screenCorners="+string.Join(";",corners.Select(point=>((Vector2)camera.WorldToScreenPoint(point)).ToString())));
+            if(region.gameObject.activeInHierarchy&&RolePolygonsOverlap(ownPolygon,corners.Select(point=>(Vector2)target.transform.InverseTransformPoint(point)).ToArray()))iconOverlaps.Add(name);
+        }
+        result.neighboringRegions=regions.ToArray();result.overlappingIcons=iconOverlaps.ToArray();
+        foreach(var point in new[]{new Vector3(ink.min.x,ink.min.y),new Vector3(ink.max.x,ink.min.y),new Vector3(ink.max.x,ink.max.y),new Vector3(ink.min.x,ink.max.y)})
+        {
+            Vector2 screen=project(point);if(screen.x<0||screen.y<0||screen.x>resolution.x||screen.y>resolution.y)result.outsideViewport=true;
+            Vector3 world=target.transform.TransformPoint(point);
+            for(Transform t=target.transform.parent;t;t=t.parent)
+                if((t.GetComponent<Mask>()&&t.GetComponent<Mask>().enabled)||(t.GetComponent<RectMask2D>()&&t.GetComponent<RectMask2D>().enabled))
+                {var rect=(RectTransform)t;var local=rect.InverseTransformPoint(world);if(!rect.rect.Contains(local))result.maskClipped=true;}
+        }
+        return result;
+    }
+
+    static bool RolePolygonsOverlap(Vector2[] first,Vector2[] second)
+    {
+        foreach(var polygon in new[]{first,second})for(int i=0;i<polygon.Length;i++)
+        {
+            Vector2 edge=polygon[(i+1)%polygon.Length]-polygon[i],normal=new Vector2(-edge.y,edge.x).normalized;
+            float firstMin=first.Min(point=>Vector2.Dot(point,normal)),firstMax=first.Max(point=>Vector2.Dot(point,normal));
+            float secondMin=second.Min(point=>Vector2.Dot(point,normal)),secondMax=second.Max(point=>Vector2.Dot(point,normal));
+            if(firstMax<=secondMin+.1f||secondMax<=firstMin+.1f)return false;
+        }
+        return true;
+    }
 }
 #endif

@@ -446519,7 +446519,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 21.7, y: 21.7}
-  m_SizeDelta: {x: 150, y: 10}
+  m_SizeDelta: {x: 150, y: 30}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1570410103
 MonoBehaviour:
@@ -642543,6 +642543,16 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishVerticalAlignmentOverride: 1
   englishVerticalAlignment: 4096
+  englishAutoSizeOverride: 1
+  englishMinimumSize: 22
+  englishMaximumSize: 24
+  englishMarginOverride: 1
+  englishMargin: {x: 0, y: 0, z: 0, w: 0}
+  englishWrappingOverride: 1
+  englishWrappingMode: 0
+  englishAnchoredPositionOverride: 1
+  englishAnchoredPosition: {x: 4.46, y: 4.46}
+  englishFontOverride: {fileID: 11400000, guid: 452e39f04be31f147b0e2a9b45681611, type: 2}
 --- !u!114 &725000000000002170
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642843,6 +642853,15 @@ MonoBehaviour:
   label: {fileID: 1756375196}
   key: ui.99c9720ab356a0642a771bea13969a05.1756375196
   cycle: {fileID: 0}
+  englishMarginOverride: 1
+  englishMargin: {x: 0, y: 0, z: 0, w: 0}
+  englishVerticalAlignmentOverride: 1
+  englishVerticalAlignment: 4096
+  englishWrappingOverride: 1
+  englishWrappingMode: 0
+  englishAnchoredPositionOverride: 1
+  englishAnchoredPosition: {x: 19.59, y: 19.59}
+  englishFontOverride: {fileID: 11400000, guid: 452e39f04be31f147b0e2a9b45681611, type: 2}
 --- !u!114 &725000000000002189
 MonoBehaviour:
   m_ObjectHideFlags: 0

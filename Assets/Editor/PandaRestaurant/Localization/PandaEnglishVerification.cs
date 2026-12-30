@@ -66,12 +66,25 @@ public static class PandaEnglishVerification
         }
     }
 
+    [MenuItem("Tools/Panda Restaurant/Localization/EN-02A Role Closure")]
+    public static void BatchRoleClosure()
+    {
+        const string closureOutput = "Logs/Localization/L10N_EN_02A";
+        foreach (string command in new[] { "roles", "baseline", "image-residuals" })
+        {
+            RunInOutput(command, closureOutput);
+            if ((bool?)JObject.Parse(File.ReadAllText(Path.Combine(closureOutput, command + "-result.json")))["commandSucceeded"] != true) return;
+        }
+    }
+
     static bool LastCommandSucceeded(string command)
         => (bool?)JObject.Parse(File.ReadAllText(Path.Combine(OutputPath, command + "-result.json")))["commandSucceeded"] == true;
 
-    public static void Run(string command)
+    public static void Run(string command) { RunInOutput(command, OutputPath); }
+
+    static void RunInOutput(string command, string outputDirectory)
     {
-        Directory.CreateDirectory(OutputPath);
+        Directory.CreateDirectory(outputDirectory);
         var before = Snapshot();
         var result = new JObject { ["command"] = command, ["utc"] = DateTime.UtcNow.ToString("O"), ["before"] = before };
         var errors = new List<string>();
@@ -91,28 +104,33 @@ public static class PandaEnglishVerification
                 if (domain == "baseline")
                 {
                     result[domain] = JToken.FromObject(PandaLocalizationPreviewWindow.RunCoreChecks());
-                    result["fiveLanguageUi"] = EN02Json.Token(PandaLocalizationPreviewWindow.RunVerification(Path.Combine(OutputPath, "FiveLanguageRegression")));
+                    result["fiveLanguageUi"] = EN02Json.Token(PandaLocalizationPreviewWindow.RunVerification(Path.Combine(outputDirectory, "FiveLanguageRegression")));
                     continue;
                 }
                 if (domain == "screenshot")
                 {
-                    result[domain] = EN02DialogueChecks.CaptureEnglishPopupStoreGameplay(Path.GetFullPath(OutputPath));
+                    result[domain] = EN02DialogueChecks.CaptureEnglishPopupStoreGameplay(Path.GetFullPath(outputDirectory));
                     continue;
                 }
-                string className = domain == "shop" ? "EN02ShopChecks" : domain == "staff" ? "EN02StaffChecks"
+                if (domain == "image-residuals")
+                {
+                    result[domain] = ReadResidualImageDependencies();
+                    continue;
+                }
+                string className = domain == "roles" ? "EN02StaffChecks" : domain == "shop" ? "EN02ShopChecks" : domain == "staff" ? "EN02StaffChecks"
                     : domain == "dialogue" ? "EN02DialogueChecks" : domain == "common" ? "EN02CommonChecks"
                     : domain == "images" ? "EN02ImageChecks" : null;
                 if (className == null) throw new ArgumentException("Unknown EN-02 domain.");
                 var type = typeof(PandaEnglishVerification).Assembly.GetType(className, true);
-                var method = type.GetMethod("Run", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null);
+                var method = type.GetMethod(domain == "roles" ? "RunRoleClosure" : "Run", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null);
                 if (method == null) throw new MissingMethodException(className, "Run(string)");
-                var report = method.Invoke(null, new object[] { Path.GetFullPath(OutputPath) });
+                var report = method.Invoke(null, new object[] { Path.GetFullPath(outputDirectory) });
                 result[domain] = report == null ? JValue.CreateNull() : EN02Json.Token(report);
                 var domainFonts = Snapshot()["protectedFontMemory"];
                 result["protectedFontMemoryAfter_" + domain] = domainFonts;
                 if (!JToken.DeepEquals(before["protectedFontMemory"], domainFonts))
                     throw new InvalidOperationException("Authored protected font memory changed in " + domain + "; inspect per-domain snapshots before further verification.");
-                File.WriteAllText(Path.Combine(OutputPath, command + "-result.json"), result.ToString());
+                File.WriteAllText(Path.Combine(outputDirectory, command + "-result.json"), result.ToString());
             }
             result["completed"] = true;
         }
@@ -131,10 +149,24 @@ public static class PandaEnglishVerification
             result["protectedFontMemoryPreserved"] = JToken.DeepEquals(before["protectedFontMemory"], after["protectedFontMemory"]);
             result["userScenePreserved"] = JToken.DeepEquals(before, after);
             result["commandSucceeded"] = (bool?)result["completed"] == true && errors.Count == 0 && JToken.DeepEquals(before, after);
-            File.WriteAllText(Path.Combine(OutputPath, command + "-result.json"), result.ToString());
+            File.WriteAllText(Path.Combine(outputDirectory, command + "-result.json"), result.ToString());
             Debug.Log("L10N EN-02 " + command + ": " + ((bool)result["commandSucceeded"] ? "completed; inspect domain findings" : "REVIEW"));
         }
     }
+    static JObject ReadResidualImageDependencies()
+    {
+        string[] targets = { "Assets/Sprites/배경/입간판.png", "Assets/Sprites/Intro/UI_인트로_3번씬_팝업.png", "Assets/Sprites/UI/UIAttendance/출석부_상위 타이틀.png" };
+        var paths = AssetDatabase.GetAllAssetPaths().Where(path => path.StartsWith("Assets/", StringComparison.Ordinal) &&
+            new[] { ".unity", ".prefab", ".asset", ".mat", ".spriteatlas", ".spriteatlasv2", ".controller", ".overrideController", ".playable", ".fbx" }.Any(extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase))).ToArray();
+        var rows = new JArray();
+        foreach (string target in targets)
+        {
+            var direct = paths.Where(path => AssetDatabase.GetDependencies(path, false).Contains(target)).ToArray();
+            rows.Add(new JObject { ["source"] = target, ["guid"] = AssetDatabase.AssetPathToGUID(target), ["directReferrers"] = new JArray(direct) });
+        }
+        return new JObject { ["scope"] = "Read-only AssetDatabase reverse dependencies for three residual images; atlas membership is not proof of a displayed consumer.", ["queriedSerializedAssets"] = paths.Length, ["images"] = rows };
+    }
+
     static JObject Snapshot()
     {
         var scenes = new JArray();

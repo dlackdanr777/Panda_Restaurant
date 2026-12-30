@@ -18,11 +18,14 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
     [SerializeField] bool fallbackToKoreanOnMissingGlyphs = true;
 
     [Header("English typography (this label only)")]
+    [SerializeField] TMP_FontAsset englishFontOverride;
     [SerializeField] bool englishAutoSizeOverride;
     [SerializeField, Min(1)] float englishMinimumSize = 18;
     [SerializeField, Min(1)] float englishMaximumSize = 36;
     [SerializeField] bool englishMarginOverride;
     [SerializeField] Vector4 englishMargin;
+    [SerializeField] bool englishAnchoredPositionOverride;
+    [SerializeField] Vector2 englishAnchoredPosition;
     [SerializeField] bool englishVerticalAlignmentOverride;
     [SerializeField] VerticalAlignmentOptions englishVerticalAlignment = VerticalAlignmentOptions.Geometry;
     [SerializeField] bool englishWrappingOverride;
@@ -53,6 +56,7 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
     bool initialAutoSize;
     float initialSize, initialMinimumSize, initialMaximumSize;
     Vector4 initialMargin;
+    Vector2 initialAnchoredPosition;
     VerticalAlignmentOptions initialVerticalAlignment;
     TextWrappingModes initialWrappingMode;
     TextOverflowModes initialOverflowMode;
@@ -184,6 +188,7 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
         string next = LastResult.Text;
         bool translated = LastResult.Status == PandaLocale.TranslationStatus.Translated;
         TMP_FontAsset selectedFont = applyLanguageFont && translated ? PandaLocale.FontForCurrentLanguage() ?? initialFont : initialFont;
+        selectedFont = SelectLanguageFont(selectedFont, translated && PandaLocale.Current == "en");
         MissingCharacters = Array.Empty<uint>();
         UsedGlyphFallback = false;
         if (!selectedFont) GlyphStatus = GlyphCheckStatus.MissingFont;
@@ -214,6 +219,11 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
         if (label.text != next) label.text = next;
     }
 
+    public TMP_FontAsset SelectLanguageFont(TMP_FontAsset fallback, bool english)
+    {
+        return english && englishFontOverride ? englishFontOverride : fallback;
+    }
+
     // A resolver owns its current text; it can still use this label's Inspector typography.
     public void ApplyResolverTypography(TMP_Text target, bool english)
     {
@@ -228,7 +238,8 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
     {
         if (!english) { RestoreTypography(); return; }
         if (!englishAutoSizeOverride && !englishMarginOverride && !englishVerticalAlignmentOverride
-            && !englishWrappingOverride && !englishLineSpacingOverride && !englishOverflowOverride) return;
+            && !englishWrappingOverride && !englishLineSpacingOverride && !englishOverflowOverride
+            && !englishAnchoredPositionOverride) return;
         if (englishAutoSizeOverride)
         {
             if ((typographyProperties & 1) == 0)
@@ -251,6 +262,11 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
         { if ((typographyProperties & 16) == 0) initialLineSpacing = label.lineSpacing; typographyProperties |= 16; label.lineSpacing = englishLineSpacing; }
         if (englishOverflowOverride)
         { if ((typographyProperties & 32) == 0) initialOverflowMode = label.overflowMode; typographyProperties |= 32; label.overflowMode = englishOverflowMode; }
+        if (englishAnchoredPositionOverride)
+        {
+            if ((typographyProperties & 64) == 0) initialAnchoredPosition = label.rectTransform.anchoredPosition;
+            typographyProperties |= 64; label.rectTransform.anchoredPosition = englishAnchoredPosition;
+        }
     }
 
     void RestoreTypography()
@@ -266,6 +282,7 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
         if ((typographyProperties & 8) != 0) label.textWrappingMode = initialWrappingMode;
         if ((typographyProperties & 16) != 0) label.lineSpacing = initialLineSpacing;
         if ((typographyProperties & 32) != 0) label.overflowMode = initialOverflowMode;
+        if ((typographyProperties & 64) != 0) label.rectTransform.anchoredPosition = initialAnchoredPosition;
         typographyProperties = 0;
     }
 
