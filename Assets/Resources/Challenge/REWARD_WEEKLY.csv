@@ -1,6 +1,6 @@
 ﻿ID,퀘스트 타입,바로가기 타입,설명,타입 필요 id,필요 개수,보상타입,보상,,퀘스트 타입,설명,,,,,바로가기 타입,위치
 WeeklyReward01,TYPE37,ShortCut01,"손님 방문 1"",""000회",,1000,코인,10000,,TYPE01,가구 구매하기,,,,,ShortCut01,메인 씬
-WeeklyReward02,TYPE38,ShortCut01,"누적 코인 100"",""000획득",,100000,코인,10000,,TYPE02,주방 구매하기,,,,,ShortCut02,주방 씬
+WeeklyReward02,TYPE38,ShortCut01,"누적 코인 100"",""000개 획득",,100000,코인,10000,,TYPE02,주방 구매하기,,,,,ShortCut02,주방 씬
 WeeklyReward03,TYPE39,ShortCut01,음식 제작 900회,,900,코인,10000,,TYPE03,특정 레시피 구매하기,,,,,ShortCut03,샵(가구)
 WeeklyReward04,TYPE40,ShortCut01,쓰레기 줍기 800회,,800,코인,10000,,TYPE04,특정 레시피 제작하기,,,,,ShortCut04,샵(주방)
 WeeklyReward05,TYPE41,ShortCut01,진상 손님 퇴치 5회,,5,다이아,1,,TYPE05,특정 스테프 채용하기,,,,,ShortCut05,샵(스텝)

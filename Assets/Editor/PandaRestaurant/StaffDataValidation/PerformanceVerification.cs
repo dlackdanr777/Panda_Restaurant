@@ -1530,10 +1530,16 @@ internal static class PerformanceVerification
             string kind = tmp ? "TMP" : "GFX";
             csv.WriteLine(FormattableString.Invariant($"{id},{sample},{Time.frameCount},{Screen.width},{Screen.height},{graphic.GetInstanceID()},{kind},{rect.center.x:F2},{rect.center.y:F2},{rect.width:F2},{rect.height:F2},{ratio:F4},{visible},{(tmp && tmp.isTextOverflowing ? 1 : 0)},{(tmp && tmp.isTextTruncated ? 1 : 0)},{scroll}"));
         }
-        if (sample == 1 || sample == 8)
+        if (sample == 1 || sample == 7 || sample == 8)
+        {
             PandaUiClearance13.Scan(root.gameObject, null,
                 Path.Combine(AlbumFolder, $"{id}_trace{sample}.tsv"),
                 id == "P_PopupBusiness");
+            if ((id == "P_UIFurniture" || id == "P_UIKitchen") &&
+                !PandaStatEvidence14.Record(id, root, Path.Combine(AlbumFolder, $"{id}_trace{sample}.required.tsv")) &&
+                sample >= 7)
+                _report.unavailable.Add(id + " required value missing or inconclusive, trace " + sample);
+        }
         if (sample == 0 || sample == 1 || sample == 4 || sample == 7 || sample == 8)
         {
             string png = Path.Combine(AlbumFolder, $"{id}_trace{sample}.png");
@@ -1593,6 +1599,9 @@ internal static class PerformanceVerification
             yield break;
         }
         if (live) AuditPandaUi(id, root);
+        if (live && (id == "P_UIFurniture" || id == "P_UIKitchen") &&
+            !PandaStatEvidence14.Record(id, root, Path.Combine(AlbumFolder, id + "_final.required.tsv")))
+            _report.unavailable.Add(id + " required value missing or inconclusive, final");
         PandaUiClearance13.Scan(root.gameObject, null,
             Path.Combine(AlbumFolder, id + "_final.tsv"),
             id == "P_PopupBusiness");

@@ -37,6 +37,8 @@ public static partial class PopupStoreVerificationRunner
     private const string R132Identity = "run-r132-identity";
     private const string R132Clearance = "run-r132-clearance";
     private const string R132Review = "run-r132-review";
+    private const string R14Stats = "run-r14-stats";
+    private const string R14Challenge = "run-r14-challenge";
     private const string R132ManualRegression = "run-r132-manual-regression";
     private const string SizeHotpaths = "run-size-hotpaths";
     private const string FullHotpathRegression = "run-popup-hotpaths";
@@ -1523,6 +1525,7 @@ public static partial class PopupStoreVerificationRunner
                 && request != R12Furniture && request != R12Detail && request != R12RecipeRegression
                 && request != R12FairyRegression && request != R132Identity
                 && request != R132Clearance && request != R132Review
+                && request != R14Stats && request != R14Challenge
                 && request != R132ManualRegression
                 && request != SaveWatchSingle && request != SaveWatchResponse && request != ServerStability
                 && request != SaveWatchAccount && request != SaveWatchPopup && request != MailWatch
@@ -1591,6 +1594,8 @@ public static partial class PopupStoreVerificationRunner
             : request == R132Identity ? "result-r132-identity.json"
             : request == R132Clearance ? "result-r132-clearance.json"
             : request == R132Review ? "result-r132-review.json"
+            : request == R14Stats ? "result-r14-stats.json"
+            : request == R14Challenge ? "result-r14-challenge.json"
             : request == R132ManualRegression ? "result-r132-manual-regression.json"
             : request == FullHotpathRegression ? "result-popup-hotpaths.json"
             : request == SaveWatchSingle ? "result-save-watch-single.json"
@@ -1647,6 +1652,8 @@ public static partial class PopupStoreVerificationRunner
             : request == R132Identity ? new[] { "PandaIdentityGuard132Tests" }
             : request == R132Clearance ? new[] { "PandaUiClearance13Tests" }
             : request == R132Review ? new[] { "PandaUiReview13Tests" }
+            : request == R14Stats ? new[] { "PandaStatDisplay14Tests" }
+            : request == R14Challenge ? new[] { "PandaChallengeDisplay14Tests" }
             : request == R132ManualRegression ? new[] { "CustomerPartyManualPlayTests", "PopupStoreSessionLifetimeTests" }
             : request == FullHotpathRegression ? new[] { "PopupStoreMaterialTests", "PopupStoreSalesCounterTests",
                 "PopupStoreExactOrderMatchTests", "PopupStoreOrderMatchTests", "PopupStoreUnorderedPackingTests", "PopupStorePackingTests" }

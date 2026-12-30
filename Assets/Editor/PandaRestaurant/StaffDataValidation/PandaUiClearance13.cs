@@ -7,6 +7,7 @@ using System.Text;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 public static class PandaUiClearance13
@@ -186,9 +187,160 @@ public static class PandaUiClearance13
                 Row(kind, a.key, b.key, new Rect(x, y, width, height));
             }
         }
-        if (requireGrade && !tested) Row("GRADE_MISSING", string.Empty, string.Empty, default);
+        // A preview component may be present but unbound. Match the HUD's actual source.
+        var binding = typeof(PopupStoreCurrentGradeHud).GetField("_boundPreview",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var phase = hud ? binding?.GetValue(hud) as PopupStorePhasePreview : null;
+        bool usePhase = phase && phase.isActiveAndEnabled;
+        if (hud && binding == null) Row("PHASE_SOURCE_UNKNOWN", string.Empty, string.Empty, default);
+        bool gradeExpected = true;
+        if (usePhase)
+        {
+            using (var config = new SerializedObject(hud))
+                gradeExpected = config.FindProperty("_showSecuredGradeLabel")?.boolValue ?? true;
+            InspectPhase(phase, hud, track, forced, root.transform, Row);
+        }
+        if (requireGrade && !tested && gradeExpected) Row("GRADE_MISSING", string.Empty, string.Empty, default);
         File.WriteAllText(file, log.ToString());
         PandaUiReview13.Snapshot(root, forced, Path.ChangeExtension(file, "details.tsv"));
+        if (Application.isPlaying && !forced)
+            ObserveContext(root.transform, items, Path.ChangeExtension(file, "context.tsv"));
+    }
+
+    // R14 samples geometry and hit candidates only. Neither handler dispatch nor forced layout.
+    static void InspectPhase(PopupStorePhasePreview phase, PopupStoreCurrentGradeHud hud,
+        RectTransform track, Camera forced, Transform scope, Action<string, string, string, Rect> row)
+    {
+        string mode = phase.IsAccountMode ? "ACCOUNT" : "PREVIEW";
+        var session = phase.Session;
+        string state = session == null ? "NO_SESSION" : session.State.ToString();
+        row("PHASE_MODE", mode, state, default);
+        var label = hud ? new SerializedObject(hud).FindProperty("_phaseProgressText")?.objectReferenceValue as TMP_Text : null;
+        if (!label && track)
+            label = track.Find("Editor Phase Progress Label")?.GetComponent<TMP_Text>();
+        if (!label || !track || !track.TryGetComponent<Image>(out var background) || !label.canvas)
+        {
+            row("PHASE_BINDING_MISSING", mode, state, default);
+            return;
+        }
+        string key = Key(label.transform, scope);
+        var canvas = label.canvas.rootCanvas;
+        var camera = forced ? forced : canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        if (!camera && canvas.renderMode != RenderMode.ScreenSpaceOverlay)
+        {
+            row("PHASE_NO_CAMERA", key, state, default);
+            return;
+        }
+        var bar = Bounds(background, camera);
+        row("PHASE_TRACK", key, state, bar);
+        if (!Drawn(background) || !Drawn(label) || !MeshBounds(label, camera, out var ink))
+        {
+            row("PHASE_HIDDEN_OR_PENDING", key, state, bar);
+            return;
+        }
+        bool inside = ink.xMin >= bar.xMin && ink.yMin >= bar.yMin && ink.xMax <= bar.xMax &&
+            ink.yMax <= bar.yMax && bar.width > 0 && bar.height > 0 && ink.width > 0 && ink.height > 0;
+        bool fits = inside && !label.isTextOverflowing && !label.isTextTruncated && label.textInfo.lineCount == 1;
+        row(fits ? "PHASE_IN_TRACK_REVIEW" : "PHASE_FIT_REVIEW", key, state, ink);
+        if (session == null) return;
+        string expected = session.State == PopupStorePhaseState.Playing ? phase.GoalText
+            : session.State == PopupStorePhaseState.Countdown ? "\uB2E4\uC74C \uB2E8\uACC4 \u00B7 " + session.CountdownValue : phase.TransitionText;
+        if (expected != null && !string.Equals(label.text, expected, StringComparison.Ordinal))
+            row("PHASE_CONTENT_MISMATCH", key, state, ink);
+    }
+
+    static bool Drawn(Graphic g) => g && g.isActiveAndEnabled && g.canvas && !g.canvasRenderer.cull
+        && g.color.a > .001f && g.canvasRenderer.GetInheritedAlpha() > .001f && g.canvasRenderer.GetAlpha() > .001f;
+
+    static void ObserveContext(Transform scope, List<Entry> local, string file)
+    {
+        var csv = new StringBuilder("kind\tpath\tpeer\tx\ty\tw\th\tframe\n");
+        void Write(string kind, string path, string peer, Rect rect)
+        {
+            csv.AppendLine(string.Join("\t", kind, path, peer, F(rect.x), F(rect.y), F(rect.width),
+                F(rect.height), Time.frameCount.ToString(CultureInfo.InvariantCulture)));
+        }
+        var parent = scope.GetComponentInParent<Canvas>();
+        if (!parent) parent = scope.GetComponentInChildren<Canvas>();
+        var canvas = parent ? parent.rootCanvas : null;
+        if (!canvas)
+        {
+            Write("CANVAS_UNAVAILABLE", "", "", default);
+            File.WriteAllText(file, csv.ToString());
+            return;
+        }
+        var context = canvas.transform;
+        var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        if ((!camera && canvas.renderMode != RenderMode.ScreenSpaceOverlay) || canvas.targetDisplay != 0)
+        {
+            Write("CANVAS_PROJECTION_UNSUPPORTED", "", "", default);
+            File.WriteAllText(file, csv.ToString());
+            return;
+        }
+        Write("CANVAS_SCOPE", Key(scope, null), Key(context, null), default);
+        if (context != scope && scope.IsChildOf(context))
+        {
+            foreach (var g in context.GetComponentsInChildren<Graphic>(false))
+            {
+                if (!Drawn(g) || g.transform.IsChildOf(scope) || g.canvas.rootCanvas != canvas ||
+                    g.GetComponentInParent<TMP_InputField>() || g.GetComponentInParent<InputField>()) continue;
+                bool isText = g is TMP_Text || g is Text;
+                var foreign = Bounds(g, camera);
+                if (g is TMP_Text tmp && !MeshBounds(tmp, camera, out foreign)) continue;
+                foreach (var e in local)
+                {
+                    if ((!isText && !e.text) || !e.graphic || !e.graphic.canvas ||
+                        e.graphic.canvas.rootCanvas != canvas || !e.box.Overlaps(foreign)) continue;
+                    var intersection = Rect.MinMaxRect(Mathf.Max(e.box.xMin, foreign.xMin),
+                        Mathf.Max(e.box.yMin, foreign.yMin), Mathf.Min(e.box.xMax, foreign.xMax), Mathf.Min(e.box.yMax, foreign.yMax));
+                    if (intersection.width <= .5f || intersection.height <= .5f) continue;
+                    string kind = isText && e.text ? "CANVAS_TEXT_REVIEW" : "CANVAS_EDGE_REVIEW";
+                    if (Masked(g) || Masked(e.graphic)) kind += "_MASK";
+                    Write(kind, Key(e.graphic.transform, null), Key(g.transform, null), intersection);
+                }
+            }
+        }
+        var system = EventSystem.current;
+        if (!system || !system.isActiveAndEnabled)
+        {
+            Write("BTN_NO_EVENT_SYSTEM", "", "", default);
+            File.WriteAllText(file, csv.ToString());
+            return;
+        }
+        var hits = new List<RaycastResult>();
+        var samples = new[] { Vector2.zero, Vector2.left, Vector2.right, Vector2.up, Vector2.down };
+        foreach (var button in context.GetComponentsInChildren<Button>(false))
+        {
+            if (!button.isActiveAndEnabled || !button.IsInteractable() ||
+                !(button.transform is RectTransform rect)) continue;
+            string id = Key(rect, null);
+            if (rect.rect.width <= 0 || rect.rect.height <= 0)
+            {
+                Write("BTN_VISIBILITY_REVIEW", id, "", default);
+                continue;
+            }
+            if (!Drawn(button.targetGraphic))
+                Write("BTN_VISIBILITY_REVIEW", id, "", default);
+            foreach (var offset in samples)
+            {
+                var position = Project(camera, rect.TransformPoint(rect.rect.center +
+                    Vector2.Scale(rect.rect.size, offset) * .40f));
+                var pt = new Rect(position, Vector2.zero);
+                if (position.x < 0 || position.x >= Screen.width || position.y < 0 || position.y >= Screen.height)
+                {
+                    Write("BTN_OUTSIDE", id, "", pt);
+                    continue;
+                }
+                var pointer = new PointerEventData(system) { position = position, pointerId = -1 };
+                system.RaycastAll(pointer, hits);
+                var hit = hits.Count == 0 ? null : hits[0].gameObject;
+                if (!hit) { Write("BTN_NO_HIT", id, "", pt); continue; }
+                var receiver = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit);
+                Write(receiver == button.gameObject ? "BTN_HIT_CANDIDATE" : "BTN_INTERCEPT_REVIEW",
+                    id, Key(hit.transform, null), pt);
+            }
+        }
+        File.WriteAllText(file, csv.ToString());
     }
 }
 #endif

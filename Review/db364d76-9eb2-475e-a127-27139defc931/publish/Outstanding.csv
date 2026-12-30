@@ -1,0 +1,8 @@
+﻿severity,id,scope,status,reason
+P1,R14-coverage-new,17 FIRST screens,NOT_RUN,No approved safe offline entry for account/payment/reward/session windows
+P1,R14-coverage-size,172 resolution rows,NOT_RUN,Only existing 2000x1000 album; no approved 43-screen GameView resolver
+P1,R14-type01-runtime,TYPE01 visual 0/1/2 owned state,PARTIAL,0/1/2 count fixture PASS; no directly observed in-account UI state
+P1,R14-real-input,20 reopens and user pointer,NOT_RUN,RaycastAll candidates are not real input
+P1,R14-phase-runtime,6-stage account phase,NOT_RUN,Static first phase 22s/200 verified; no account-mode Play
+P1,Android-device,APK/device/profiler,NOT_RUN,No Android device
+P2,R14-after-video,actual 3-8s transition,NOT_RUN,No safe capture path; CONCEPT is not accepted as actual

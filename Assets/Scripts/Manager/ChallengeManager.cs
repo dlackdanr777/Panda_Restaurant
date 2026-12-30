@@ -1116,6 +1116,27 @@ public class ChallengeManager : MonoBehaviour
         return _weeklyChallengeList;
     }
 
+    // TYPE01 counts the same furniture IDs as Type01ChallengeCheck. TYPE02 uses utensils.
+    private static readonly Func<EStage, string, bool> OwnsFurniture = UserInfo.IsGiveFurniture;
+
+    private static int CountRequiredFurniture(string[] ids, EStage stage, Func<EStage, string, bool> owns)
+    {
+        int owned = 0;
+        for (int i = 0; i < ids.Length; ++i)
+            if (owns(stage, ids[i])) ++owned;
+        return owned;
+    }
+
+    private static string FormatPeriodicProgress(long current, long goal)
+    {
+        // Match the grouping in the Korean challenge descriptions even at 100,000.
+        var numbers = System.Globalization.CultureInfo.InvariantCulture;
+        string amount = current > 999_999_999L && current > goal
+            ? Utility.ConvertToMoney(current)
+            : current.ToString("N0", numbers);
+        return amount + " / " + goal.ToString("N0", numbers);
+    }
+
     public float GetChallengePercent(ChallengeData data)
     {
         float percent = 0;
@@ -1123,12 +1144,8 @@ public class ChallengeManager : MonoBehaviour
         {
             case ChallengeType.TYPE01:
                 Type01ChallengeData data01 = (Type01ChallengeData)data;
-                for (int i = 0, cnt = data01.NeedFurnitureIds.Length; i < cnt; i++)
-                {
-                    if (UserInfo.IsGiveKitchenUtensil(UserInfo.CurrentStage, data01.NeedFurnitureIds[i]))
-                        percent += 1f / cnt;
-                }
-                return percent;
+                int furnitureCount = CountRequiredFurniture(data01.NeedFurnitureIds, UserInfo.CurrentStage, OwnsFurniture);
+                return GetChallengeAchievementRate(furnitureCount, data01.NeedFurnitureIds.Length);
 
             case ChallengeType.TYPE02:
                 Type02ChallengeData data02 = (Type02ChallengeData)data;
@@ -1373,11 +1390,7 @@ public class ChallengeManager : MonoBehaviour
         {
             case ChallengeType.TYPE01:
                 Type01ChallengeData data01 = (Type01ChallengeData)data;
-                for (int i = 0, cnt = data01.NeedFurnitureIds.Length; i < cnt; i++)
-                {
-                    if (UserInfo.IsGiveKitchenUtensil(UserInfo.CurrentStage, data01.NeedFurnitureIds[i]))
-                        clearCount++;
-                }
+                clearCount = CountRequiredFurniture(data01.NeedFurnitureIds, UserInfo.CurrentStage, OwnsFurniture);
                 return $"{clearCount} / {data01.NeedFurnitureIds.Length}";
 
             case ChallengeType.TYPE02:
@@ -1560,27 +1573,27 @@ public class ChallengeManager : MonoBehaviour
             case ChallengeType.TYPE31:
                 Type31ChallengeData data31 = (Type31ChallengeData)data;
                 int dailyCustomerCount = UserInfo.DailyCumulativeCustomerCount;
-                return $"{dailyCustomerCount} / {data31.Count}";
+                return FormatPeriodicProgress(dailyCustomerCount, data31.Count);
 
             case ChallengeType.TYPE32:
                 Type32ChallengeData data32 = (Type32ChallengeData)data;
                 long dailyAddMoney = UserInfo.DailyAddMoney;
-                return $"{Utility.ConvertToMoney(dailyAddMoney)} / {Utility.ConvertToMoney(data32.Count)}";
+                return FormatPeriodicProgress(dailyAddMoney, data32.Count);
 
             case ChallengeType.TYPE33:
                 Type33ChallengeData data33 = (Type33ChallengeData)data;
                 int dailyCookCount = UserInfo.DailyCookCount;
-                return $"{dailyCookCount} / {data33.Count}";
+                return FormatPeriodicProgress(dailyCookCount, data33.Count);
 
             case ChallengeType.TYPE34:
                 Type34ChallengeData data34 = (Type34ChallengeData)data;
                 int dailyCleanCount = UserInfo.DailyCleanCount;
-                return $"{dailyCleanCount} / {data34.Count}";
+                return FormatPeriodicProgress(dailyCleanCount, data34.Count);
 
             case ChallengeType.TYPE35:
                 Type35ChallengeData data35 = (Type35ChallengeData)data;
                 int dailyAdvertisingViewCount = UserInfo.DailyAdvertisingViewCount;
-                return $"{dailyAdvertisingViewCount} / {data35.Count}";
+                return FormatPeriodicProgress(dailyAdvertisingViewCount, data35.Count);
 
             case ChallengeType.TYPE36:
                 int weeklyClearCount = UserInfo.GetClearWeeklyChallengeCount();
@@ -1589,27 +1602,27 @@ public class ChallengeManager : MonoBehaviour
             case ChallengeType.TYPE37:
                 Type37ChallengeData data37 = (Type37ChallengeData)data;
                 int weeklyCustomerCount = UserInfo.WeeklyCumulativeCustomerCount;
-                return $"{weeklyCustomerCount} / {data37.Count}";
+                return FormatPeriodicProgress(weeklyCustomerCount, data37.Count);
 
             case ChallengeType.TYPE38:
                 Type38ChallengeData data38 = (Type38ChallengeData)data;
                 long weeklyAddMoney = UserInfo.WeeklyAddMoney;
-                return $"{Utility.ConvertToMoney(weeklyAddMoney)} / {Utility.ConvertToMoney(data38.Count)}";
+                return FormatPeriodicProgress(weeklyAddMoney, data38.Count);
 
             case ChallengeType.TYPE39:
                 Type39ChallengeData data39 = (Type39ChallengeData)data;
                 int weeklyCookCount = UserInfo.WeeklyCookCount;
-                return $"{weeklyCookCount} / {data39.Count}";
+                return FormatPeriodicProgress(weeklyCookCount, data39.Count);
 
             case ChallengeType.TYPE40:
                 Type40ChallengeData data40 = (Type40ChallengeData)data;
                 int weeklyCleanCount = UserInfo.WeeklyCleanCount;
-                return $"{weeklyCleanCount} / {data40.Count}";
+                return FormatPeriodicProgress(weeklyCleanCount, data40.Count);
 
             case ChallengeType.TYPE41:
                 Type41ChallengeData data41 = (Type41ChallengeData)data;
                 int weeklyGatecrasherCustomerCount = UserInfo.WeeklyExterminationGatecrasherCustomerCount;
-                return $"{weeklyGatecrasherCustomerCount} / {data41.Count}";
+                return FormatPeriodicProgress(weeklyGatecrasherCustomerCount, data41.Count);
 
             default: return string.Empty;
         }

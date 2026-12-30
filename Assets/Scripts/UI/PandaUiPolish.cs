@@ -59,8 +59,8 @@ public static class PandaUiPolish
 
     public static void AbsoluteValue(UIImageAndText group, UIImageAndImage signs)
     {
-        if (signs) signs.gameObject.SetActive(false);
         if (!group || !group.Text) return;
+        if (signs) signs.HideComparisonLeaves(group.Text.transform);
         group.Text.alignment = TextAlignmentOptions.Center;
         var rect = group.transform as RectTransform;
         if (!rect || rect.parent == null || rect.parent.GetComponent<LayoutGroup>()) return;

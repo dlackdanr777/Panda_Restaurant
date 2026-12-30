@@ -88,7 +88,6 @@ public class UIKitchenPreview : MonoBehaviour
             _scoreGroup.gameObject.SetActive(true);
             _setGroup.gameObject.SetActive(true);
             _effetGroup.gameObject.SetActive(true);
-            _tipPerMinuteGroup.gameObject.SetActive(true);
             _uiFoodType.gameObject.SetActive(true);
             _selectGroup.ImageColor = Color.white;
         }
@@ -102,18 +101,11 @@ public class UIKitchenPreview : MonoBehaviour
         _setGroup.SetText2(Utility.GetKitchenFoodTypeSetEffectDescription(data.FoodType));
 
         string effectText = Utility.GetEquipEffectDescription(data.EquipEffectType, data.EffectValue);
-        if (data.EquipEffectType == EquipEffectType.AddCookSpeed)
-        {
-            _cookSpeedGroup.gameObject.SetActive(true);
-            _tipPerMinuteGroup.gameObject.SetActive(false);
-            _cookSpeedGroup.SetText(effectText);
-        }
-        else
-        {
-            _cookSpeedGroup.gameObject.SetActive(false);
-            _tipPerMinuteGroup.gameObject.SetActive(true);
-            _tipPerMinuteGroup.SetText(effectText);
-        }
+        bool speed = data.EquipEffectType == EquipEffectType.AddCookSpeed;
+        var effectGroup = speed ? _cookSpeedGroup : _tipPerMinuteGroup;
+        _cookSpeedGroup.gameObject.SetActive(speed);
+        _tipPerMinuteGroup.gameObject.SetActive(!speed);
+        effectGroup.SetText(effectText);
 
         if (UserInfo.IsGiveKitchenUtensil(UserInfo.CurrentStage, data))
         {
@@ -172,7 +164,7 @@ public class UIKitchenPreview : MonoBehaviour
                     _scoreButton.SetText(data.BuyScore.ToString());
                     _selectGroup.SetSprite(_questionMarkSprite);
                     _scoreGroup.SetText("???");
-                    _tipPerMinuteGroup.SetText("???");
+                    effectGroup.SetText("???");
                     _setGroup.SetText1("???");
                     _setGroup.SetText2("???");
                     _effectSignGroup.Image1SetActive(false);
@@ -214,7 +206,7 @@ public class UIKitchenPreview : MonoBehaviour
                 _selectGroup.ImageColor = Utility.GetColor(ColorType.None);
                 _selectGroup.SetSprite(_questionMarkSprite);
                 _scoreGroup.SetText("???");
-                _tipPerMinuteGroup.SetText("???");
+                effectGroup.SetText("???");
                 _setGroup.SetText1("???");
                 _setGroup.SetText2("???");
                 _effectSignGroup.Image1SetActive(false);

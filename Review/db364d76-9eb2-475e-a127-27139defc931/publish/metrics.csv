@@ -1,0 +1,21 @@
+﻿metricId,unit,value,status,notes
+r14_expected_stats,count,6,PASS,PandaStatDisplay14Tests
+r14_expected_challenge,count,12,PASS,PandaChallengeDisplay14Tests
+editmode_regression_total,count,452,PASS,R14 18 + Python19 + R12/R13/Popup415
+gameview_screens,count,26,PASS,6 views + 16 core + 4 floor at 2000x1000
+gameview_png,count,156,PASS,6 PNG per screen in current run folders
+required_rows,count,16,PASS,Furniture/Kitchen score+effect x trace1/7/8/final
+required_bad,count,0,PASS,all required rows DRAW_CANDIDATE
+pixel_before_flat,count,4,PASS,R13.2 target crops each one color
+pixel_after_nonflat,count,4,PASS,R14 target crops 261-342 colors
+coverage_planned,count,215,PLAN,43 screens x 5 resolutions
+coverage_review,count,26,REVIEW,2000x1000 only
+coverage_not_run,count,189,NOT_RUN,17 first screens + 172 other resolutions
+target_attested_axes,count,36,PASS,6 target screens x 6 axes; input remains UNVERIFIED
+raycast_context_files,count,104,REVIEW,trace1/7/8/final candidates only
+new_guid,count,3,PASS,global duplicates 0
+scene_changed,count,0,PASS,no Scene/Prefab/asset move
+asset_moves,count,0,PASS,none
+build_player_errors,count,0,PASS,94 warnings
+build_editor_errors,count,0,PASS,98 warnings
+android_device,count,,NOT_RUN,no physical device
