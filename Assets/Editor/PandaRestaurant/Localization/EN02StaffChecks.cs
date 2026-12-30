@@ -423,7 +423,7 @@ public static class EN02StaffChecks
         Call(view, "SetName", a.data); Call(view, "SetName", b.data); PandaLocale.SetLanguage("ko", false);
         if (name.text != b.name) throw new InvalidOperationException("A-to-B Korean restoration failed.");
         EN02SerializedLayout.SetDisplayActive(view.gameObject, false); PandaLocale.SetLanguage("en", false); EN02SerializedLayout.SetDisplayActive(view.gameObject, true);
-        if (name.text != PandaEnglish.DataText(b.kind, b.id, "name", b.name)) throw new InvalidOperationException("Inactive English refresh failed.");
+        if (name.text != PandaEnglish.DataText(b.kind, b.id, UIGachaCard.GetDisplayNameField(b.data), b.name)) throw new InvalidOperationException("Inactive English refresh failed.");
         report.checks.Add("Actual gacha name binding: A-to-B, English-to-Korean, inactive change and reopen passed.");
     }
 
@@ -642,6 +642,9 @@ public static class EN02StaffChecks
         if (m.missingEnglish) report.missingEnglish++;
         report.minimumObservedFontSize = Mathf.Min(report.minimumObservedFontSize, m.fontSize);
         string canonicalField = Regex.Replace(field, @" level \d+$", "");
+        // Only actual UIGachaCard names use compact variants; pictorial names stay canonical.
+        if (screen == "Gacha detail" && canonicalField == "_nameText" && text.GetComponentInParent<UIGachaCard>() != null)
+            m.key = PandaEnglish.DataKey(row.kind, row.id, UIGachaCard.GetDisplayNameField(row.data));
         string resolvedKey=m.key??ResolverKey(row,canonicalField);
         string bindingKey = location.source+"|"+location.id+"|"+row.kind+"|"+row.id+"|"+resolvedKey;
         if (!report.bindingIndex.TryGetValue(bindingKey, out var binding))

@@ -3082,8 +3082,9 @@ MonoBehaviour:
   label: {fileID: 6045249944111013996}
   key: ui.70bb917d2d1c9fc48b2368acd9e57285.6045249944111013996
   cycle: {fileID: 0}
+  englishFontOverride: {fileID: 11400000, guid: 0161d805a3764c089bef00bfe00793f5, type: 2}
   englishAutoSizeOverride: 1
-  englishMinimumSize: 14
+  englishMinimumSize: 20
   englishMaximumSize: 20
   englishVerticalAlignmentOverride: 1
   englishVerticalAlignment: 4096

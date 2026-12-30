@@ -277,13 +277,18 @@ public static class Utility
     {
         return type switch
         {
-            ERestaurantFloorType.Floor1 => "1f",
-            ERestaurantFloorType.Floor2 => "vip",
-            ERestaurantFloorType.Floor3 => "3f",
+            ERestaurantFloorType.Floor1 => PandaLocale.Current == "en" ? "1F" : "1f",
+            ERestaurantFloorType.Floor2 => PandaLocale.Current == "en" ? "VIP" : "vip",
+            ERestaurantFloorType.Floor3 => PandaLocale.Current == "en" ? "3F" : "3f",
             _ => throw new System.Exception("해당 층 수 타입이 이상합니다: " + type)
         };
     }
 
+
+    public static void BindFloorDisplay(TMPro.TMP_Text target, ERestaurantFloorType floor)
+    {
+        PandaEnglish.BindResolver(target, "floor.status:" + floor, () => GetFloorStrEngByType(floor));
+    }
 
     public static Color GetFloorColor(ERestaurantFloorType floor)
     {

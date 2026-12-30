@@ -66,20 +66,31 @@ public class UIKitchenTab : UIRestaurantAdminTab
         UpdateUIOptimized(ERestaurantFloorType.Floor1, KitchenUtensilType.Burner1);
     }
 
-    // 대폭 최적화된 UpdateUI
+    // Normal data events and display-only previews use the same slot refresh path.
     private void UpdateUIOptimized(ERestaurantFloorType floor, KitchenUtensilType type)
+    {
+        RefreshSlots(currentType => UserInfo.GetEquipKitchenUtensil(UserInfo.CurrentStage, _floorType, currentType));
+    }
+
+    public void SetLocalizedPresentation(ERestaurantFloorType floor, System.Func<KitchenUtensilType, BasicData> equippedItem)
+    {
+        _floorType = floor;
+        _isFloorTypeInitialized = true;
+        UpdateTabBackground(floor);
+        RefreshSlots(equippedItem);
+    }
+
+    private void RefreshSlots(System.Func<KitchenUtensilType, BasicData> equippedItem)
     {
         if (!_isInitialized) return;
 
         int typeCount = (int)KitchenUtensilType.Length;
-
-        // 한 번에 모든 데이터 수집 및 변경 감지
         for (int i = 0; i < typeCount; i++)
         {
-            BasicData newData = UserInfo.GetEquipKitchenUtensil(UserInfo.CurrentStage, _floorType, (KitchenUtensilType)i);
+            KitchenUtensilType currentType = (KitchenUtensilType)i;
+            BasicData newData = equippedItem(currentType);
             Sprite newSprite = newData?.ThumbnailSprite;
             _slots[i].UpdateUI(newSprite, _typeStringCache[i]);
-            KitchenUtensilType currentType = (KitchenUtensilType)i;
             PandaEnglish.BindResolver(_slots[i].TypeText, "category.kitchen:" + currentType, () => Utility.KitchenUtensilTypeStringConverter(currentType));
         }
     }

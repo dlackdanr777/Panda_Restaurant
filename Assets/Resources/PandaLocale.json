@@ -46,7 +46,7 @@
         },
         {
           "key": "clearCounter",
-          "text": "Clear Counter"
+          "text": "Clear"
         },
         {
           "key": "pack",
@@ -2406,7 +2406,7 @@
         },
         {
           "key": "data.kitchen.COOKTOOL09.name",
-          "text": "Hanging Kitchen Tools"
+          "text": "Hanging Tools"
         },
         {
           "key": "data.kitchen.COOKTOOL10.name",
@@ -2582,7 +2582,7 @@
         },
         {
           "key": "data.kitchen.KITCHENRACK01.name",
-          "text": "Basic Kitchen Shelf"
+          "text": "Basic Shelf"
         },
         {
           "key": "data.kitchen.KITCHENRACK02.name",
@@ -2590,11 +2590,11 @@
         },
         {
           "key": "data.kitchen.KITCHENRACK03.name",
-          "text": "Cabin Kitchen Shelf"
+          "text": "Cabin Shelf"
         },
         {
           "key": "data.kitchen.KITCHENRACK04.name",
-          "text": "Red Kitchen Shelf"
+          "text": "Red Shelf"
         },
         {
           "key": "data.kitchen.KITCHENRACK05.name",
@@ -2610,7 +2610,7 @@
         },
         {
           "key": "data.kitchen.KITCHENRACK08.name",
-          "text": "Single Kitchen Shelf"
+          "text": "Single Shelf"
         },
         {
           "key": "data.kitchen.KITCHENRACK09.name",
@@ -2622,11 +2622,11 @@
         },
         {
           "key": "data.kitchen.KITCHENRACK11.name",
-          "text": "Chic Kitchen Basket"
+          "text": "Chic Basket"
         },
         {
           "key": "data.kitchen.KITCHENRACK12.name",
-          "text": "Home Kitchen Shelf"
+          "text": "Home Shelf"
         },
         {
           "key": "data.kitchen.KITCHENRACK13.name",
@@ -2634,7 +2634,7 @@
         },
         {
           "key": "data.kitchen.KITCHENRACK14.name",
-          "text": "Safari Kitchen Shelf"
+          "text": "Safari Shelf"
         },
         {
           "key": "data.kitchen.KITCHENRACK15.name",
@@ -3322,7 +3322,7 @@
         },
         {
           "key": "category.kitchen.Kitchenrack",
-          "text": "Kitchen Shelves"
+          "text": "Shelf"
         },
         {
           "key": "category.staff.Manager",
@@ -3402,15 +3402,15 @@
         },
         {
           "key": "category.floor.Floor1",
-          "text": "Floor 1"
+          "text": "1F"
         },
         {
           "key": "category.floor.Floor2",
-          "text": "VIP Room"
+          "text": "VIP"
         },
         {
           "key": "category.floor.Floor3",
-          "text": "Floor 3"
+          "text": "3F"
         },
         {
           "key": "customer.tendency.Normal",
@@ -7698,7 +7698,7 @@
         },
         {
           "key": "popupstore.tutorial.2.body",
-          "text": "Tap Pack to deliver!\nTap Clear Counter to start over if needed."
+          "text": "Tap Pack to deliver!\nTap Clear to start over if needed."
         },
         {
           "key": "popupstore.tutorial.3.title",
@@ -7858,7 +7858,7 @@
         },
         {
           "key": "data.challenge.MainReward35.description",
-          "text": "Buy Basic Kitchen Shelf"
+          "text": "Buy Basic Shelf"
         },
         {
           "key": "data.challenge.MainReward36.description",
@@ -8098,7 +8098,7 @@
         },
         {
           "key": "data.challenge.MainReward95.description",
-          "text": "Buy Cabin Kitchen Shelf"
+          "text": "Buy Cabin Shelf"
         },
         {
           "key": "data.challenge.MainReward96.description",
@@ -8202,7 +8202,7 @@
         },
         {
           "key": "data.challenge.MainReward121.description",
-          "text": "Buy Red Kitchen Shelf"
+          "text": "Buy Red Shelf"
         },
         {
           "key": "data.challenge.MainReward122.description",
@@ -8614,7 +8614,7 @@
         },
         {
           "key": "data.challenge.MainReward224.description",
-          "text": "Buy Single Kitchen Shelf"
+          "text": "Buy Single Shelf"
         },
         {
           "key": "data.challenge.MainReward225.description",
@@ -8802,7 +8802,7 @@
         },
         {
           "key": "data.challenge.MainReward271.description",
-          "text": "Buy Hanging Kitchen Tools"
+          "text": "Buy Hanging Tools"
         },
         {
           "key": "data.challenge.MainReward272.description",
@@ -8874,7 +8874,7 @@
         },
         {
           "key": "data.challenge.MainReward289.description",
-          "text": "Buy Chic Kitchen Basket"
+          "text": "Buy Chic Basket"
         },
         {
           "key": "data.challenge.MainReward290.description",
@@ -8958,7 +8958,7 @@
         },
         {
           "key": "data.challenge.MainReward310.description",
-          "text": "Buy Home Kitchen Shelf"
+          "text": "Buy Home Shelf"
         },
         {
           "key": "data.challenge.MainReward311.description",

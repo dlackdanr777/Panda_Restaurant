@@ -257,7 +257,7 @@ public class UIFurniturePreview : MonoBehaviour
                 case ERestaurantFloorType.Floor1:
                     _usingButton.gameObject.SetActive(true);
                     PandaEnglish.Bind(_usingButton.CenterText, "shop.placed", "shop.placed", "배치중");
-                    _usingButton.SetLeftText(Utility.GetFloorStrEngByType(ERestaurantFloorType.Floor1));
+                    Utility.BindFloorDisplay(_usingButton.LeftText, ERestaurantFloorType.Floor1);
                     _usingButton.SetBackgroundColor(Utility.GetFloorColor(ERestaurantFloorType.Floor1));
                     _usingButton.SetLeftImageColor(Utility.GetFloorBoldColor(ERestaurantFloorType.Floor1));
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
@@ -266,7 +266,7 @@ public class UIFurniturePreview : MonoBehaviour
                 case ERestaurantFloorType.Floor2:
                     _usingButton.gameObject.SetActive(true);
                     PandaEnglish.Bind(_usingButton.CenterText, "shop.placed", "shop.placed", "배치중");
-                    _usingButton.SetLeftText(Utility.GetFloorStrEngByType(ERestaurantFloorType.Floor2));
+                    Utility.BindFloorDisplay(_usingButton.LeftText, ERestaurantFloorType.Floor2);
                     _usingButton.SetBackgroundColor(Utility.GetFloorColor(ERestaurantFloorType.Floor2));
                     _usingButton.SetLeftImageColor(Utility.GetFloorBoldColor(ERestaurantFloorType.Floor2));
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
@@ -276,7 +276,7 @@ public class UIFurniturePreview : MonoBehaviour
                 case ERestaurantFloorType.Floor3:
                     _usingButton.gameObject.SetActive(true);
                     PandaEnglish.Bind(_usingButton.CenterText, "shop.placed", "shop.placed", "배치중");
-                    _usingButton.SetLeftText(Utility.GetFloorStrEngByType(ERestaurantFloorType.Floor3));
+                    Utility.BindFloorDisplay(_usingButton.LeftText, ERestaurantFloorType.Floor3);
                     _usingButton.SetBackgroundColor(Utility.GetFloorColor(ERestaurantFloorType.Floor3));
                     _usingButton.SetLeftImageColor(Utility.GetFloorBoldColor(ERestaurantFloorType.Floor3));
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);

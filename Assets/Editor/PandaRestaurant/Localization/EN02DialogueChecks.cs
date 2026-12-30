@@ -402,6 +402,220 @@ public static class EN02DialogueChecks
     static bool SameRect(Rect a, Rect b) => Mathf.Abs(a.x - b.x) < .00001f && Mathf.Abs(a.y - b.y) < .00001f
         && Mathf.Abs(a.width - b.width) < .00001f && Mathf.Abs(a.height - b.height) < .00001f;
 
+
+    [Serializable] public sealed class ConciseReport
+    {
+        public string method = "EN03 focused passive hydration of the actual PopupStore Clear button and authored tutorial page 2. Production PandaEnglish/PandaLocalizedLabel binding plus actual tutorial RenderPage(2); prior English is reproduced only in temporary label text for before captures. No button callback, counter operation, account, reward, ad, Play or save.";
+        public Report after = new Report();
+        public bool localeRefresh = true, koreanRestore = true, inactiveReentry = true, typographyRestore = true;
+        public bool callbacksInvoked = false, tutorialPage2State = true, allPassed;
+        public int buttonBoundaryFailures, iconOverlaps, maskClips;
+        public List<ConciseObservation> observations = new List<ConciseObservation>();
+    }
+    [Serializable] public sealed class ConciseObservation
+    {
+        public string stage, source, key, resolution, text;
+        public float fontSize, pixelsPerUnit, nominalFontPixels;
+        public int lines;
+        public Vector2 textArea, inkMinimum, inkMaximum;
+        public bool fitsVisibleButton = true, iconOverlap, maskClip;
+    }
+
+    public static ConciseReport RunConciseChecks(string outputDirectory)
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("EditMode only.");
+        Directory.CreateDirectory(outputDirectory);
+        var result = new ConciseReport();
+        result.after.method = result.method;
+        TargetLocations.Clear();
+        var scene = EditorSceneManager.NewPreviewScene();
+        var layouts = new List<EN02SerializedLayout>();
+        GameObject host = null;
+        PopupStorePhasePreviewView tutorialView = null;
+        System.Reflection.MethodInfo tutorialDisable = null;
+        try
+        {
+            host = new GameObject("EN03 concise passive UI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            SceneManager.MoveGameObjectToScene(host, scene);
+            var cameraObject = new GameObject("EN03 concise camera", typeof(Camera));
+            SceneManager.MoveGameObjectToScene(cameraObject, scene);
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.scene = scene; camera.orthographic = true; camera.transform.position = new Vector3(0, 0, -100);
+            camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = new Color(.2f, .17f, .14f);
+            camera.nearClipPlane = .1f; camera.farClipPlane = 2000;
+            var canvas = host.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = camera; canvas.planeDistance = 1;
+            var scaler = host.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = .2f;
+            using (PandaLocale.BeginPreview("ko", new PandaLocale.MemoryPreferenceStore(), fontResolver: _ => null))
+            {
+                // Retain the authored 319x127 button, icon and 180x37 label; no larger substitute rectangle.
+                var buttonLayout = EN02SerializedLayout.BuildAtRect(PopupStore, 200081, host.transform); layouts.Add(buttonLayout);
+                var tutorialLayout = EN02SerializedLayout.BuildAtRect(PopupTutorial, RootRect(PopupTutorial), host.transform,
+                    typeof(PopupStorePhasePreviewView), typeof(RawImage), typeof(AspectRatioFitter)); layouts.Add(tutorialLayout);
+                RegisterTargets(buttonLayout, PopupStore); RegisterTargets(tutorialLayout, PopupTutorial);
+                var controller = FindScriptBlock(PopupTutorial, "Assets/Scripts/UI/Floor3UI/PopupStorePhasePreviewView.cs");
+                var clear = buttonLayout.Get<TMP_Text>(200088);
+                var body = tutorialLayout.Get<TMP_Text>(EN02SerializedLayout.Ref(controller, "_bodyText"));
+                var title = tutorialLayout.Get<TMP_Text>(EN02SerializedLayout.Ref(controller, "_titleText"));
+                var sourceView = AssetDatabase.LoadAssetAtPath<GameObject>(PopupTutorial).GetComponent<PopupStorePhasePreviewView>();
+                string koreanBody, koreanTitle;
+                tutorialView = tutorialLayout.Objects.Values.OfType<PopupStorePhasePreviewView>().Single();
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var renderPage = typeof(PopupStorePhasePreviewView).GetMethod("RenderPage", flags);
+                var tutorialEnable = typeof(PopupStorePhasePreviewView).GetMethod("OnEnable", flags);
+                tutorialDisable = typeof(PopupStorePhasePreviewView).GetMethod("OnDisable", flags);
+                using (var original = new SerializedObject(sourceView))
+                using (var isolated = new SerializedObject(tutorialView))
+                {
+                    isolated.CopyFromSerializedProperty(original.FindProperty("_pages"));
+                    var pages = isolated.FindProperty("_pages");
+                    for (int pageIndex = 0; pageIndex < pages.arraySize; pageIndex++)
+                    {
+                        var illustration = pages.GetArrayElementAtIndex(pageIndex).FindPropertyRelative("Illustration");
+                        if (!illustration.objectReferenceValue) continue;
+                        if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(illustration.objectReferenceValue, out string _, out long localId)
+                            || !tutorialLayout.Get<GameObject>(localId))
+                            throw new InvalidOperationException("Tutorial illustration was not hydrated: page " + pageIndex);
+                        illustration.objectReferenceValue = tutorialLayout.Get<GameObject>(localId);
+                    }
+                    isolated.ApplyModifiedPropertiesWithoutUndo();
+                }
+                typeof(PopupStorePhasePreviewView).GetField("_currentPage", flags).SetValue(tutorialView, 2);
+                var tutorialGroup = tutorialLayout.Get<GameObject>(EN02SerializedLayout.Ref(controller, "_tutorialGroup"));
+                var presentationGroup = tutorialLayout.Get<GameObject>(EN02SerializedLayout.Ref(controller, "_presentationGroup"));
+                Action renderTutorialPage = () =>
+                {
+                    tutorialGroup.SetActive(true); presentationGroup.SetActive(false);
+                    renderPage.Invoke(tutorialView, null);
+                    tutorialEnable.Invoke(tutorialView, null);
+                    bool Hidden(string field) => !tutorialLayout.Get<Component>(EN02SerializedLayout.Ref(controller, field)).gameObject.activeSelf;
+                    result.tutorialPage2State &= tutorialView.CurrentPage == 2 && Hidden("_playButton")
+                        && Hidden("_ticketImage") && Hidden("_ticketStatusText")
+                        && tutorialLayout.Get<RectTransform>(EN02SerializedLayout.Ref(controller, "_screenshotRegion")).gameObject.activeSelf
+                        && tutorialView.PlayRequestCount == 0 && tutorialView.CloseRequestCount == 0 && tutorialView.CueShowCount == 0;
+                };
+                using (var data = new SerializedObject(sourceView))
+                {
+                    var page = data.FindProperty("_pages").GetArrayElementAtIndex(2);
+                    koreanBody = page.FindPropertyRelative("Body").stringValue;
+                    koreanTitle = page.FindPropertyRelative("Title").stringValue;
+                    body.rectTransform.anchoredPosition = page.FindPropertyRelative("BodyPosition").vector2Value;
+                    body.fontSize = page.FindPropertyRelative("BodyFontSize").floatValue;
+                }
+                var labels = new[] { clear, body };
+                var active = new[] { buttonLayout, tutorialLayout };
+                var keys = new[] { "clearCounter", "popupstore.tutorial.2.body" };
+                var koreans = new[] { "\uD310\uB9E4\uB300 \uBE44\uC6B0\uAE30", koreanBody };
+                var previous = new[] { "Clear Counter", "Tap Pack to deliver!\nTap Clear Counter to start over if needed." };
+                for (int index = 0; index < labels.Length; index++)
+                {
+                    var label = labels[index]; var layout = active[index];
+                    Activate(layouts, layout); Show(label, layout.Root);
+                    PandaLocale.SetLanguage("ko", false);
+                    PandaEnglish.Bind(label, keys[index], keys[index], koreans[index]);
+                    if (index == 1) renderTutorialPage();
+                    var originalFont = label.font; var originalMaterial = label.fontSharedMaterial;
+                    var position = label.rectTransform.anchoredPosition; var area = label.rectTransform.sizeDelta;
+                    var margin = label.margin; var alignment = label.alignment;
+                    bool autoSize = label.enableAutoSizing; float minimum = label.fontSizeMin, maximum = label.fontSizeMax;
+                    if (index == 1) { Show(title, layout.Root); PandaEnglish.Bind(title, "popupstore.tutorial:2", "popupstore.tutorial.2.title", koreanTitle); }
+                    foreach (var size in new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(1024, 768) })
+                    {
+                        var target = new RenderTexture(size.x, size.y, 24); target.Create(); camera.targetTexture = target;
+                        try
+                        {
+                            camera.orthographicSize = size.y / 2f;
+                            typeof(CanvasScaler).GetMethod("Handle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(scaler, null);
+                            layout.RefreshViewport();
+                            PandaLocale.SetLanguage("en", false);
+                            // Only this in-memory label carries the previous English; authored assets/catalog stay current.
+                            label.text = previous[index];
+                            ObserveConcise(label, "before", keys[index], size, camera, result);
+                            Capture(camera, target, Path.Combine(outputDirectory, "concise-before-" + index + "-" + size.x + "x" + size.y + ".png"), result.after);
+                            PandaEnglish.Bind(label, keys[index], keys[index], koreans[index]);
+                            Measure(label, keys[index], size, result.after);
+                            ObserveConcise(label, "after", keys[index], size, camera, result);
+                            Capture(camera, target, Path.Combine(outputDirectory, "concise-after-" + index + "-" + size.x + "x" + size.y + ".png"), result.after);
+                            string english = label.text;
+                            PandaLocale.SetLanguage("ko", false);
+                            result.koreanRestore &= label.text == koreans[index];
+                            result.typographyRestore &= label.font == originalFont && label.fontSharedMaterial == originalMaterial
+                                && label.rectTransform.anchoredPosition == position && label.rectTransform.sizeDelta == area
+                                && label.margin == margin && label.alignment == alignment && label.enableAutoSizing == autoSize
+                                && Mathf.Abs(label.fontSizeMin - minimum) < .01f && Mathf.Abs(label.fontSizeMax - maximum) < .01f;
+                            PandaLocale.SetLanguage("en", false); result.localeRefresh &= label.text == english;
+                            if (index == 1) tutorialDisable.Invoke(tutorialView, null);
+                            EN02SerializedLayout.SetDisplayActive(layout.Root, false);
+                            PandaLocale.SetLanguage("ko", false);
+                            EN02SerializedLayout.SetDisplayActive(layout.Root, true);
+                            if (index == 1) renderTutorialPage();
+                            bool reopenedKorean = label.text == koreans[index];
+                            PandaLocale.SetLanguage("en", false);
+                            result.inactiveReentry &= reopenedKorean && label.text == english;
+                        }
+                        finally { camera.targetTexture = null; target.Release(); UnityEngine.Object.DestroyImmediate(target); }
+                    }
+                }
+            }
+            result.allPassed = result.after.measuredLabels == 6 && result.after.overflow == 0 && result.after.clipping == 0
+                && result.after.missingEnglish == 0 && result.after.koreanFallback == 0 && result.after.missingGlyph == 0
+                && result.after.belowMinimum == 0 && result.buttonBoundaryFailures == 0 && result.iconOverlaps == 0 && result.maskClips == 0
+                && result.localeRefresh && result.koreanRestore && result.inactiveReentry && result.typographyRestore && result.tutorialPage2State;
+            result.after.limitations.Add("Focused authored-label/button and actual tutorial page2 RenderPage branch. The exact serialized page array is copied into a detached view and illustration GameObjects are remapped to hydrated localIDs before rendering. Page2 screenshot/style and non-last-page Play/ticket visibility are production code; display-only OnEnable/OnDisable refreshes are invoked. No Bind/RenderTutorial sound, run/start/navigation/counter/account callback was invoked. Before captures reproduce prior English only. This does not establish all-page navigation or normal gameplay.");
+        }
+        finally
+        {
+            if (tutorialView && tutorialDisable != null) tutorialDisable.Invoke(tutorialView, null);
+            foreach (var layout in layouts) layout.Dispose();
+            if (host) UnityEngine.Object.DestroyImmediate(host);
+            if (scene.IsValid()) EditorSceneManager.ClosePreviewScene(scene);
+            EN02SerializedLayout.ClearSourceCache();
+        }
+        File.WriteAllText(Path.Combine(outputDirectory, "concise-common-checks.json"), JsonUtility.ToJson(result, true));
+        return result;
+    }
+
+    static void ObserveConcise(TMP_Text label, string stage, string key, Vector2Int size, Camera camera, ConciseReport result)
+    {
+        Canvas.ForceUpdateCanvases(); camera.Render(); label.ForceMeshUpdate(true, true);
+        Bounds ink = EN02SerializedLayout.VisibleGlyphBounds(label);
+        var observation = new ConciseObservation { stage = stage, key = key, resolution = size.x + "x" + size.y, text = label.text,
+            source = TargetLocations[label.GetInstanceID()], fontSize = label.fontSize, lines = label.textInfo.lineCount,
+            textArea = label.rectTransform.rect.size, inkMinimum = ink.min, inkMaximum = ink.max };
+        Vector3 origin = camera.WorldToScreenPoint(label.transform.TransformPoint(Vector3.zero));
+        observation.pixelsPerUnit = Vector3.Distance(origin, camera.WorldToScreenPoint(label.transform.TransformPoint(Vector3.up)));
+        observation.nominalFontPixels = label.fontSize * observation.pixelsPerUnit;
+        var points = new[] { ink.min, ink.max, new Vector3(ink.min.x, ink.max.y), new Vector3(ink.max.x, ink.min.y) };
+        var button = label.GetComponentInParent<Button>();
+        if (button && button.transform is RectTransform boundary)
+        {
+            var local = points.Select(p => boundary.InverseTransformPoint(label.transform.TransformPoint(p))).ToArray();
+            observation.fitsVisibleButton = local.All(p => p.x >= boundary.rect.xMin && p.x <= boundary.rect.xMax && p.y >= boundary.rect.yMin && p.y <= boundary.rect.yMax);
+            foreach (var image in button.GetComponentsInChildren<Image>())
+            {
+                if (image.transform == boundary || !image.sprite || !image.gameObject.activeInHierarchy) continue;
+                var inImage = points.Select(p => image.transform.InverseTransformPoint(label.transform.TransformPoint(p))).ToArray();
+                Rect bounds = Rect.MinMaxRect(inImage.Min(p => p.x), inImage.Min(p => p.y), inImage.Max(p => p.x), inImage.Max(p => p.y));
+                observation.iconOverlap |= image.rectTransform.rect.Overlaps(bounds);
+            }
+        }
+        foreach (var parent in label.GetComponentsInParent<RectTransform>())
+        {
+            if (parent == label.rectTransform) continue;
+            var mask = parent.GetComponent<Mask>(); var rectMask = parent.GetComponent<RectMask2D>();
+            if (!(mask && mask.enabled) && !(rectMask && rectMask.enabled)) continue;
+            observation.maskClip |= points.Any(p => { var local = parent.InverseTransformPoint(label.transform.TransformPoint(p)); return !parent.rect.Contains(local); });
+        }
+        if (stage == "after")
+        {
+            if (!observation.fitsVisibleButton) result.buttonBoundaryFailures++;
+            if (observation.iconOverlap) result.iconOverlaps++;
+            if (observation.maskClip) result.maskClips++;
+        }
+        result.observations.Add(observation);
+    }
+
     public static Report Run(string outputDirectory)
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("EditMode only.");

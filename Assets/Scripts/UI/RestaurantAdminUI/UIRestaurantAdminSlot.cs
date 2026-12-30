@@ -67,8 +67,7 @@ public class UIRestaurantAdminSlot : MonoBehaviour
         if (_useImage != null)
         {
             BindState(_useImage.Text1, text);
-            string floorText = Utility.GetFloorStrEngByType(floor);
-            if (_useImage.Text2.text != floorText) _useImage.SetText2(floorText);
+            Utility.BindFloorDisplay(_useImage.Text2, floor);
         }
         Color color = Utility.GetFloorColor(floor);
         if (_useImageSprite.color != color) _useImageSprite.color = color;

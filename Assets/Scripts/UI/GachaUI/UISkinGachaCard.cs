@@ -125,7 +125,12 @@ public class UIGachaCard : MonoBehaviour
 
     private void SetName(GachaData data)
     {
-        PandaEnglish.BindData(_nameText, DataKind(data), data.Id, "name", string.IsNullOrWhiteSpace(data.Name) ? data.Id : data.Name);
+        string kind = DataKind(data);
+        string source = string.IsNullOrWhiteSpace(data.Name) ? data.Id : data.Name;
+        // Inspection shares the compact card name; full names remain in the pictorial book.
+        // Resolve on every language change so missing variants fall back to the same ID's name.
+        PandaEnglish.BindResolver(_nameText, kind + ":" + data.Id + ":cardName", () =>
+            PandaEnglish.DataText(kind, data.Id, GetDisplayNameField(data), source));
     }
 
     private void SetEffect(GachaData data, bool showOwnedStaffEffect)
@@ -276,6 +281,17 @@ public class UIGachaCard : MonoBehaviour
         UpdateFrame(null);
         _itemStar.SetStar(Rank.Normal1);
     }
+    // The current data ID selects its explicit English display form. Other languages
+    // retain their canonical name field, and absent compact forms fall back to name.
+    public static string GetDisplayNameField(GachaData data)
+    {
+        if (data == null || PandaLocale.Current != "en") return "name";
+        string kind = DataKind(data);
+        if (PandaLocale.HasTranslation("en", PandaEnglish.DataKey(kind, data.Id, "cardName"))) return "cardName";
+        if (PandaLocale.HasTranslation("en", PandaEnglish.DataKey(kind, data.Id, "shortName"))) return "shortName";
+        return "name";
+    }
+
     private static string DataKind(GachaData data)
     {
         if (data is GachaStaffData) return "staff";

@@ -80,13 +80,18 @@ public static class PandaEnglishVerification
     static bool LastCommandSucceeded(string command)
         => (bool?)JObject.Parse(File.ReadAllText(Path.Combine(OutputPath, command + "-result.json")))["commandSucceeded"] == true;
 
-    public static void Run(string command) { RunInOutput(command, OutputPath); }
+    public static void Run(string command)
+    {
+        if (command.StartsWith("en03-", StringComparison.Ordinal))
+            RunInOutput(command.Substring(5), "Logs/Localization/L10N_EN_03");
+        else RunInOutput(command, OutputPath);
+    }
 
     static void RunInOutput(string command, string outputDirectory)
     {
         Directory.CreateDirectory(outputDirectory);
         var before = Snapshot();
-        var result = new JObject { ["command"] = command, ["utc"] = DateTime.UtcNow.ToString("O"), ["before"] = before };
+        var result = new JObject { ["command"] = command, ["runnerVersion"] = "EN03", ["utc"] = DateTime.UtcNow.ToString("O"), ["before"] = before };
         var errors = new List<string>();
         Application.LogCallback capture = (message, stack, type) => {
             if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
@@ -117,12 +122,17 @@ public static class PandaEnglishVerification
                     result[domain] = ReadResidualImageDependencies();
                     continue;
                 }
-                string className = domain == "roles" ? "EN02StaffChecks" : domain == "shop" ? "EN02ShopChecks" : domain == "staff" ? "EN02StaffChecks"
+                string className = domain == "popup" ? "StaffGachaOfflineSessionTests"
+                    : domain == "concise-shop" ? "EN02ShopChecks" : domain == "concise-common" ? "EN02DialogueChecks"
+                    : domain == "roles" ? "EN02StaffChecks" : domain == "shop" ? "EN02ShopChecks" : domain == "staff" ? "EN02StaffChecks"
                     : domain == "dialogue" ? "EN02DialogueChecks" : domain == "common" ? "EN02CommonChecks"
                     : domain == "images" ? "EN02ImageChecks" : null;
                 if (className == null) throw new ArgumentException("Unknown EN-02 domain.");
                 var type = typeof(PandaEnglishVerification).Assembly.GetType(className, true);
-                var method = type.GetMethod(domain == "roles" ? "RunRoleClosure" : "Run", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null);
+                string methodName = domain == "popup" ? "RunEnglishChecks"
+                    : domain == "concise-shop" || domain == "concise-common" ? "RunConciseChecks"
+                    : domain == "roles" ? "RunRoleClosure" : "Run";
+                var method = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null);
                 if (method == null) throw new MissingMethodException(className, "Run(string)");
                 var report = method.Invoke(null, new object[] { Path.GetFullPath(outputDirectory) });
                 result[domain] = report == null ? JValue.CreateNull() : EN02Json.Token(report);

@@ -55,6 +55,14 @@ public class UIFloorButtonGroup : MonoBehaviour
         UpdateButtonGroupVisibility();
     }
     
+    // Display-only input; game unlock conditions and click callbacks remain unchanged.
+    public void SetLocalizedPresentation(ERestaurantFloorType currentFloor, bool vipUnlocked)
+    {
+        _currentFloor = currentFloor;
+        _isVIPUnlocked = vipUnlocked;
+        UpdateButtonGroupVisibility();
+    }
+
     private void OnToggleButtonClicked()
     {
         if (!isActiveAndEnabled)
