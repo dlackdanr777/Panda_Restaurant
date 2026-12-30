@@ -142,7 +142,7 @@ public class UIStatusPreview : MonoBehaviour
                 break;
 
             default:
-                _uiFoodType.gameObject.SetActive(false);
+                _uiFoodType.SetFoodType(FoodType.None);
                 return;
         }
 

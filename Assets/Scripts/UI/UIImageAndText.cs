@@ -8,6 +8,7 @@ public class UIImageAndText : MonoBehaviour
 {
     [SerializeField] private Image _image;
     [SerializeField] private TextMeshProUGUI _text;
+    public Image Image => _image;
     public TextMeshProUGUI Text => _text;
 
 

@@ -13,7 +13,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-public static class EN02ShopChecks
+public static partial class EN02ShopChecks
 {
     static readonly Dictionary<int, long> prefabTextIds = new Dictionary<int, long>();
     [Serializable] public sealed class Report

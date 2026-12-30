@@ -9,6 +9,13 @@ public class UIRestaurantAdminFoodTypeSlot : UIRestaurantAdminSlot
 
     public void SetFoodType(FoodType foodType)
     {
+        _uiFoodType.SetContentRevealed(ContentRevealed);
         _uiFoodType.SetFoodType(foodType);
+    }
+
+    protected override void OnContentVisibilityChanged(bool revealed)
+    {
+        if (_uiFoodType != null)
+            _uiFoodType.SetContentRevealed(revealed);
     }
 }

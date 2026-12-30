@@ -38,12 +38,17 @@ public class UIRestaurantAdminSlot : MonoBehaviour
         PandaEnglish.BindData(_nameText, kind, id, field, korean);
     }
 
+    protected bool ContentRevealed => _lockImgae == null || !_lockImgae.activeSelf;
+
+    protected virtual void OnContentVisibilityChanged(bool revealed) { }
+
     private void SetPortraitName(string name)
     {
         if (!string.IsNullOrEmpty(_nameKind) && (name == _nameKorean || name == PandaEnglish.DataText(_nameKind, _nameId, "name", _nameKorean)))
             BindName(_nameKind, _nameId, _nameKorean);
         else
             PandaEnglish.Clear(_nameText, name);
+        OnContentVisibilityChanged(ContentRevealed);
     }
 
     private void BindState(TMPro.TMP_Text target, string korean)

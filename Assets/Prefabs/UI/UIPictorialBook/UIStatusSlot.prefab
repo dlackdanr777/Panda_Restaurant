@@ -53,7 +53,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 756989771878937663}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
   m_Name: 
@@ -349,8 +349,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -231.9, y: 45.5}
-  m_SizeDelta: {x: 85, y: 30}
+  m_AnchoredPosition: {x: -231.9, y: 60.5}
+  m_SizeDelta: {x: 30, y: 30}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &3738164101735973773
 CanvasRenderer:
@@ -380,7 +380,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: e0f53ab56b71c1345aa0bab0557e9d9d, type: 3}
+  m_Sprite: {fileID: 1543140608, guid: 5502c4209efa02c4eb63af6e9ca0b7ec, type: 3}
   m_Type: 0
   m_PreserveAspect: 1
   m_FillCenter: 1
@@ -403,13 +403,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _foodTypeImage: {fileID: 1302582582968722967}
-  _cozySprite: {fileID: 21300000, guid: 9ec6df9d209c440498b956ef509df8ad, type: 3}
-  _vintageSprite: {fileID: 21300000, guid: e0f53ab56b71c1345aa0bab0557e9d9d, type: 3}
-  _naturalSprite: {fileID: 21300000, guid: 590b2ab355c98104fa9e24bbf8e53f28, type: 3}
-  _tropicalSprite: {fileID: 21300000, guid: c864013b1477dbf428775ad04d49862d, type: 3}
-  _modernSprite: {fileID: 21300000, guid: aee5191d9dc80b946a397ca3aa0ef8e8, type: 3}
-  _luxurySprite: {fileID: 21300000, guid: c7ffd44905784bf41a7bf7decb607ac2, type: 3}
-  _traditionalSprite: {fileID: 21300000, guid: 856866d19538ff24fab2914f8a3f5702, type: 3}
+  _displayMode: 1
+  _cozySprite: {fileID: 164273326, guid: 5502c4209efa02c4eb63af6e9ca0b7ec, type: 3}
+  _vintageSprite: {fileID: 1543140608, guid: 5502c4209efa02c4eb63af6e9ca0b7ec, type: 3}
+  _naturalSprite: {fileID: -1095748448, guid: 5502c4209efa02c4eb63af6e9ca0b7ec, type: 3}
+  _tropicalSprite: {fileID: -262360108, guid: 5502c4209efa02c4eb63af6e9ca0b7ec, type: 3}
+  _modernSprite: {fileID: -728535738, guid: 5502c4209efa02c4eb63af6e9ca0b7ec, type: 3}
+  _luxurySprite: {fileID: -1180701335, guid: 5502c4209efa02c4eb63af6e9ca0b7ec, type: 3}
+  _traditionalSprite: {fileID: -265836704, guid: 5502c4209efa02c4eb63af6e9ca0b7ec, type: 3}
 --- !u!114 &1302582582968722967
 MonoBehaviour:
   m_ObjectHideFlags: 0

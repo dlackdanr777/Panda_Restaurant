@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEditor.U2D.Sprites;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -37,6 +38,8 @@ public static class PandaEnglishVerification
     public static void BatchBaseline() { Run("baseline"); }
     public static void BatchImages() { Run("images"); }
     public static void BatchScreenshot() { Run("screenshot"); }
+    public static void BatchAttributeImport() { Run("attr01-import"); }
+    public static void BatchAttributeChecks() { Run("attr01-check"); }
     public static void BatchFinish()
     {
         Run("all");
@@ -82,7 +85,9 @@ public static class PandaEnglishVerification
 
     public static void Run(string command)
     {
-        if (command.StartsWith("en03-", StringComparison.Ordinal))
+        if (command.StartsWith("attr01-", StringComparison.Ordinal))
+            RunInOutput("attribute-" + command.Substring(7), "Logs/UIAttributes/UI_ATTR_01");
+        else if (command.StartsWith("en03-", StringComparison.Ordinal))
             RunInOutput(command.Substring(5), "Logs/Localization/L10N_EN_03");
         else RunInOutput(command, OutputPath);
     }
@@ -91,7 +96,7 @@ public static class PandaEnglishVerification
     {
         Directory.CreateDirectory(outputDirectory);
         var before = Snapshot();
-        var result = new JObject { ["command"] = command, ["runnerVersion"] = "EN03", ["utc"] = DateTime.UtcNow.ToString("O"), ["before"] = before };
+        var result = new JObject { ["command"] = command, ["runnerVersion"] = command.StartsWith("attribute-", StringComparison.Ordinal) ? "UI-ATTR-01" : "EN03", ["utc"] = DateTime.UtcNow.ToString("O"), ["before"] = before };
         var errors = new List<string>();
         Application.LogCallback capture = (message, stack, type) => {
             if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
@@ -106,6 +111,11 @@ public static class PandaEnglishVerification
             foreach (string domain in domains)
             {
                 if (domain == "status") continue;
+                if (domain == "attribute-import")
+                {
+                    result[domain] = ImportApprovedAttributeIcons();
+                    continue;
+                }
                 if (domain == "baseline")
                 {
                     result[domain] = JToken.FromObject(PandaLocalizationPreviewWindow.RunCoreChecks());
@@ -122,14 +132,14 @@ public static class PandaEnglishVerification
                     result[domain] = ReadResidualImageDependencies();
                     continue;
                 }
-                string className = domain == "popup" ? "StaffGachaOfflineSessionTests"
+                string className = domain == "attribute-check" ? "EN02ShopChecks" : domain == "popup" ? "StaffGachaOfflineSessionTests"
                     : domain == "concise-shop" ? "EN02ShopChecks" : domain == "concise-common" ? "EN02DialogueChecks"
                     : domain == "roles" ? "EN02StaffChecks" : domain == "shop" ? "EN02ShopChecks" : domain == "staff" ? "EN02StaffChecks"
                     : domain == "dialogue" ? "EN02DialogueChecks" : domain == "common" ? "EN02CommonChecks"
                     : domain == "images" ? "EN02ImageChecks" : null;
                 if (className == null) throw new ArgumentException("Unknown EN-02 domain.");
                 var type = typeof(PandaEnglishVerification).Assembly.GetType(className, true);
-                string methodName = domain == "popup" ? "RunEnglishChecks"
+                string methodName = domain == "attribute-check" ? "RunAttributeChecks" : domain == "popup" ? "RunEnglishChecks"
                     : domain == "concise-shop" || domain == "concise-common" ? "RunConciseChecks"
                     : domain == "roles" ? "RunRoleClosure" : "Run";
                 var method = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null);
@@ -163,6 +173,141 @@ public static class PandaEnglishVerification
             Debug.Log("L10N EN-02 " + command + ": " + ((bool)result["commandSucceeded"] ? "completed; inspect domain findings" : "REVIEW"));
         }
     }
+    static JObject ImportApprovedAttributeIcons()
+    {
+        const string fileName = "Panda_AttributeIcons_Approved_20261230.png";
+        const string expectedHash = "2a865d81f69f935ea44606545dee3a31f755cd1f2332a5bd03d432807cee9b1e";
+        const string assetPath = "Assets/Sprites/UI/FoodType/Icons/" + fileName;
+        string source = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), fileName);
+        if (!File.Exists(source)) throw new FileNotFoundException("Approved attribute source PNG is missing.", source);
+        byte[] bytes = File.ReadAllBytes(source);
+        string sourceHash = Sha256(bytes);
+        if (sourceHash != expectedHash) throw new InvalidOperationException("Approved attribute PNG hash mismatch: " + sourceHash);
+        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+        texture.hideFlags = HideFlags.HideAndDontSave;
+        var names = new[] { "Attribute_Cozy", "Attribute_Vintage", "Attribute_Natural", "Attribute_Tropical", "Attribute_Modern", "Attribute_Luxury", "Attribute_Traditional" };
+        var origins = new[] { new Vector2Int(26, 445), new Vector2Int(461, 445), new Vector2Int(894, 445), new Vector2Int(1333, 445),
+            new Vector2Int(26, 19), new Vector2Int(458, 19), new Vector2Int(893, 19) };
+        var borders = new JArray();
+        try
+        {
+            if (!ImageConversion.LoadImage(texture, bytes, false) || texture.width != 1774 || texture.height != 887 || bytes.Length < 26 || bytes[25] != 6)
+                throw new InvalidOperationException("Approved attribute source must be the exact 1774 x 887 RGBA PNG.");
+            Color32[] pixels = texture.GetPixels32();
+            for (int index = 0; index < names.Length; index++)
+            {
+                int x = origins[index].x, y = origins[index].y, maximumAlpha = 0, sampled = 0;
+                for (int offset = 0; offset < 416; offset++)
+                {
+                    maximumAlpha = Math.Max(maximumAlpha, pixels[y * texture.width + x + offset].a);
+                    maximumAlpha = Math.Max(maximumAlpha, pixels[(y + 415) * texture.width + x + offset].a);
+                    sampled += 2;
+                    if (offset == 0 || offset == 415) continue;
+                    maximumAlpha = Math.Max(maximumAlpha, pixels[(y + offset) * texture.width + x].a);
+                    maximumAlpha = Math.Max(maximumAlpha, pixels[(y + offset) * texture.width + x + 415].a);
+                    sampled += 2;
+                }
+                borders.Add(new JObject { ["name"] = names[index], ["pixels"] = sampled, ["maximumAlpha"] = maximumAlpha });
+                if (maximumAlpha != 0) throw new InvalidOperationException("Approved slice has a nontransparent outer border: " + names[index]);
+            }
+        }
+        finally { UnityEngine.Object.DestroyImmediate(texture); }
+
+        string folder = "Assets";
+        foreach (string segment in new[] { "Sprites", "UI", "FoodType", "Icons" })
+        {
+            string child = folder + "/" + segment;
+            if (!AssetDatabase.IsValidFolder(child))
+            {
+                if (Directory.Exists(child)) AssetDatabase.ImportAsset(child, ImportAssetOptions.ForceSynchronousImport);
+                else AssetDatabase.CreateFolder(folder, segment);
+                if (!AssetDatabase.IsValidFolder(child)) throw new InvalidOperationException("Unity asset folder unavailable: " + child);
+            }
+            folder = child;
+        }
+        bool existed = File.Exists(assetPath);
+        if (existed && Sha256(File.ReadAllBytes(assetPath)) != expectedHash)
+            throw new InvalidOperationException("A different destination asset exists; its bytes were preserved: " + assetPath);
+        if (!existed) File.WriteAllBytes(assetPath, bytes);
+        AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
+        var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+        if (!importer) throw new InvalidOperationException("Unity TextureImporter unavailable for approved PNG.");
+        importer.textureType = TextureImporterType.Sprite;
+        importer.spriteImportMode = SpriteImportMode.Multiple;
+        importer.alphaSource = TextureImporterAlphaSource.FromInput;
+        importer.alphaIsTransparency = true;
+        importer.wrapMode = TextureWrapMode.Clamp;
+        importer.mipmapEnabled = false;
+        importer.npotScale = TextureImporterNPOTScale.None;
+        importer.maxTextureSize = 2048;
+        importer.textureCompression = TextureImporterCompression.Uncompressed;
+        importer.filterMode = FilterMode.Bilinear;
+        var settings = new TextureImporterSettings();
+        importer.ReadTextureSettings(settings);
+        settings.spriteMeshType = SpriteMeshType.FullRect;
+        importer.SetTextureSettings(settings);
+        var platform = importer.GetDefaultPlatformTextureSettings();
+        platform.maxTextureSize = 2048;
+        platform.textureCompression = TextureImporterCompression.Uncompressed;
+        platform.format = TextureImporterFormat.RGBA32;
+        importer.SetPlatformTextureSettings(platform);
+        importer.SaveAndReimport();
+
+        var factories = new SpriteDataProviderFactories();
+        factories.Init();
+        var provider = factories.GetSpriteEditorDataProviderFromObject(importer);
+        if (provider == null) throw new InvalidOperationException("Unity Sprite Editor data provider unavailable.");
+        provider.InitSpriteEditorDataProvider();
+        var existing = provider.GetSpriteRects().ToDictionary(rect => rect.name, rect => rect.spriteID, StringComparer.Ordinal);
+        var slices = new SpriteRect[names.Length];
+        var pairs = new List<SpriteNameFileIdPair>();
+        for (int index = 0; index < names.Length; index++)
+        {
+            GUID id;
+            if (!existing.TryGetValue(names[index], out id) || id.Empty()) id = GUID.Generate();
+            slices[index] = new SpriteRect { name = names[index], rect = new Rect(origins[index].x, origins[index].y, 416, 416),
+                alignment = SpriteAlignment.Center, pivot = new Vector2(.5f, .5f), border = Vector4.zero, spriteID = id };
+            pairs.Add(new SpriteNameFileIdPair(names[index], id));
+        }
+        provider.SetSpriteRects(slices);
+        var nameProvider = provider.GetDataProvider<ISpriteNameFileIdDataProvider>();
+        if (nameProvider == null) throw new InvalidOperationException("Unity stable sprite name/file-ID provider unavailable.");
+        nameProvider.SetNameFileIdPairs(pairs);
+        provider.Apply();
+        importer.SaveAndReimport();
+        var sprites = AssetDatabase.LoadAllAssetsAtPath(assetPath).OfType<Sprite>().ToDictionary(sprite => sprite.name, StringComparer.Ordinal);
+        if (sprites.Count != 7) throw new InvalidOperationException("Approved PNG must contain exactly seven imported Sprites.");
+        var rows = new JArray();
+        for (int index = 0; index < names.Length; index++)
+        {
+            Sprite sprite;
+            if (!sprites.TryGetValue(names[index], out sprite) || sprite.rect != slices[index].rect || sprite.pivot != new Vector2(208, 208))
+                throw new InvalidOperationException("Imported approved Sprite rect/pivot mismatch: " + names[index]);
+            string guid;
+            long localId;
+            if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(sprite, out guid, out localId))
+                throw new InvalidOperationException("Missing Unity-generated Sprite identifier: " + names[index]);
+            rows.Add(new JObject { ["foodType"] = names[index].Substring("Attribute_".Length), ["name"] = names[index],
+                ["guid"] = guid, ["localId"] = localId, ["spriteId"] = slices[index].spriteID.ToString(),
+                ["rect"] = new JArray(sprite.rect.x, sprite.rect.y, sprite.rect.width, sprite.rect.height), ["pivot"] = new JArray(.5f, .5f) });
+        }
+        var importedTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
+        if (!importedTexture || importedTexture.width != 1774 || importedTexture.height != 887 || Sha256(File.ReadAllBytes(assetPath)) != expectedHash)
+            throw new InvalidOperationException("Imported PNG was resized or source bytes changed.");
+        return new JObject { ["allPassed"] = true, ["source"] = source, ["asset"] = assetPath, ["sourceSha256"] = sourceHash,
+            ["assetSha256"] = Sha256(File.ReadAllBytes(assetPath)), ["rawBytes"] = bytes.Length, ["width"] = 1774, ["height"] = 887,
+            ["channels"] = "RGBA", ["sourceBytesPreserved"] = true, ["alreadyPresent"] = existed, ["alphaOuterBorders"] = borders,
+            ["textureType"] = importer.textureType.ToString(), ["spriteMode"] = importer.spriteImportMode.ToString(),
+            ["alphaIsTransparency"] = importer.alphaIsTransparency, ["wrap"] = importer.wrapMode.ToString(), ["mipMaps"] = importer.mipmapEnabled,
+            ["npot"] = importer.npotScale.ToString(), ["maxSize"] = importer.maxTextureSize, ["compression"] = importer.textureCompression.ToString(),
+            ["filter"] = importer.filterMode.ToString(), ["mesh"] = settings.spriteMeshType.ToString(), ["sprites"] = rows };
+    }
+
+    static string Sha256(byte[] bytes)
+    {
+        using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+    }
+
     static JObject ReadResidualImageDependencies()
     {
         string[] targets = { "Assets/Sprites/배경/입간판.png", "Assets/Sprites/Intro/UI_인트로_3번씬_팝업.png", "Assets/Sprites/UI/UIAttendance/출석부_상위 타이틀.png" };
@@ -188,11 +333,14 @@ public static class PandaEnglishVerification
         }
         var protectedFonts = new JObject();
         var protectedFontMemory = new JObject();
-        foreach (string name in new[] { "Dovemayo_gothic SDF.asset", "영덕대게체(상점 타이틀).asset", "영덕대게체.asset" })
+        foreach (string path in new[] { "Assets/TextMesh Pro/Fonts/Dovemayo_gothic SDF.asset", "Assets/TextMesh Pro/Fonts/영덕대게체(상점 타이틀).asset",
+            "Assets/TextMesh Pro/Fonts/영덕대게체.asset", "Assets/TextMesh Pro/Fonts/영덕대게체(손님 소개).asset",
+            "Assets/TextMesh Pro/Examples & Extras/Resources/Fonts & Materials/Oswald Bold SDF.asset" })
         {
+            string name = Path.GetFileName(path);
             using (var sha = SHA256.Create())
-                protectedFonts[name] = BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(Path.Combine(Application.dataPath, "TextMesh Pro/Fonts", name)))).Replace("-", "").ToLowerInvariant();
-            var font = UnityEditor.AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>("Assets/TextMesh Pro/Fonts/" + name);
+                protectedFonts[name] = BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant();
+            var font = UnityEditor.AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>(path);
             if (!font) throw new InvalidOperationException("Missing protected authored font: " + name);
             string characters = string.Join(",", font.characterTable.Select(character => character.unicode));
             using (var sha = SHA256.Create())
