@@ -18,19 +18,28 @@ public static partial class EN02ShopChecks
     [Serializable] public sealed class AttributeReport
     {
         public string method = "Actual saved card/equipment/status Prefab clones and Stage1 detail subtrees; production Init, SetFoodType, disclosure and status-map methods. No gameplay Scene load, Play, full shop Init, account access, SDK or transaction.";
+        public string phase = "attribute-01", pixelRule = "Source PNG alpha >=26 and >=128 projected through actual sprite drawing rectangle, parent transforms and preview camera. The validated badge material expands source alpha bounds by 16 texture texels per axis, clamped to its Sprite mesh. Source-only bounds are also recorded. Product alpha intersections are diagnostic: the user permits badge overlap, while the original product Rect and product-name glyph separation remain required. Detail containment and name centring use the authored Select Slot Background frame (the product Image parent).";
         public bool allPassed, eventSystemPreserved, memoryPreferencesPreserved;
         public int modelRows, validModelRows, absentModelRows, authoredOwners, approvedSprites, modelMappingChecks, statusMappingChecks, geometryChecks, languageChecks, reuseChecks, publicStateChecks, raycastChecks, clickCallbacks, scrollChecks, legacyNameChecks;
         public List<AttributeObservation> observations = new List<AttributeObservation>();
         public List<string> failures = new List<string>();
         public List<string> captures = new List<string>();
         public List<string> limitations = new List<string>();
+        [NonSerialized, Newtonsoft.Json.JsonIgnore] public bool resizeScope, requireResize;
+        [NonSerialized, Newtonsoft.Json.JsonIgnore] public object pixels;
     }
     [Serializable] public sealed class AttributeObservation
     {
         public string context, source, model, language, type, sprite, caption;
         public int width, height;
         public float iconWidth, iconHeight, screenIconWidth, screenIconHeight, captionFont;
+        public float coloredWidth26, coloredHeight26, coloredWidth128, coloredHeight128, normalizedColoredWidth128, normalizedColoredHeight128, referenceWidth61, referenceHeight61, renderedScaleX, renderedScaleY, captionCentreOffset;
+        public float sourceColoredWidth26, sourceColoredHeight26, sourceColoredWidth128, sourceColoredHeight128;
+        public float alarmWidth128, alarmHeight128, normalizedAlarmWidth128, normalizedAlarmHeight128;
+        public float strokeInnerTexels;
+        public int productAlphaIntersection26, productAlphaIntersection128, activeApprovedIcons;
         public bool visible, correctSprite, textState, square, masked, overlap, captionOverArt, captionOutsideArea;
+        public bool resizeTarget, sizeTarget, silhouetteAvailable, iconInsidePortrait, iconInsideCard, nameCentredAbovePortrait, productNameAvailable, productNameOverlap, productOriginalRect, outlineConfigured, alarmSizeMatch;
         public List<string> overlapWith = new List<string>();
     }
     sealed class AttributeContext
@@ -44,11 +53,135 @@ public static partial class EN02ShopChecks
         public Row selected;
         public int callbacks;
     }
+    sealed class AttributePixels
+    {
+        sealed class Raster { public int width, height; public byte[] alpha; }
+        readonly Dictionary<string, Raster> sources = new Dictionary<string, Raster>(StringComparer.Ordinal);
+        readonly Dictionary<string, Rect> bounds = new Dictionary<string, Rect>();
+        readonly Dictionary<Material, float> outlineDistances = new Dictionary<Material, float>();
+        float OutlineTexels(Image image)
+        {
+            var material=image?image.material:null;
+            if(!material)return 0;
+            if(!outlineDistances.TryGetValue(material,out float distance))
+            { distance=AttributeOutlineConfigured(image)?material.GetFloat("_OutlineTexels"):0;outlineDistances[material]=distance; }
+            return image.sprite&&image.sprite.texture.width==1774&&image.sprite.texture.height==887?distance:0;
+        }
+        Raster Source(Sprite sprite)
+        {
+            string path = AssetDatabase.GetAssetPath(sprite);
+            if (sources.TryGetValue(path, out var existing)) return existing;
+            if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Alpha inspection requires the actual source PNG: " + path);
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                if (!texture.LoadImage(File.ReadAllBytes(path), false)) throw new InvalidOperationException("Could not read source PNG " + path);
+                var pixels = texture.GetPixels32();
+                var result = new Raster { width = texture.width, height = texture.height, alpha = new byte[pixels.Length] };
+                for (int i = 0; i < pixels.Length; i++) result.alpha[i] = pixels[i].a;
+                sources[path] = result; return result;
+            }
+            finally { UnityEngine.Object.DestroyImmediate(texture); }
+        }
+        Rect SourceRect(Sprite sprite, Raster raster)
+        {
+            float x = (float)raster.width / sprite.texture.width, y = (float)raster.height / sprite.texture.height;
+            return new Rect(sprite.rect.x * x, sprite.rect.y * y, sprite.rect.width * x, sprite.rect.height * y);
+        }
+        public Rect NormalizedBounds(Sprite sprite, byte threshold)
+        {
+            string key = sprite.GetInstanceID() + ":" + threshold;
+            if (bounds.TryGetValue(key, out var found)) return found;
+            var raster = Source(sprite); var rect = SourceRect(sprite, raster);
+            int left = raster.width, right = -1, bottom = raster.height, top = -1;
+            for (int y = Mathf.FloorToInt(rect.yMin); y < Mathf.CeilToInt(rect.yMax); y++)
+                for (int x = Mathf.FloorToInt(rect.xMin); x < Mathf.CeilToInt(rect.xMax); x++)
+                    if (x >= 0 && y >= 0 && x < raster.width && y < raster.height && raster.alpha[y * raster.width + x] >= threshold)
+                    { left = Math.Min(left, x); right = Math.Max(right, x); bottom = Math.Min(bottom, y); top = Math.Max(top, y); }
+            Rect result = right < left ? Rect.zero : Rect.MinMaxRect((left-rect.x)/rect.width, (bottom-rect.y)/rect.height, (right+1-rect.x)/rect.width, (top+1-rect.y)/rect.height);
+            bounds[key] = result; return result;
+        }
+        public Rect ScreenBounds(Image image, Camera camera, byte threshold, bool includeOutline=true)
+        {
+            if (!image || !image.sprite) return Rect.zero;
+            var normalized = NormalizedBounds(image.sprite, threshold);
+            float distance=includeOutline?OutlineTexels(image):0;
+            if(distance>0&&normalized.width>0&&normalized.height>0)
+            {
+                float x=distance/image.sprite.rect.width,y=distance/image.sprite.rect.height;
+                normalized=Rect.MinMaxRect(Mathf.Max(0,normalized.xMin-x),Mathf.Max(0,normalized.yMin-y),Mathf.Min(1,normalized.xMax+x),Mathf.Min(1,normalized.yMax+y));
+            }
+            var drawing = AttributeLocalDrawingRect(image);
+            var local = new Rect(drawing.x + normalized.x*drawing.width, drawing.y + normalized.y*drawing.height, normalized.width*drawing.width, normalized.height*drawing.height);
+            return AttributeScreenRect(image.rectTransform, local, camera);
+        }
+        float Alpha(Image image, Camera camera, Vector2 screen)
+        {
+            if (!image || !image.sprite || !RectTransformUtility.ScreenPointToLocalPointInRectangle(image.rectTransform, screen, camera, out var local)) return 0;
+            var drawing = AttributeLocalDrawingRect(image);
+            float u = (local.x-drawing.x)/drawing.width, v = (local.y-drawing.y)/drawing.height;
+            if (u < 0 || u > 1 || v < 0 || v > 1) return 0;
+            var raster = Source(image.sprite); var source = SourceRect(image.sprite, raster);
+            float sx = source.x + u*source.width-.5f, sy = source.y+v*source.height-.5f;
+            float Pixel(int x, int y) => x >= 0 && y >= 0 && x < raster.width && y < raster.height ? raster.alpha[y*raster.width+x] : 0;
+            float Sample(float x,float y)
+            {
+                x=Mathf.Clamp(x,source.xMin,source.xMax-1);y=Mathf.Clamp(y,source.yMin,source.yMax-1);
+                int x0=Mathf.FloorToInt(x),y0=Mathf.FloorToInt(y);float tx=x-x0,ty=y-y0;
+                return Mathf.Lerp(Mathf.Lerp(Pixel(x0,y0),Pixel(x0+1,y0),tx),Mathf.Lerp(Pixel(x0,y0+1),Pixel(x0+1,y0+1),tx),ty);
+            }
+            float alpha=Sample(sx,sy),distance=OutlineTexels(image);
+            if(distance>0)
+            {
+                float dx=distance*raster.width/image.sprite.texture.width,dy=distance*raster.height/image.sprite.texture.height,outer=0;
+                for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)if(x!=0||y!=0)outer=Mathf.Max(outer,Sample(sx+x*dx,sy+y*dy));
+                alpha=Mathf.Max(alpha,outer);
+            }
+            return alpha*image.color.a;
+        }
+        public int Intersection(Image badge, Image product, Camera camera, byte threshold)
+        {
+            if (!badge || !badge.sprite || !product || !product.sprite || !badge.isActiveAndEnabled || !product.isActiveAndEnabled) return 0;
+            var a = ScreenBounds(badge,camera,threshold); var b = ScreenBounds(product,camera,threshold);
+            float left = Mathf.Max(a.xMin,b.xMin), right = Mathf.Min(a.xMax,b.xMax), bottom = Mathf.Max(a.yMin,b.yMin), top = Mathf.Min(a.yMax,b.yMax);
+            if (left >= right || bottom >= top) return 0;
+            int intersection = 0;
+            for(int y=Mathf.FloorToInt(bottom);y<Mathf.CeilToInt(top);y++) for(int x=Mathf.FloorToInt(left);x<Mathf.CeilToInt(right);x++)
+            {
+                var sample = new Vector2(x+.5f,y+.5f);
+                if(Alpha(badge,camera,sample)>=threshold && Alpha(product,camera,sample)>=threshold)intersection++;
+            }
+            return intersection;
+        }
+    }
     const string AttributeScene = "Assets/Scenes/Stage1.unity";
     const string AttributeCard = "Assets/Prefabs/UI/UIRestaurantAdmin/UIRestaurant FoodType Slot.prefab";
     const string AttributeEquip = "Assets/Prefabs/UI/UIManagement/Set Count Group.prefab";
     const string AttributeStatus = "Assets/Prefabs/UI/UIPictorialBook/UIStatusSlot.prefab";
     const string AttributePng = "Assets/Sprites/UI/FoodType/Icons/Panda_AttributeIcons_Approved_20261230.png";
+    const string AttributeOutlineMaterial = "Assets/Materials/PandaAttributeBadgeOutline.mat";
+    const string AttributeListOutlineMaterial = "Assets/Materials/PandaAttributeListBadgeOutline.mat";
+    static bool AttributeOutlineConfigured(Image image)
+    {
+        var material=image?image.material:null;
+        bool list=image&&image.GetComponentInParent<UIRestaurantAdminFoodTypeSlot>();
+        if(!material||AssetDatabase.GetAssetPath(material)!=(list?AttributeListOutlineMaterial:AttributeOutlineMaterial)||material.name!=(list?"PandaAttributeListBadgeOutline":"PandaAttributeBadgeOutline")||!material.shader||material.shader.name!="Panda/UI/Attribute Badge Outline"
+            ||!material.HasProperty("_OutlineTexels")||!material.HasProperty("_InnerOutlineTexels")||!material.HasProperty("_OutlineColor")||!material.HasProperty("_Color")
+            ||image.sprite&&(image.sprite.texture.width!=1774||image.sprite.texture.height!=887))return false;
+        var brown=material.GetColor("_OutlineColor");var tint=material.GetColor("_Color");
+        return Mathf.Abs(material.GetFloat("_OutlineTexels")-16)<.0001f&&Mathf.Abs(material.GetFloat("_InnerOutlineTexels")-(list?28:0))<.0001f&&Mathf.Abs(brown.r-79f/255)<.0001f&&Mathf.Abs(brown.g-45f/255)<.0001f&&Mathf.Abs(brown.b-11f/255)<.0001f&&Mathf.Abs(brown.a-1)<.0001f
+            &&Mathf.Abs(tint.r-1)<.0001f&&Mathf.Abs(tint.g-1)<.0001f&&Mathf.Abs(tint.b-1)<.0001f&&Mathf.Abs(tint.a-1)<.0001f&&!image.GetComponents<BaseMeshEffect>().Any(effect=>effect.isActiveAndEnabled);
+    }
+    static bool AttributeProductOriginalRect(UIFoodType owner,Image product,bool detail)
+    {
+        if(!product||!product.preserveAspect)return false;
+        var rect=product.rectTransform;
+        bool recipe=detail&&owner.GetComponentInParent<UIRecipePreview>();
+        var position=detail?new Vector2(0,recipe?20.891f:16.332176f):new Vector2(0,17.999998f);
+        var delta=detail?new Vector2(-60,recipe?-101.78f:-92.66435f):new Vector2(-40,-76);
+        return Vector2.Distance(rect.anchorMin,Vector2.zero)<.0001f&&Vector2.Distance(rect.anchorMax,Vector2.one)<.0001f&&Vector2.Distance(rect.pivot,new Vector2(.5f,.5f))<.0001f
+            &&Vector2.Distance(rect.anchoredPosition,position)<.0001f&&Vector2.Distance(rect.sizeDelta,delta)<.0001f&&Vector3.Distance(rect.localScale,Vector3.one)<.0001f&&Quaternion.Angle(rect.localRotation,Quaternion.identity)<.001f;
+    }
     static readonly FoodType[] AttributeTypes = { FoodType.Cozy, FoodType.Vintage, FoodType.Natural, FoodType.Tropical, FoodType.Modern, FoodType.Luxury, FoodType.Traditional };
     static readonly string[] AttributeLanguages = { "ko", "en", "ja", "zh-Hans", "zh-Hant" };
 
@@ -57,6 +190,10 @@ public static partial class EN02ShopChecks
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("EditMode only.");
         Directory.CreateDirectory(outputDirectory);
         var report = new AttributeReport();
+        string normalizedOutput = Path.GetFullPath(outputDirectory).Replace('\\', '/').TrimEnd('/');
+        report.resizeScope = normalizedOutput.Contains("/UI_ATTR_02/");
+        report.requireResize = report.resizeScope && normalizedOutput.EndsWith("/after", StringComparison.OrdinalIgnoreCase);
+        if (report.resizeScope) { report.phase = report.requireResize ? "after" : "before"; report.pixels = new AttributePixels(); }
         var rows = ReadRows(); report.modelRows = rows.Count;
         report.validModelRows = rows.Count(r => AttributeTypes.Contains(r.food));
         report.absentModelRows = rows.Count - report.validModelRows;
@@ -193,6 +330,8 @@ public static partial class EN02ShopChecks
                             AttributeCapture(report, camera, target, outputDirectory, "attributes-" + context.kind + "-" + size.x + "x" + size.y + ".png");
                             foreach (var sample in context.cards.Take(7))
                                 AttributeRaycast(report, sample, events, camera, () => context.callbacks, size, () => context.selected?.id, context.bound[sample].id);
+                            if (report.resizeScope && context.kind == "furniture")
+                                AttributeTableReference(report, context, eligible, layouts, camera, target, scaler, outputDirectory, size, sprites);
                             AttributeScroll(report, context, eligible, events, camera);
                             report.clickCallbacks += context.callbacks; context.callbacks = 0;
                         }
@@ -286,9 +425,11 @@ public static partial class EN02ShopChecks
             report.limitations.Add("Card Init uses its production Button listener with a display-only detail callback. Full shop navigation invokes account reads and is not executed; authored Graphic raycast geometry is retained on actual Prefab clones.");
             report.limitations.Add("Status uses the actual private UpdateFoodType mapping for every UpgradeType; full SetData/Init invokes GameManager/UserInfo and is not executed. Equipment uses actual Prefab clones and public SetData.");
             report.limitations.Add("Scene hydration intentionally clears decorative raycast targets; it is used only for layout. Input assertions use unchanged actual card Prefab raycast targets/padding, never hydrated card graphics.");
+            if(report.resizeScope)report.limitations.Add("The retained UI-ATTR-02 before records its original targets without asserting them. Current after verifies the unchanged 56.1px detail badge and 35.9px list badge matching the actual card alarm's static visible alpha128 maximum side within one normalized pixel, with actual Image Rects 64.2/40.4 UI units and restored original product Rects; badge/product alpha intersections are permitted and recorded only. Product-name glyph separation and other UI isolation remain required. Management and pictorial-book layouts retain their previous regression criteria.");
         }
         finally
         {
+            report.pixels = null;
             if (ownedEvents && eventSystems.Contains(ownedEvents)) typeof(EventSystem).GetMethod("OnDisable", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(ownedEvents, null);
             if (eventGo) UnityEngine.Object.DestroyImmediate(eventGo);
             if (originalEvents) EventSystem.current = originalEvents;
@@ -352,6 +493,19 @@ public static partial class EN02ShopChecks
         var status = food.GetComponentInParent<UIStatusPreview>();
         return status ? (Image)new SerializedObject(status).FindProperty("_iconImage").objectReferenceValue : null;
     }
+    static TMP_Text AttributeProductName(UIFoodType food)
+    {
+        var card=food.GetComponentInParent<UIRestaurantAdminFoodTypeSlot>();
+        if(card)return (TMP_Text)new SerializedObject(card).FindProperty("_nameText").objectReferenceValue;
+        var furniture=food.GetComponentInParent<UIFurniturePreview>();
+        if(furniture)return ((UIImageAndText)new SerializedObject(furniture).FindProperty("_selectGroup").objectReferenceValue).Text;
+        var kitchen=food.GetComponentInParent<UIKitchenPreview>();
+        if(kitchen)return ((UIImageAndText)new SerializedObject(kitchen).FindProperty("_selectGroup").objectReferenceValue).Text;
+        var recipe=food.GetComponentInParent<UIRecipePreview>();
+        if(!recipe)return null;
+        var select=new SerializedObject(recipe).FindProperty("_selectGroup").objectReferenceValue;
+        return (TMP_Text)new SerializedObject(select).FindProperty("_nameText").objectReferenceValue;
+    }
     static void AttributeShow(List<EN02SerializedLayout> layouts, EN02SerializedLayout current)
     {
         foreach (var layout in layouts) EN02SerializedLayout.SetDisplayActive(layout.Root, layout == current);
@@ -404,6 +558,70 @@ public static partial class EN02ShopChecks
         bool square = !valid || bounds.height > 0 && Mathf.Abs(bounds.width / bounds.height - 1) < .02f && image.preserveAspect;
         bool masked = false, overlap = false, captionOverArt = false, captionOutsideArea = false;
         var overlapWith = new List<string>();
+        bool detailTarget=false;Image product=null;GameObject ownerScope=null;
+        bool resizeTarget = report.resizeScope && AttributeResizeOwner(owner,out detailTarget,out product,out ownerScope);
+        bool sizeTarget = !valid || !resizeTarget, silhouetteAvailable = !valid || !resizeTarget, insidePortrait = !valid || !resizeTarget, insideCard = !valid || !resizeTarget, centredName = !valid || !resizeTarget;
+        bool productNameAvailable=!valid||!resizeTarget,productNameOverlap=false,productOriginalRect=!resizeTarget,outlineConfigured=!resizeTarget;
+        bool alarmSizeMatch=!resizeTarget||!valid||detailTarget;
+        Rect color26 = Rect.zero, color128 = Rect.zero,sourceColor26=Rect.zero,sourceColor128=Rect.zero;
+        int silhouette26=0,silhouette128=0,activeIcons=0;
+        float baseWidth128=0,baseHeight128=0,centreOffset=0;
+        float alarmWidth128=0,alarmHeight128=0,normalizedAlarmWidth128=0,normalizedAlarmHeight128=0;
+        if(resizeTarget)
+        {
+            productOriginalRect=AttributeProductOriginalRect(owner,product,detailTarget);
+            outlineConfigured=AttributeOutlineConfigured(image);
+            activeIcons=ownerScope.GetComponentsInChildren<Image>(true).Count(candidate=>candidate.isActiveAndEnabled&&candidate.color.a>0&&sprites.Values.Contains(candidate.sprite));
+            if(valid&&visible)
+            {
+                var pixels=(AttributePixels)report.pixels;
+                color26=pixels.ScreenBounds(image,camera,26);color128=pixels.ScreenBounds(image,camera,128);
+                sourceColor26=pixels.ScreenBounds(image,camera,26,false);sourceColor128=pixels.ScreenBounds(image,camera,128,false);
+                float canvasScale=image.canvas?image.canvas.scaleFactor:1;
+                baseWidth128=color128.width/canvasScale;baseHeight128=color128.height/canvasScale;
+                float wanted=detailTarget?56.1f:35.9f;
+                sizeTarget=Mathf.Abs(baseWidth128-wanted)<=3&&Mathf.Abs(baseHeight128-wanted)<=3&&Mathf.Abs(image.rectTransform.rect.width-(detailTarget?64.2f:40.4f))<.0001f&&Mathf.Abs(image.rectTransform.rect.height-(detailTarget?64.2f:40.4f))<.0001f;
+                if(!detailTarget)
+                {
+                    var alarmObject=(GameObject)new SerializedObject(ownerScope.GetComponent<UIRestaurantAdminFoodTypeSlot>()).FindProperty("_alarmImage").objectReferenceValue;
+                    var alarm=alarmObject?alarmObject.GetComponent<Image>():null;
+                    var alarmBounds=pixels.ScreenBounds(alarm,camera,128);
+                    alarmWidth128=alarmBounds.width;alarmHeight128=alarmBounds.height;normalizedAlarmWidth128=alarmBounds.width/canvasScale;normalizedAlarmHeight128=alarmBounds.height/canvasScale;
+                    alarmSizeMatch=alarm&&alarm.sprite&&alarmBounds.width>0&&alarmBounds.height>0&&Mathf.Abs(Mathf.Max(baseWidth128,baseHeight128)-Mathf.Max(normalizedAlarmWidth128,normalizedAlarmHeight128))<=1;
+                    sizeTarget&=alarmSizeMatch;
+                }
+                silhouetteAvailable=product&&product.sprite;
+                silhouette26=pixels.Intersection(image,product,camera,26);silhouette128=pixels.Intersection(image,product,camera,128);
+                var productName=AttributeProductName(owner);
+                productNameAvailable=product&&product.sprite&&product.isActiveAndEnabled&&productName&&productName.isActiveAndEnabled&&!string.IsNullOrWhiteSpace(productName.text);
+                if(productNameAvailable)
+                {
+                    productName.ForceMeshUpdate(true,true);
+                    var productInk=pixels.ScreenBounds(product,camera,26);
+                    var nameInk=EN02SerializedLayout.VisibleGlyphBounds(productName);
+                    var nameBounds=AttributeScreenRect(productName.rectTransform,Rect.MinMaxRect(nameInk.min.x,nameInk.min.y,nameInk.max.x,nameInk.max.y),camera);
+                    productNameOverlap=productInk.width>0&&productInk.height>0&&productInk.xMax>nameBounds.xMin&&productInk.xMin<nameBounds.xMax&&productInk.yMax>nameBounds.yMin&&productInk.yMin<nameBounds.yMax;
+                }
+                if(product)
+                {
+                    var frame=detailTarget?product.rectTransform.parent as RectTransform:product.rectTransform;
+                    Rect portrait=AttributeScreenRect(frame,frame.rect,camera);
+                    insidePortrait=AttributeContains(portrait,color26,.25f);
+                    text.ForceMeshUpdate(true,true);
+                    Rect caption=AttributeScreenRect(text.rectTransform,text.rectTransform.rect,camera);
+                    var ink=EN02SerializedLayout.VisibleGlyphBounds(text);
+                    Rect captionInk=AttributeScreenRect(text.rectTransform,Rect.MinMaxRect(ink.min.x,ink.min.y,ink.max.x,ink.max.y),camera);
+                    centreOffset=Mathf.Abs(caption.center.x-portrait.center.x);
+                    centredName=!detailTarget||centreOffset<=Mathf.Max(1,canvasScale)&&captionInk.yMin>=portrait.yMax-.25f;
+                }
+                if(!detailTarget)insideCard=AttributeContains(AttributeScreenRect((RectTransform)ownerScope.transform,((RectTransform)ownerScope.transform).rect,camera),color26,.25f);
+            }
+            if(report.requireResize)
+            {
+                AttributeRequire(report,activeIcons==(valid?1:0),"Duplicate or stale approved icon "+context+":"+model+":"+size.x+" count="+activeIcons);
+                AttributeRequire(report,productOriginalRect&&outlineConfigured,"Original product or badge outline settings changed "+context+":"+model+":"+size.x+" productOriginalRect="+productOriginalRect+" outlineConfigured="+outlineConfigured);
+            }
+        }
         if (valid && visible)
         {
             foreach (var mask in image.GetComponentsInParent<RectMask2D>()) if (mask.isActiveAndEnabled)
@@ -424,7 +642,10 @@ public static partial class EN02ShopChecks
                     otherBounds = Rect.MinMaxRect(Mathf.Min(min.x,max.x),Mathf.Min(min.y,max.y),Mathf.Max(min.x,max.x),Mathf.Max(min.y,max.y));
                 }
                 else otherBounds = AttributeWorldRect(other.rectTransform);
-                if (bounds.xMax > otherBounds.xMin + .1f && bounds.xMin < otherBounds.xMax - .1f && bounds.yMax > otherBounds.yMin + .1f && bounds.yMin < otherBounds.yMax - .1f)
+                bool approvedProductOverlay=report.requireResize&&resizeTarget&&other==product&&silhouetteAvailable;
+                bool ownFrameUnderlay=report.requireResize&&resizeTarget&&detailTarget&&other is Image&&other.transform==product.rectTransform.parent
+                    &&insidePortrait&&silhouetteAvailable;
+                if (!approvedProductOverlay && !ownFrameUnderlay && bounds.xMax > otherBounds.xMin + .1f && bounds.xMin < otherBounds.xMax - .1f && bounds.yMax > otherBounds.yMin + .1f && bounds.yMin < otherBounds.yMax - .1f)
                 {
                     overlap = true;
                     string detail = other is Image picture ? " sprite=" + (picture.sprite ? picture.sprite.name : "null") + " preserveAspect=" + picture.preserveAspect + " drawing=" + AttributeDrawingRect(picture) : " text=" + ((TMP_Text)other).text;
@@ -450,10 +671,14 @@ public static partial class EN02ShopChecks
         }
         var corners = new Vector3[4]; if (image) image.rectTransform.GetWorldCorners(corners);
         var a = camera.WorldToScreenPoint(corners[0]); var b = camera.WorldToScreenPoint(corners[2]);
-        var observation = new AttributeObservation { context=context,source=source,model=model,language=PandaLocale.Current,type=expected.ToString(),sprite=image&&image.sprite?image.sprite.name:"",caption=text.text,width=size.x,height=size.y,iconWidth=image?image.rectTransform.rect.width:0,iconHeight=image?image.rectTransform.rect.height:0,screenIconWidth=Mathf.Abs(b.x-a.x),screenIconHeight=Mathf.Abs(b.y-a.y),captionFont=text.fontSize,visible=visible,correctSprite=correctSprite,textState=textState,square=square,masked=masked,overlap=overlap,captionOverArt=captionOverArt,captionOutsideArea=captionOutsideArea,overlapWith=overlapWith };
+        var observation = new AttributeObservation { context=context,source=source,model=model,language=PandaLocale.Current,type=expected.ToString(),sprite=image&&image.sprite?image.sprite.name:"",caption=text.text,width=size.x,height=size.y,iconWidth=image?image.rectTransform.rect.width:0,iconHeight=image?image.rectTransform.rect.height:0,screenIconWidth=Mathf.Abs(b.x-a.x),screenIconHeight=Mathf.Abs(b.y-a.y),captionFont=text.fontSize,visible=visible,correctSprite=correctSprite,textState=textState,square=square,masked=masked,overlap=overlap,captionOverArt=captionOverArt,captionOutsideArea=captionOutsideArea,overlapWith=overlapWith,resizeTarget=resizeTarget,sizeTarget=sizeTarget,silhouetteAvailable=silhouetteAvailable,iconInsidePortrait=insidePortrait,iconInsideCard=insideCard,nameCentredAbovePortrait=centredName,productNameAvailable=productNameAvailable,productNameOverlap=productNameOverlap,productOriginalRect=productOriginalRect,outlineConfigured=outlineConfigured,sourceColoredWidth26=sourceColor26.width,sourceColoredHeight26=sourceColor26.height,sourceColoredWidth128=sourceColor128.width,sourceColoredHeight128=sourceColor128.height,coloredWidth26=color26.width,coloredHeight26=color26.height,coloredWidth128=color128.width,coloredHeight128=color128.height,normalizedColoredWidth128=baseWidth128,normalizedColoredHeight128=baseHeight128,referenceWidth61=color128.width*.61f,referenceHeight61=color128.height*.61f,renderedScaleX=image&&image.rectTransform.rect.width>0?Mathf.Abs(b.x-a.x)/image.rectTransform.rect.width:0,renderedScaleY=image&&image.rectTransform.rect.height>0?Mathf.Abs(b.y-a.y)/image.rectTransform.rect.height:0,captionCentreOffset=centreOffset,productAlphaIntersection26=silhouette26,productAlphaIntersection128=silhouette128,activeApprovedIcons=activeIcons };
+        observation.alarmWidth128=alarmWidth128;observation.alarmHeight128=alarmHeight128;observation.normalizedAlarmWidth128=normalizedAlarmWidth128;observation.normalizedAlarmHeight128=normalizedAlarmHeight128;observation.alarmSizeMatch=alarmSizeMatch;
+        observation.strokeInnerTexels=image&&image.material&&image.material.HasProperty("_InnerOutlineTexels")?image.material.GetFloat("_InnerOutlineTexels"):0;
         report.observations.Add(observation); report.geometryChecks++;
         string identity = context + ":" + model + ":" + PandaLocale.Current + ":" + size.x;
         AttributeRequire(report, owner.FoodType == expected && visible == valid && correctSprite && textState && square && !masked && !overlap && !captionOverArt && !captionOutsideArea && (!image || !image.raycastTarget), "Attribute display failure " + identity + " visible=" + visible + " sprite=" + correctSprite + " text=" + textState + " square=" + square + " masked=" + masked + " overlap=" + overlap + " captionOverArt=" + captionOverArt + " captionOutsideArea=" + captionOutsideArea);
+        if(report.requireResize&&resizeTarget&&valid)
+            AttributeRequire(report,sizeTarget&&silhouetteAvailable&&productNameAvailable&&!productNameOverlap&&(detailTarget?insidePortrait&&centredName:insideCard),"Resized attribute failure "+identity+" baseColor128="+baseWidth128+"x"+baseHeight128+" permittedProductIntersection="+silhouette26+"/"+silhouette128+" productNameAvailable="+productNameAvailable+" productNameOverlap="+productNameOverlap+" insidePortrait="+insidePortrait+" insideCard="+insideCard+" nameCentreOffset="+centreOffset+" nameAbove="+centredName);
     }
     static void AttributeCardStates(AttributeReport report, UIRestaurantAdminFoodTypeSlot card, Row row, Vector2Int size, Camera camera, Dictionary<string, Sprite> sprites)
     {
@@ -539,22 +764,85 @@ public static partial class EN02ShopChecks
         }
         foreach (var card in context.cards) card.gameObject.SetActive(false);
     }
+    static void AttributeTableReference(AttributeReport report, AttributeContext context, Row[] eligible, List<EN02SerializedLayout> layouts, Camera camera, RenderTexture target, CanvasScaler scaler, string directory, Vector2Int size, Dictionary<string,Sprite> sprites)
+    {
+        var selected = eligible.Single(r => r.id == "TABLE14_02");
+        var tableRows = eligible.Where(r => r.furnitureType == selected.furnitureType).OrderBy(r => r.id, StringComparer.Ordinal).ToArray();
+        int position = Array.IndexOf(tableRows, selected), start = Mathf.Clamp(position-2,0,Math.Max(0,tableRows.Length-9));
+        var shown = tableRows.Skip(start).Take(9).ToArray();
+        AttributeRequire(report, shown.Length == 9, "Reference Table 2 requires nine actual source rows.");
+        foreach(var card in context.cards)card.gameObject.SetActive(false);
+        for(int i=0;i<shown.Length;i++)
+        {
+            var row=shown[i];var card=context.cards[i];context.bound[card]=row;card.gameObject.SetActive(true);AttributeBindCard(card,row);
+            card.SetEnoughPrice(FindThumbnail(row),row.name,Utility.ConvertToMoney(row.price),row.money);
+        }
+        context.selected=selected;BindActualDetail(context.layout,selected);AttributeDetailPortrait(context.layout,selected);
+        LayoutRebuilder.ForceRebuildLayoutImmediate(context.content);context.layout.RefreshViewport();
+        for(int i=0;i<shown.Length;i++)AttributeObserve(report,AttributeFood(context.cards[i]),shown[i].food,true,"furniture-table2-reference-card",AttributeCard,shown[i].id,size,camera,sprites,context.cards[i].gameObject);
+        AttributeObserve(report,context.detail,selected.food,false,"furniture-table2-reference-detail",context.source,selected.id,size,camera,sprites,context.detail.transform.parent.gameObject);
+        AttributeCapture(report,camera,target,directory,"attributes-furniture-table2-reference-"+size.x+"x"+size.y+".png");
+        if(size.x==1920)
+        {
+            var small=new RenderTexture(1171,659,24);small.Create();
+            try
+            {
+                camera.targetTexture=small;camera.orthographicSize=659/2f;
+                typeof(CanvasScaler).GetMethod("Handle",BindingFlags.Instance|BindingFlags.NonPublic)?.Invoke(scaler,null);
+                foreach(var layout in layouts)layout.RefreshViewport();
+                AttributeCapture(report,camera,small,directory,"attributes-furniture-table2-reference-1171x659.png");
+            }
+            finally
+            {
+                camera.targetTexture=target;camera.orthographicSize=size.y/2f;
+                typeof(CanvasScaler).GetMethod("Handle",BindingFlags.Instance|BindingFlags.NonPublic)?.Invoke(scaler,null);
+                foreach(var layout in layouts)layout.RefreshViewport();
+                small.Release();UnityEngine.Object.DestroyImmediate(small);
+            }
+        }
+    }
     static void AttributeCapture(AttributeReport report, Camera camera, RenderTexture target, string directory, string file)
     {
         Canvas.ForceUpdateCanvases(); camera.Render(); string path = Path.Combine(directory, file); Capture(target, path); report.captures.Add(Path.GetFullPath(path));
     }
     static Rect AttributeDrawingRect(Image image)
     {
-        Rect rect = image.GetPixelAdjustedRect();
+        Rect rect = AttributeLocalDrawingRect(image);
+        var min = image.transform.TransformPoint(new Vector3(rect.xMin, rect.yMin));
+        var max = image.transform.TransformPoint(new Vector3(rect.xMax, rect.yMax));
+        return Rect.MinMaxRect(Mathf.Min(min.x,max.x),Mathf.Min(min.y,max.y),Mathf.Max(min.x,max.x),Mathf.Max(min.y,max.y));
+    }
+    static Rect AttributeLocalDrawingRect(Image image)
+    {
+        Rect rect=image.GetPixelAdjustedRect();
         if (image.preserveAspect && image.sprite)
         {
             float ratio = image.sprite.rect.width / image.sprite.rect.height;
             if (ratio > rect.width / rect.height) { float old = rect.height; rect.height = rect.width / ratio; rect.y += (old - rect.height) * image.rectTransform.pivot.y; }
             else { float old = rect.width; rect.width = rect.height * ratio; rect.x += (old - rect.width) * image.rectTransform.pivot.x; }
         }
-        var min = image.transform.TransformPoint(new Vector3(rect.xMin, rect.yMin));
-        var max = image.transform.TransformPoint(new Vector3(rect.xMax, rect.yMax));
-        return Rect.MinMaxRect(Mathf.Min(min.x,max.x),Mathf.Min(min.y,max.y),Mathf.Max(min.x,max.x),Mathf.Max(min.y,max.y));
+        return rect;
+    }
+    static Rect AttributeScreenRect(RectTransform transform, Rect local, Camera camera)
+    {
+        var points=new[] {new Vector3(local.xMin,local.yMin),new Vector3(local.xMin,local.yMax),new Vector3(local.xMax,local.yMax),new Vector3(local.xMax,local.yMin)}
+            .Select(p=>camera.WorldToScreenPoint(transform.TransformPoint(p))).ToArray();
+        return Rect.MinMaxRect(points.Min(p=>p.x),points.Min(p=>p.y),points.Max(p=>p.x),points.Max(p=>p.y));
+    }
+    static bool AttributeContains(Rect outside,Rect inside,float tolerance)
+        => inside.xMin>=outside.xMin-tolerance&&inside.xMax<=outside.xMax+tolerance&&inside.yMin>=outside.yMin-tolerance&&inside.yMax<=outside.yMax+tolerance;
+    static bool AttributeResizeOwner(UIFoodType owner,out bool detail,out Image product,out GameObject scope)
+    {
+        var card=owner.GetComponentInParent<UIRestaurantAdminFoodTypeSlot>();
+        if(card)
+        {
+            detail=false;product=(Image)new SerializedObject(card).FindProperty("_image").objectReferenceValue;scope=card.gameObject;return true;
+        }
+        Component controller=owner.GetComponentInParent<UIFurniturePreview>();
+        if(!controller)controller=owner.GetComponentInParent<UIKitchenPreview>();
+        if(!controller)controller=owner.GetComponentInParent<UIRecipePreview>();
+        detail=controller!=null;product=detail?AttributeDetailArt(owner):null;scope=controller?controller.gameObject:null;
+        return detail;
     }
 }
 #endif

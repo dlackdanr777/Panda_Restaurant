@@ -40,6 +40,9 @@ public static class PandaEnglishVerification
     public static void BatchScreenshot() { Run("screenshot"); }
     public static void BatchAttributeImport() { Run("attr01-import"); }
     public static void BatchAttributeChecks() { Run("attr01-check"); }
+    public static void BatchAttributeResizeBefore() { Run("attr02-before"); }
+    public static void BatchAttributeResizeAfter() { Run("attr02-after"); }
+    public static void BatchAttributeRefineAfter() { Run("attr02-refine"); }
     public static void BatchFinish()
     {
         Run("all");
@@ -85,7 +88,11 @@ public static class PandaEnglishVerification
 
     public static void Run(string command)
     {
-        if (command.StartsWith("attr01-", StringComparison.Ordinal))
+        if (command == "attr02-refine")
+            RunInOutput("attribute-check", "Logs/UIAttributes/UI_ATTR_02/border-match/after");
+        else if (command == "attr02-before" || command == "attr02-after")
+            RunInOutput("attribute-check", "Logs/UIAttributes/UI_ATTR_02/" + command.Substring(7));
+        else if (command.StartsWith("attr01-", StringComparison.Ordinal))
             RunInOutput("attribute-" + command.Substring(7), "Logs/UIAttributes/UI_ATTR_01");
         else if (command.StartsWith("en03-", StringComparison.Ordinal))
             RunInOutput(command.Substring(5), "Logs/Localization/L10N_EN_03");
@@ -96,7 +103,7 @@ public static class PandaEnglishVerification
     {
         Directory.CreateDirectory(outputDirectory);
         var before = Snapshot();
-        var result = new JObject { ["command"] = command, ["runnerVersion"] = command.StartsWith("attribute-", StringComparison.Ordinal) ? "UI-ATTR-01" : "EN03", ["utc"] = DateTime.UtcNow.ToString("O"), ["before"] = before };
+        var result = new JObject { ["command"] = command, ["runnerVersion"] = outputDirectory.Contains("UI_ATTR_02") ? "UI-ATTR-02" : command.StartsWith("attribute-", StringComparison.Ordinal) ? "UI-ATTR-01" : "EN03", ["utc"] = DateTime.UtcNow.ToString("O"), ["before"] = before };
         var errors = new List<string>();
         Application.LogCallback capture = (message, stack, type) => {
             if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
