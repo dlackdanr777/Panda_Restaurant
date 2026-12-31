@@ -14801,6 +14801,7 @@ GameObject:
   - component: {fileID: 9501002}
   - component: {fileID: 9501003}
   - component: {fileID: 9501004}
+  - component: {fileID: 727320000000000016}
   m_Layer: 5
   m_Name: Popup Store Sign Text
   m_TagString: Untagged
@@ -19496,6 +19497,17 @@ MonoBehaviour:
   englishMaximumSize: 40
   englishWrappingOverride: 1
   englishWrappingMode: 0
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 23
+  japaneseMaximumSize: 30
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 180, y: 46}
+  japaneseAnchoredPositionOverride: 1
+  japaneseAnchoredPosition: {x: -450, y: 384.5}
 --- !u!114 &725000000000002001
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -19511,6 +19523,15 @@ MonoBehaviour:
   label: {fileID: 200025}
   key: ui.69564d8d8e0f49b9926f5b26a59c3a51.200025
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 30
+  japaneseMaximumSize: 35
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 165, y: 43}
 --- !u!114 &725000000000002002
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -19526,6 +19547,13 @@ MonoBehaviour:
   label: {fileID: 200105}
   key: ui.69564d8d8e0f49b9926f5b26a59c3a51.200105
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 26
 --- !u!114 &725000000000002003
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -19559,6 +19587,13 @@ MonoBehaviour:
   englishAutoSizeOverride: 1
   englishMinimumSize: 18
   englishMaximumSize: 29
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 24
+  japaneseMaximumSize: 26
 --- !u!114 &725000000000002005
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -19781,3 +19816,36 @@ MonoBehaviour:
   englishWrappingMode: 0
   englishOverflowOverride: 1
   englishOverflowMode: 0
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 25
+  japaneseMaximumSize: 27
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 350, y: 35}
+  japaneseAnchoredPositionOverride: 1
+  japaneseAnchoredPosition: {x: -38, y: 442}
+--- !u!114 &727320000000000016
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9501001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 9501004}
+  key: popupstore.sign.title
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 21
+  japaneseMaximumSize: 23

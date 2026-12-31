@@ -133,13 +133,17 @@ public sealed class PopupStorePhasePreview : MonoBehaviour, IPopupStorePhasePrev
             ? (float)Session.TotalScore / Session.CurrentPhase.TargetScore
             : (float)Session.PhaseSuccessfulOrders / Session.CurrentPhase.TargetSuccessfulOrders;
     public string TransitionText => LastError != null ? PandaEnglish.Text("popupstore.phase.check", "진행 확인 필요")
-        : IsAccountMode && (Session == null || Session.State == PopupStorePhaseState.Ready) ? PandaEnglish.Text("popupstore.phase.ready", "6단계 도전")
-        : IsAccountMode && Session.IsTerminal ? PandaEnglish.Text("popupstore.result.gameOver", "게임 종료")
+        : IsAccountMode && (Session == null || Session.State == PopupStorePhaseState.Ready) ? PhaseReadyCaption()
+        : IsAccountMode && Session.IsTerminal ? PhaseTerminalCaption()
         : Session == null || Session.State == PopupStorePhaseState.Ready ? "6단계 검수 · 미지급"
         : Session.State == PopupStorePhaseState.Clearing ? PandaEnglish.Text("popupstore.phase.clearing", "전달·퇴장 정리 중")
         : Session.State == PopupStorePhaseState.ClearNotice ? PandaEnglish.Format("popupstore.phase.passed", "{0} 통과!", Session.CurrentPhase.Grade)
         : Session.State == PopupStorePhaseState.Countdown ? CountdownText
         : Session.IsTerminal ? "프리뷰 종료 · 실제 미지급" : "6단계 검수 · 미지급";
+
+    // Caption values only; account-mode/state selection remains in TransitionText.
+    public static string PhaseReadyCaption() => PandaEnglish.Text("popupstore.phase.ready", "6단계 도전");
+    public static string PhaseTerminalCaption() => PandaEnglish.Text("popupstore.result.gameOver", "게임 종료");
 
     public bool Initialize(PopupStorePhaseProfileSnapshot profile, out string error)
         => Initialize(profile, PopupStoreScorePolicySnapshot.Ordinary, out error);

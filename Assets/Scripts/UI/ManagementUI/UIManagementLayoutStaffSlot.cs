@@ -34,7 +34,7 @@ public class UIManagementLayoutStaffSlot : MonoBehaviour
         _staffData = staffData;
         SkinData skinData = UserInfo.GetEquipStaffSkin(UserInfo.CurrentStage, staffData.Id);
         _staffImage.sprite = skinData != null ? skinData.ThumbnailSprite : staffData.ThumbnailSprite;
-        PandaEnglish.BindResolver(_staffTypeText, "staff.role:" + type, () => Utility.StaffTypeStringConverter(type));
+        SetRolePresentation(type);
     }
 
     private void OnButtonClicked()
@@ -45,5 +45,10 @@ public class UIManagementLayoutStaffSlot : MonoBehaviour
             return;
         }
         _onClick?.Invoke(_staffData);
+    }
+
+    internal void SetRolePresentation(EquipStaffType type)
+    {
+        PandaEnglish.BindResolver(_staffTypeText, "staff.role:" + type, () => Utility.StaffTypeStringConverter(type));
     }
 }

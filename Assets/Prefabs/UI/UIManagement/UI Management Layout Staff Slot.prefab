@@ -398,3 +398,12 @@ MonoBehaviour:
   label: {fileID: 3112092477714685379}
   key: ui.cbc4d26649adb2145bc313978f198f5f.3112092477714685379
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 15
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 96, y: 20}

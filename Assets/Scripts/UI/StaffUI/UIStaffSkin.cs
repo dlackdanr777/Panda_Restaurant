@@ -80,9 +80,7 @@ public class UIStaffSkin : MonoBehaviour
     public void SetSkinList(StaffData customerData)
     {
         _customerData = customerData;
-        StaffGroupType groupType = StaffDataManager.Instance.GetStaffGroupType(customerData);
-        string typeText = Utility.StaffTypeStringConverter(groupType);
-        PandaEnglish.BindResolver(_typeText, "staff.role:" + groupType, () => Utility.StaffTypeStringConverter(groupType));
+        SetRolePresentation(StaffDataManager.Instance.GetStaffGroupType(customerData));
         if (_customerData == null)
         {
             Debug.LogError("고객 데이터가 없습니다.");
@@ -317,6 +315,13 @@ public class UIStaffSkin : MonoBehaviour
         UserInfo.OnChangeStaffSkinHandler -= UpdateUI;
         UserInfo.OnChangePandaTokensHandler -= UpdateUI;
     }
+    // Pure current-role display; ownership and list selection stay in SetSkinList.
+    public void SetRolePresentation(StaffGroupType groupType)
+    {
+        string typeText = Utility.StaffTypeStringConverter(groupType);
+        PandaEnglish.BindResolver(_typeText, "staff.role:" + groupType, () => Utility.StaffTypeStringConverter(groupType));
+    }
+
     private void BindStaffText(StaffData data)
     {
         PandaEnglish.BindData(_nameText, "staff", data.Id, "name", data.Name);

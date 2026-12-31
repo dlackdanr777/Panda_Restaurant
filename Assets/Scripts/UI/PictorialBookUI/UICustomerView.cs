@@ -97,6 +97,15 @@ public class UICustomerView : MonoBehaviour
     }
 
 
+    // Presentation only; ownership/account lookup remains in SetData.
+    public void SetUnknownPresentation()
+    {
+        PandaEnglish.Bind(_npcNameText, "customer.unknown", "customer.unknown", "???");
+        PandaEnglish.Bind(_tendencyTypeText, "customer.unknown", "customer.unknown", "???");
+        PandaEnglish.Bind(_descriptionText, "customer.unknown", "customer.unknown", "???");
+        PandaEnglish.Bind(_effectDescription, "customer.unknown", "customer.unknown", "???");
+    }
+
     public void SetData(CustomerData data)
     {
         _blackImage.gameObject.SetActive(false);
@@ -150,12 +159,9 @@ public class UICustomerView : MonoBehaviour
             _blackImage.gameObject.SetActive(true);
             _blackImage.SetData(data);
             HideOrderFoodSlots();
-            PandaEnglish.Bind(_npcNameText, "customer.unknown", "customer.unknown", "???");
-            PandaEnglish.Bind(_tendencyTypeText, "customer.unknown", "customer.unknown", "???");
-            PandaEnglish.Bind(_descriptionText, "customer.unknown", "customer.unknown", "???");
+            SetUnknownPresentation();
 
             imageColor = Utility.GetColor(ColorType.NoGive);
-            PandaEnglish.Bind(_effectDescription, "customer.unknown", "customer.unknown", "???");
 
         }
         else

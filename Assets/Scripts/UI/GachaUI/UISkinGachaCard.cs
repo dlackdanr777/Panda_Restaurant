@@ -113,7 +113,7 @@ public class UIGachaCard : MonoBehaviour
     
     private void SetImage(GachaData data)
     {
-        _skinImage.sprite = data.ThumbnailSprite == null ? data.Sprite : data.ThumbnailSprite;
+        PandaLocalizedImage.SetSprite(_skinImage, data.ThumbnailSprite == null ? data.Sprite : data.ThumbnailSprite);
     }
 
 
@@ -273,7 +273,7 @@ public class UIGachaCard : MonoBehaviour
     private void ClearData()
     {
         GachaAcquisitionBadge.Bind(transform, _nameText.font, false);
-        _skinImage.sprite = null;
+        PandaLocalizedImage.SetSprite(_skinImage, null);
         PandaEnglish.Clear(_nameText);
         PandaEnglish.Clear(_descriptionText);
         PandaEnglish.Clear(_effectText);
@@ -281,14 +281,15 @@ public class UIGachaCard : MonoBehaviour
         UpdateFrame(null);
         _itemStar.SetStar(Rank.Normal1);
     }
-    // The current data ID selects its explicit English display form. Other languages
-    // retain their canonical name field, and absent compact forms fall back to name.
+    // Select only the current language's explicit compact form, then its canonical name.
+    // The resolver repeats this selection after every language change.
     public static string GetDisplayNameField(GachaData data)
     {
-        if (data == null || PandaLocale.Current != "en") return "name";
+        if (data == null || PandaLocale.Current == "ko") return "name";
+        string language = PandaLocale.Current;
         string kind = DataKind(data);
-        if (PandaLocale.HasTranslation("en", PandaEnglish.DataKey(kind, data.Id, "cardName"))) return "cardName";
-        if (PandaLocale.HasTranslation("en", PandaEnglish.DataKey(kind, data.Id, "shortName"))) return "shortName";
+        if (PandaLocale.HasTranslation(language, PandaEnglish.DataKey(kind, data.Id, "cardName"))) return "cardName";
+        if (PandaLocale.HasTranslation(language, PandaEnglish.DataKey(kind, data.Id, "shortName"))) return "shortName";
         return "name";
     }
 

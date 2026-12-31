@@ -27,7 +27,7 @@ public static class PopupStoreApprovedUiEvidence
         public int width, height, score, successfulOrders, finalizations, rewardDraws;
     }
 
-    public static void Run(string label, Action<GameObject> beforeActivation = null, Action<GameObject> refreshLocalizedDisplay = null, Action validateSourceFonts = null, Action<string> validateStage = null)
+    public static void Run(string label, Action<GameObject> beforeActivation = null, Action<GameObject> refreshLocalizedDisplay = null, Action validateSourceFonts = null, Action<string> validateStage = null, Vector2Int[] resolutions = null)
     {
         if (label != "before" && label != "after") throw new ArgumentException("Evidence label must be before or after.", nameof(label));
         if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
@@ -40,7 +40,7 @@ public static class PopupStoreApprovedUiEvidence
         var frames = new List<Frame>();
         try
         {
-            foreach (var resolution in new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(2340, 1080) })
+            foreach (var resolution in resolutions ?? new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(2340, 1080) })
             {
                 object host = null;
                 StaffGachaOfflineFonts fonts = null;

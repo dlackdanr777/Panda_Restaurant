@@ -9,8 +9,15 @@ public class UIManagementEquipSlot : MonoBehaviour
 
     public void SetData(string kind, string id, string korean, FoodType foodType)
     {
-        PandaEnglish.BindData(_nameText, kind, id, "name", korean);
+        PandaEnglish.BindResolver(_nameText, kind + ":" + id, () =>
+            PandaEnglish.DataText(kind, id, GetDisplayNameField(kind, id), korean));
         _foodType.SetFoodType(foodType);
+    }
+
+    internal static string GetDisplayNameField(string kind, string id)
+    {
+        return PandaLocale.Current == "ja" && PandaLocale.HasTranslation("ja", PandaEnglish.DataKey(kind, id, "cardName"))
+            ? "cardName" : "name";
     }
 
     public void SetData(string text, FoodType foodType)

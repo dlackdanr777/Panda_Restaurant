@@ -43,7 +43,7 @@ public class UIPictorialBookCustomerSkinSlot : MonoBehaviour
         _customerData = customerData;
         _skinImage.sprite = customerData.Sprite;
         _skinImage.color = Utility.GetColor(ColorType.None);
-        PandaEnglish.BindData(_nameText, "customer", customerData.Id, "name", customerData.Name);
+        SetLocalizedName(customerData, null);
     }
 
     public void SetData(NormalCustomerData customerData, CustomerSkinData skinData)
@@ -68,7 +68,7 @@ public class UIPictorialBookCustomerSkinSlot : MonoBehaviour
         _skinData = skinData;
         _skinImage.sprite = skinData.Sprite;
         _skinImage.color = UserInfo.IsGiveCustomerSkin(skinData.Id) ? Utility.GetColor(ColorType.None) : Utility.GetColor(ColorType.NoGive);
-        PandaEnglish.BindData(_nameText, "customerskin", skinData.Id, "name", skinData.Name);
+        SetLocalizedName(customerData, skinData);
 
         switch (skinData.Rank)
         {
@@ -111,5 +111,15 @@ public class UIPictorialBookCustomerSkinSlot : MonoBehaviour
 
         _skinImage.rectTransform.sizeDelta = newSize;
         _skinImage.rectTransform.anchoredPosition = newPosition;
+    }
+
+    internal void SetLocalizedName(NormalCustomerData customerData, CustomerSkinData skinData)
+    {
+        if (skinData != null)
+            PandaEnglish.BindData(_nameText, "customerskin", skinData.Id, "name", skinData.Name);
+        else if (customerData != null)
+            PandaEnglish.BindData(_nameText, "customer", customerData.Id, "name", customerData.Name);
+        else
+            PandaEnglish.Clear(_nameText);
     }
 }

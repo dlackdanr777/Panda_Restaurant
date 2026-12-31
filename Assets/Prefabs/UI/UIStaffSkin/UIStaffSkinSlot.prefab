@@ -3247,6 +3247,13 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 13
+  japaneseMaximumSize: 14
 --- !u!114 &725000000000002005
 MonoBehaviour:
   m_ObjectHideFlags: 0

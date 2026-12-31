@@ -108,9 +108,23 @@ public class UIStaffSkinSlot : MonoBehaviour
     }
     public void SetLocalizedName(StaffData data, StaffSkinData skinData)
     {
-        if (skinData != null) PandaEnglish.BindData(_nameText, "staffskin", skinData.Id, "name", skinData.Name);
-        else if (data != null) PandaEnglish.BindData(_nameText, "staff", data.Id, "name", data.Name);
+        if (skinData != null) BindName("staffskin", skinData.Id, skinData.Name);
+        else if (data != null) BindName("staff", data.Id, data.Name);
         else PandaEnglish.Clear(_nameText);
+    }
+
+    private void BindName(string kind, string id, string korean)
+    {
+        PandaEnglish.BindResolver(_nameText, kind + ":" + id + ":skin-list", () =>
+        {
+            string field = "name";
+            if (PandaLocale.Current == "ja")
+            {
+                if (PandaLocale.HasTranslation("ja", PandaEnglish.DataKey(kind, id, "cardName"))) field = "cardName";
+                else if (PandaLocale.HasTranslation("ja", PandaEnglish.DataKey(kind, id, "shortName"))) field = "shortName";
+            }
+            return PandaEnglish.DataText(kind, id, field, korean);
+        });
     }
 
 }

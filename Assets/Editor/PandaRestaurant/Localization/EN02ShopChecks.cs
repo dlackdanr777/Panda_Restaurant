@@ -710,8 +710,8 @@ public static partial class EN02ShopChecks
                 report.detailInactiveRefresh = detailName.text == PandaEnglish.DataText(b.kind, b.id, "name", b.name);
                 card.BindName(a.kind, a.id, a.name); card.BindName(b.kind, b.id, b.name);
                 PandaLocale.SetLanguage("ko", false);
-                var nameLabel = cardGo.GetComponentsInChildren<PandaLocalizedLabel>(true).First(l => l.DataIdentifier == b.kind + ":" + b.id);
-                var tmp = nameLabel.GetComponent<TMP_Text>();
+                // BindName re-evaluates locale variants through the resolver on this same authored TMP.
+                var tmp = cardOriginalName;
                 report.cardReuse = tmp.text == b.name;
                 report.cardKoreanTypographyRestore = tmp.enableAutoSizing == authoredCardAuto && Mathf.Approximately(tmp.fontSizeMin, authoredCardMinimum)
                     && Mathf.Approximately(tmp.fontSizeMax, authoredCardMaximum) && Mathf.Approximately(tmp.lineSpacing, authoredCardLineSpacing)

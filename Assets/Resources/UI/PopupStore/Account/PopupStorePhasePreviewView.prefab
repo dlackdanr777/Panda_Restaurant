@@ -5473,3 +5473,10 @@ MonoBehaviour:
   englishMaximumSize: 31
   englishWrappingOverride: 1
   englishWrappingMode: 0
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 24
+  japaneseMaximumSize: 28

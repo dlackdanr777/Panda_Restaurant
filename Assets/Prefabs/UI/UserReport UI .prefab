@@ -1279,6 +1279,7 @@ GameObject:
   - component: {fileID: 8860000000000000002}
   - component: {fileID: 8860000000000000003}
   - component: {fileID: 8860000000000000004}
+  - component: {fileID: 727320000000000025}
   m_Layer: 5
   m_Name: Inquiry Status
   m_TagString: Untagged
@@ -1823,6 +1824,7 @@ GameObject:
   - component: {fileID: 4007193973504754523}
   - component: {fileID: 3693424540099941336}
   - component: {fileID: 2403573282973247169}
+  - component: {fileID: 727320000000000014}
   m_Layer: 5
   m_Name: Placeholder
   m_TagString: Untagged
@@ -2332,6 +2334,7 @@ GameObject:
   - component: {fileID: 355532359363448134}
   - component: {fileID: 7978173797249898471}
   - component: {fileID: 1850303232531242866}
+  - component: {fileID: 727320000000000015}
   m_Layer: 5
   m_Name: Placeholder
   m_TagString: Untagged
@@ -2649,6 +2652,12 @@ MonoBehaviour:
   englishAutoSizeOverride: 1
   englishMinimumSize: 18
   englishMaximumSize: 29
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: -260, y: -578.9177}
 --- !u!114 &725000000000002001
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2682,3 +2691,68 @@ MonoBehaviour:
   englishAutoSizeOverride: 1
   englishMinimumSize: 18
   englishMaximumSize: 29
+--- !u!114 &727320000000000014
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6066131704801640785}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 3693424540099941336}
+  key: common.enterText
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 16
+  japaneseMaximumSize: 18
+--- !u!114 &727320000000000015
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8885351681782967722}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 7978173797249898471}
+  key: common.enterText
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 16
+  japaneseMaximumSize: 18
+--- !u!114 &727320000000000025
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8860000000000000001}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 8860000000000000004}
+  key: 
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAnchoredPositionOverride: 1
+  japaneseAnchoredPosition: {x: -185, y: -241.4}

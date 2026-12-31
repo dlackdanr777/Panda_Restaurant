@@ -35,6 +35,26 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
     [SerializeField] bool englishOverflowOverride;
     [SerializeField] TextOverflowModes englishOverflowMode = TextOverflowModes.Overflow;
 
+    [Header("Japanese typography (this label only)")]
+    [SerializeField] TMP_FontAsset japaneseFontOverride;
+    [SerializeField] bool japaneseAutoSizeOverride;
+    [SerializeField, Min(1)] float japaneseMinimumSize = 18;
+    [SerializeField, Min(1)] float japaneseMaximumSize = 36;
+    [SerializeField] bool japaneseMarginOverride;
+    [SerializeField] Vector4 japaneseMargin;
+    [SerializeField] bool japaneseAnchoredPositionOverride;
+    [SerializeField] Vector2 japaneseAnchoredPosition;
+    [SerializeField] bool japaneseSizeDeltaOverride;
+    [SerializeField] Vector2 japaneseSizeDelta;
+    [SerializeField] bool japaneseVerticalAlignmentOverride;
+    [SerializeField] VerticalAlignmentOptions japaneseVerticalAlignment = VerticalAlignmentOptions.Geometry;
+    [SerializeField] bool japaneseWrappingOverride;
+    [SerializeField] TextWrappingModes japaneseWrappingMode = TextWrappingModes.Normal;
+    [SerializeField] bool japaneseLineSpacingOverride;
+    [SerializeField] float japaneseLineSpacing;
+    [SerializeField] bool japaneseOverflowOverride;
+    [SerializeField] TextOverflowModes japaneseOverflowMode = TextOverflowModes.Overflow;
+
     public enum GlyphCheckStatus { NotChecked, Complete, MissingFont, MissingCharacters, ExternalTextChanged }
     public PandaLocale.LocalizationResult LastResult { get; private set; }
     public GlyphCheckStatus GlyphStatus { get; private set; }
@@ -53,10 +73,11 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
     Button subscribedCycle;
     bool initialized, explicitContent, cycleBindingDisabled;
     int typographyProperties;
+    string typographyLanguage;
     bool initialAutoSize;
     float initialSize, initialMinimumSize, initialMaximumSize;
     Vector4 initialMargin;
-    Vector2 initialAnchoredPosition;
+    Vector2 initialAnchoredPosition, initialSizeDelta;
     VerticalAlignmentOptions initialVerticalAlignment;
     TextWrappingModes initialWrappingMode;
     TextOverflowModes initialOverflowMode;
@@ -76,6 +97,7 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
         PandaLocale.Changed -= ApplyLanguage;
         RemoveOwnedCycleListener();
         RestoreTypography();
+        RestoreFont();
         appliedLanguage = null;
     }
 
@@ -104,6 +126,7 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
         if (label != target)
         {
             RestoreTypography();
+            RestoreFont();
             label = target;
             initialized = false;
             explicitContent = false;
@@ -151,6 +174,7 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
         PandaLocale.Changed -= ApplyLanguage;
         RemoveOwnedCycleListener();
         RestoreTypography();
+        RestoreFont();
         appliedLanguage = null;
         enabled = false;
     }
@@ -188,7 +212,7 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
         string next = LastResult.Text;
         bool translated = LastResult.Status == PandaLocale.TranslationStatus.Translated;
         TMP_FontAsset selectedFont = applyLanguageFont && translated ? PandaLocale.FontForCurrentLanguage() ?? initialFont : initialFont;
-        selectedFont = SelectLanguageFont(selectedFont, translated && PandaLocale.Current == "en");
+        selectedFont = SelectLanguageFont(selectedFont, translated ? PandaLocale.Current : "ko");
         MissingCharacters = Array.Empty<uint>();
         UsedGlyphFallback = false;
         if (!selectedFont) GlyphStatus = GlyphCheckStatus.MissingFont;
@@ -213,34 +237,125 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
             if (label.fontSharedMaterial != material) label.fontSharedMaterial = material;
             appliedFont = selectedFont;
         }
-        ApplyTypography(translated && !UsedGlyphFallback && PandaLocale.Current == "en");
+        ApplyTypography(translated && !UsedGlyphFallback ? PandaLocale.Current : "ko");
         appliedLanguage = PandaLocale.Current;
         rendered = next;
         if (label.text != next) label.text = next;
     }
 
     public TMP_FontAsset SelectLanguageFont(TMP_FontAsset fallback, bool english)
+        => SelectLanguageFont(fallback, english ? "en" : "ko");
+
+    public TMP_FontAsset SelectLanguageFont(TMP_FontAsset fallback, string language)
+        => SelectLanguageFont(fallback, language, initialFont);
+
+    TMP_FontAsset SelectLanguageFont(TMP_FontAsset fallback, string language, TMP_FontAsset sourceFont)
     {
-        return english && englishFontOverride ? englishFontOverride : fallback;
+        if (language == "en" && englishFontOverride) return englishFontOverride;
+        if (language == "ja" && japaneseFontOverride) return japaneseFontOverride;
+        if (applyLanguageFont && language == "ja")
+            return PandaLocale.FontForSourceLanguage(language, sourceFont) ?? fallback;
+        return fallback;
     }
 
-    // A resolver owns its current text; it can still use this label's Inspector typography.
+    // A resolver owns its model and current text; both paths share glyph and Inspector typography rules.
+    public string ApplyResolverContent(TMP_Text target, string value, bool usesRequestedLanguage,
+        bool translated, TMP_FontAsset sourceFont, Material sourceMaterial, Func<string> koreanSource)
+    {
+        if (label != target)
+        {
+            RestoreTypography(); RestoreFont(); label = target; initialized = false;
+        }
+        Initialize();
+        string language = usesRequestedLanguage ? PandaLocale.Current : "ko";
+        TMP_FontAsset selectedFont = applyLanguageFont && usesRequestedLanguage
+            ? PandaLocale.FontForCurrentLanguage() ?? sourceFont : sourceFont;
+        selectedFont = SelectLanguageFont(selectedFont, language, sourceFont);
+        string next = value ?? string.Empty;
+        MissingCharacters = Array.Empty<uint>();
+        UsedGlyphFallback = false;
+        if (!selectedFont) GlyphStatus = GlyphCheckStatus.MissingFont;
+        else if (!HasVisibleCharacters(selectedFont, VisibleCharacters(next, label.richText), out uint[] missing))
+        {
+            MissingCharacters = missing ?? Array.Empty<uint>();
+            GlyphStatus = GlyphCheckStatus.MissingCharacters;
+            if (translated && fallbackToKoreanOnMissingGlyphs && koreanSource != null)
+            {
+                next = koreanSource() ?? string.Empty;
+                selectedFont = sourceFont;
+                language = "ko";
+                UsedGlyphFallback = true;
+            }
+        }
+        else GlyphStatus = GlyphCheckStatus.Complete;
+        Material selectedMaterial = selectedFont == sourceFont ? sourceMaterial
+            : selectedFont ? selectedFont.material : sourceMaterial;
+        if (selectedFont && label.font != selectedFont) label.font = selectedFont;
+        if (selectedMaterial && label.fontSharedMaterial != selectedMaterial) label.fontSharedMaterial = selectedMaterial;
+        appliedFont = selectedFont;
+        ApplyTypography(language);
+        if (label.text != next) label.text = next;
+        return next;
+    }
+
     public void ApplyResolverTypography(TMP_Text target, bool english)
     {
-        if (label != target) { RestoreTypography(); label = target; initialized = false; }
+        if (label != target) { RestoreTypography(); RestoreFont(); label = target; initialized = false; }
         Initialize();
-        ApplyTypography(english);
+        ApplyTypography(english ? "en" : "ko");
     }
 
-    public void RestoreResolverTypography() { RestoreTypography(); }
+    public void RestoreResolverTypography() { RestoreTypography(); RestoreFont(); }
 
-    void ApplyTypography(bool english)
+    // Instantiate copies the currently rendered TMP font/text, not this component's
+    // original presentation cache. Prepare an inactive clone before its first bind.
+    public void RestoreSourcePresentationOnClone(PandaLocalizedLabel clone)
     {
-        if (!english) { RestoreTypography(); return; }
-        if (!englishAutoSizeOverride && !englishMarginOverride && !englishVerticalAlignmentOverride
-            && !englishWrappingOverride && !englishLineSpacingOverride && !englishOverflowOverride
-            && !englishAnchoredPositionOverride) return;
-        if (englishAutoSizeOverride)
+        Initialize();
+        if (!initialized || !clone || !clone.label) return;
+        clone.RestoreTypography(); clone.RestoreFont();
+        var text = clone.label;
+        text.font = initialFont; text.fontSharedMaterial = initialMaterial;
+        text.enableAutoSizing = initialAutoSize; text.fontSize = initialSize;
+        text.fontSizeMin = initialMinimumSize; text.fontSizeMax = initialMaximumSize;
+        text.margin = initialMargin; text.verticalAlignment = initialVerticalAlignment;
+        text.textWrappingMode = initialWrappingMode; text.overflowMode = initialOverflowMode;
+        text.lineSpacing = initialLineSpacing;
+        if ((typographyProperties & 64) != 0) text.rectTransform.anchoredPosition = initialAnchoredPosition;
+        if ((typographyProperties & 128) != 0) text.rectTransform.sizeDelta = initialSizeDelta;
+        text.text = source ?? string.Empty;
+        clone.initialized = false; clone.explicitContent = explicitContent;
+        clone.source = source; clone.arguments = (object[])arguments.Clone();
+        clone.rendered = clone.appliedLanguage = null;
+        clone.DataIdentifier = DataIdentifier;
+        clone.Initialize();
+    }
+
+    void RestoreFont()
+    {
+        if (!label || !initialFont || label.font != appliedFont) return;
+        label.font = initialFont;
+        if (initialMaterial) label.fontSharedMaterial = initialMaterial;
+        appliedFont = null;
+    }
+
+    void ApplyTypography(string language)
+    {
+        if (language != "en" && language != "ja") { RestoreTypography(); return; }
+        if (typographyLanguage != language) RestoreTypography();
+        bool japanese = language == "ja";
+        bool autoSizeOverride = japanese ? japaneseAutoSizeOverride : englishAutoSizeOverride;
+        bool marginOverride = japanese ? japaneseMarginOverride : englishMarginOverride;
+        bool verticalAlignmentOverride = japanese ? japaneseVerticalAlignmentOverride : englishVerticalAlignmentOverride;
+        bool wrappingOverride = japanese ? japaneseWrappingOverride : englishWrappingOverride;
+        bool lineSpacingOverride = japanese ? japaneseLineSpacingOverride : englishLineSpacingOverride;
+        bool overflowOverride = japanese ? japaneseOverflowOverride : englishOverflowOverride;
+        bool anchoredPositionOverride = japanese ? japaneseAnchoredPositionOverride : englishAnchoredPositionOverride;
+        bool sizeDeltaOverride = japanese && japaneseSizeDeltaOverride;
+        if (!autoSizeOverride && !marginOverride && !verticalAlignmentOverride && !wrappingOverride
+            && !lineSpacingOverride && !overflowOverride && !anchoredPositionOverride && !sizeDeltaOverride) return;
+        typographyLanguage = language;
+        if (autoSizeOverride)
         {
             if ((typographyProperties & 1) == 0)
             {
@@ -249,23 +364,28 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
             }
             typographyProperties |= 1;
             label.enableAutoSizing = true;
-            label.fontSizeMin = Mathf.Max(1, englishMinimumSize);
-            label.fontSizeMax = Mathf.Max(label.fontSizeMin, englishMaximumSize);
+            label.fontSizeMin = Mathf.Max(1, japanese ? japaneseMinimumSize : englishMinimumSize);
+            label.fontSizeMax = Mathf.Max(label.fontSizeMin, japanese ? japaneseMaximumSize : englishMaximumSize);
         }
-        if (englishMarginOverride)
-        { if ((typographyProperties & 2) == 0) initialMargin = label.margin; typographyProperties |= 2; label.margin = englishMargin; }
-        if (englishVerticalAlignmentOverride)
-        { if ((typographyProperties & 4) == 0) initialVerticalAlignment = label.verticalAlignment; typographyProperties |= 4; label.verticalAlignment = englishVerticalAlignment; }
-        if (englishWrappingOverride)
-        { if ((typographyProperties & 8) == 0) initialWrappingMode = label.textWrappingMode; typographyProperties |= 8; label.textWrappingMode = englishWrappingMode; }
-        if (englishLineSpacingOverride)
-        { if ((typographyProperties & 16) == 0) initialLineSpacing = label.lineSpacing; typographyProperties |= 16; label.lineSpacing = englishLineSpacing; }
-        if (englishOverflowOverride)
-        { if ((typographyProperties & 32) == 0) initialOverflowMode = label.overflowMode; typographyProperties |= 32; label.overflowMode = englishOverflowMode; }
-        if (englishAnchoredPositionOverride)
+        if (marginOverride)
+        { if ((typographyProperties & 2) == 0) initialMargin = label.margin; typographyProperties |= 2; label.margin = japanese ? japaneseMargin : englishMargin; }
+        if (verticalAlignmentOverride)
+        { if ((typographyProperties & 4) == 0) initialVerticalAlignment = label.verticalAlignment; typographyProperties |= 4; label.verticalAlignment = japanese ? japaneseVerticalAlignment : englishVerticalAlignment; }
+        if (wrappingOverride)
+        { if ((typographyProperties & 8) == 0) initialWrappingMode = label.textWrappingMode; typographyProperties |= 8; label.textWrappingMode = japanese ? japaneseWrappingMode : englishWrappingMode; }
+        if (lineSpacingOverride)
+        { if ((typographyProperties & 16) == 0) initialLineSpacing = label.lineSpacing; typographyProperties |= 16; label.lineSpacing = japanese ? japaneseLineSpacing : englishLineSpacing; }
+        if (overflowOverride)
+        { if ((typographyProperties & 32) == 0) initialOverflowMode = label.overflowMode; typographyProperties |= 32; label.overflowMode = japanese ? japaneseOverflowMode : englishOverflowMode; }
+        if (anchoredPositionOverride)
         {
             if ((typographyProperties & 64) == 0) initialAnchoredPosition = label.rectTransform.anchoredPosition;
-            typographyProperties |= 64; label.rectTransform.anchoredPosition = englishAnchoredPosition;
+            typographyProperties |= 64; label.rectTransform.anchoredPosition = japanese ? japaneseAnchoredPosition : englishAnchoredPosition;
+        }
+        if (sizeDeltaOverride)
+        {
+            if ((typographyProperties & 128) == 0) initialSizeDelta = label.rectTransform.sizeDelta;
+            typographyProperties |= 128; label.rectTransform.sizeDelta = japaneseSizeDelta;
         }
     }
 
@@ -283,7 +403,9 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
         if ((typographyProperties & 16) != 0) label.lineSpacing = initialLineSpacing;
         if ((typographyProperties & 32) != 0) label.overflowMode = initialOverflowMode;
         if ((typographyProperties & 64) != 0) label.rectTransform.anchoredPosition = initialAnchoredPosition;
+        if ((typographyProperties & 128) != 0) label.rectTransform.sizeDelta = initialSizeDelta;
         typographyProperties = 0;
+        typographyLanguage = null;
     }
 
     static bool HasVisibleCharacters(TMP_FontAsset font, string visible, out uint[] missing)
@@ -368,6 +490,48 @@ public static class PandaLocale
         public bool CultureUnavailable { get; internal set; }
         public bool UsedInvariantCulture { get; internal set; }
         public string FormatError { get; internal set; }
+        public string RenderedLanguage => Status == TranslationStatus.Translated ? Language : "ko";
+    }
+
+    // Observe the real Text/Format lookups made by a pure current-model display callback.
+    // A FormatResult is captured by reference so its final format/fallback status remains observable.
+    public sealed class TranslationCapture : IDisposable
+    {
+        readonly TranslationCapture previous;
+        readonly List<LocalizationResult> results = new List<LocalizationResult>();
+        bool disposed;
+        internal TranslationCapture(TranslationCapture previous) { this.previous = previous; }
+        public LocalizationResult[] Results => results.ToArray();
+        internal void Record(LocalizationResult result)
+        {
+            results.Add(result);
+            previous?.Record(result);
+        }
+        public void Dispose()
+        {
+            if (disposed) return;
+            if (!ReferenceEquals(activeCapture, this))
+                throw new InvalidOperationException("PandaLocale translation captures must be disposed in reverse order.");
+            activeCapture = previous;
+            disposed = true;
+        }
+    }
+    static TranslationCapture activeCapture;
+    static int koreanSourceRenderDepth;
+    static int DisplayLanguageIndex => koreanSourceRenderDepth == 0 ? state.Active : 0;
+    public static TranslationCapture CaptureResults()
+    {
+        var capture = new TranslationCapture(activeCapture);
+        activeCapture = capture;
+        return capture;
+    }
+
+    // No preference change, locale notification or translated model mutation occurs in this scope.
+    internal static string RenderKoreanSource(Func<string> display)
+    {
+        koreanSourceRenderDepth++;
+        try { return display?.Invoke() ?? string.Empty; }
+        finally { koreanSourceRenderDepth--; }
     }
 
     public interface IPreferenceStore
@@ -409,6 +573,8 @@ public static class PandaLocale
         internal readonly string[] FontResources = new string[supported.Length];
         internal readonly TMP_FontAsset[] Fonts = new TMP_FontAsset[supported.Length];
         internal readonly bool[] FontLoaded = new bool[supported.Length];
+        internal PandaLocalizedFontCatalog FontCatalog;
+        internal bool FontCatalogLoaded;
         internal bool Loaded;
         internal int Active;
         internal State(IPreferenceStore preferences, Func<string, CultureInfo> cultureResolver = null, Func<string, TMP_FontAsset> fontResolver = null)
@@ -421,10 +587,10 @@ public static class PandaLocale
     }
     static State state = new State(new PlayerPreferenceStore());
     public static event Action Changed;
-    public static string Current { get { Ensure(); return supported[state.Active].Code; } }
+    public static string Current { get { Ensure(); return supported[DisplayLanguageIndex].Code; } }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetState() { state = new State(new PlayerPreferenceStore()); Changed = null; }
+    static void ResetState() { state = new State(new PlayerPreferenceStore()); Changed = null; activeCapture = null; koreanSourceRenderDepth = 0; }
 
     static int Find(string code)
     {
@@ -499,14 +665,17 @@ public static class PandaLocale
     public static LocalizationResult GetText(string key, string korean)
     {
         Ensure();
-        bool translated = state.Active != 0 && key != null && state.Values[state.Active].TryGetValue(key, out _);
-        return new LocalizationResult
+        int language = DisplayLanguageIndex;
+        bool translated = language != 0 && key != null && state.Values[language].TryGetValue(key, out _);
+        var result = new LocalizationResult
         {
-            Text = translated ? state.Values[state.Active][key] : korean ?? string.Empty,
-            Language = supported[state.Active].Code,
+            Text = translated ? state.Values[language][key] : korean ?? string.Empty,
+            Language = supported[language].Code,
             Key = key,
-            Status = state.Active == 0 ? TranslationStatus.KoreanSource : translated ? TranslationStatus.Translated : TranslationStatus.MissingTranslation
+            Status = language == 0 ? TranslationStatus.KoreanSource : translated ? TranslationStatus.Translated : TranslationStatus.MissingTranslation
         };
+        activeCapture?.Record(result);
+        return result;
     }
 
     public static string Text(string key, string korean) => GetText(key, korean).Text;
@@ -518,7 +687,7 @@ public static class PandaLocale
         CultureInfo culture;
         try
         {
-            culture = state.CultureResolver(supported[state.Active].CultureName);
+            culture = state.CultureResolver(supported[DisplayLanguageIndex].CultureName);
             if (culture == null) throw new CultureNotFoundException();
         }
         catch (ArgumentException)
@@ -567,6 +736,22 @@ public static class PandaLocale
         return state.Fonts[index];
     }
     public static TMP_FontAsset FontForCurrentLanguage() => FontForLanguage(Current);
+
+    // A label's authored Korean role selects the Japanese display face; language
+    // previews resolve the same role to disposable fonts rather than asset mutation.
+    public static TMP_FontAsset FontForSourceLanguage(string code, TMP_FontAsset sourceFont)
+    {
+        if (code != "ja" || !sourceFont) return null;
+        Ensure();
+        if (!state.FontCatalogLoaded)
+        {
+            state.FontCatalog = Resources.Load<PandaLocalizedFontCatalog>("PandaLocalizedFonts");
+            state.FontCatalogLoaded = true;
+        }
+        var mapped = state.FontCatalog ? state.FontCatalog.SelectJapanese(sourceFont) : null;
+        if (!mapped) return null;
+        return state.FontResolver != null ? state.FontResolver("ja-display") : mapped;
+    }
 
     // Preview state, listeners and preferences are isolated from the production selection.
     public static IDisposable BeginPreview(string language = "ko", IPreferenceStore preferences = null,

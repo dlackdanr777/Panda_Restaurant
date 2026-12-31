@@ -114,7 +114,7 @@ public static class EN02CommonMailChecks
         Set(localized,"englishOverflowOverride",true);Set(localized,"englishOverflowMode",englishOverflow);
         Action english=()=>{if(!target.enableAutoSizing||!Mathf.Approximately(target.fontSizeMin,englishMin)||!Mathf.Approximately(target.fontSizeMax,englishMax)||target.margin!=englishMargin||target.verticalAlignment!=VerticalAlignmentOptions.Geometry||target.textWrappingMode!=englishWrapping||target.overflowMode!=englishOverflow||!Mathf.Approximately(target.lineSpacing,englishSpacing))throw new InvalidOperationException("Per-target English typography did not apply.");};
         Action original=()=>{if(target.enableAutoSizing!=originalAuto||!Mathf.Approximately(target.fontSize,originalSize)||!Mathf.Approximately(target.fontSizeMin,originalMin)||!Mathf.Approximately(target.fontSizeMax,originalMax)||target.margin!=originalMargin||target.verticalAlignment!=originalAlignment||target.textWrappingMode!=originalWrapping||target.overflowMode!=originalOverflow||!Mathf.Approximately(target.lineSpacing,originalSpacing))throw new InvalidOperationException("Original typography was not restored.");};
-        PandaLocale.SetLanguage("en",false);english();PandaLocale.SetLanguage("ko",false);original();PandaLocale.SetLanguage("ja",false);original();
+        PandaLocale.SetLanguage("en",false);english();PandaLocale.SetLanguage("ko",false);original();PandaLocale.SetLanguage("zh-Hans",false);original();
         PandaLocale.SetLanguage("en",false);english();EN02SerializedLayout.SetDisplayActive(displayRoot,false);original();
         PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage("en",false);EN02SerializedLayout.SetDisplayActive(displayRoot,true);english();
         int calls=0;PandaEnglish.BindResolver(target,"typography:resolver-owner",()=>{calls++;return PandaEnglish.Text("staff.assign","배치하기");});english();
@@ -138,7 +138,7 @@ public static class EN02CommonMailChecks
             PandaLocale.SetLanguage("en",false);
         }
         finally{UnityEngine.Object.DestroyImmediate(freshObject);}
-        report.passed.Add("Actual settings label: per-target English font, margin, vertical alignment, wrapping, line spacing and overflow apply; ko/ja/disable/Unbind restore every exact original value; reopen reapplies English. Existing and newly created resolver typography stays unsubscribed with one pure callback per language change.");
+        report.passed.Add("Actual settings label: per-target English font, margin, vertical alignment, wrapping, line spacing and overflow apply; ko/zh-Hans/disable/Unbind restore every exact original value; reopen reapplies English. Japanese has its own translated typography and is not a missing-language fallback. Existing and newly created resolver typography stays unsubscribed with one pure callback per language change.");
     }
     static long RootRect(string path)
     {

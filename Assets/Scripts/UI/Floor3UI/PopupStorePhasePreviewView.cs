@@ -237,12 +237,12 @@ public sealed class PopupStorePhasePreviewView : MonoBehaviour, ICanvasRaycastFi
             LastCue = cue; CurrentStage = stage;
             _tutorialGroup.SetActive(false); _presentationGroup.SetActive(true);
             _inputGroup.interactable = true; _inputGroup.blocksRaycasts = true;
-            _cueImage.sprite = sprite; _cueImage.gameObject.SetActive(sprite != null);
+            PandaLocalizedImage.SetSprite(_cueImage, sprite); _cueImage.gameObject.SetActive(sprite != null);
             _cueImage.preserveAspect = true;
             bool digit = cue == "1" || cue == "2" || cue == "3";
             _cueImage.rectTransform.sizeDelta = digit ? new Vector2(420, 430) : new Vector2(1250, 310);
             _stageText.gameObject.SetActive(cue == "Stage");
-            if (cue == "Stage") _stageText.text = "STAGE " + stage;
+            if (cue == "Stage") PandaEnglish.BindResolver(_stageText, "popupstore.stage", () => PandaEnglish.Format("popupstore.stage.number", "STAGE {0}", CurrentStage));
         }
         if (_soundStage != stage || _soundCue != cue)
         {

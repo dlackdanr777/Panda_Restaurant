@@ -458,7 +458,7 @@ public sealed class TokenExchangeView : MonoBehaviour
             card.Frame.sprite = _theme.ProductFrame(product?.Rank ?? Rank.Normal1);
             card.Frame.color = card.BaseFrameColor * (product == null ? _emptyTint :
                 product.Id == _selectedId ? _selectedTint : _normalTint);
-            card.Artwork.sprite = product?.Sprite; card.Artwork.enabled = card.Artwork.sprite != null;
+            PandaLocalizedImage.SetSprite(card.Artwork, product?.Sprite); card.Artwork.enabled = card.Artwork.sprite != null;
             PandaEnglish.BindResolver(card.Name, "exchange:" + (product == null ? "empty" : product.DataKind + ":" + product.DataId) + ":name",
                 () => product == null ? PandaEnglish.Text("exchange.empty.slot", _emptySlotText) : ProductCardName(product));
             if (product == null)
@@ -471,7 +471,8 @@ public sealed class TokenExchangeView : MonoBehaviour
                 card.HasAppliedPrice = true; card.AppliedPrice = product.Price;
             }
             card.Token.enabled = product != null;
-            card.Availability.text = product == null ? "" : CompactAvailability(product);
+            PandaEnglish.BindResolver(card.Availability, "exchange:" + (product?.Id ?? "empty") + ":availability",
+                () => product == null ? "" : CompactAvailability(product));
             bool sameOffer = product == null
                 ? card.OfferId == null
                 : card.OfferId == product.Id && card.OfferVersion == product.DisplayVersion;
@@ -493,16 +494,25 @@ public sealed class TokenExchangeView : MonoBehaviour
                 card.Stars[star].enabled = product != null && product.Category != TokenExchangeTab.Tickets && star <= (int)product.Rank;
             card.Bound = true;
         }
-        _name.text = selected == null ? PandaEnglish.Text("exchange.empty.selection", _emptySelectionText) : ProductText(selected, "name");
-        _description.text = (_requestError == null ? null : _requestError == _requestFailedText ? PandaEnglish.Text("exchange.failed",_requestFailedText) : PandaEnglish.SourceText("gacha.error", _requestError)) ?? (selected == null ? PandaEnglish.Text("exchange.empty.description", _emptyDescriptionText) : ProductText(selected, "description"));
+        string selectedIdentity = selected?.Id ?? "empty";
+        PandaEnglish.BindResolver(_name, "exchange:" + selectedIdentity + ":detail-name",
+            () => selected == null ? PandaEnglish.Text("exchange.empty.selection", _emptySelectionText) : ProductText(selected, "name"));
+        string shownError = _requestError;
+        bool isDefaultError = shownError == _requestFailedText;
+        PandaEnglish.BindResolver(_description, "exchange:" + selectedIdentity + ":description",
+            () => (shownError == null ? null : isDefaultError ? PandaEnglish.Text("exchange.failed", _requestFailedText) : PandaEnglish.SourceText("gacha.error", shownError))
+                ?? (selected == null ? PandaEnglish.Text("exchange.empty.description", _emptyDescriptionText) : ProductText(selected, "description")));
         int quantity = selected == null ? int.MinValue : selected.Quantity;
         if (!_detailBound || _appliedQuantity != quantity)
         {
-            _quantity.text = selected == null ? "" : PandaEnglish.Format("exchange.quantity", _quantityPrefix + "{0}", selected.Quantity);
+            bool hasQuantity = selected != null;
+            int shownQuantity = quantity;
+            PandaEnglish.BindResolver(_quantity, "exchange:quantity",
+                () => hasQuantity ? PandaEnglish.Format("exchange.quantity", _quantityPrefix + "{0}", shownQuantity) : "");
             _appliedQuantity = quantity;
         }
         SetSelectedPrice(selected);
-        _art.sprite = selected?.Sprite; _art.enabled = _art.sprite != null;
+        PandaLocalizedImage.SetSprite(_art, selected?.Sprite); _art.enabled = _art.sprite != null;
         _buy.interactable = !locked && selected != null && selected.CanPurchase && !selected.SoldOut;
         bool busyForLabel = _requesting || _snapshot.Busy;
         PandaEnglish.BindResolver(_buyLabel,"exchange.action",()=>busyForLabel ? PandaEnglish.Text("exchange.busy",_busyText) : PandaEnglish.Text("exchange.buy",_buyText));
@@ -510,7 +520,9 @@ public sealed class TokenExchangeView : MonoBehaviour
         if (!_detailBound || _appliedRefreshRemaining != _snapshot.RemainingRefreshes ||
             _appliedRefreshLimit != _snapshot.RefreshLimit)
         {
-            _refreshLabel.text = PandaEnglish.Format("exchange.refresh.remaining", _refreshPrefix + "{0}/{1}", _snapshot.RemainingRefreshes, _snapshot.RefreshLimit);
+            int shownRemaining = _snapshot.RemainingRefreshes, shownLimit = _snapshot.RefreshLimit;
+            PandaEnglish.BindResolver(_refreshLabel, "exchange:refresh-remaining",
+                () => PandaEnglish.Format("exchange.refresh.remaining", _refreshPrefix + "{0}/{1}", shownRemaining, shownLimit));
             _appliedRefreshRemaining = _snapshot.RemainingRefreshes; _appliedRefreshLimit = _snapshot.RefreshLimit;
         }
         _detailBound = true;
@@ -687,10 +699,12 @@ public sealed class TokenExchangeView : MonoBehaviour
     {
         if (product == null) return "exchange.empty.slot";
         string key = !string.IsNullOrEmpty(product.DataId) ? PandaEnglish.DataKey(product.DataKind,product.DataId,"name") : "exchange.product."+product.Id+".name";
-        if (PandaLocale.Current == "en" && !string.IsNullOrEmpty(product.DataId))
+        if (!string.IsNullOrEmpty(product.DataId))
         {
+            string card = PandaEnglish.DataKey(product.DataKind,product.DataId,"cardName");
+            if (PandaLocale.Current != "en" && PandaLocale.HasTranslation(PandaLocale.Current, card)) return card;
             string compact = PandaEnglish.DataKey(product.DataKind,product.DataId,"shortName");
-            if (PandaLocale.GetText(compact,product.Name).Status == PandaLocale.TranslationStatus.Translated) return compact;
+            if (PandaLocale.HasTranslation(PandaLocale.Current, compact)) return compact;
         }
         return key;
     }

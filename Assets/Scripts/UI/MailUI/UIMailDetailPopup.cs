@@ -90,7 +90,7 @@ public class UIMailDetailPopup : MonoBehaviour
                 Sprite icon = GetItemSprite(first.ItemName);
                 if (icon != null)
                 {
-                    _itemIcon.sprite = icon;
+                    PandaLocalizedImage.SetSprite(_itemIcon, icon);
                     _itemIcon.gameObject.SetActive(true);
                 }
                 else

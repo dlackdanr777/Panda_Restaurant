@@ -456,6 +456,15 @@ MonoBehaviour:
   label: {fileID: 9196837379829358872}
   key: ui.631a34d26e3d42e4c89ab9d4924b2072.9196837379829358872
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 20
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 198.5, y: 30}
 --- !u!114 &725000000000002001
 MonoBehaviour:
   m_ObjectHideFlags: 0

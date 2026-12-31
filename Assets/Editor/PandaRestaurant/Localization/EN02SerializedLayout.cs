@@ -202,6 +202,7 @@ public sealed class EN02SerializedLayout : IDisposable
                 Type type = script ? script.GetClass() : null;
                 // Existing UI3LayerButton lives in UIFloorEquipButton.cs; retain that authored binding.
                 if (type == null && path.EndsWith("/UIFloorEquipButton.cs", StringComparison.Ordinal)) type = typeof(UI3LayerButton);
+                if (type == null && path.EndsWith("/UIManagementSetCount.cs", StringComparison.Ordinal)) type = typeof(UIManagementEquipSlot);
                 if (type == null || (!Allowed.Contains(type) && !additionalTypes.Contains(type))) continue;
                 try { Objects[id] = go.AddComponent(type); }
                 catch (Exception e) { Unsupported.Add(type.Name + ": " + e.GetType().Name); }

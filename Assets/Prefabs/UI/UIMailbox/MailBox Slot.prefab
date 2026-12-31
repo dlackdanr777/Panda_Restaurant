@@ -1950,6 +1950,12 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishMarginOverride: 1
   englishMargin: {x: 37.824852, y: 0, z: 0, w: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseMarginOverride: 1
+  japaneseMargin: {x: 37.824852, y: 0, z: 0, w: 0}
 --- !u!114 &725000000000005000
 MonoBehaviour:
   m_ObjectHideFlags: 0

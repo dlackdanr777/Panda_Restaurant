@@ -648,6 +648,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000008}
   - component: {fileID: 4521766}
   - component: {fileID: 4521770}
   - component: {fileID: 4521769}
@@ -1520,6 +1521,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000000}
   - component: {fileID: 9979210}
   - component: {fileID: 9979212}
   - component: {fileID: 9979211}
@@ -21829,6 +21831,7 @@ GameObject:
   - component: {fileID: 64836752}
   - component: {fileID: 64836754}
   - component: {fileID: 64836753}
+  - component: {fileID: 727320000000000000}
   m_Layer: 5
   m_Name: Per Minutes
   m_TagString: Untagged
@@ -37926,6 +37929,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000006}
   - component: {fileID: 136149591}
   - component: {fileID: 136149593}
   - component: {fileID: 136149592}
@@ -38123,6 +38127,7 @@ GameObject:
   - component: {fileID: 138874974}
   - component: {fileID: 138874976}
   - component: {fileID: 138874975}
+  - component: {fileID: 727320000000000004}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -44391,6 +44396,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000010}
   - component: {fileID: 154708895}
   - component: {fileID: 154708899}
   - component: {fileID: 154708898}
@@ -49982,6 +49988,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000001}
   - component: {fileID: 160021666}
   - component: {fileID: 160021668}
   - component: {fileID: 160021667}
@@ -62087,6 +62094,7 @@ GameObject:
   - component: {fileID: 215673907}
   - component: {fileID: 215673909}
   - component: {fileID: 215673908}
+  - component: {fileID: 727320000000000005}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -118548,6 +118556,7 @@ GameObject:
   - component: {fileID: 411789971}
   - component: {fileID: 411789973}
   - component: {fileID: 411789972}
+  - component: {fileID: 727320000000000001}
   m_Layer: 5
   m_Name: Per Minutes
   m_TagString: Untagged
@@ -159551,6 +159560,7 @@ GameObject:
   - component: {fileID: 558987922}
   - component: {fileID: 558987924}
   - component: {fileID: 558987923}
+  - component: {fileID: 727320000000000006}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -161576,6 +161586,7 @@ GameObject:
   - component: {fileID: 569532329}
   - component: {fileID: 569532331}
   - component: {fileID: 569532330}
+  - component: {fileID: 727320000000000008}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -183775,6 +183786,7 @@ GameObject:
   - component: {fileID: 622862380}
   - component: {fileID: 622862382}
   - component: {fileID: 622862381}
+  - component: {fileID: 727320000000000009}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -217449,6 +217461,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000011}
   - component: {fileID: 727368554}
   - component: {fileID: 727368557}
   - component: {fileID: 727368556}
@@ -251377,6 +251390,7 @@ GameObject:
   - component: {fileID: 866375992}
   - component: {fileID: 866375994}
   - component: {fileID: 866375993}
+  - component: {fileID: 727320000000000011}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -282701,6 +282715,7 @@ GameObject:
   - component: {fileID: 929387421}
   - component: {fileID: 929387423}
   - component: {fileID: 929387422}
+  - component: {fileID: 727320000000000010}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -389757,6 +389772,7 @@ GameObject:
   - component: {fileID: 1350073873}
   - component: {fileID: 1350073875}
   - component: {fileID: 1350073874}
+  - component: {fileID: 727320000000000012}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -390198,6 +390214,7 @@ GameObject:
   - component: {fileID: 1354390331}
   - component: {fileID: 1354390333}
   - component: {fileID: 1354390332}
+  - component: {fileID: 727320000000000002}
   m_Layer: 5
   m_Name: Per Minutes
   m_TagString: Untagged
@@ -390704,6 +390721,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000002}
   - component: {fileID: 1357186965}
   - component: {fileID: 1357186967}
   - component: {fileID: 1357186966}
@@ -398210,6 +398228,7 @@ GameObject:
   - component: {fileID: 1380986565}
   - component: {fileID: 1380986567}
   - component: {fileID: 1380986566}
+  - component: {fileID: 727320000000000003}
   m_Layer: 5
   m_Name: Per Minutes
   m_TagString: Untagged
@@ -472172,6 +472191,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000007}
   - component: {fileID: 1658695434}
   - component: {fileID: 1658695439}
   - component: {fileID: 1658695438}
@@ -482857,6 +482877,7 @@ GameObject:
   - component: {fileID: 1705389982}
   - component: {fileID: 1705389984}
   - component: {fileID: 1705389983}
+  - component: {fileID: 727320000000000007}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -491063,6 +491084,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000009}
   - component: {fileID: 1736482234}
   - component: {fileID: 1736482239}
   - component: {fileID: 1736482238}
@@ -500330,6 +500352,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000004}
   - component: {fileID: 1775357478}
   - component: {fileID: 1775357480}
   - component: {fileID: 1775357479}
@@ -505901,6 +505924,7 @@ GameObject:
   - component: {fileID: 1782324590}
   - component: {fileID: 1782324592}
   - component: {fileID: 1782324591}
+  - component: {fileID: 727320000000000013}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -541870,6 +541894,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000003}
   - component: {fileID: 1876945823}
   - component: {fileID: 1876945825}
   - component: {fileID: 1876945824}
@@ -594015,6 +594040,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000005}
   - component: {fileID: 2084849214}
   - component: {fileID: 2084849216}
   - component: {fileID: 2084849215}
@@ -628427,6 +628453,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 727310000000000012}
   - component: {fileID: 9008755273217936141}
   - component: {fileID: 8730194511469917963}
   - component: {fileID: 2966122801191892573}
@@ -636978,6 +637005,13 @@ MonoBehaviour:
   label: {fileID: 80987113}
   key: upgrade
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 18
 --- !u!114 &725000000000000236
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -637118,6 +637152,13 @@ MonoBehaviour:
   englishMaximumSize: 66
   englishVerticalAlignmentOverride: 1
   englishVerticalAlignment: 4096
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 50
+  japaneseMaximumSize: 50
 --- !u!114 &725000000000000268
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -637283,6 +637324,13 @@ MonoBehaviour:
   label: {fileID: 464594167}
   key: upgrade
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 18
 --- !u!114 &725000000000000336
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -637343,6 +637391,13 @@ MonoBehaviour:
   label: {fileID: 521615544}
   key: ui.99c9720ab356a0642a771bea13969a05.521615544
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 14
 --- !u!114 &725000000000000346
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -637403,6 +637458,13 @@ MonoBehaviour:
   label: {fileID: 563171467}
   key: ui.99c9720ab356a0642a771bea13969a05.563171467
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 14
 --- !u!114 &725000000000000357
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -637529,6 +637591,13 @@ MonoBehaviour:
   label: {fileID: 675497540}
   key: upgrade
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 18
 --- !u!114 &725000000000000397
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -637622,6 +637691,13 @@ MonoBehaviour:
   label: {fileID: 764925304}
   key: ui.99c9720ab356a0642a771bea13969a05.764925304
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 14
 --- !u!114 &725000000000000429
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -638267,6 +638343,13 @@ MonoBehaviour:
   label: {fileID: 2045453451}
   key: weekly
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 28
+  japaneseMaximumSize: 33
 --- !u!114 &725000000000000688
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -638287,6 +638370,13 @@ MonoBehaviour:
   englishMaximumSize: 66
   englishVerticalAlignmentOverride: 1
   englishVerticalAlignment: 4096
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 50
+  japaneseMaximumSize: 50
 --- !u!114 &725000000000000693
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -639990,6 +640080,13 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 28
 --- !u!114 &725000000000002003
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -640217,6 +640314,15 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 28
+  japaneseLineSpacingOverride: 1
+  japaneseLineSpacing: -10
 --- !u!114 &725000000000002018
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -640412,6 +640518,13 @@ MonoBehaviour:
   label: {fileID: 325139735}
   key: ui.99c9720ab356a0642a771bea13969a05.325139735
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 25
+  japaneseMaximumSize: 28
 --- !u!114 &725000000000002031
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -640535,6 +640648,13 @@ MonoBehaviour:
   englishAutoSizeOverride: 1
   englishMinimumSize: 18
   englishMaximumSize: 25
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 24
+  japaneseMaximumSize: 25
 --- !u!114 &725000000000002039
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -640695,6 +640815,13 @@ MonoBehaviour:
   englishAutoSizeOverride: 1
   englishMinimumSize: 24
   englishMaximumSize: 40
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 38
+  japaneseMaximumSize: 40
 --- !u!114 &725000000000002049
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -640817,6 +640944,13 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 28
 --- !u!114 &725000000000002057
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -640892,6 +641026,13 @@ MonoBehaviour:
   label: {fileID: 576182809}
   key: ui.99c9720ab356a0642a771bea13969a05.576182809
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 23
+  japaneseMaximumSize: 24
 --- !u!114 &725000000000002062
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -640914,6 +641055,13 @@ MonoBehaviour:
   englishMargin: {x: 0, y: 0, z: 0, w: 0}
   englishVerticalAlignmentOverride: 1
   englishVerticalAlignment: 4096
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 14.25
 --- !u!114 &725000000000002063
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641026,6 +641174,13 @@ MonoBehaviour:
   englishMaximumSize: 16
   englishVerticalAlignmentOverride: 1
   englishVerticalAlignment: 4096
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 15
 --- !u!114 &725000000000002070
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641043,6 +641198,13 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 28
 --- !u!114 &725000000000002071
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641078,6 +641240,13 @@ MonoBehaviour:
   label: {fileID: 621671646}
   key: ui.99c9720ab356a0642a771bea13969a05.621671646
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 18
+  japaneseMaximumSize: 18
 --- !u!114 &725000000000002073
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641108,6 +641277,15 @@ MonoBehaviour:
   label: {fileID: 625418525}
   key: ui.99c9720ab356a0642a771bea13969a05.625418525
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 17
+  japaneseMaximumSize: 20
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 200, y: 44}
 --- !u!114 &725000000000002075
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641186,6 +641364,10 @@ MonoBehaviour:
   englishAutoSizeOverride: 1
   englishMinimumSize: 24
   englishMaximumSize: 32
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
 --- !u!114 &725000000000002080
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641203,6 +641385,15 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 17
+  japaneseMaximumSize: 20
+  japaneseMarginOverride: 1
+  japaneseMargin: {x: 8, y: 0, z: 8, w: 0}
 --- !u!114 &725000000000002081
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641266,6 +641457,13 @@ MonoBehaviour:
   englishAutoSizeOverride: 1
   englishMinimumSize: 20
   englishMaximumSize: 40
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 36
+  japaneseMaximumSize: 36
 --- !u!114 &725000000000002085
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641298,6 +641496,13 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 28
 --- !u!114 &725000000000002087
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641365,6 +641570,13 @@ MonoBehaviour:
   englishMargin: {x: 0, y: 0, z: 0, w: 0}
   englishVerticalAlignmentOverride: 1
   englishVerticalAlignment: 4096
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14.25
+  japaneseMaximumSize: 14.25
 --- !u!114 &725000000000002091
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641417,6 +641629,13 @@ MonoBehaviour:
   englishMargin: {x: 0, y: 0, z: 0, w: 0}
   englishVerticalAlignmentOverride: 1
   englishVerticalAlignment: 4096
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 14.25
 --- !u!114 &725000000000002094
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641545,6 +641764,13 @@ MonoBehaviour:
   label: {fileID: 800624952}
   key: ui.99c9720ab356a0642a771bea13969a05.800624952
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 18
+  japaneseMaximumSize: 19
 --- !u!114 &725000000000002102
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641863,6 +642089,13 @@ MonoBehaviour:
   englishMargin: {x: 0, y: 0, z: 0, w: 0}
   englishVerticalAlignmentOverride: 1
   englishVerticalAlignment: 4096
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 15
+  japaneseMaximumSize: 15
 --- !u!114 &725000000000002122
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641911,6 +642144,13 @@ MonoBehaviour:
   englishAutoSizeOverride: 1
   englishMinimumSize: 24
   englishMaximumSize: 32
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 30
+  japaneseMaximumSize: 32
 --- !u!114 &725000000000002125
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642190,6 +642430,15 @@ MonoBehaviour:
   label: {fileID: 1313539711}
   key: ui.99c9720ab356a0642a771bea13969a05.1313539711
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 17
+  japaneseMaximumSize: 20
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 200, y: 44}
 --- !u!114 &725000000000002143
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642297,6 +642546,13 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 15
+  japaneseMaximumSize: 20
 --- !u!114 &725000000000002150
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642435,6 +642691,13 @@ MonoBehaviour:
   label: {fileID: 1451676418}
   key: ui.99c9720ab356a0642a771bea13969a05.1451676418
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 23
+  japaneseMaximumSize: 24
 --- !u!114 &725000000000002159
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642452,6 +642715,13 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 28
 --- !u!114 &725000000000002160
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642474,6 +642744,13 @@ MonoBehaviour:
   englishMargin: {x: 0, y: 0, z: 0, w: 0}
   englishVerticalAlignmentOverride: 1
   englishVerticalAlignment: 4096
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 14.25
 --- !u!114 &725000000000002161
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642491,6 +642768,13 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 17
+  japaneseMaximumSize: 20
 --- !u!114 &725000000000002162
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642626,6 +642910,13 @@ MonoBehaviour:
   englishAnchoredPositionOverride: 1
   englishAnchoredPosition: {x: 4.46, y: 4.46}
   englishFontOverride: {fileID: 11400000, guid: 452e39f04be31f147b0e2a9b45681611, type: 2}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 16
+  japaneseMaximumSize: 18
 --- !u!114 &725000000000002170
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642656,6 +642947,13 @@ MonoBehaviour:
   label: {fileID: 1598379569}
   key: ui.99c9720ab356a0642a771bea13969a05.1598379569
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 40
+  japaneseMaximumSize: 42
 --- !u!114 &725000000000002172
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642803,6 +643101,13 @@ MonoBehaviour:
   englishMargin: {x: 0, y: 0, z: 0, w: 0}
   englishVerticalAlignmentOverride: 1
   englishVerticalAlignment: 4096
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14.25
+  japaneseMaximumSize: 14.25
 --- !u!114 &725000000000002181
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -643043,6 +643348,13 @@ MonoBehaviour:
   label: {fileID: 1808881759}
   key: ui.99c9720ab356a0642a771bea13969a05.1808881759
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 25
+  japaneseMaximumSize: 28
 --- !u!114 &725000000000002196
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -643075,6 +643387,13 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 28
 --- !u!114 &725000000000002198
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -643109,6 +643428,13 @@ MonoBehaviour:
   englishWrappingMode: 1
   englishMarginOverride: 1
   englishMargin: {x: 3, y: 0.25, z: 3, w: 2.75}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 20
 --- !u!114 &725000000000002200
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -643236,6 +643562,13 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 28
 --- !u!114 &725000000000002208
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -643281,6 +643614,15 @@ MonoBehaviour:
   label: {fileID: 1997604176}
   key: ui.99c9720ab356a0642a771bea13969a05.1997604176
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 17
+  japaneseMaximumSize: 20
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 200, y: 44}
 --- !u!114 &725000000000002211
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -643394,6 +643736,13 @@ MonoBehaviour:
   englishAutoSizeOverride: 1
   englishMinimumSize: 18
   englishMaximumSize: 24
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 22
+  japaneseMaximumSize: 24
 --- !u!114 &725000000000002218
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -643629,6 +643978,13 @@ MonoBehaviour:
   fallbackToKoreanOnMissingGlyphs: 1
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 22
+  japaneseMaximumSize: 22
 --- !u!1 &730000000000001000
 GameObject:
   m_ObjectHideFlags: 0
@@ -643777,3 +644133,574 @@ RectTransform:
   m_AnchoredPosition: {x: -58.5, y: 0}
   m_SizeDelta: {x: 36, y: 36}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &727310000000000000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9979209}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 9979211}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 46b26607e5b1dcb4e81d7b2efa12a2ef, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727310000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 160021665}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 160021667}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 46b26607e5b1dcb4e81d7b2efa12a2ef, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727310000000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1357186964}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 1357186966}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 7226f71494decb14c92108da2072f9d7, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727310000000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1876945822}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 1876945824}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 7226f71494decb14c92108da2072f9d7, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727310000000000004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1775357477}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 1775357479}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: efb0eff2d5acd764eb8f0a86af0e45ea, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727310000000000005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2084849213}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 2084849215}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: efb0eff2d5acd764eb8f0a86af0e45ea, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727310000000000006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 136149590}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 136149592}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 93fda621a9dea1f4b8add531b66c6a1a, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727310000000000007
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1658695433}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 1658695438}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 935e3e3b3141726439213df3a77ae2c4, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727310000000000008
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4521765}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 4521769}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 659ba389d54f1a34581181757245c60d, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727310000000000009
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1736482233}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 1736482238}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 659ba389d54f1a34581181757245c60d, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727310000000000010
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 154708894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 154708898}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 852f0d2c6f7ca0e41bb6c77d1163652a, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727310000000000011
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 727368553}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 727368556}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: d32b2900ec393ad4dbd23f04b51ae2ab, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727310000000000012
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3708103613529222728}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 2966122801191892573}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: d32b2900ec393ad4dbd23f04b51ae2ab, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+--- !u!114 &727320000000000000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 64836751}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 64836753}
+  key: unit.perMinute
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 14
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 33.1093, y: 16}
+  japaneseAnchoredPositionOverride: 1
+  japaneseAnchoredPosition: {x: 2.8, y: -18.5}
+--- !u!114 &727320000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 411789970}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 411789972}
+  key: unit.perMinute
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 14
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 33.1093, y: 16}
+  japaneseAnchoredPositionOverride: 1
+  japaneseAnchoredPosition: {x: 2.8, y: -18.5}
+--- !u!114 &727320000000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1354390330}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1354390332}
+  key: unit.perMinute
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 14
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 33.1093, y: 16}
+  japaneseAnchoredPositionOverride: 1
+  japaneseAnchoredPosition: {x: 2.8, y: -18.5}
+--- !u!114 &727320000000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1380986564}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1380986566}
+  key: unit.perMinute
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 14
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 33.1093, y: 16}
+  japaneseAnchoredPositionOverride: 1
+  japaneseAnchoredPosition: {x: 2.8, y: -18.5}
+--- !u!114 &727320000000000004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 138874973}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 138874975}
+  key: gacha.skip
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 23
+  japaneseMaximumSize: 30
+--- !u!114 &727320000000000005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 215673906}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 215673908}
+  key: gacha.skip
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 23
+  japaneseMaximumSize: 30
+--- !u!114 &727320000000000006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 558987921}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 558987923}
+  key: gacha.skip
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 23
+  japaneseMaximumSize: 30
+--- !u!114 &727320000000000007
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1705389981}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1705389983}
+  key: gacha.skip
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 23
+  japaneseMaximumSize: 30
+--- !u!114 &727320000000000008
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 569532328}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 569532330}
+  key: settings.off
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 25
+--- !u!114 &727320000000000009
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 622862379}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 622862381}
+  key: settings.off
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 25
+--- !u!114 &727320000000000010
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 929387420}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 929387422}
+  key: settings.off
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 25
+--- !u!114 &727320000000000011
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 866375991}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 866375993}
+  key: settings.on
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 25
+--- !u!114 &727320000000000012
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1350073872}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1350073874}
+  key: settings.on
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 25
+--- !u!114 &727320000000000013
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1782324589}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1782324591}
+  key: settings.on
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 20
+  japaneseMaximumSize: 25

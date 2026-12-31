@@ -43,6 +43,40 @@ public static class PandaEnglishVerification
     public static void BatchAttributeResizeBefore() { Run("attr02-before"); }
     public static void BatchAttributeResizeAfter() { Run("attr02-after"); }
     public static void BatchAttributeRefineAfter() { Run("attr02-refine"); }
+    public static void BatchJapaneseAuthoring()
+    {
+        BatchJapanesePrepare();
+        if ((bool?)JObject.Parse(File.ReadAllText("Logs/Localization/L10N_JA_01/ja-prepare-result.json"))["commandSucceeded"] == true) BatchJapaneseGameplay();
+    }
+    public static void BatchJapaneseValidation()
+    {
+        const string output = "Logs/Localization/L10N_JA_01";
+        foreach (string command in new[] { "ja-prepare", "ja-images", "ja" })
+        {
+            RunInOutput(command, output);
+            if ((bool?)JObject.Parse(File.ReadAllText(Path.Combine(output, command + "-result.json")))["commandSucceeded"] != true) return;
+        }
+    }
+    public static void BatchJapanesePrepare() { RunInOutput("ja-prepare", "Logs/Localization/L10N_JA_01"); }
+    public static void BatchJapaneseDisplayPrepare() { RunInOutput("ja-display-prepare", "Logs/Localization/L10N_JA_01/FontWeight"); }
+    public static void BatchJapaneseDisplayChecks() { RunInOutput("ja", "Logs/Localization/L10N_JA_01/FontWeight"); }
+    public static void BatchJapaneseDisplayClones() { RunInOutput("ja-display-clones", "Logs/Localization/L10N_JA_01/FontWeight/Clones"); }
+    public static void BatchJapaneseDisplayGameplay() { RunInOutput("ja-gameplay", "Logs/Localization/L10N_JA_01/FontWeight/Gameplay"); }
+    public static void BatchStaffListSpacing() { RunInOutput("staff-list-spacing", "Logs/Localization/L10N_JA_01/StaffListSpacing"); }
+    [MenuItem("Tools/Panda Restaurant/Localization/JA-01 Verify Independent UI")]
+    public static void BatchJapaneseChecks() { RunInOutput("ja", "Logs/Localization/L10N_JA_01"); }
+    public static void BatchJapaneseChangedPresentations() { RunInOutput("ja-changed", "Logs/Localization/L10N_JA_01/Focused"); }
+    public static void BatchJapaneseImages() { RunInOutput("ja-images", "Logs/Localization/L10N_JA_01"); }
+    public static void BatchJapaneseRegression()
+    {
+        const string output = "Logs/Localization/L10N_JA_01/Regression";
+        foreach (string command in new[] { "shop", "staff", "dialogue", "common", "images", "baseline" })
+        {
+            RunInOutput(command, output);
+            if ((bool?)JObject.Parse(File.ReadAllText(Path.Combine(output, command + "-result.json")))["commandSucceeded"] != true) return;
+        }
+    }
+    public static void BatchJapaneseGameplay() { RunInOutput("ja-gameplay", "Logs/Localization/L10N_JA_01"); }
     public static void BatchFinish()
     {
         Run("all");
@@ -103,7 +137,7 @@ public static class PandaEnglishVerification
     {
         Directory.CreateDirectory(outputDirectory);
         var before = Snapshot();
-        var result = new JObject { ["command"] = command, ["runnerVersion"] = outputDirectory.Contains("UI_ATTR_02") ? "UI-ATTR-02" : command.StartsWith("attribute-", StringComparison.Ordinal) ? "UI-ATTR-01" : "EN03", ["utc"] = DateTime.UtcNow.ToString("O"), ["before"] = before };
+        var result = new JObject { ["command"] = command, ["runnerVersion"] = outputDirectory.Contains("L10N_JA_01") ? "L10N-JA-01" : outputDirectory.Contains("UI_ATTR_02") ? "UI-ATTR-02" : command.StartsWith("attribute-", StringComparison.Ordinal) ? "UI-ATTR-01" : "EN03", ["utc"] = DateTime.UtcNow.ToString("O"), ["before"] = before };
         var errors = new List<string>();
         Application.LogCallback capture = (message, stack, type) => {
             if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
@@ -117,6 +151,53 @@ public static class PandaEnglishVerification
             string[] domains = command == "all" ? new[] { "shop", "staff", "dialogue", "common" } : new[] { command };
             foreach (string domain in domains)
             {
+                if (domain == "staff-list-spacing")
+                {
+                    result[domain] = JObject.Parse(JsonUtility.ToJson(JA01Checks.RunStaffListSpacing(Path.GetFullPath(outputDirectory))));
+                    continue;
+                }
+                if (domain == "ja-display-prepare")
+                {
+                    result[domain] = JToken.FromObject(PandaLocalizationFontBuilder.BuildJapaneseDisplay());
+                    continue;
+                }
+                if (domain == "ja-display-clones")
+                {
+                    result[domain] = JObject.Parse(JsonUtility.ToJson(JA01Checks.RunDisplayFontConsumers(Path.GetFullPath(outputDirectory))));
+                    continue;
+                }
+                if (domain == "ja-prepare")
+                {
+                    result[domain] = EN02ImageChecks.PrepareJapaneseImages(outputDirectory);
+                    result["japaneseFont"] = JToken.FromObject(PandaLocalizationFontBuilder.ExtendJapanese("0123456789+-×%/.,:()[]{}!?…—・\u00a0"));
+                    continue;
+                }
+                if (domain == "ja" || domain == "ja-changed")
+                {
+                    var japaneseReport = domain == "ja" ? JA01Checks.Run(Path.GetFullPath(outputDirectory)) : JA01Checks.RunChangedPresentations(Path.GetFullPath(outputDirectory));
+                    // Full observations are already saved by Run. Keep this command result compact.
+                    var observations = japaneseReport.observations;
+                    var catalog = japaneseReport.catalog;
+                    try
+                    {
+                        japaneseReport.observations = null; japaneseReport.catalog = null;
+                        var summary = JObject.Parse(JsonUtility.ToJson(japaneseReport));
+                        summary["detailedReport"] = Path.GetFullPath(Path.Combine(outputDirectory, "ja01-checks.json"));
+                        result[domain] = summary;
+                    }
+                    finally { japaneseReport.observations = observations; japaneseReport.catalog = catalog; }
+                    continue;
+                }
+                if (domain == "ja-images")
+                {
+                    result[domain] = EN02ImageChecks.RunJapanese(outputDirectory);
+                    continue;
+                }
+                if (domain == "ja-gameplay")
+                {
+                    result[domain] = EN02DialogueChecks.CaptureLocalizedPopupStoreGameplay(Path.GetFullPath(outputDirectory), "ja");
+                    continue;
+                }
                 if (domain == "status") continue;
                 if (domain == "attribute-import")
                 {

@@ -274,13 +274,19 @@ public sealed partial class PopupStoreResultPanel
         if (_overlay.gameObject.activeSelf) _overlay.gameObject.SetActive(false);
     }
 
+    // Presentation only; account ownership and claim/retry decisions remain in the original caller.
+    public void SetAccountClaimCaption(string label)
+    {
+        PopupStoreEnglishPresentation.Bind(_confirmText, label);
+    }
+
     internal void SetAccountClaimStatus(string label, bool retry)
     {
         if ((GetComponent<PopupStorePhasePreview>()?.IsAccountMode != true && _accountRecovery == null)
             || !_shown || _confirmText == null) return;
         if (EditorShownPhaseResult?.EndReason == PopupStorePhaseEndReason.Abandoned)
             PandaEnglish.Bind(_confirmText, "popupstore.result", "popupstore.result.leave", _abandonedButtonLabel);
-        else PopupStoreEnglishPresentation.Bind(_confirmText, label);
+        else SetAccountClaimCaption(label);
         if (_confirmButton != null) _confirmButton.interactable = retry && !_appearing;
     }
 }

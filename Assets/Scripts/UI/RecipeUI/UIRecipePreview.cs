@@ -63,6 +63,12 @@ public class UIRecipePreview : MonoBehaviour
         PandaEnglish.BindData(_descriptionGroup.Text2, "recipe", data.Id, "description", data.Description);
     }
 
+    // Display only: availability, timers, ownership and account decisions remain in the callers.
+    public static void BindStartCookingPresentation(TMPro.TMP_Text target)
+    {
+        PandaEnglish.Bind(target, "recipe.cook", "recipe.startCooking", "조리 시작");
+    }
+
     public void SetHiddenStats()
     {
         PandaEnglish.Bind(_priceGroup.Text, "recipe.hidden", "", "???");
@@ -177,7 +183,7 @@ public class UIRecipePreview : MonoBehaviour
                 }
                 else
                 {
-                    PandaEnglish.Bind(_minigameButton.Text, "recipe.cook", "recipe.startCooking", "조리 시작");
+                    BindStartCookingPresentation(_minigameButton.Text);
                 }
 
                 return;
@@ -358,7 +364,7 @@ public class UIRecipePreview : MonoBehaviour
         }
         else
         {
-            PandaEnglish.Bind(_minigameButton.Text, "recipe.cook", "recipe.startCooking", "조리 시작");
+            BindStartCookingPresentation(_minigameButton.Text);
         }
     }
 
@@ -395,7 +401,7 @@ public class UIRecipePreview : MonoBehaviour
         }
         else
         {
-            PandaEnglish.Bind(_minigameButton.Text, "recipe.cook", "recipe.startCooking", "조리 시작");
+            BindStartCookingPresentation(_minigameButton.Text);
         }
     }
 

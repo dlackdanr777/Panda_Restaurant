@@ -47,7 +47,7 @@ public class UIGachaItemSlot : RecyclableScrollSlot<GachaData>
 
         _data = data;
         gameObject.SetActive(true);
-        _itemImage.sprite = data.ThumbnailSprite == null ? data.Sprite : data.ThumbnailSprite;
+        PandaLocalizedImage.SetSprite(_itemImage, data.ThumbnailSprite == null ? data.Sprite : data.ThumbnailSprite);
         _uiStar.SetStar(data.Rank);
 
     }

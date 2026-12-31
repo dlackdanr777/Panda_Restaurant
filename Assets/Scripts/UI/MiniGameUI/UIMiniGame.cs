@@ -378,6 +378,12 @@ public class UIMiniGame : MobileUIView
     }
 
 
+    // Display only: recipe grant and currency changes remain in the existing caller.
+    public static void BindCraftedResultPresentation(TMP_Text target, FoodData data)
+    {
+        PandaEnglish.BindResolver(target, "minigame.result:" + data.Id, () => PandaEnglish.Format("minigame.stir.crafted", "{0} \uc81c\uc791 \uc644\ub8cc", PandaEnglish.DataText("recipe", data.Id, "name", data.Name)));
+    }
+
     private IEnumerator EndRoutine()
     {
         _timerAudio.Stop();
@@ -402,7 +408,7 @@ public class UIMiniGame : MobileUIView
             UserInfo.AddMoney(-(long)_currentCount * 1000);
 
             PandaLocalizedImage.SetSprite(_itemImage, giveFoodData.Sprite);
-            PandaEnglish.BindResolver(_resultDescription.Text, "minigame.result:" + giveFoodData.Id, () => PandaEnglish.Format("minigame.stir.crafted", "{0} \uc81c\uc791 \uc644\ub8cc", PandaEnglish.DataText("recipe", giveFoodData.Id, "name", giveFoodData.Name)));
+            BindCraftedResultPresentation(_resultDescription.Text, giveFoodData);
         }
 
         yield return YieldCache.WaitForSeconds(0.1f);

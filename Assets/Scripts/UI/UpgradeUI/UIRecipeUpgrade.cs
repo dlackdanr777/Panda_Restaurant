@@ -134,7 +134,7 @@ public class UIRecipeUpgrade : MobileUIView
             if (!ItemManager.Instance.IsGachaItem(_currentData.NeedItem)) return;
             _needItemButton.gameObject.SetActive(true);
             _needItemButton.SetText(UserInfo.GetGiveItemCount(_currentData.NeedItem) + " / " + _currentData.GetNeedItemCount(level));
-            _needItemButtonImage.sprite = ItemManager.Instance.GetGachaItemData(_currentData.NeedItem).ThumbnailSprite;
+            PandaLocalizedImage.SetSprite(_needItemButtonImage, ItemManager.Instance.GetGachaItemData(_currentData.NeedItem).ThumbnailSprite);
         }
 
     }

@@ -5,10 +5,11 @@ using UnityEngine.UI;
 
 public class UIRestaurantAdminStaffSlot : UIRestaurantAdminSlot
 {
-    private static readonly Vector2 OwnedPortraitPosition = new Vector2(0f, 15.357f);
-    private static readonly Vector2 OwnedPortraitSize = new Vector2(100f, 89.715f);
-    private static readonly Vector2 UnownedPortraitPosition = new Vector2(0f, -4.5f);
-    private static readonly Vector2 UnownedPortraitSize = new Vector2(112f, 100.48f);
+    [Header("Portrait Layout")]
+    [SerializeField] private Vector2 _ownedPortraitPosition = new Vector2(0f, 15.357f);
+    [SerializeField] private Vector2 _ownedPortraitSize = new Vector2(100f, 89.715f);
+    [SerializeField] private Vector2 _unownedPortraitPosition = new Vector2(0f, -4.5f);
+    [SerializeField] private Vector2 _unownedPortraitSize = new Vector2(112f, 100.48f);
 
     [Space]
     [Header("Staff")]
@@ -108,8 +109,8 @@ public class UIRestaurantAdminStaffSlot : UIRestaurantAdminSlot
 
         if (_unownedShadeImage.transform.parent is RectTransform portraitRect)
         {
-            Vector2 position = isOwned ? OwnedPortraitPosition : UnownedPortraitPosition;
-            Vector2 size = isOwned ? OwnedPortraitSize : UnownedPortraitSize;
+            Vector2 position = isOwned ? _ownedPortraitPosition : _unownedPortraitPosition;
+            Vector2 size = isOwned ? _ownedPortraitSize : _unownedPortraitSize;
             if (portraitRect.anchoredPosition != position) portraitRect.anchoredPosition = position;
             if (portraitRect.sizeDelta != size) portraitRect.sizeDelta = size;
         }

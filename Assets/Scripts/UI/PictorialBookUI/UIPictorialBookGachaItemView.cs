@@ -144,7 +144,7 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
         _addScoreLayout.SetText(_data.AddScore.ToString());
         _tipPerMinuteLayout.SetText(Utility.ConvertToMoney(_data.TipPerMinute));
         SetStar(_data.Rank);
-        _itemImage.sprite = _data.Sprite;
+        PandaLocalizedImage.SetSprite(_itemImage, _data.Sprite);
         Utility.ChangeImagePivot(_itemImage);
     }
 

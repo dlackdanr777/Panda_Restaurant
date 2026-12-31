@@ -172,6 +172,12 @@ public sealed class PopupStorePhaseRewardPresentation : MonoBehaviour
         return BeginCore(owner.Snapshot, gradeSprite, owner.Snapshot.Diamonds, "보상 수령 완료", closeCallback, true, true);
     }
 
+    // Presentation only; reward confirmation, amount, visibility and session identity remain in BeginCore.
+    public void SetDisclaimerCaption(string disclaimer)
+    {
+        PopupStoreEnglishPresentation.Bind(_disclaimerText, disclaimer);
+    }
+
     private bool BeginCore(object resultIdentity, Sprite gradeSprite, int amount, string disclaimer,
         Func<bool> closeCallback, bool accountConfirmed, bool suppressAcquisitionSounds = false)
     {
@@ -190,7 +196,7 @@ public sealed class PopupStorePhaseRewardPresentation : MonoBehaviour
         {
             _shownSprite = gradeSprite; _disclaimer = disclaimer; _close = closeCallback;
             _amountText.text = "+" + amount.ToString(CultureInfo.InvariantCulture) + "D";
-            PopupStoreEnglishPresentation.Bind(_disclaimerText, disclaimer);
+            SetDisclaimerCaption(disclaimer);
         }
         BindListeners(); _visible = true; LastError = null; Render();
         if (firstPresentation && !_suppressAcquisitionSounds)

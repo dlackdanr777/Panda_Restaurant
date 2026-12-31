@@ -645,7 +645,7 @@ public class UIItemGacha : GachaMachineParent
                     _getItemImage.gameObject.SetActive(true);
                     _skinGachaCard.SetData(_getItemList[_getItemIndex], ResultIsNew(_getItemIndex));
                     NotifyCollectionReveal(_getItemIndex);
-                    _getItemImage.sprite = _getItemList[_getItemIndex].ThumbnailSprite ?? _getItemList[_getItemIndex].Sprite;
+                    PandaLocalizedImage.SetSprite(_getItemImage, _getItemList[_getItemIndex].ThumbnailSprite ?? _getItemList[_getItemIndex].Sprite);
                     Utility.ChangeImagePivot(_getItemImage);
                     _skinGachaCard.SetPosition(new Vector3(0, 0, 0));
                 }
@@ -823,7 +823,7 @@ public class UIItemGacha : GachaMachineParent
     {
         RestoreCapsuleContentLayout();
         if (_getItemImage == null) return;
-        _getItemImage.sprite = null;
+        PandaLocalizedImage.SetSprite(_getItemImage, null);
         _getItemImage.gameObject.SetActive(false);
     }
 
@@ -840,7 +840,7 @@ public class UIItemGacha : GachaMachineParent
             _capsuleImageSibling = rect.GetSiblingIndex();
             _capsuleLayoutCaptured = true;
         }
-        _getItemImage.sprite = result.ThumbnailSprite ?? result.Sprite;
+        PandaLocalizedImage.SetSprite(_getItemImage, result.ThumbnailSprite ?? result.Sprite);
         _getItemImage.enabled = true;
         _getItemImage.color = Color.white;
         _getItemImage.canvasRenderer.SetAlpha(1);

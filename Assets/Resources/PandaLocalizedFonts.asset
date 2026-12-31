@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c77e40358c15a6c7459cf8bbc6cabac, type: 3}
+  m_Name: PandaLocalizedFonts
+  m_EditorClassIdentifier: 
+  entries:
+  - sourceFont: {fileID: 11400000, guid: 0cbc05084ee1e444389450df4c0062e1, type: 2}
+    japaneseFont: {fileID: 11400000, guid: b3ef08eb979a00a498410f6bed7e69c8, type: 2}
+  - sourceFont: {fileID: 11400000, guid: a5ffeaee8dff19d4a8b8376eacd85a4b, type: 2}
+    japaneseFont: {fileID: 11400000, guid: b3ef08eb979a00a498410f6bed7e69c8, type: 2}
+  - sourceFont: {fileID: 11400000, guid: a4ca6f903b609ac4a98dca2eaba21f8c, type: 2}
+    japaneseFont: {fileID: 11400000, guid: b3ef08eb979a00a498410f6bed7e69c8, type: 2}

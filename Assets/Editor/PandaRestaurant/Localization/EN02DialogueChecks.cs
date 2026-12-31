@@ -60,21 +60,27 @@ public static class EN02DialogueChecks
     // Reuses the project's pre-existing isolated real-gameplay evidence host. It
     // renders the original Prefab and runtime engine; it does not enter Play.
     public static string CaptureEnglishPopupStoreGameplay(string outputDirectory)
+        => CaptureLocalizedPopupStoreGameplay(outputDirectory, "en");
+
+    public static string CaptureLocalizedPopupStoreGameplay(string outputDirectory, string language)
     {
         Directory.CreateDirectory(outputDirectory);
         var sourceFonts = new SourceFontMemoryGuard();
         const string temporaryReport = "Temp/PopupStoreVerification/UIEvidence/after/report.json";
         string retainedReport = Path.Combine(outputDirectory, "popupstore-gameplay-evidence.json");
+        var sourceLabelIds = GameplaySourceLabels();
+        var renderedLabels = new JArray();
         try
         {
+            using (var expectedTestLogs = new EvidenceLogScope())
             using (var fonts = new FreshCaptureFonts(sourceFonts.Observe))
-            using (PandaLocale.BeginPreview("en", new PandaLocale.MemoryPreferenceStore(), fontResolver: fonts.ForLanguage))
+            using (PandaLocale.BeginPreview(language, new PandaLocale.MemoryPreferenceStore(), fontResolver: fonts.ForLanguage))
             {
                 sourceFonts.AssertUnchanged("preview-entered");
                 PopupStoreApprovedUiEvidence.Run("after",
                     root => fonts.PrepareBeforeActivation(root, sourceFonts.AssertUnchanged),
-                    root => { sourceFonts.AssertUnchanged("before-localizers"); fonts.AssertIsolated(root); EN02SerializedLayout.SetDisplayActive(root, true); fonts.AssertIsolated(root); sourceFonts.AssertUnchanged("after-localizers"); },
-                    sourceFonts.AssertUnchanged, sourceFonts.AssertUnchanged);
+                    root => { sourceFonts.AssertUnchanged("before-localizers"); fonts.AssertIsolated(root); EN02SerializedLayout.SetDisplayActive(root, true); fonts.AssertIsolated(root); sourceFonts.AssertUnchanged("after-localizers"); RecordGameplayLabels(root, language, sourceLabelIds, renderedLabels); },
+                    sourceFonts.AssertUnchanged, sourceFonts.AssertUnchanged, language == "ja" ? new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(1024, 768) } : null);
                 sourceFonts.AssertUnchanged("evidence-returned");
             }
             sourceFonts.AssertUnchanged("preview-and-fonts-disposed");
@@ -83,15 +89,86 @@ public static class EN02DialogueChecks
         {
             // Retain the first failure before the Temp directory disappears at Editor exit.
             if (File.Exists(temporaryReport)) File.Copy(temporaryReport, retainedReport, true);
+            File.WriteAllText(Path.Combine(outputDirectory, "gameplay-rendered-labels-" + language + ".json"), renderedLabels.ToString());
         }
         var evidence = JObject.Parse(File.ReadAllText(retainedReport));
         if (!(bool)evidence["success"]) throw new InvalidOperationException("Existing isolated gameplay evidence failed: " + (string)evidence["error"]);
+        string retainedFrames = Path.Combine(outputDirectory, "gameplay-" + language);
+        Directory.CreateDirectory(retainedFrames);
+        foreach (JObject frame in evidence["frames"])
+        {
+            string file = (string)frame["file"];
+            if (!File.Exists(file)) throw new InvalidOperationException("Missing real gameplay frame: " + file);
+            string retained = Path.Combine(retainedFrames, Path.GetFileName(file));
+            File.Copy(file, retained, true);
+            frame["retainedFile"] = Path.GetFullPath(retained);
+        }
+        File.WriteAllText(retainedReport, evidence.ToString());
         const string source = "Temp/PopupStoreVerification/UIEvidence/after/1920x1080-play-packed-counter.png";
         if (!File.Exists(source)) throw new InvalidOperationException("The existing isolated gameplay evidence did not produce its expected capture. Inspect the retained popupstore-gameplay-evidence.json.");
-        string destination = Path.Combine(outputDirectory, "popupstore-gameplay-en-1920x1080.png");
+        string destination = Path.Combine(outputDirectory, "popupstore-gameplay-" + language + "-1920x1080.png");
         File.Copy(source, destination, true);
         return Path.GetFullPath(destination);
     }
+
+    static string GameplayIndex(Transform item, Transform root)
+    {
+        var parts = new List<int>();
+        for (var current = item; current && current != root; current = current.parent) parts.Insert(0, current.GetSiblingIndex());
+        return string.Join("/", parts);
+    }
+    static Dictionary<string, string> GameplaySourceLabels()
+    {
+        var source = AssetDatabase.LoadAssetAtPath<GameObject>(PopupStore);
+        return source.GetComponentsInChildren<TMP_Text>(true).Where(text => AssetDatabase.TryGetGUIDAndLocalFileIdentifier(text, out string _, out long _))
+            .ToDictionary(text => GameplayIndex(text.transform, source.transform), text => {
+                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(text, out string _, out long id); return id.ToString(CultureInfo.InvariantCulture);
+            });
+    }
+    static void RecordGameplayLabels(GameObject root, string language, Dictionary<string, string> ids, JArray records)
+    {
+        Canvas.ForceUpdateCanvases(); var canvas = root.GetComponent<Canvas>(); var camera = canvas.worldCamera;
+        var clock = root.GetComponent<PopupStoreBusinessClock>(); var score = root.GetComponent<PopupStoreScore>();
+        string state = clock.State + ":" + score.TotalScore;
+        foreach (var text in root.GetComponentsInChildren<TMP_Text>(false))
+        {
+            if (!text.isActiveAndEnabled || string.IsNullOrWhiteSpace(text.text)) continue;
+            text.ForceMeshUpdate(true, true); var label = text.GetComponent<PandaLocalizedLabel>(); var resolver = text.GetComponent<PandaEnglishResolver>();
+            var results = resolver && resolver.IsBound ? resolver.LastResults : label && label.enabled && label.LastResult != null
+                ? new[] { label.LastResult } : Array.Empty<PandaLocale.LocalizationResult>();
+            if (results.Length == 0) continue;
+            var ink = EN02SerializedLayout.VisibleGlyphBounds(text); var area = text.rectTransform.rect;
+            bool outside = ink.size.sqrMagnitude > 0 && (ink.min.x < area.xMin + text.margin.x - 1 || ink.max.x > area.xMax - text.margin.z + 1
+                || ink.min.y < area.yMin + text.margin.w - 1 || ink.max.y > area.yMax - text.margin.y + 1);
+            bool glyphs = text.font && text.font.HasCharacters(PandaLocalizedLabel.VisibleCharacters(text.text), out uint[] _, true, false);
+            string index = GameplayIndex(text.transform, root.transform), id;
+            if (!ids.TryGetValue(index, out id)) id = "generated:" + index + ":" + text.name;
+            foreach (var result in results) records.Add(new JObject {
+                ["source"] = PopupStore, ["target"] = id, ["key"] = result.Key, ["state"] = state, ["text"] = text.text,
+                ["width"] = camera.targetTexture.width, ["height"] = camera.targetTexture.height, ["fontSize"] = text.fontSize,
+                ["font"] = text.font ? text.font.name : "", ["fontSource"] = text.font ? AssetDatabase.GetAssetPath(text.font.sourceFontFile) : "",
+                ["requestedLanguage"] = language, ["renderedLanguage"] = result.RenderedLanguage, ["status"] = result.Status.ToString(),
+                ["actualProductionConnection"] = true, ["glyphs"] = glyphs, ["outsideArea"] = outside,
+                ["clipped"] = text.isTextOverflowing && text.overflowMode != TextOverflowModes.Overflow,
+                ["method"] = "Existing original-prefab isolated gameplay engine and actual live localization label/resolver; not template stress"
+            });
+        }
+    }
+
+    // The existing result-test host records expected teardown warnings through LogAssert.
+    // Batch authoring has no NUnit runner scope, so create only that scoped log recorder.
+    sealed class EvidenceLogScope : IDisposable
+    {
+        readonly IDisposable owned;
+        public EvidenceLogScope()
+        {
+            var type = typeof(UnityEngine.TestTools.LogAssert).Assembly.GetType("UnityEngine.TestTools.Logging.LogScope", true);
+            bool active = (bool)type.GetMethod("HasCurrentLogScope", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static).Invoke(null, null);
+            if (!active) owned = (IDisposable)Activator.CreateInstance(type, true);
+        }
+        public void Dispose() { owned?.Dispose(); }
+    }
+    internal static IDisposable BeginExpectedEvidenceLogs() => new EvidenceLogScope();
 
     sealed class SourceFontMemoryGuard
     {
@@ -134,6 +211,14 @@ public static class EN02DialogueChecks
 
         public TMP_FontAsset ForLanguage(string language)
         {
+            if (language == "ja-display")
+            {
+                var mapping = Resources.Load<PandaLocalizedFontCatalog>("PandaLocalizedFonts");
+                var display = mapping ? mapping.Entries.Where(entry => entry != null && entry.japaneseFont)
+                    .Select(entry => entry.japaneseFont).Distinct().ToArray() : Array.Empty<TMP_FontAsset>();
+                if (display.Length != 1) throw new InvalidOperationException("Japanese display capture requires one configured font role.");
+                return CloneFont(display[0]);
+            }
             string resource = (string)catalog["languages"].FirstOrDefault(l => (string)l["code"] == language)?["fontResource"];
             return string.IsNullOrWhiteSpace(resource) ? null : CloneFont(Resources.Load<TMP_FontAsset>(resource));
         }

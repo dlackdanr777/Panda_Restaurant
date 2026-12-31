@@ -3531,6 +3531,7 @@ GameObject:
   - component: {fileID: 1377235005}
   - component: {fileID: 1377235007}
   - component: {fileID: 1377235006}
+  - component: {fileID: 727320000000000017}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -5715,6 +5716,7 @@ GameObject:
   - component: {fileID: 2077065223}
   - component: {fileID: 2077065225}
   - component: {fileID: 2077065224}
+  - component: {fileID: 727320000000000018}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -6169,3 +6171,54 @@ MonoBehaviour:
   label: {fileID: 1718046370}
   key: ui.f5c909e3fdd5d3c419f56161837cdfba.1718046370
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 48
+  japaneseMaximumSize: 50
+--- !u!114 &727320000000000017
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1377235004}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1377235006}
+  key: gacha.skip
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 30
+--- !u!114 &727320000000000018
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2077065222}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 2077065224}
+  key: gacha.skip
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 30

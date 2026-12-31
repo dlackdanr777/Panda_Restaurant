@@ -3093,6 +3093,13 @@ MonoBehaviour:
   englishWrappingMode: 0
   englishLineSpacingOverride: 1
   englishLineSpacing: 0
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 14
+  japaneseMaximumSize: 16
 --- !u!114 &725000000000002002
 MonoBehaviour:
   m_ObjectHideFlags: 0

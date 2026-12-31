@@ -33,9 +33,20 @@ public class UIRestaurantAdminSlot : MonoBehaviour
     public void BindName(string kind, string id, string korean)
     {
         _nameKind = kind; _nameId = id; _nameKorean = korean;
-        string field = PandaLocale.HasTranslation("en", PandaEnglish.DataKey(kind, id, "cardName")) ? "cardName"
-            : kind == "recipe" && id == "FOOD32" ? "shortName" : "name";
-        PandaEnglish.BindData(_nameText, kind, id, field, korean);
+        // Re-evaluate the current language variant on every locale change and card reuse.
+        PandaEnglish.BindResolver(_nameText, kind + ":" + id, () =>
+            PandaEnglish.DataText(kind, id, GetDisplayNameField(kind, id), korean));
+    }
+
+    public static string GetDisplayNameField(string kind, string id)
+    {
+        string language = PandaLocale.Current;
+        if (language == "ko") return "name";
+        if (PandaLocale.HasTranslation(language, PandaEnglish.DataKey(kind, id, "cardName"))) return "cardName";
+        // Preserve the approved English recipe-specific priority.
+        if (language == "en") return kind == "recipe" && id == "FOOD32" ? "shortName" : "name";
+        if (PandaLocale.HasTranslation(language, PandaEnglish.DataKey(kind, id, "shortName"))) return "shortName";
+        return "name";
     }
 
     protected bool ContentRevealed => _lockImgae == null || !_lockImgae.activeSelf;

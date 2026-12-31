@@ -38,7 +38,7 @@ public class UIPictorialBookGachaItemSlot : MonoBehaviour
             return;
 
         _data = data;
-        _itemImage.sprite = data.Sprite;
+        PandaLocalizedImage.SetSprite(_itemImage, data.Sprite);
         Utility.ChangeImagePivot(_itemImage);
         SetStar(data.Rank);
         _alarm?.ChangeAlarmId(data.Id);

@@ -1877,6 +1877,13 @@ MonoBehaviour:
   label: {fileID: 1917093056414748601}
   key: ui.aa77ba2d57e949342acd1e972dfb45ed.1917093056414748601
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 28
 --- !u!114 &725000000000002001
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1892,6 +1899,17 @@ MonoBehaviour:
   label: {fileID: 7580065764409522367}
   key: ui.aa77ba2d57e949342acd1e972dfb45ed.7580065764409522367
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 28
+  japaneseLineSpacingOverride: 1
+  japaneseLineSpacing: -9
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 350.267, y: 96}
 --- !u!114 &725000000000002002
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1909,6 +1927,13 @@ MonoBehaviour:
   cycle: {fileID: 0}
   englishWrappingOverride: 1
   englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 30
 --- !u!114 &725000000000002003
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1924,6 +1949,13 @@ MonoBehaviour:
   label: {fileID: 1492306239104933308}
   key: ui.aa77ba2d57e949342acd1e972dfb45ed.1492306239104933308
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 26
 --- !u!114 &725000000000002004
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1939,3 +1971,10 @@ MonoBehaviour:
   label: {fileID: 8831253960410164700}
   key: ui.aa77ba2d57e949342acd1e972dfb45ed.8831253960410164700
   cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 26

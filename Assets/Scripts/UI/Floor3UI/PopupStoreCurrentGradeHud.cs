@@ -261,6 +261,12 @@ public sealed class PopupStoreCurrentGradeHud : MonoBehaviour
         DisplayedGrade = PopupStoreGradeTier.None;
     }
 
+    // Bind the existing phase field only; its creation, visibility and session-state choice stay in the caller.
+    public void BindPhaseProgressCaption(Func<string> caption)
+    {
+        PandaEnglish.BindResolver(_editorPhaseProgressText, "popupstore.phaseProgress", caption);
+    }
+
     private void RenderEditorPhaseProgress(PopupStorePhasePreview preview)
     {
         if (_editorPhaseProgressText == null && _phaseProgressText != null)
@@ -288,7 +294,7 @@ public sealed class PopupStoreCurrentGradeHud : MonoBehaviour
             rect.SetAsLastSibling();
         }
         var phase = preview.Session;
-        PandaEnglish.BindResolver(_editorPhaseProgressText, "popupstore.phaseProgress", () => phase != null && phase.State == PopupStorePhaseState.Playing
+        BindPhaseProgressCaption(() => phase != null && phase.State == PopupStorePhaseState.Playing
             ? preview.GoalText
             : phase != null && phase.State == PopupStorePhaseState.Countdown
                 ? PandaEnglish.Format("popupstore.phase.nextCountdown", "다음 단계 · {0}", phase.CountdownValue) : preview.TransitionText);
