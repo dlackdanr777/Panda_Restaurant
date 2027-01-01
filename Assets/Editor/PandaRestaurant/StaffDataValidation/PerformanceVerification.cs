@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using Muks.DataBind;
 using Muks.MobileUI;
 using Muks.RecyclableScrollView;
@@ -43,6 +44,9 @@ internal static class PerformanceVerification
     private const string PopupRoot = Root + "PopupPerformance/";
     private const string AlbumConfigPath = Root + "capture-config.json";
     private const string AlbumDisplayKey = "Panda.Performance.AlbumDisplay";
+    private const string AlbumCorrelationId = "d4ea74e2-5c05-4980-8fb8-b50f244de10e";
+    private const string AlbumPublishRoot = "Review/" + AlbumCorrelationId + "/publish/";
+    private const long AlbumPublishFileLimit = 100000000;
     private const string Key = CustomerPartyManualPlayBootstrap.PerformanceKey;
     private const string ModeKey = Key + ".Mode";
     private static string Mode => SessionState.GetString(ModeKey, "run");
@@ -806,6 +810,19 @@ internal static class PerformanceVerification
             if (_report.status == "FINISHING") _report.status = !_report.restored ? "FAIL"
                 : _report.errors.Count > 0 || _report.unavailable.Count > 0 ? "PARTIAL" : "COMPLETE";
             else if (_report.status == "STARTING" || _report.status == "RUNNING") _report.status = "INTERRUPTED";
+            if (AlbumMode && _report.restored
+                && (_report.status == "COMPLETE" || _report.status == "PARTIAL"))
+            {
+                try
+                {
+                    PublishAlbumEvidence();
+                }
+                catch (Exception error)
+                {
+                    _report.errors.Add("Album publish staging failed: " + error.Message);
+                    _report.status = "FAIL";
+                }
+            }
             Save();
             if (BookMode && _report.restored && (_report.status == "COMPLETE" || _report.status == "PARTIAL"))
                 File.Copy(Dir + "result.json", Dir + (Mode == "book-first" ? _report.id : Mode.Substring(5)) + ".json", true);
@@ -830,6 +847,144 @@ internal static class PerformanceVerification
             _running = _stopping = _profiling = false;
         }
     }
+
+    [Serializable]
+    private sealed class PublishedAlbumEvidence
+    {
+        public string id, path, screen, resolution, requestedLanguage, renderedLanguage, capturedUtc, sha256, status;
+        public long bytes;
+        public int width, height;
+    }
+
+    private static void PublishAlbumEvidence()
+    {
+        string sourceDirectory = AlbumFolder;
+        string capturePath = Path.Combine(sourceDirectory, "capture.csv");
+        if (!File.Exists(capturePath))
+            throw new FileNotFoundException("Album capture index is missing.", capturePath);
+
+        string phase = Mode.EndsWith("-after", StringComparison.Ordinal) ? "after" : "before";
+        string destinationRoot = Path.GetFullPath(Path.Combine(AlbumPublishRoot, phase));
+        Directory.CreateDirectory(destinationRoot);
+        var published = new List<PublishedAlbumEvidence>();
+        var copied = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string line in File.ReadAllLines(capturePath).Skip(1))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            string[] fields = line.Split(',');
+            if (fields.Length < 7 || fields[1] != "PLAY" && fields[1] != "STATIC_PREVIEW")
+                continue;
+            if (!int.TryParse(fields[3], out int width) || !int.TryParse(fields[4], out int height))
+                throw new InvalidDataException("Invalid album capture dimensions: " + fields[0]);
+            string screen = fields[0];
+            string requestedLanguage = fields[5];
+            string renderedLanguage = fields[6];
+            string finalName = screen + "_" + width + "x" + height + "__"
+                + requestedLanguage + "_" + phase + ".png";
+            var candidates = new List<string> { Path.Combine(sourceDirectory, finalName) };
+            if (fields[1] == "PLAY")
+            {
+                foreach (int sample in new[] { 0, 1, 4, 7, 8 })
+                    candidates.Add(Path.Combine(sourceDirectory, screen + "_trace" + sample + ".png"));
+            }
+            string relativeFolder = Path.Combine(screen, width + "x" + height, requestedLanguage);
+            foreach (string source in candidates)
+            {
+                if (!File.Exists(source)) continue;
+                string fileName = Path.GetFileName(source);
+                string destination = Path.Combine(destinationRoot, relativeFolder, fileName);
+                string relativePath = Path.GetRelativePath(Path.GetFullPath("Review/" + AlbumCorrelationId + "/publish"), destination)
+                    .Replace('\\', '/');
+                if (!copied.Add(relativePath)) continue;
+                byte[] bytes = File.ReadAllBytes(source);
+                if (!TryReadPng(bytes, width, height, out int pngWidth, out int pngHeight)
+                    || bytes.LongLength > AlbumPublishFileLimit)
+                    throw new InvalidDataException("PNG rejected for publish: " + fileName);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                File.Copy(source, destination, true);
+                string sha256;
+                using (var hash = SHA256.Create())
+                    sha256 = BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+                published.Add(new PublishedAlbumEvidence
+                {
+                    id = "R16-" + sha256.Substring(0, 16),
+                    path = relativePath,
+                    screen = screen,
+                    resolution = width + "x" + height,
+                    requestedLanguage = requestedLanguage,
+                    renderedLanguage = renderedLanguage,
+                    width = pngWidth,
+                    height = pngHeight,
+                    bytes = bytes.LongLength,
+                    sha256 = sha256,
+                    capturedUtc = new FileInfo(source).LastWriteTimeUtc.ToString("O"),
+                    status = requestedLanguage == renderedLanguage ? "READY" : "REVIEW"
+                });
+            }
+        }
+        if (published.Count == 0)
+            throw new InvalidOperationException("No valid album PNG was available for publish staging.");
+
+        string publishRoot = Path.GetFullPath("Review/" + AlbumCorrelationId + "/publish");
+        using (var writer = new StreamWriter(Path.Combine(publishRoot, "manifest.csv")))
+        {
+            writer.WriteLine("evidenceId,path,kind,platform,environment,sourceVersion,featureId,testId,runId,screen,resolution,requestedLanguage,renderedLanguage,width,height,capturedUtc,bytes,sha256,status,notes");
+            foreach (PublishedAlbumEvidence item in published)
+                writer.WriteLine(string.Join(",", item.id, item.path, "png", "Unity2D",
+                    "Original Stage1 memory Play", "current-source", "unity.uiux.panda.067",
+                    "album-" + phase, _report.id, item.screen, item.resolution, item.requestedLanguage,
+                    item.renderedLanguage, item.width, item.height, item.capturedUtc, item.bytes, item.sha256,
+                    item.status, "Git-ready actual capture"));
+        }
+
+        var links = published
+            .GroupBy(item => item.screen, StringComparer.Ordinal)
+            .Select(group => group.OrderBy(item => item.path.EndsWith("_trace8.png",
+                StringComparison.Ordinal) ? 0 : 1).ThenBy(item => item.path, StringComparer.Ordinal).First())
+            .Take(43);
+        var review = new List<string>
+        {
+            "# Panda Restaurant R16 UI Before evidence",
+            "",
+            "- correlation_id: `" + AlbumCorrelationId + "`",
+            "- source: current Unity source; final HEAD is filled by the publish script",
+            "- runId: `" + _report.id + "`",
+            "- result: `" + _report.status + "` / restored=`" + _report.restored + "`",
+            "- publish files: " + published.Count,
+            "",
+            "## Representative captures",
+            ""
+        };
+        foreach (PublishedAlbumEvidence item in links)
+            review.Add("![" + item.screen + "](" + item.path + ")");
+        review.AddRange(new[]
+        {
+            "",
+            "## Index",
+            "",
+            "- [manifest.csv](manifest.csv)",
+            "- All images preserve actual PNG dimensions; manifest contains byte size and SHA-256."
+        });
+        File.WriteAllLines(Path.Combine(publishRoot, "Review.md"), review);
+    }
+
+    private static bool TryReadPng(byte[] bytes, int expectedWidth, int expectedHeight,
+        out int width, out int height)
+    {
+        width = height = 0;
+        if (bytes == null || bytes.Length < 24
+            || bytes[0] != 137 || bytes[1] != 80 || bytes[2] != 78 || bytes[3] != 71
+            || bytes[bytes.Length - 8] != 73 || bytes[bytes.Length - 7] != 69
+            || bytes[bytes.Length - 6] != 78 || bytes[bytes.Length - 5] != 68)
+            return false;
+        width = AlbumBigEndian(bytes, 16);
+        height = AlbumBigEndian(bytes, 20);
+        return width == expectedWidth && height == expectedHeight;
+    }
+
+    private static int AlbumBigEndian(byte[] bytes, int offset)
+        => (bytes[offset] << 24) | (bytes[offset + 1] << 16)
+            | (bytes[offset + 2] << 8) | bytes[offset + 3];
 
     private static void Save()
     {
