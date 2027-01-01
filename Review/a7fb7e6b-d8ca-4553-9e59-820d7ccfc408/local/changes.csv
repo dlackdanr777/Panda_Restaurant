@@ -1,0 +1,11 @@
+classification,path,reason
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaShopInstaller18.cs,R18 Stage1 Inspector validate/bind tool.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaShopInstaller18.cs.meta,Required Unity GUID for R18 installer.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaShopPlan18Tests.cs,R18 plan regression tests.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaShopPlan18Tests.cs.meta,Required Unity GUID for R18 tests.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaShopLayout18.cs,R18 responsive shop layout runtime.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaShopLayout18.cs.meta,Required Unity GUID.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaShopSurface18.cs,R18 shop UI mesh surface.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaShopSurface18.cs.meta,Required Unity GUID.
+excluded-held,Review/a7fb7e6b-d8ca-4553-9e59-820d7ccfc408/local/Review.md,Local-only validation and blocker evidence.
+excluded-held,Review/a7fb7e6b-d8ca-4553-9e59-820d7ccfc408/local/changes.csv,Local-only required change classification.
