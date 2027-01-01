@@ -1,0 +1,5 @@
+classification,path,reason
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaFinish20.cs,R20 R17/R18/R19 Book FX integrated bind and verify runner adapted to current R19Soda structure.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaFinish20.cs.meta,Required Unity GUID for R20 runner.
+excluded-held,Review/a3c9e625-e354-41a0-aed7-886c2eb33b05/local/Review.md,Local-only validation and blocker evidence.
+excluded-held,Review/a3c9e625-e354-41a0-aed7-886c2eb33b05/local/changes.csv,Local-only required change classification.
