@@ -5,3 +5,6 @@
 # Preserve their mixed LF/CRLF forms on every checkout instead of changing pins.
 Tools/QA/** -text
 Assets/QAResources/Resources/qa-psychology*.json -text
+Review/**/publish/**/*.png -filter -diff -merge -text
+Review/**/publish/**/*.jpg -filter -diff -merge -text
+Review/**/publish/**/*.jpeg -filter -diff -merge -text

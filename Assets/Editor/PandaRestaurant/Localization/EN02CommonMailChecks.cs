@@ -84,7 +84,7 @@ public static class EN02CommonMailChecks
                 {
                     var view = layout.Get<UISettingUserId>(196057944); var label = layout.Get<TMP_Text>(706208856);
                     EN02SerializedLayout.SetDisplayActive(layout.Root,true);
-                    view.Init("로그인안됨", true); English(label.text, "not signed in");
+                    view.Init("로그인안됨"); English(label.text, "not signed in");
                     const string userId = "player_123456789@example.com";
                     view.Init(userId); PandaLocale.SetLanguage("ko", false); PandaLocale.SetLanguage("en", false);
                     if (label.text != userId) throw new InvalidOperationException("A user ID was translated or replaced by the previous status.");
@@ -329,7 +329,7 @@ public static class EN02CommonMailChecks
                         MeasureBound(report,settings,linked,"settings.linked","settings.google.linked","linked-without-email",size);
                         setting.SetLinkedAccountPresentation(true,"player_123456789@example.com");PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage("en",false);
                         if(linked.text!="player_123456789@example.com")throw new InvalidOperationException("Linked email was translated or stale.");
-                        var user=Field<UISettingUserId>(setting,"_userId");setting.SetLinkedAccountPresentation(false,null);user.Init("로그인안됨",true);var userText=settings.Get<TMP_Text>(706208856);ActivateTarget(userText,settings);
+                        var user=Field<UISettingUserId>(setting,"_userId");setting.SetLinkedAccountPresentation(false,null);user.Init("로그인안됨");var userText=settings.Get<TMP_Text>(706208856);ActivateTarget(userText,settings);
                         MeasureBound(report,settings,userText,"settings.userId","settings.notSignedIn","not-signed-in",size);
                         Capture(camera,texture,output,"settings-status-"+size.x+"x"+size.y,report);
                         Activate(mailbox,all);

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using Muks.DataBind;
 using Muks.MobileUI;
 using Muks.RecyclableScrollView;
@@ -41,6 +42,11 @@ internal static class PerformanceVerification
     private const string Root = "Temp/PerformanceVerification/";
     private const string RestaurantRoot = Root + "RestaurantMemory/";
     private const string PopupRoot = Root + "PopupPerformance/";
+    private const string AlbumConfigPath = Root + "capture-config.json";
+    private const string AlbumDisplayKey = "Panda.Performance.AlbumDisplay";
+    private const string AlbumCorrelationId = "d4ea74e2-5c05-4980-8fb8-b50f244de10e";
+    private const string AlbumPublishRoot = "Review/" + AlbumCorrelationId + "/publish/";
+    private const long AlbumPublishFileLimit = 100000000;
     private const string Key = CustomerPartyManualPlayBootstrap.PerformanceKey;
     private const string ModeKey = Key + ".Mode";
     private static string Mode => SessionState.GetString(ModeKey, "run");
@@ -99,6 +105,7 @@ internal static class PerformanceVerification
     private static int _postTraceFrames;
     private static string _triggeredTracePhase;
     private static int _triggeredTraceFrame;
+    private static IDisposable _albumLocaleScope;
 
     [Serializable]
     private class Progress
@@ -110,8 +117,8 @@ internal static class PerformanceVerification
     [Serializable]
     private sealed class Report : Progress
     {
-        public string mode, scenario, catalogs;
-        public bool originalBackground, backgroundApplied, restored, sdk, login, offline, ads, iap;
+        public string mode, scenario, catalogs, requestedLanguage, renderedLanguage, gameViewSize;
+        public bool originalBackground, backgroundApplied, restored, displayRestored, sdk, login, offline, ads, iap;
         public int targetFps, vsync, queueLimit, width, height;
         public List<string> errors = new List<string>(), unavailable = new List<string>(), available = new List<string>();
         public List<string> limitations = new List<string>();
@@ -121,6 +128,23 @@ internal static class PerformanceVerification
         public List<TimelinePoint> timeline = new List<TimelinePoint>();
         public List<FrameSpike> frameSpikes = new List<FrameSpike>();
         public Aggregate aggregate;
+    }
+
+    [Serializable]
+    private sealed class AlbumCaptureConfig
+    {
+        public int width, height;
+        public string language;
+    }
+
+    [Serializable]
+    private sealed class AlbumDisplayCheckpoint
+    {
+        public string group, originalSize, expectedSize, addedSize;
+        public string[] originalSizes;
+        public int gameViewInstanceId, originalIndex, expectedIndex, originalCount;
+        public Vector2 scale, translation;
+        public float defaultScale;
     }
 
     [Serializable]
@@ -382,6 +406,16 @@ internal static class PerformanceVerification
             _report = null;
             return;
         }
+        if (AlbumMode && !TryPrepareAlbumDisplay(out string displayReason))
+        {
+            _report.status = "NOT RUN";
+            _report.errors.Add(displayReason);
+            Save();
+            SessionState.EraseString(ModeKey);
+            _report = null;
+            return;
+        }
+        _report.displayRestored = string.IsNullOrEmpty(SessionState.GetString(AlbumDisplayKey, ""));
         Save();
         SessionState.SetString(Key, _report.id);
         CustomerPartyStage1Preview.StartPerformance(request != "empty" && !RestaurantMode && !request.StartsWith("jane-", StringComparison.Ordinal) && (!AlbumMode || request.StartsWith("album-floor-", StringComparison.Ordinal)));
@@ -427,10 +461,269 @@ internal static class PerformanceVerification
         File.WriteAllText(Root + "album-inspection.json", JsonUtility.ToJson(inspection, true));
     }
 
+    private static bool TryReadAlbumCaptureConfig(out AlbumCaptureConfig config, out string reason)
+    {
+        config = null;
+        reason = null;
+        if (!File.Exists(AlbumConfigPath)) return true;
+        try
+        {
+            config = JsonUtility.FromJson<AlbumCaptureConfig>(File.ReadAllText(AlbumConfigPath));
+            string requestedLanguage = config?.language;
+            if (config == null || config.width <= 0 || config.height <= 0
+                || string.IsNullOrWhiteSpace(requestedLanguage)
+                || PandaLocale.Languages.All(language => !string.Equals(
+                    language.Code, requestedLanguage, StringComparison.Ordinal)))
+                throw new InvalidDataException("Invalid album capture config.");
+            return true;
+        }
+        catch (Exception error)
+        {
+            config = null;
+            reason = "Album capture config failed: " + error.GetType().Name;
+            return false;
+        }
+    }
+
+    private static bool TryPrepareAlbumDisplay(out string reason)
+    {
+        reason = null;
+        if (!TryReadAlbumCaptureConfig(out AlbumCaptureConfig config, out reason) || config == null)
+            return reason == null;
+        if (!string.IsNullOrEmpty(SessionState.GetString(AlbumDisplayKey, "")))
+        {
+            reason = "Previous GameView capture checkpoint is unresolved.";
+            return false;
+        }
+
+        Type gameType = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView", true);
+        var views = Resources.FindObjectsOfTypeAll(gameType).OfType<EditorWindow>()
+            .Where(view => view).ToArray();
+        if (views.Length != 1)
+        {
+            reason = "Exactly one existing GameView is required; no window will be created or focused.";
+            return false;
+        }
+
+        EditorWindow game = views[0];
+        var editorAssembly = typeof(EditorWindow).Assembly;
+        Type sizesType = editorAssembly.GetType("UnityEditor.GameViewSizes", true);
+        object sizes = typeof(ScriptableSingleton<>).MakeGenericType(sizesType)
+            .GetProperty("instance", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
+            .GetValue(null);
+        object groupType = sizesType.GetProperty("currentGroupType",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(sizes);
+        object group = sizesType.GetMethod("GetGroup",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Invoke(sizes, new[] { groupType });
+        Type groupClass = group.GetType();
+        MethodInfo getSize = NeedAlbumMethod(groupClass, "GetGameViewSize", typeof(int));
+        MethodInfo getCount = NeedAlbumMethod(groupClass, "GetTotalCount");
+        MethodInfo addSize = NeedAlbumMethod(groupClass, "AddCustomSize",
+            editorAssembly.GetType("UnityEditor.GameViewSize", true));
+        MethodInfo selectSize = NeedAlbumMethod(gameType, "SizeSelectionCallback", typeof(int), typeof(object));
+        PropertyInfo selected = NeedAlbumProperty(gameType, "selectedSizeIndex");
+        PropertyInfo targetSize = NeedAlbumProperty(gameType, "targetRenderSize");
+        FieldInfo zoomField = gameType.GetField("m_ZoomArea",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        FieldInfo defaultScale = gameType.GetField("m_defaultScale",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        if (zoomField == null || defaultScale == null)
+        {
+            reason = "GameView zoom state is unavailable; capture cannot preserve the current view.";
+            return false;
+        }
+
+        int count = (int)getCount.Invoke(group, null);
+        int originalIndex = (int)selected.GetValue(game);
+        object original = getSize.Invoke(group, new object[] { originalIndex });
+        object zoom = zoomField.GetValue(game);
+        var checkpoint = new AlbumDisplayCheckpoint
+        {
+            group = groupType.ToString(),
+            gameViewInstanceId = game.GetInstanceID(),
+            originalIndex = originalIndex,
+            originalSize = AlbumSizeDescription(original),
+            originalCount = count,
+            originalSizes = Enumerable.Range(0, count)
+                .Select(index => AlbumSizeDescription(getSize.Invoke(group, new object[] { index }))).ToArray(),
+            scale = (Vector2)NeedAlbumProperty(zoom.GetType(), "scale").GetValue(zoom),
+            translation = (Vector2)NeedAlbumProperty(zoom.GetType(), "translation").GetValue(zoom),
+            defaultScale = (float)defaultScale.GetValue(game)
+        };
+
+        int expectedIndex = -1;
+        for (int index = 0; index < count; index++)
+        {
+            object size = getSize.Invoke(group, new object[] { index });
+            Type sizeType = size.GetType();
+            if (Convert.ToInt32(sizeType.GetProperty("sizeType",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(size)) == 1
+                && (int)sizeType.GetProperty("width",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(size) == config.width
+                && (int)sizeType.GetProperty("height",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(size) == config.height)
+            {
+                expectedIndex = index;
+                break;
+            }
+        }
+
+        object added = null;
+        try
+        {
+            if (expectedIndex < 0)
+            {
+                Type sizeType = editorAssembly.GetType("UnityEditor.GameViewSize", true);
+                object fixedType = Enum.ToObject(editorAssembly.GetType("UnityEditor.GameViewSizeType", true), 1);
+                added = Activator.CreateInstance(sizeType, fixedType, config.width, config.height,
+                    "Panda QA " + config.width + "x" + config.height);
+                addSize.Invoke(group, new[] { added });
+                expectedIndex = (int)getCount.Invoke(group, null) - 1;
+                if (!ReferenceEquals(getSize.Invoke(group, new object[] { expectedIndex }), added))
+                    throw new InvalidOperationException("Custom GameView size was not appended as expected.");
+                checkpoint.addedSize = AlbumSizeDescription(added);
+            }
+
+            selectSize.Invoke(game, new object[] { expectedIndex, null });
+            checkpoint.expectedIndex = expectedIndex;
+            checkpoint.expectedSize = AlbumSizeDescription(getSize.Invoke(group, new object[] { expectedIndex }));
+            var target = (Vector2)targetSize.GetValue(game);
+            if (Mathf.RoundToInt(target.x) != config.width || Mathf.RoundToInt(target.y) != config.height)
+                throw new InvalidOperationException("GameView did not expose the requested fixed dimensions.");
+            SessionState.SetString(AlbumDisplayKey, JsonUtility.ToJson(checkpoint));
+            game.Repaint();
+            _report.gameViewSize = config.width + "x" + config.height;
+            return true;
+        }
+        catch (Exception error)
+        {
+            try
+            {
+                selectSize.Invoke(game, new object[] { originalIndex, null });
+                if (added != null)
+                    NeedAlbumMethod(groupClass, "RemoveCustomSize", typeof(int))
+                        .Invoke(group, new object[] { expectedIndex });
+            }
+            catch (Exception restoreError)
+            {
+                _report.errors.Add("GameView preparation rollback failed: " + restoreError.Message);
+            }
+            reason = "GameView preparation failed: " + error.GetType().Name + " / " + error.Message;
+            return false;
+        }
+    }
+
+    private static bool RestoreAlbumDisplay()
+    {
+        string checkpointJson = SessionState.GetString(AlbumDisplayKey, "");
+        if (string.IsNullOrEmpty(checkpointJson)) return true;
+        AlbumDisplayCheckpoint checkpoint = JsonUtility.FromJson<AlbumDisplayCheckpoint>(checkpointJson);
+        if (checkpoint == null)
+        {
+            _report.errors.Add("GameView checkpoint could not be read.");
+            return false;
+        }
+
+        try
+        {
+            Type gameType = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView", true);
+            EditorWindow game = Resources.FindObjectsOfTypeAll(gameType).OfType<EditorWindow>()
+                .FirstOrDefault(view => view && view.GetInstanceID() == checkpoint.gameViewInstanceId);
+            if (game == null) throw new InvalidOperationException("Original GameView no longer exists.");
+            var editorAssembly = typeof(EditorWindow).Assembly;
+            Type sizesType = editorAssembly.GetType("UnityEditor.GameViewSizes", true);
+            object sizes = typeof(ScriptableSingleton<>).MakeGenericType(sizesType)
+                .GetProperty("instance", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
+                .GetValue(null);
+            object groupType = sizesType.GetProperty("currentGroupType",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(sizes);
+            if (!string.Equals(checkpoint.group, groupType.ToString(), StringComparison.Ordinal))
+                throw new InvalidOperationException("GameView platform group changed.");
+            object group = sizesType.GetMethod("GetGroup",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Invoke(sizes, new[] { groupType });
+            Type groupClass = group.GetType();
+            MethodInfo getSize = NeedAlbumMethod(groupClass, "GetGameViewSize", typeof(int));
+            MethodInfo getCount = NeedAlbumMethod(groupClass, "GetTotalCount");
+            MethodInfo selectSize = NeedAlbumMethod(gameType, "SizeSelectionCallback", typeof(int), typeof(object));
+            PropertyInfo selected = NeedAlbumProperty(gameType, "selectedSizeIndex");
+            int currentIndex = (int)selected.GetValue(game);
+            string currentSize = AlbumSizeDescription(getSize.Invoke(group, new object[] { currentIndex }));
+            if (currentIndex != checkpoint.expectedIndex || currentSize != checkpoint.expectedSize)
+                throw new InvalidOperationException("GameView selection changed during capture; the user's new selection was preserved.");
+
+            selectSize.Invoke(game, new object[] { checkpoint.originalIndex, null });
+            if (!string.IsNullOrEmpty(checkpoint.addedSize))
+            {
+                if (AlbumSizeDescription(getSize.Invoke(group, new object[] { checkpoint.expectedIndex }))
+                    != checkpoint.addedSize)
+                    throw new InvalidOperationException("Owned temporary GameView size changed.");
+                NeedAlbumMethod(groupClass, "RemoveCustomSize", typeof(int))
+                    .Invoke(group, new object[] { checkpoint.expectedIndex });
+            }
+
+            FieldInfo zoomField = gameType.GetField("m_ZoomArea",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            FieldInfo defaultScale = gameType.GetField("m_defaultScale",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            object zoom = zoomField.GetValue(game);
+            NeedAlbumMethod(zoom.GetType(), "SetTransform", typeof(Vector2), typeof(Vector2))
+                .Invoke(zoom, new object[] { checkpoint.translation, checkpoint.scale });
+            defaultScale.SetValue(game, checkpoint.defaultScale);
+            game.Repaint();
+
+            int count = (int)getCount.Invoke(group, null);
+            string[] sizesAfter = Enumerable.Range(0, count)
+                .Select(index => AlbumSizeDescription(getSize.Invoke(group, new object[] { index }))).ToArray();
+            bool restored = count == checkpoint.originalCount
+                && sizesAfter.SequenceEqual(checkpoint.originalSizes)
+                && (int)selected.GetValue(game) == checkpoint.originalIndex
+                && AlbumSizeDescription(getSize.Invoke(group, new object[] { checkpoint.originalIndex }))
+                    == checkpoint.originalSize;
+            if (!restored) throw new InvalidOperationException("Original GameView structure or selection was not restored.");
+            SessionState.EraseString(AlbumDisplayKey);
+            return true;
+        }
+        catch (Exception error)
+        {
+            _report.errors.Add("GameView restore failed: " + error.GetType().Name + " / " + error.Message);
+            return false;
+        }
+    }
+
+    private static string AlbumSizeDescription(object size)
+    {
+        Type type = size.GetType();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        return type.GetProperty("sizeType", flags).GetValue(size) + "|"
+            + type.GetProperty("width", flags).GetValue(size) + "|"
+            + type.GetProperty("height", flags).GetValue(size) + "|"
+            + type.GetProperty("baseText", flags).GetValue(size);
+    }
+
+    private static MethodInfo NeedAlbumMethod(Type type, string name, params Type[] arguments)
+        => type.GetMethod(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            null, arguments, null) ?? throw new MissingMethodException(type.FullName, name);
+
+    private static PropertyInfo NeedAlbumProperty(Type type, string name)
+        => type.GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? throw new MissingMemberException(type.FullName, name);
+
     internal static void BeforeAwake()
     {
         if (_report == null || _report.status != "STARTING" || !CustomerPartyManualPlayBootstrap.BlockExternalStartup)
             throw new InvalidOperationException("Missing performance session.");
+        if (TryReadAlbumCaptureConfig(out AlbumCaptureConfig config, out string configReason) && config != null
+            && AlbumMode)
+        {
+            _albumLocaleScope = PandaLocale.BeginPreview(
+                config.language, new PandaLocale.MemoryPreferenceStore());
+            _report.requestedLanguage = config.language;
+            _report.renderedLanguage = PandaLocale.Current;
+        }
+        else if (configReason != null)
+        {
+            throw new InvalidDataException(configReason);
+        }
         _report.scene = SceneManager.GetActiveScene().path;
         _report.originalBackground = Application.runInBackground;
         Application.runInBackground = true;
@@ -484,6 +777,19 @@ internal static class PerformanceVerification
             Canvas.preWillRenderCanvases -= BeforeCanvas;
             Canvas.willRenderCanvases -= AfterCanvas;
         }
+        if (_albumLocaleScope != null)
+        {
+            try
+            {
+                _albumLocaleScope.Dispose();
+            }
+            catch (InvalidOperationException error)
+            {
+                _report.errors.Add("Locale preview restore failed: " + error.Message);
+            }
+            _albumLocaleScope = null;
+        }
+        _report.displayRestored = RestoreAlbumDisplay();
         if (_report.backgroundApplied) Application.runInBackground = _report.originalBackground;
         if (_profiling) ProfilerDriver.enabled = false;
         if (_customers) { _customers.OnAddCustomerHandler -= Created; _customers.OnGuideCustomerHandler -= Guided; }
@@ -499,11 +805,24 @@ internal static class PerformanceVerification
         try
         {
             if (_report == null) return;
-            _report.restored = matches && !Muks.BackEnd.BackendManager.ExistingInstance
+            _report.restored = matches && _report.displayRestored && !Muks.BackEnd.BackendManager.ExistingInstance
                 && (!_report.backgroundApplied || Application.runInBackground == _report.originalBackground);
             if (_report.status == "FINISHING") _report.status = !_report.restored ? "FAIL"
                 : _report.errors.Count > 0 || _report.unavailable.Count > 0 ? "PARTIAL" : "COMPLETE";
             else if (_report.status == "STARTING" || _report.status == "RUNNING") _report.status = "INTERRUPTED";
+            if (AlbumMode && _report.restored
+                && (_report.status == "COMPLETE" || _report.status == "PARTIAL"))
+            {
+                try
+                {
+                    PublishAlbumEvidence();
+                }
+                catch (Exception error)
+                {
+                    _report.errors.Add("Album publish staging failed: " + error.Message);
+                    _report.status = "FAIL";
+                }
+            }
             Save();
             if (BookMode && _report.restored && (_report.status == "COMPLETE" || _report.status == "PARTIAL"))
                 File.Copy(Dir + "result.json", Dir + (Mode == "book-first" ? _report.id : Mode.Substring(5)) + ".json", true);
@@ -528,6 +847,144 @@ internal static class PerformanceVerification
             _running = _stopping = _profiling = false;
         }
     }
+
+    [Serializable]
+    private sealed class PublishedAlbumEvidence
+    {
+        public string id, path, screen, resolution, requestedLanguage, renderedLanguage, capturedUtc, sha256, status;
+        public long bytes;
+        public int width, height;
+    }
+
+    private static void PublishAlbumEvidence()
+    {
+        string sourceDirectory = AlbumFolder;
+        string capturePath = Path.Combine(sourceDirectory, "capture.csv");
+        if (!File.Exists(capturePath))
+            throw new FileNotFoundException("Album capture index is missing.", capturePath);
+
+        string phase = Mode.EndsWith("-after", StringComparison.Ordinal) ? "after" : "before";
+        string destinationRoot = Path.GetFullPath(Path.Combine(AlbumPublishRoot, phase));
+        Directory.CreateDirectory(destinationRoot);
+        var published = new List<PublishedAlbumEvidence>();
+        var copied = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string line in File.ReadAllLines(capturePath).Skip(1))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            string[] fields = line.Split(',');
+            if (fields.Length < 7 || fields[1] != "PLAY" && fields[1] != "STATIC_PREVIEW")
+                continue;
+            if (!int.TryParse(fields[3], out int width) || !int.TryParse(fields[4], out int height))
+                throw new InvalidDataException("Invalid album capture dimensions: " + fields[0]);
+            string screen = fields[0];
+            string requestedLanguage = fields[5];
+            string renderedLanguage = fields[6];
+            string finalName = screen + "_" + width + "x" + height + "__"
+                + requestedLanguage + "_" + phase + ".png";
+            var candidates = new List<string> { Path.Combine(sourceDirectory, finalName) };
+            if (fields[1] == "PLAY")
+            {
+                foreach (int sample in new[] { 0, 1, 4, 7, 8 })
+                    candidates.Add(Path.Combine(sourceDirectory, screen + "_trace" + sample + ".png"));
+            }
+            string relativeFolder = Path.Combine(screen, width + "x" + height, requestedLanguage);
+            foreach (string source in candidates)
+            {
+                if (!File.Exists(source)) continue;
+                string fileName = Path.GetFileName(source);
+                string destination = Path.Combine(destinationRoot, relativeFolder, fileName);
+                string relativePath = Path.GetRelativePath(Path.GetFullPath("Review/" + AlbumCorrelationId + "/publish"), destination)
+                    .Replace('\\', '/');
+                if (!copied.Add(relativePath)) continue;
+                byte[] bytes = File.ReadAllBytes(source);
+                if (!TryReadPng(bytes, width, height, out int pngWidth, out int pngHeight)
+                    || bytes.LongLength > AlbumPublishFileLimit)
+                    throw new InvalidDataException("PNG rejected for publish: " + fileName);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                File.Copy(source, destination, true);
+                string sha256;
+                using (var hash = SHA256.Create())
+                    sha256 = BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+                published.Add(new PublishedAlbumEvidence
+                {
+                    id = "R16-" + sha256.Substring(0, 16),
+                    path = relativePath,
+                    screen = screen,
+                    resolution = width + "x" + height,
+                    requestedLanguage = requestedLanguage,
+                    renderedLanguage = renderedLanguage,
+                    width = pngWidth,
+                    height = pngHeight,
+                    bytes = bytes.LongLength,
+                    sha256 = sha256,
+                    capturedUtc = new FileInfo(source).LastWriteTimeUtc.ToString("O"),
+                    status = requestedLanguage == renderedLanguage ? "READY" : "REVIEW"
+                });
+            }
+        }
+        if (published.Count == 0)
+            throw new InvalidOperationException("No valid album PNG was available for publish staging.");
+
+        string publishRoot = Path.GetFullPath("Review/" + AlbumCorrelationId + "/publish");
+        using (var writer = new StreamWriter(Path.Combine(publishRoot, "manifest.csv")))
+        {
+            writer.WriteLine("evidenceId,path,kind,platform,environment,sourceVersion,featureId,testId,runId,screen,resolution,requestedLanguage,renderedLanguage,width,height,capturedUtc,bytes,sha256,status,notes");
+            foreach (PublishedAlbumEvidence item in published)
+                writer.WriteLine(string.Join(",", item.id, item.path, "png", "Unity2D",
+                    "Original Stage1 memory Play", "current-source", "unity.uiux.panda.067",
+                    "album-" + phase, _report.id, item.screen, item.resolution, item.requestedLanguage,
+                    item.renderedLanguage, item.width, item.height, item.capturedUtc, item.bytes, item.sha256,
+                    item.status, "Git-ready actual capture"));
+        }
+
+        var links = published
+            .GroupBy(item => item.screen, StringComparer.Ordinal)
+            .Select(group => group.OrderBy(item => item.path.EndsWith("_trace8.png",
+                StringComparison.Ordinal) ? 0 : 1).ThenBy(item => item.path, StringComparer.Ordinal).First())
+            .Take(43);
+        var review = new List<string>
+        {
+            "# Panda Restaurant R16 UI Before evidence",
+            "",
+            "- correlation_id: `" + AlbumCorrelationId + "`",
+            "- source: current Unity source; final HEAD is filled by the publish script",
+            "- runId: `" + _report.id + "`",
+            "- result: `" + _report.status + "` / restored=`" + _report.restored + "`",
+            "- publish files: " + published.Count,
+            "",
+            "## Representative captures",
+            ""
+        };
+        foreach (PublishedAlbumEvidence item in links)
+            review.Add("![" + item.screen + "](" + item.path + ")");
+        review.AddRange(new[]
+        {
+            "",
+            "## Index",
+            "",
+            "- [manifest.csv](manifest.csv)",
+            "- All images preserve actual PNG dimensions; manifest contains byte size and SHA-256."
+        });
+        File.WriteAllLines(Path.Combine(publishRoot, "Review.md"), review);
+    }
+
+    private static bool TryReadPng(byte[] bytes, int expectedWidth, int expectedHeight,
+        out int width, out int height)
+    {
+        width = height = 0;
+        if (bytes == null || bytes.Length < 24
+            || bytes[0] != 137 || bytes[1] != 80 || bytes[2] != 78 || bytes[3] != 71
+            || bytes[bytes.Length - 8] != 73 || bytes[bytes.Length - 7] != 69
+            || bytes[bytes.Length - 6] != 78 || bytes[bytes.Length - 5] != 68)
+            return false;
+        width = AlbumBigEndian(bytes, 16);
+        height = AlbumBigEndian(bytes, 20);
+        return width == expectedWidth && height == expectedHeight;
+    }
+
+    private static int AlbumBigEndian(byte[] bytes, int offset)
+        => (bytes[offset] << 24) | (bytes[offset + 1] << 16)
+            | (bytes[offset + 2] << 8) | bytes[offset + 3];
 
     private static void Save()
     {
@@ -1445,7 +1902,10 @@ internal static class PerformanceVerification
     private static string AlbumFolder => Path.GetFullPath(Dir + _report.id);
     private static void AlbumLog(string id, string status)
     {
-        File.AppendAllText(Path.Combine(AlbumFolder, "capture.csv"), $"{id},{status},{Time.frameCount},{Screen.width},{Screen.height}\n");
+        string requested = _report.requestedLanguage ?? PandaLocale.Current;
+        string rendered = _report.renderedLanguage ?? PandaLocale.Current;
+        File.AppendAllText(Path.Combine(AlbumFolder, "capture.csv"),
+            $"{id},{status},{Time.frameCount},{Screen.width},{Screen.height},{requested},{rendered}\n");
     }
 
     // Diagnostic pass on a stable frame. No label text, player data, paths or object names on disk.
@@ -1605,7 +2065,11 @@ internal static class PerformanceVerification
         PandaUiClearance13.Scan(root.gameObject, null,
             Path.Combine(AlbumFolder, id + "_final.tsv"),
             id == "P_PopupBusiness");
-        string path = Path.Combine(AlbumFolder, $"{id}_{Screen.width}x{Screen.height}__{Mode.Split('-').Last()}.png");
+        string language = string.IsNullOrEmpty(_report.requestedLanguage)
+            ? PandaLocale.Current
+            : _report.requestedLanguage;
+        string path = Path.Combine(AlbumFolder,
+            $"{id}_{Screen.width}x{Screen.height}__{language}_{Mode.Split('-').Last()}.png");
         if (File.Exists(path)) throw new IOException("Duplicate capture");
         ScreenCapture.CaptureScreenshot(path);
         yield return Wait(() => File.Exists(path) && new FileInfo(path).Length > 64, 15);
@@ -1750,7 +2214,8 @@ internal static class PerformanceVerification
     private static IEnumerator AlbumRun()
     {
         Directory.CreateDirectory(AlbumFolder);
-        File.WriteAllText(Path.Combine(AlbumFolder,"capture.csv"),"case,status,frame,width,height\n");
+        File.WriteAllText(Path.Combine(AlbumFolder, "capture.csv"),
+            "case,status,frame,width,height,requestedLanguage,renderedLanguage\n");
         CheckFence();
         if (Mode.StartsWith("album-static-",StringComparison.Ordinal))
         {
