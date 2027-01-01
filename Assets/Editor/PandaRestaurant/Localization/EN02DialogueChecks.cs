@@ -162,12 +162,17 @@ public static class EN02DialogueChecks
             bool outside = ink.size.sqrMagnitude > 0 && (ink.min.x < area.xMin + text.margin.x - 1 || ink.max.x > area.xMax - text.margin.z + 1
                 || ink.min.y < area.yMin + text.margin.w - 1 || ink.max.y > area.yMax - text.margin.y + 1);
             bool glyphs = text.font && text.font.HasCharacters(PandaLocalizedLabel.VisibleCharacters(text.text), out uint[] _, true, false);
+            bool atlasMatches = text.font && text.fontSharedMaterial && text.fontSharedMaterial.HasProperty(ShaderUtilities.ID_MainTex)
+                && text.fontSharedMaterial.GetTexture(ShaderUtilities.ID_MainTex) == text.font.atlasTexture;
+            if (!atlasMatches) throw new InvalidOperationException("Gameplay label font atlas mismatch: " + language + " " + text.name);
             string index = GameplayIndex(text.transform, root.transform), id;
             if (!ids.TryGetValue(index, out id)) id = "generated:" + index + ":" + text.name;
             foreach (var result in results) records.Add(new JObject {
                 ["source"] = PopupStore, ["target"] = id, ["key"] = result.Key, ["state"] = state, ["text"] = text.text,
                 ["width"] = camera.targetTexture.width, ["height"] = camera.targetTexture.height, ["fontSize"] = text.fontSize,
                 ["font"] = text.font ? text.font.name : "", ["fontSource"] = text.font ? AssetDatabase.GetAssetPath(text.font.sourceFontFile) : "",
+                ["actualMaterialName"] = text.fontSharedMaterial ? text.fontSharedMaterial.name : "", ["materialAtlasMatchesFont"] = atlasMatches,
+                ["autoSizeRatio"] = text.enableAutoSizing ? text.fontSize / Mathf.Max(.001f, text.fontSizeMax) : 1,
                 ["requestedLanguage"] = language, ["renderedLanguage"] = result.RenderedLanguage, ["status"] = result.Status.ToString(),
                 ["actualProductionConnection"] = true, ["glyphs"] = glyphs, ["outsideArea"] = outside,
                 ["clipped"] = text.isTextOverflowing && text.overflowMode != TextOverflowModes.Overflow,

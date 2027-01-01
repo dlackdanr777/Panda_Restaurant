@@ -43,6 +43,32 @@ public static class PandaEnglishVerification
     public static void BatchAttributeResizeBefore() { Run("attr02-before"); }
     public static void BatchAttributeResizeAfter() { Run("attr02-after"); }
     public static void BatchAttributeRefineAfter() { Run("attr02-refine"); }
+    public static void BatchBrandFonts(){RunInOutput("brand-fonts","Logs/Localization/L10N_FINAL_01/Fonts");}
+    public static void BatchBrandLogos(){RunInOutput("brand-logos","Logs/Localization/L10N_FINAL_01/Logos");}
+    public static void BatchBrandFactoryChecks(){foreach(string code in new[]{"ja","zh-Hans","zh-Hant"})RunInOutput("brand-factory-"+code,"Logs/Localization/L10N_FINAL_01/Factory/"+code);}
+    public static void BatchBrandBefore()
+    {
+        foreach(string code in new[]{"ja","zh-Hans","zh-Hant"})
+        {
+            RunInOutput("brand-"+code,"Logs/Localization/L10N_FINAL_01/Before/"+code);
+            RunInOutput("brand-spacing-"+code,"Logs/Localization/L10N_FINAL_01/Before/"+code+"/StaffSpacing");
+        }
+    }
+    public static void BatchBrandCandidateComparisons()
+    {
+        var jobs=(JArray)JObject.Parse(File.ReadAllText("Logs/Localization/L10N_FINAL_01/font-comparison-request.json"))["targets"];
+        foreach(JObject job in jobs)
+            RunInOutput("brand-candidate-"+(string)job["language"],"Logs/Localization/L10N_FINAL_01/Candidates/"+(string)job["stem"]);
+    }
+    public static void BatchBrandGameplays(){foreach(string code in new[]{"ja","zh-Hans","zh-Hant"})RunInOutput("brand-gameplay-"+code,"Logs/Localization/L10N_FINAL_01/After/"+code+"/Gameplay");}
+    public static void BatchBrandAfter()
+    {
+        foreach(string code in new[]{"ja","zh-Hans","zh-Hant"})
+        {
+            RunInOutput("brand-full-"+code,"Logs/Localization/L10N_FINAL_01/After/"+code);
+            RunInOutput("brand-spacing-"+code,"Logs/Localization/L10N_FINAL_01/After/"+code+"/StaffSpacing");
+        }
+    }
     public static void BatchJapaneseAuthoring()
     {
         BatchJapanesePrepare();
@@ -170,7 +196,7 @@ public static class PandaEnglishVerification
     static void RunInOutput(string command, string outputDirectory)
     {
         Directory.CreateDirectory(outputDirectory);
-        string authorizedFontAuthoring=command=="zh-prepare"?"zh":command=="ja-prepare"?"ja":command=="ja-display-prepare"?"ja-display":null;
+        string authorizedFontAuthoring=command=="brand-fonts"?"brand":command=="zh-prepare"?"zh":command=="ja-prepare"?"ja":command=="ja-display-prepare"?"ja-display":null;
         var before = Snapshot(authorizedFontAuthoring);
         var result = new JObject { ["command"] = command, ["runnerVersion"] = outputDirectory.Contains("L10N_ZH_01") ? "L10N-ZH-01" : outputDirectory.Contains("L10N_JA_01") ? "L10N-JA-01" : outputDirectory.Contains("UI_ATTR_02") ? "UI-ATTR-02" : command.StartsWith("attribute-", StringComparison.Ordinal) ? "UI-ATTR-01" : "EN03", ["utc"] = DateTime.UtcNow.ToString("O"), ["before"] = before };
         var errors = new List<string>();
@@ -186,6 +212,30 @@ public static class PandaEnglishVerification
             string[] domains = command == "all" ? new[] { "shop", "staff", "dialogue", "common" } : new[] { command };
             foreach (string domain in domains)
             {
+                if(domain=="brand-logos")
+                {result[domain]=JA01Checks.RunBrandLogos(Path.GetFullPath(outputDirectory));continue;}
+                if(domain=="brand-fonts")
+                {result[domain]=JToken.FromObject(PandaLocalizationFontBuilder.BuildBrandFonts());continue;}
+                if(domain.StartsWith("brand-",StringComparison.Ordinal))
+                {
+                    string language=domain.Substring(domain.LastIndexOf("zh-",StringComparison.Ordinal)>=0?domain.LastIndexOf("zh-",StringComparison.Ordinal):domain.LastIndexOf('-')+1);
+                    if(domain.StartsWith("brand-gameplay-",StringComparison.Ordinal)){result[domain]=EN02DialogueChecks.CaptureLocalizedPopupStoreGameplay(Path.GetFullPath(outputDirectory),language);continue;}
+                    string candidate=null;
+                    if(domain.StartsWith("brand-candidate-",StringComparison.Ordinal))
+                    {
+                        var requests=(JArray)JObject.Parse(File.ReadAllText("Logs/Localization/L10N_FINAL_01/font-comparison-request.json"))["targets"];
+                        string stem=Path.GetFileName(outputDirectory);
+                        candidate=(string)requests.OfType<JObject>().Single(job=>(string)job["stem"]==stem&&(string)job["language"]==language)["generatedAssetPath"];
+                    }
+                    var brandReport=domain.StartsWith("brand-factory-",StringComparison.Ordinal)?JA01Checks.RunGachaLayoutChecks(Path.GetFullPath(outputDirectory),language)
+                        :domain.StartsWith("brand-full-",StringComparison.Ordinal)?JA01Checks.Run(Path.GetFullPath(outputDirectory),language)
+                        :domain.StartsWith("brand-spacing-",StringComparison.Ordinal)?JA01Checks.RunStaffListSpacing(Path.GetFullPath(outputDirectory),language)
+                        :JA01Checks.RunBrandTypography(Path.GetFullPath(outputDirectory),language,candidate);
+                    var observations=brandReport.observations;var catalog=brandReport.catalog;
+                    try{brandReport.observations=null;brandReport.catalog=null;result[domain]=JObject.Parse(JsonUtility.ToJson(brandReport));}
+                    finally{brandReport.observations=observations;brandReport.catalog=catalog;}
+                    continue;
+                }
                 if(domain=="zh-images")
                 {result[domain]=EN02ImageChecks.RunChinese(Path.GetFullPath(outputDirectory));continue;}
                 if(domain=="zh-tutorial-viewport")
@@ -522,7 +572,9 @@ public static class PandaEnglishVerification
         foreach(string path in Directory.GetFiles("Assets/Resources/Localization/Fonts","*.asset").Select(path=>path.Replace('\\','/')))
         {
             string name=Path.GetFileName(path);
-            bool allowed=authorizedFontAuthoring=="zh"&&(name.StartsWith("NotoSansSC-",StringComparison.Ordinal)||name.StartsWith("NotoSansTC-",StringComparison.Ordinal))
+            bool allowed=authorizedFontAuthoring=="brand"&&File.Exists("Logs/Localization/L10N_FINAL_01/font-build-request.json")
+                    &&((JArray)JObject.Parse(File.ReadAllText("Logs/Localization/L10N_FINAL_01/font-build-request.json"))["targets"]).OfType<JObject>().Any(job=>(string)job["generatedAssetPath"]==path)
+                ||authorizedFontAuthoring=="zh"&&(name.StartsWith("NotoSansSC-",StringComparison.Ordinal)||name.StartsWith("NotoSansTC-",StringComparison.Ordinal))
                 ||authorizedFontAuthoring=="ja"&&name.StartsWith("NotoSansJP-",StringComparison.Ordinal)
                 ||authorizedFontAuthoring=="ja-display"&&name.StartsWith("MPLUSRounded1c-",StringComparison.Ordinal);
             if(!allowed)protectedPaths.Add(path);

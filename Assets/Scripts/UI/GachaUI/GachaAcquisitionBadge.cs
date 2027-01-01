@@ -12,6 +12,15 @@ public sealed class GachaAcquisitionBadge : MonoBehaviour
     private float _started;
     public bool IsNew { get; private set; }
 
+    public static GachaAcquisitionBadge BindFromLabel(Transform card, TMP_Text fontOwner, bool isNew, RectTransform frame = null)
+    {
+        var source = fontOwner ? fontOwner.GetComponent<PandaLocalizedLabel>() : null;
+        TMP_FontAsset original = source ? source.OriginalFont : fontOwner ? fontOwner.font : null;
+        var badge = Bind(card, original, isNew, frame);
+        if (source) badge._label.GetComponent<PandaLocalizedLabel>().InheritFontFaceOverridesFrom(source);
+        return badge;
+    }
+
     public static GachaAcquisitionBadge Bind(Transform card, TMP_FontAsset font, bool isNew, RectTransform frame = null)
     {
         GachaAcquisitionBadge badge = card.GetComponentInChildren<GachaAcquisitionBadge>(true);

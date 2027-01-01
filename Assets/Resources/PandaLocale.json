@@ -12783,6 +12783,10 @@
         {
           "key": "source.popupstore.status.766cd92b",
           "text": "Unavailable"
+        },
+        {
+          "key": "brand.title",
+          "text": "Everyone's Restaurant"
         }
       ]
     },
@@ -12817,6 +12821,10 @@
         {
           "key": "attendance.perfect",
           "text": "개근상"
+        },
+        {
+          "key": "brand.title",
+          "text": "모두의 레스토랑"
         }
       ]
     },
@@ -26055,6 +26063,10 @@
         {
           "key": "source.popupstore.status.766cd92b",
           "text": "取得不可"
+        },
+        {
+          "key": "brand.title",
+          "text": "みんなのレストラン"
         }
       ]
     },
@@ -37993,6 +38005,10 @@
         {
           "key": "source.popupstore.status.766cd92b",
           "text": "无法查询"
+        },
+        {
+          "key": "brand.title",
+          "text": "大家的餐厅"
         }
       ]
     },
@@ -49943,6 +49959,10 @@
         {
           "key": "data.item.GOTCHA96.shortName",
           "text": "墨魚義麵食譜"
+        },
+        {
+          "key": "brand.title",
+          "text": "大家的餐廳"
         }
       ]
     }

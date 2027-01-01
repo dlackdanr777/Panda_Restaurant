@@ -19,7 +19,7 @@ public class UIGachaCardSlot : MonoBehaviour
     public void InitPresentation()
     {
         if (GetComponentInChildren<GachaAcquisitionBadge>(true) == null)
-            GachaAcquisitionBadge.Bind(transform, _nameText.font, false, _star1Frame.rectTransform);
+            GachaAcquisitionBadge.BindFromLabel(transform, _nameText, false, _star1Frame.rectTransform);
     }
 
     // The slot reads only the saved acquisition output, never the current account or item grant path.
@@ -40,7 +40,7 @@ public class UIGachaCardSlot : MonoBehaviour
         PandaEnglish.BindResolver(_effectText, "gacha:" + data.Id + ":effect", () => Utility.GetStaffEffectDescription(data.StaffData, 1));
         PandaEnglish.BindResolver(_typeText, "gacha:" + data.Id + ":type", () => GetDisplayRole(StaffDataManager.GetStaffGroupTypeFromData(data.StaffData)));
         _itemStar.SetStar(data.Rank);
-        GachaAcquisitionBadge.Bind(transform, _nameText.font, item.IsNew, _star1Frame.rectTransform);
+        GachaAcquisitionBadge.BindFromLabel(transform, _nameText, item.IsNew, _star1Frame.rectTransform);
         return true;
     }
 
@@ -67,7 +67,7 @@ public class UIGachaCardSlot : MonoBehaviour
         SetEffect(data);
         SetType(data);
         _itemStar.SetStar(data.Rank);
-        GachaAcquisitionBadge.Bind(transform, _nameText.font, isNew, _star1Frame.rectTransform);
+        GachaAcquisitionBadge.BindFromLabel(transform, _nameText, isNew, _star1Frame.rectTransform);
     }
     
     private void SetImage(GachaData data)
@@ -230,7 +230,7 @@ public class UIGachaCardSlot : MonoBehaviour
 
     private void ClearData()
     {
-        GachaAcquisitionBadge.Bind(transform, _nameText.font, false, _star1Frame.rectTransform);
+        GachaAcquisitionBadge.BindFromLabel(transform, _nameText, false, _star1Frame.rectTransform);
         PandaLocalizedImage.SetSprite(_skinImage, null);
         PandaEnglish.Clear(_nameText);
         PandaEnglish.Clear(_descriptionText);

@@ -34,7 +34,7 @@ public class UIGachaCard : MonoBehaviour
     public void InitPresentation()
     {
         if (GetComponentInChildren<GachaAcquisitionBadge>(true) == null)
-            GachaAcquisitionBadge.Bind(transform, _nameText.font, false);
+            GachaAcquisitionBadge.BindFromLabel(transform, _nameText, false);
     }
 
     public void SetScale(float scale)
@@ -61,7 +61,7 @@ public class UIGachaCard : MonoBehaviour
     public void SetData(GachaData data, bool isNew)
     {
         BindData(data, true);
-        GachaAcquisitionBadge.Bind(transform, _nameText.font, data != null && isNew);
+        GachaAcquisitionBadge.BindFromLabel(transform, _nameText, data != null && isNew);
     }
 
     private void BindData(GachaData data, bool showOwnedStaffEffect)
@@ -80,7 +80,7 @@ public class UIGachaCard : MonoBehaviour
         SetEffect(data, showOwnedStaffEffect);
         SetType(data);
         _itemStar.SetStar(data.Rank);
-        GachaAcquisitionBadge.Bind(transform, _nameText.font, false);
+        GachaAcquisitionBadge.BindFromLabel(transform, _nameText, false);
     }
 
     /// <summary>
@@ -103,7 +103,7 @@ public class UIGachaCard : MonoBehaviour
         // 획득 결과는 기존 상세 화면의 기본(Lv.1) 능력 문구를 사용한다.
         // 실제 계정의 보유 레벨을 조회하거나 미보유 정보를 가리지 않는다.
         BindData(data, false);
-        GachaAcquisitionBadge.Bind(transform, _nameText.font, item.IsNew);
+        GachaAcquisitionBadge.BindFromLabel(transform, _nameText, item.IsNew);
         string previewLabel = isTestPreview ? "[테스트 미리보기]\n" : string.Empty;
         PandaEnglish.BindResolver(_descriptionText, "gacha.result:" + data.Id, () => previewLabel +
             PandaEnglish.Format(item.IsNew ? "gacha.acquired.new" : "gacha.acquired.duplicate",
@@ -272,7 +272,7 @@ public class UIGachaCard : MonoBehaviour
 
     private void ClearData()
     {
-        GachaAcquisitionBadge.Bind(transform, _nameText.font, false);
+        GachaAcquisitionBadge.BindFromLabel(transform, _nameText, false);
         PandaLocalizedImage.SetSprite(_skinImage, null);
         PandaEnglish.Clear(_nameText);
         PandaEnglish.Clear(_descriptionText);

@@ -14,3 +14,13 @@ https://raw.githubusercontent.com/google/fonts/bc0a790ea62a542b47a4ba2478249c062
 Used only for Japanese replacements of the three authored Yeongdeok Snow Crab TMP roles. Body fonts and other languages retain their previous settings. No OS installation.
 
 The license TextAsset is inside Resources so it is bundled with the distributed font.
+
+## FINAL-01 Black 900 selection
+
+Official static Black900 from the same pinned Google Fonts commit bc0a790ea62a542b47a4ba2478249c0625057ae4. Internal Version1.060. Selected after equal-scale actual original UI comparisons; ExtraBold800 original assets remain unchanged.
+
+Font: https://raw.githubusercontent.com/google/fonts/bc0a790ea62a542b47a4ba2478249c0625057ae4/ofl/mplusrounded1c/MPLUSRounded1c-Black.ttf
+Bytes: 3635260
+SHA-256: eedef669badebcf3b736253ea3d563e2a0ed97b82d39f0bded428d31f40dbf94
+
+Same existing OFL1.1 notice above and bundled Resources license. This is an original Yeongdeok-role substitution only; body, KO/EN fonts and source role preservation stay unchanged. Asset bytes are not app installation-size growth.

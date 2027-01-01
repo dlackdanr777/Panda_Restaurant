@@ -188,3 +188,13 @@ MonoBehaviour:
     japanese: {fileID: 21300000, guid: d40a7a556150d2c4fae5cf6345ae169f, type: 3}
     simplifiedChinese: {fileID: 21300000, guid: a5449e57d5704ad29bfc2942267c7ee8, type: 3}
     traditionalChinese: {fileID: 21300000, guid: 684dcf0bef6e421e9f3dbdb51ec87219, type: 3}
+  - source: {fileID: 21300000, guid: 7e7a83bfc1da70f42a222585001a8a9f, type: 3}
+    english: {fileID: 21300000, guid: 41644f7e25634c93bee28c1180dfb911, type: 3}
+    japanese: {fileID: 21300000, guid: 90eab726b7314cc5bf2cf0bfbbc4662a, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 6570189b426c4f7899241a0474d26cc1, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: d2c0ee76bf1d488b8bed3faa4f4f9d21, type: 3}
+  - source: {fileID: 21300000, guid: 0f27e053bcf78924b98c2fb8717f243b, type: 3}
+    english: {fileID: 21300000, guid: 41644f7e25634c93bee28c1180dfb911, type: 3}
+    japanese: {fileID: 21300000, guid: 90eab726b7314cc5bf2cf0bfbbc4662a, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 6570189b426c4f7899241a0474d26cc1, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: d2c0ee76bf1d488b8bed3faa4f4f9d21, type: 3}

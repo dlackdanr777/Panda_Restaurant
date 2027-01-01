@@ -51,9 +51,15 @@ public static partial class JA01Checks
         public List<CycleLayoutObservation> cycleLayouts = new List<CycleLayoutObservation>();
         public List<LineSpacingCycleObservation> lineSpacingCycles = new List<LineSpacingCycleObservation>();
         public List<ExpectedSafetyLogCheck> expectedSafetyLogChecks = new List<ExpectedSafetyLogCheck>();
+        public List<FactoryFontSourceObservation> factoryFontSources=new List<FactoryFontSourceObservation>();
         public bool staffSpacingPassed;
         public int staffSpacingUnavailablePortraits;
         public string[] resolutions = { "1920x1080", "1280x720", "1024x768" };
+    }
+    [Serializable] public sealed class FactoryFontSourceObservation
+    {
+        public string language,source,target,factory,text,authoredSource,firstDisplayedSource,chosenSource,labelOriginalSource,actualSource,expectedSource;
+        public bool originalMatches,actualMatches;
     }
     [Serializable] public sealed class ExpectedSafetyLogCheck
     {
@@ -86,6 +92,9 @@ public static partial class JA01Checks
     [Serializable] public sealed class Observation
     {
         public string domain, model, source, target, key, text, requestedLanguage, renderedLanguage, status, font, fontSource;
+        public string authoredSourceFont,authoredSourceFontFile,catalogRoleFontSource,actualMaterialName;
+        public bool authoredDisplayRole,materialAtlasMatchesFont;
+        public float autoSizeRatio;
         public int width, height, lines;
         public float fontSize, nominalScreenPixels, inkScreenHeight, normalizedFullHDFontPixels, normalizedFullHDInkPixels;
         public bool inspectorBelow14, belowAuthoredAutoMinimum, japaneseFontRequired, japaneseFontSelected;
@@ -127,7 +136,7 @@ public static partial class JA01Checks
         public string TypographyPrefix => Language=="zh-Hans"?"simplifiedChinese":Language=="zh-Hant"?"traditionalChinese":"japanese";
         public RenderTexture texture;
         public Vector2Int size;
-        public Context(string output, Report report, string language="ja")
+        public Context(string output, Report report, string language="ja",string displayFontPath=null)
         {
             if(language!="ja"&&language!="zh-Hans"&&language!="zh-Hant")throw new ArgumentException("Unsupported CJK verification language: "+language);
             Language=language;report.language=language;
@@ -145,12 +154,14 @@ public static partial class JA01Checks
             fonts["ko"]=fontOwner.CloneFont(AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/TextMesh Pro/Fonts/Dovemayo_gothic SDF.asset"));
             foreach(var pair in new[]{new[]{"ja","JP"},new[]{"zh-Hans","SC"},new[]{"zh-Hant","TC"}})
                 fonts[pair[0]]=fontOwner.CloneFont(AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Resources/Localization/Fonts/NotoSans"+pair[1]+"-Regular SDF.asset"));
-            var display=AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Resources/Localization/Fonts/MPLUSRounded1c-ExtraBold SDF.asset");
-            if(display)fonts["ja-display"]=fontOwner.CloneFont(display);
-            foreach(var pair in new[]{new[]{"zh-Hans","SC"},new[]{"zh-Hant","TC"}})
+            var fontCatalog=Resources.Load<PandaLocalizedFontCatalog>("PandaLocalizedFonts");
+            foreach(string code in new[]{"ja","zh-Hans","zh-Hant"})
             {
-                var chineseDisplay=AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Resources/Localization/Fonts/NotoSans"+pair[1]+"-Bold SDF.asset");
-                if(chineseDisplay)fonts[pair[0]+"-display"]=fontOwner.CloneFont(chineseDisplay);
+                var source=fontCatalog?fontCatalog.Entries.FirstOrDefault(entry=>entry!=null&&entry.sourceFont)?.sourceFont:null;
+                var display=code==language&&!string.IsNullOrEmpty(displayFontPath)
+                    ?AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(displayFontPath):fontCatalog?fontCatalog.SelectForLanguage(source,code):null;
+                if(!display)throw new InvalidOperationException("Missing actual display font for "+code+" / "+displayFontPath);
+                fonts[code+"-display"]=fontOwner.CloneFont(display);
             }
         }
         readonly HashSet<Canvas> previewCanvases=new HashSet<Canvas>();
@@ -299,6 +310,7 @@ public static partial class JA01Checks
             CheckSafePrestartStoreHud(context);Checkpoint(context,"prestart-store-hud");
             CheckStirDescription(context,input);Checkpoint(context,"stir-description");
             CheckPaymentGuaranteeAndSlotBadge(context);Checkpoint(context,"payment-guarantee-slot-badge");
+            CheckActualFactoryFontSource(context);Checkpoint(context,"actual-factory-font-source");
             CheckAdditionalStateDisplays(context,input);Checkpoint(context,"additional-states");
             CheckOwnedActionStates(context);Checkpoint(context,"owned-action-states");
             CheckRemainingRecipePresentations(context,input);Checkpoint(context,"remaining-recipe-presentations");
@@ -346,6 +358,30 @@ public static partial class JA01Checks
         }
         return CompleteReport(report,outputDirectory);
     }
+    // Reuses the actual original shop/detail/customer/inspection presenters for equal-scale font comparisons.
+    // A candidate is injected only into disposable display-font clones; catalog and source labels remain untouched.
+    public static Newtonsoft.Json.Linq.JObject RunBrandLogos(string outputDirectory)
+    {
+        using(var context=new Context(outputDirectory,new Report(),"ja"))
+            return EN02ImageChecks.RunBrandLogos(outputDirectory,context.host.transform,context.camera,context.SetSize,context.Capture,context.Register,
+                code=>context.fonts.TryGetValue(code,out var font)?font:null);
+    }
+    public static Report RunBrandTypography(string outputDirectory,string language,string displayFontPath=null)
+    {
+        if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Brand typography comparisons require Edit Mode.");
+        Directory.CreateDirectory(outputDirectory);var report=new Report();var input=JsonUtility.FromJson<Input>(File.ReadAllText(Inputs));
+        report.limitations.Add("Focused brand typography comparison reuses existing original shop, staff, customer, fairy/shared-card and management presenters at all three resolutions. This representative comparison is not the complete current-role denominator; the final full language run and independent raw-source join establish that denominator. Candidate display fonts are temporary clones only.");
+        using(var context=new Context(outputDirectory,report,language,displayFontPath))
+        using(PandaLocale.BeginPreview(language,new PandaLocale.MemoryPreferenceStore(),fontResolver:code=>context.fonts.TryGetValue(code,out var font)?font:null))
+        {
+            FocusedStage(context,"brand-shop",()=>CheckShop(context));
+            FocusedStage(context,"brand-staff",()=>CheckStaffAndGacha(context));
+            FocusedStage(context,"brand-customer",()=>CheckDialogue(context,input));
+            FocusedStage(context,"brand-shared-fairy",()=>CheckPublicStates(context));
+            FocusedStage(context,"brand-management-consumers",()=>CheckAdditionalConsumerDisplays(context));
+        }
+        return CompleteReport(report,outputDirectory);
+    }
     public static Report RunDisplayFontConsumers(string outputDirectory, string language="ja")
     {
         if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("JA01 requires Edit Mode.");
@@ -369,6 +405,7 @@ public static partial class JA01Checks
             try
             {
                 CheckPaymentGuaranteeAndSlotBadge(context);Checkpoint(context,"gacha-payment-guarantee-layout");
+                CheckActualFactoryFontSource(context);Checkpoint(context,"gacha-actual-factory-font-source");
                 CheckRemainingCardConsumers(context);Checkpoint(context,"gacha-remaining-card-layout");
             }
             finally{Checkpoint(context,report.completedStage??"gacha-layout-starting");}
@@ -933,7 +970,7 @@ public static partial class JA01Checks
                             if(family==0)foreach(var row in rows.Where(r=>Value(r,"kind")=="staff"))foreach(bool isNew in new[]{true,false})
                             {
                                 var data=Read<GachaStaffData>(row,"data");var acquisition=(StaffGachaAcquisitionItem)CallStatic(typeof(EN02StaffChecks),"Acquisition",row,isNew);
-                                Require(c,popup.ShowStaff(data,acquisition),"Shared staff popup production template rejected "+data.Id);EN02SerializedLayout.SetDisplayActive(card.gameObject,true);
+                                Require(c,popup.ShowStaff(data,acquisition),"Shared staff popup production template rejected "+data.Id);EN02SerializedLayout.SetDisplayActive(card.gameObject,true);CheckBadgeSourceRole(c,card.gameObject,Read<TMP_Text>(card,"_nameText"));
                                 foreach(var text in BoundTexts(card.gameObject))Measure(c,text,"shared-result-popup",data.Id+":"+isNew);
                             }
                             else foreach(var row in rows.Where(r=>Value(r,"kind")=="item"&&EnhancementFairyCatalog.IsEligible(Read<GachaItemData>(r,"data"))))
@@ -1429,6 +1466,73 @@ public static partial class JA01Checks
         foreach(long id in new[]{1965755067L,278841755L,787673527L,1917534619L,1148754770L,615887717L,343309259L,1330562523L})
         {var part=layout.Get<Component>(id);if(part)EN02SerializedLayout.SetDisplayActive(part.gameObject,false);}
     }
+    static void CheckActualFactoryFontSource(Context c)
+    {
+        var theme=Object.Instantiate(GachaCollectionUiTheme.Load());theme.Font=c.fontOwner.CloneFont(theme.Font);theme.SoldOutFont=c.fontOwner.CloneFont(theme.SoldOutFont);
+        int actions=0;
+        try
+        {
+            using(var layout=EN02SerializedLayout.BuildAtRect(Stage,5873130111258447398L,c.host.transform))
+            {
+                c.Register(layout);Activate(layout);
+                var first=layout.Root.GetComponentInChildren<TMP_Text>(true);
+                Require(c,first&&c.targetIds.TryGetValue(first.GetInstanceID(),out var id)&&id=="2088002674","Actual UIGacha parent first TMP is original2088002674, not an empty-holder theme fallback.");
+                var source=c.AuthoredFont(first,first.font);var sourceMaterial=first.GetComponent<PandaLocalizedLabel>().OriginalMaterial;
+                var elements=typeof(GachaCollectionMachineHud).Assembly.GetType("GachaCollectionUiElements",true);
+                var authoredChildren=Enumerable.Range(0,layout.Root.transform.childCount).Select(index=>layout.Root.transform.GetChild(index).gameObject).ToArray();
+                var activeStates=authoredChildren.ToDictionary(go=>go,go=>go.activeSelf);
+                foreach(string language in new[]{"ko","en","ja","zh-Hans","zh-Hant"})
+                {
+                    foreach(var state in activeStates)state.Key.SetActive(state.Value);
+                    Open(first.transform,layout.Root.transform);EN02SerializedLayout.SetDisplayActive(first.gameObject,true);
+                    PandaLocale.SetLanguage(language,false);
+                    var displayedBefore=first.font;
+                    var chosen=(TMP_FontAsset)CallStatic(elements,"FontFrom",layout.Root.transform,theme);
+                    Require(c,PandaLocalizedFontCatalog.IsSameSource(chosen,source),"Actual FontFrom preserves authored Korean font source even from localized first TMP: "+language);
+                    if(language=="ko"||language=="en")Require(c,PandaLocalizedFontCatalog.IsSameSource(displayedBefore,chosen),"FontFrom original KO/EN face remains unchanged: "+language);
+                    var hud=GachaCollectionMachineHud.Attach((RectTransform)layout.Root.transform,theme,()=>actions++,()=>actions++,null,false);
+                    var payment=GachaPaymentChoiceView.Attach(layout.Root.transform,theme);CloneTypography(payment.gameObject,c.fontOwner);
+                    RegisterFactory(c,hud.gameObject,"Assets/Scripts/UI/GachaUI/GachaCollectionMachineHud.cs");
+                    RegisterFactory(c,payment.gameObject,"Assets/Scripts/UI/GachaUI/GachaPaymentChoiceView.cs");
+                    try
+                    {
+                        hud.Refresh(99,10,false);payment.Show(GachaMachineKind.Staff,true,100,10,theme.Diamond,true,_=>actions++);
+                        EN02SerializedLayout.SetDisplayActive(hud.gameObject,true);EN02SerializedLayout.SetDisplayActive(payment.gameObject,true);
+                        foreach(var text in hud.GetComponentsInChildren<TMP_Text>(true).Concat(payment.GetComponentsInChildren<TMP_Text>(true)))
+                        {
+                            var label=text.GetComponent<PandaLocalizedLabel>();if(!label)continue;label.Refresh();
+                            var expected=PandaLocale.FontForSourceLanguage(language,source)??source;
+                            bool originalMatches=PandaLocalizedFontCatalog.IsSameSource(label.OriginalFont,source);
+                            bool actualMatches=PandaLocalizedFontCatalog.IsSameSource(text.font,expected);
+                            Require(c,originalMatches&&actualMatches,"Actual parent factory source/selected face: "+language+" "+text.name);
+                            c.report.factoryFontSources.Add(new FactoryFontSourceObservation{language=language,source=Stage,target="2088002674",factory=text.GetComponentInParent<GachaPaymentChoiceView>(true)?"payment":"guarantee",text=text.name,authoredSource=AssetDatabase.GetAssetPath(source.sourceFontFile),firstDisplayedSource=AssetDatabase.GetAssetPath(displayedBefore.sourceFontFile),chosenSource=AssetDatabase.GetAssetPath(chosen.sourceFontFile),labelOriginalSource=label.OriginalFont?AssetDatabase.GetAssetPath(label.OriginalFont.sourceFontFile):"",actualSource=text.font?AssetDatabase.GetAssetPath(text.font.sourceFontFile):"",expectedSource=AssetDatabase.GetAssetPath(expected.sourceFontFile),originalMatches=originalMatches,actualMatches=actualMatches});
+                        }
+                        if(language==c.Language)
+                        {
+                            // Font selection already ran on the exact authored parent and first TMP.
+                            // Hide unrelated original children only on this clone to inspect the two attached native views.
+                            foreach(var child in authoredChildren)EN02SerializedLayout.SetDisplayActive(child,false);
+                            foreach(var size in Sizes)
+                            {
+                                c.SetSize(size);layout.RefreshViewport();payment.Close();hud.Refresh(99,10,false);
+                                foreach(var text in BoundTexts(hud.gameObject))Measure(c,text,"gacha-actual-parent-guarantee","source-role");
+                                c.Capture("gacha-actual-parent-guarantee");
+                                payment.Show(GachaMachineKind.Staff,true,100,10,theme.Diamond,true,_=>actions++);EN02SerializedLayout.SetDisplayActive(payment.gameObject,true);
+                                foreach(var text in BoundTexts(payment.gameObject))Measure(c,text,"gacha-actual-parent-payment","source-role");
+                                c.Capture("gacha-actual-parent-payment");
+                            }
+                            foreach(var text in BoundTexts(hud.gameObject).Concat(BoundTexts(payment.gameObject)))CheckCycle(c,text,"actual-parent factory "+text.name);
+                        }
+                    }
+                    finally{Object.DestroyImmediate(payment.gameObject);Object.DestroyImmediate(hud.gameObject);}
+                }
+                Require(c,actions==0,"Actual-parent factory font checks never invoke payment/draw/exchange callbacks.");
+            }
+        }
+        finally{PandaLocale.SetLanguage(c.Language,false);Object.DestroyImmediate(theme);}
+        c.report.limitations.Add("Additional font provenance check hydrates original UIGacha Rect5873130111258447398 and confirms actual first TMP2088002674 before calling real FontFrom/Attach in all5 languages. Korean/English first-face and source identity remain identical. Only unrelated passive original children are hidden after selection for the attached gauge/payment whole-frame captures. Actual localization, source-font and 3-resolution text metrics run on those native views; no UIGacha/economy Init, account read or callbacks.");
+    }
+
     static void CheckPaymentGuaranteeAndSlotBadge(Context c)
     {
         var theme=Object.Instantiate(GachaCollectionUiTheme.Load());theme.Font=c.fontOwner.CloneFont(theme.Font);theme.SoldOutFont=c.fontOwner.CloneFont(theme.SoldOutFont);
@@ -1485,7 +1589,7 @@ public static partial class JA01Checks
                         var data=Read<GachaStaffData>(row,"data");var acquisition=(StaffGachaAcquisitionItem)CallStatic(typeof(EN02StaffChecks),"Acquisition",row,isNew);
                         Require(c,view.TrySetStaffAcquisitionResult(data,acquisition),"Actual slot retained acquisition "+data.Id);RegisterFactory(c,slot.Root,"Assets/Scripts/UI/GachaUI/GachaAcquisitionBadge.cs");
                         foreach(var text in BoundTexts(slot.Root))Measure(c,text,"gacha-result-slot",data.Id+":"+isNew);
-                        var badge=slot.Root.GetComponentInChildren<GachaAcquisitionBadge>(true);Require(c,badge&&badge.gameObject.activeSelf==isNew,"Actual slot NEW badge reuse "+data.Id);
+                        var badge=slot.Root.GetComponentInChildren<GachaAcquisitionBadge>(true);Require(c,badge&&badge.gameObject.activeSelf==isNew,"Actual slot NEW badge reuse "+data.Id);CheckBadgeSourceRole(c,slot.Root,Read<TMP_Text>(view,"_nameText"));
                     }
                     var first=rows[0];view.TrySetStaffAcquisitionResult(Read<GachaStaffData>(first,"data"),(StaffGachaAcquisitionItem)CallStatic(typeof(EN02StaffChecks),"Acquisition",first,true));foreach(var text in BoundTexts(slot.Root))CheckCycle(c,text,"gacha-result-slot "+text.name);c.Capture("gacha-result-slot");
                 }
@@ -1641,6 +1745,17 @@ public static partial class JA01Checks
         }
         finally{foreach(var model in owned)if(model)Object.DestroyImmediate(model);}
     }
+    static void CheckBadgeSourceRole(Context c,GameObject root,TMP_Text name)
+    {
+        var badge=root.GetComponentInChildren<GachaAcquisitionBadge>(true);
+        var badgeText=badge?badge.GetComponentInChildren<TMP_Text>(true):null;
+        var badgeLabel=badgeText?badgeText.GetComponent<PandaLocalizedLabel>():null;
+        var nameLabel=name?name.GetComponent<PandaLocalizedLabel>():null;
+        var nameResolver=name?name.GetComponent<PandaEnglishResolver>():null;
+        var authored=c.AuthoredFont(name,nameResolver&&nameResolver.IsBound?(TMP_FontAsset)Read(nameResolver,"originalFont"):nameLabel?nameLabel.OriginalFont:name?name.font:null);
+        Require(c,authored&&badgeLabel&&badgeLabel.OriginalFont&&PandaLocalizedFontCatalog.IsSameSource(authored,badgeLabel.OriginalFont),
+            "Actual acquisition badge retains authored name source role, not a localized name font: "+(name?name.name:"missing")+" badge="+(badgeLabel&&badgeLabel.OriginalFont?AssetDatabase.GetAssetPath(badgeLabel.OriginalFont.sourceFontFile):"missing"));
+    }
     static bool HasExpectedLanguageFont(Context c,TMP_Text text)
     {
         var label=text.GetComponent<PandaLocalizedLabel>();var resolver=text.GetComponent<PandaEnglishResolver>();
@@ -1739,7 +1854,13 @@ public static partial class JA01Checks
             if(resolved&&results.Length==0)c.report.unknownDynamicLabels++;
         }
         else{c.report.stressObservations++;if(outside)c.report.stressOverflow++;if(clipped)c.report.stressClipping++;if(small)c.report.stressSmallText++;if(!glyphs)c.report.stressGlyphFailures++;}
-        c.report.observations.Add(new Observation{actualProductionConnection=actualProductionConnection,outsideOwnTMPArea=outsideOwnTMP,numericParentFrameChecked=numericPlateChecked,numericParentFrameFits=numericPlateFits,numericParentFrame=numericFrame,domain=domain,model=model,source=source,target=target,key=key,text=text.text,requestedLanguage=requested,renderedLanguage=rendered,status=string.Join("|",results.Select(r=>r.Status.ToString()).Distinct()),font=text.font?text.font.name:"",fontSource=text.font?AssetDatabase.GetAssetPath(text.font.sourceFontFile):"",width=c.size.x,height=c.size.y,lines=text.textInfo.lineCount,fontSize=text.fontSize,nominalScreenPixels=text.fontSize*pixels,inkScreenHeight=ink.size.y*pixels,normalizedFullHDFontPixels=normalizedFont,normalizedFullHDInkPixels=normalizedInk,inspectorBelow14=text.fontSize<13.95f,belowAuthoredAutoMinimum=authoredAutoSmall,japaneseFontRequired=japaneseFontRequired,japaneseFontSelected=japaneseFontSelected,languageFontRequired=japaneseFontRequired,languageFontSelected=japaneseFontSelected,authoredArea=area.size,ink=ink.size,slotVisibleFrameScreenPixels=slotFramePixels,slotExpectedFrameScreenPixels=slotExpectedPixels,slotFramePixelMatch=slotPixelsMatch,slotScaleContext=slotContext,untrackedTranslation=untrackedChinese,closingPunctuationAtLineStart=closingAtStart,openingPunctuationAtLineEnd=openingAtEnd,numericUnitLineBreak=unitBreak,missingTranslation=missing,sourceFallback=fallback,glyphs=glyphs,outsideArea=outside,clipped=clipped,belowMinimum=small,lineCollision=collisions,outsideViewport=offscreen});
+        var originalRoleFont=c.AuthoredFont(text,resolved?(TMP_FontAsset)Read(resolver,"originalFont"):label?label.OriginalFont:null);
+        var roleCatalog=Resources.Load<PandaLocalizedFontCatalog>("PandaLocalizedFonts");
+        var expectedCatalogRole=roleCatalog?roleCatalog.SelectForLanguage(originalRoleFont,c.Language):null;
+        bool atlasMatches=text.font&&text.fontSharedMaterial&&text.fontSharedMaterial.HasProperty(ShaderUtilities.ID_MainTex)
+            &&text.fontSharedMaterial.GetTexture(ShaderUtilities.ID_MainTex)==text.font.atlasTexture;
+        if(actualProductionConnection&&japaneseFontRequired&&expectedCatalogRole)Require(c,atlasMatches,"Display role must use its selected font atlas material: "+source+"#"+target);
+        c.report.observations.Add(new Observation{authoredSourceFont=originalRoleFont?AssetDatabase.GetAssetPath(originalRoleFont):"",authoredSourceFontFile=originalRoleFont?AssetDatabase.GetAssetPath(originalRoleFont.sourceFontFile):"",catalogRoleFontSource=expectedCatalogRole?AssetDatabase.GetAssetPath(expectedCatalogRole.sourceFontFile):"",actualMaterialName=text.fontSharedMaterial?text.fontSharedMaterial.name:"",authoredDisplayRole=expectedCatalogRole,materialAtlasMatchesFont=atlasMatches,autoSizeRatio=text.enableAutoSizing?text.fontSize/Mathf.Max(.001f,text.fontSizeMax):1,actualProductionConnection=actualProductionConnection,outsideOwnTMPArea=outsideOwnTMP,numericParentFrameChecked=numericPlateChecked,numericParentFrameFits=numericPlateFits,numericParentFrame=numericFrame,domain=domain,model=model,source=source,target=target,key=key,text=text.text,requestedLanguage=requested,renderedLanguage=rendered,status=string.Join("|",results.Select(r=>r.Status.ToString()).Distinct()),font=text.font?text.font.name:"",fontSource=text.font?AssetDatabase.GetAssetPath(text.font.sourceFontFile):"",width=c.size.x,height=c.size.y,lines=text.textInfo.lineCount,fontSize=text.fontSize,nominalScreenPixels=text.fontSize*pixels,inkScreenHeight=ink.size.y*pixels,normalizedFullHDFontPixels=normalizedFont,normalizedFullHDInkPixels=normalizedInk,inspectorBelow14=text.fontSize<13.95f,belowAuthoredAutoMinimum=authoredAutoSmall,japaneseFontRequired=japaneseFontRequired,japaneseFontSelected=japaneseFontSelected,languageFontRequired=japaneseFontRequired,languageFontSelected=japaneseFontSelected,authoredArea=area.size,ink=ink.size,slotVisibleFrameScreenPixels=slotFramePixels,slotExpectedFrameScreenPixels=slotExpectedPixels,slotFramePixelMatch=slotPixelsMatch,slotScaleContext=slotContext,untrackedTranslation=untrackedChinese,closingPunctuationAtLineStart=closingAtStart,openingPunctuationAtLineEnd=openingAtEnd,numericUnitLineBreak=unitBreak,missingTranslation=missing,sourceFallback=fallback,glyphs=glyphs,outsideArea=outside,clipped=clipped,belowMinimum=small,lineCollision=collisions,outsideViewport=offscreen});
     }
 }
 #endif

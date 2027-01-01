@@ -173,7 +173,9 @@ public static class PandaLocalizationFontBuilder
             if (!source) throw new InvalidOperationException("Missing authored source font: " + originals[i]);
             var entry = entries.GetArrayElementAtIndex(i);
             entry.FindPropertyRelative("sourceFont").objectReferenceValue = source;
-            entry.FindPropertyRelative("japaneseFont").objectReferenceValue = display;
+            // A later Inspector selection (FINAL-01 Black, for example) is not a missing default.
+            var selected = entry.FindPropertyRelative("japaneseFont");
+            if (!selected.objectReferenceValue) selected.objectReferenceValue = display;
         }
         settings.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(mapping);
         AssetDatabase.SaveAssetIfDirty(mapping);
@@ -212,14 +214,56 @@ public static class PandaLocalizationFontBuilder
         for (int i = 0; i < entries.arraySize; i++)
         {
             var entry = entries.GetArrayElementAtIndex(i);
-            entry.FindPropertyRelative("simplifiedChineseFont").objectReferenceValue = simplified;
-            entry.FindPropertyRelative("traditionalChineseFont").objectReferenceValue = traditional;
+            var selectedSimplified = entry.FindPropertyRelative("simplifiedChineseFont");
+            var selectedTraditional = entry.FindPropertyRelative("traditionalChineseFont");
+            if (!selectedSimplified.objectReferenceValue) selectedSimplified.objectReferenceValue = simplified;
+            if (!selectedTraditional.objectReferenceValue) selectedTraditional.objectReferenceValue = traditional;
         }
         settings.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(mapping); AssetDatabase.SaveAssetIfDirty(mapping);
         return LastReport;
     }
 
     static bool CanExtend(string code) => code == "ja" || code == "zh-Hans" || code == "zh-Hant";
+
+    [Serializable] sealed class BrandTarget
+    {
+        public string language, stem, sourceAssetPath, generatedAssetPath;
+    }
+    [Serializable] sealed class BrandTargets { public BrandTarget[] targets; }
+
+    // Explicit FINAL-01 requests only. Comparison faces stay in the ignored Editor
+    // authoring folder; only selected faces are authored into Resources.
+    public static FontBuildInfo[] BuildBrandFonts()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
+            throw new InvalidOperationException("Brand typography authoring requires idle Edit Mode.");
+        var request = JsonUtility.FromJson<BrandTargets>(File.ReadAllText("Logs/Localization/L10N_FINAL_01/font-build-request.json"));
+        var catalog = JsonUtility.FromJson<Catalog>(File.ReadAllText(CatalogPath, Encoding.UTF8));
+        var reports = new List<FontBuildInfo>();
+        foreach (var item in request?.targets ?? Array.Empty<BrandTarget>())
+        {
+            if (item == null || !CanExtend(item.language) || string.IsNullOrWhiteSpace(item.stem)
+                || item.stem.IndexOfAny(new[] { '/', '\\' }) >= 0
+                || !item.sourceAssetPath.StartsWith("Assets/", StringComparison.Ordinal)
+                || !(item.generatedAssetPath.StartsWith("Assets/Editor/PandaRestaurant/QABuildExclusions/BrandFonts/", StringComparison.Ordinal)
+                    || item.generatedAssetPath == OutputFolder + "/" + item.stem + " SDF.asset"))
+                throw new InvalidOperationException("Invalid explicitly selected brand-font request.");
+            var language = RequireLanguage(catalog, item.language);
+            var target = new Target(item.language, item.stem,
+                item.language == "ja" ? "日本語" : item.language == "zh-Hans" ? "简体中文" : "繁體中文", item.sourceAssetPath);
+            var info = new FontBuildInfo {
+                languageCode = item.language + "-display", sourceAssetPath = item.sourceAssetPath,
+                generatedAssetPath = item.generatedAssetPath,
+                selectedEntryCount = language.entries.Count(entry => entry != null && !string.IsNullOrEmpty(entry.text)),
+                scope = "FINAL-01 explicitly selected original-title-role face. Body fonts and existing KO/EN/JA/SC/TC assets are inspection-only. Comparison assets are Editor-only."
+            };
+            reports.Add(info); LastReport = reports.ToArray();
+            BuildOne(target, language, info, true, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+-×%/.,:()[]{}!?…—·・\u00a0");
+            if (!info.success) throw new InvalidOperationException(info.error ?? "Brand typography glyph validation failed.");
+        }
+        if (reports.Count == 0) throw new InvalidOperationException("No selected brand-font targets.");
+        return LastReport;
+    }
 
     private static void BuildOne(Target target, Language language, FontBuildInfo info, bool extendExisting = false, string additionalVisibleCharacters = "")
     {
@@ -333,7 +377,7 @@ public static class PandaLocalizationFontBuilder
                 info.missingCharacters = ToCharacters(missing ?? Array.Empty<uint>());
                 throw new InvalidOperationException("TMP could not populate selected glyphs: " + string.Join(", ", info.missingScalars));
             }
-            EnsureFolder(OutputFolder);
+            EnsureFolder(Path.GetDirectoryName(info.generatedAssetPath).Replace('\\', '/'));
             AssetDatabase.CreateAsset(asset, info.generatedAssetPath);
             foreach (var texture in asset.atlasTextures.Take(asset.atlasTextureCount))
             {

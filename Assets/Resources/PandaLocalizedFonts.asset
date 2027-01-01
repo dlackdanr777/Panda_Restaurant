@@ -14,20 +14,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   entries:
   - sourceFont: {fileID: 11400000, guid: 0cbc05084ee1e444389450df4c0062e1, type: 2}
-    japaneseFont: {fileID: 11400000, guid: b3ef08eb979a00a498410f6bed7e69c8, type: 2}
-    simplifiedChineseFont: {fileID: 11400000, guid: ab22d6efba54db947880b4f3a348978a,
+    japaneseFont: {fileID: 11400000, guid: 48340b2d04128a340b8bc6eb121498f9, type: 2}
+    simplifiedChineseFont: {fileID: 11400000, guid: 9f5da90bb80dc224d9812fb2d74c5737,
       type: 2}
-    traditionalChineseFont: {fileID: 11400000, guid: d3aa781a5d9ce5b4a81187ae54fec615,
+    traditionalChineseFont: {fileID: 11400000, guid: 2ce5805e7b4e3d74a829009b7df1efa0,
       type: 2}
   - sourceFont: {fileID: 11400000, guid: a5ffeaee8dff19d4a8b8376eacd85a4b, type: 2}
-    japaneseFont: {fileID: 11400000, guid: b3ef08eb979a00a498410f6bed7e69c8, type: 2}
-    simplifiedChineseFont: {fileID: 11400000, guid: ab22d6efba54db947880b4f3a348978a,
+    japaneseFont: {fileID: 11400000, guid: 48340b2d04128a340b8bc6eb121498f9, type: 2}
+    simplifiedChineseFont: {fileID: 11400000, guid: 9f5da90bb80dc224d9812fb2d74c5737,
       type: 2}
-    traditionalChineseFont: {fileID: 11400000, guid: d3aa781a5d9ce5b4a81187ae54fec615,
+    traditionalChineseFont: {fileID: 11400000, guid: 2ce5805e7b4e3d74a829009b7df1efa0,
       type: 2}
   - sourceFont: {fileID: 11400000, guid: a4ca6f903b609ac4a98dca2eaba21f8c, type: 2}
-    japaneseFont: {fileID: 11400000, guid: b3ef08eb979a00a498410f6bed7e69c8, type: 2}
-    simplifiedChineseFont: {fileID: 11400000, guid: ab22d6efba54db947880b4f3a348978a,
+    japaneseFont: {fileID: 11400000, guid: 48340b2d04128a340b8bc6eb121498f9, type: 2}
+    simplifiedChineseFont: {fileID: 11400000, guid: 9f5da90bb80dc224d9812fb2d74c5737,
       type: 2}
-    traditionalChineseFont: {fileID: 11400000, guid: d3aa781a5d9ce5b4a81187ae54fec615,
+    traditionalChineseFont: {fileID: 11400000, guid: 2ce5805e7b4e3d74a829009b7df1efa0,
       type: 2}

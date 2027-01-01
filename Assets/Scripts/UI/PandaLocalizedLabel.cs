@@ -103,6 +103,18 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
     public string DataIdentifier { get; private set; }
     public TMP_FontAsset OriginalFont => initialFont ? initialFont : (label ? label.font : null);
     public Material OriginalMaterial => initialMaterial ? initialMaterial : (label ? label.fontSharedMaterial : null);
+
+    // Generated labels inherit faces, not the currently localized TMP font or the owner's geometry.
+    public void InheritFontFaceOverridesFrom(PandaLocalizedLabel owner)
+    {
+        if (!owner || owner == this) return;
+        englishFontOverride = owner.englishFontOverride;
+        japaneseFontOverride = owner.japaneseFontOverride;
+        simplifiedChineseFontOverride = owner.simplifiedChineseFontOverride;
+        traditionalChineseFontOverride = owner.traditionalChineseFontOverride;
+        Refresh();
+    }
+
     public bool DisplayedTranslation => LastResult != null && LastResult.Status == PandaLocale.TranslationStatus.Translated
         && GlyphStatus == GlyphCheckStatus.Complete && !UsedGlyphFallback;
 

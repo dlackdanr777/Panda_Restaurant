@@ -63,7 +63,9 @@ internal static class GachaCollectionUiElements
     internal static TMP_FontAsset FontFrom(Transform parent, GachaCollectionUiTheme theme)
     {
         TMP_Text text = parent.GetComponentInChildren<TMP_Text>(true);
-        return text != null && text.font != null ? text.font : theme.Font;
+        var source = text ? text.GetComponent<PandaLocalizedLabel>() : null;
+        TMP_FontAsset original = source ? source.OriginalFont : text ? text.font : null;
+        return original ? original : theme.Font;
     }
     internal static Button ArtButton(string name, Transform parent, TMP_FontAsset font, string label, Sprite sprite,
         float x, float y, float width, float height, Color ink, UnityEngine.Events.UnityAction action,

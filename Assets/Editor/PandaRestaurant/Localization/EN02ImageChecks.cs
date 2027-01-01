@@ -172,6 +172,148 @@ public static class EN02ImageChecks
             (byte)Mathf.Clamp(Mathf.RoundToInt(alpha), 0, 255));
     }
 
+    sealed class BrandMemoryPreferences : PandaLocale.IPreferenceStore
+    {
+        readonly Dictionary<string,string> values=new Dictionary<string,string>(StringComparer.Ordinal);
+        public int reads,writes,saves;
+        public BrandMemoryPreferences(string saved){if(saved!=null)values[PandaLocale.PreferenceKey]=saved;}
+        public string GetString(string key,string defaultValue){reads++;return values.TryGetValue(key,out var value)?value:defaultValue;}
+        public void SetString(string key,string value){writes++;values[key]=value;}
+        public void Save(){saves++;}
+        public void ResetCounters(){reads=writes=saves=0;}
+    }
+
+    // Original serialized Canvas/Image hierarchy, actual production localization lifecycle and animation clip.
+    // All preferences and the deliberately cold locale state belong to BeginPreview's disposable memory scope.
+    public static JObject RunBrandLogos(string outputDirectory,Transform parent,Camera camera,Action<Vector2Int> setSize,
+        Action<string> capture,Action<EN02SerializedLayout> register,Func<string,TMPro.TMP_FontAsset> fontResolver)
+    {
+        Directory.CreateDirectory(outputDirectory);
+        var catalog=Resources.Load<PandaLocalizedSpriteCatalog>("PandaLocalizedSprites");
+        if(!catalog)throw new InvalidOperationException("Brand sprite catalog is missing.");
+        var checks=new JArray();var cases=new JArray();var animationStates=new JArray();var captures=new JArray();var errors=new JArray();
+        void Require(bool value,string identity,string detail=null){checks.Add(new JObject{["identity"]=identity,["passed"]=value,["detail"]=detail});if(!value)errors.Add(identity+(detail==null?"":" :: "+detail));}
+        const BindingFlags flags=BindingFlags.Static|BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+        var stateField=typeof(PandaLocale).GetField("state",flags);
+        object originalState=stateField.GetValue(null);
+        var originalPreferences=originalState.GetType().GetField("Preferences",flags).GetValue(originalState);
+        var clip=AssetDatabase.LoadAssetAtPath<AnimationClip>("Assets/Animation/Intro/FirstIntro.anim");
+        if(!clip)throw new InvalidOperationException("Original FirstIntro clip is missing.");
+        var alphaBinding=AnimationUtility.GetCurveBindings(clip).Single(binding=>binding.path=="Second/Logo"&&binding.propertyName=="m_Color.a");
+        var activeBinding=AnimationUtility.GetCurveBindings(clip).Single(binding=>binding.path=="Second/Logo"&&binding.propertyName=="m_IsActive");
+        var alphaCurve=AnimationUtility.GetEditorCurve(clip,alphaBinding);var activeCurve=AnimationUtility.GetEditorCurve(clip,activeBinding);
+        var spriteBindings=AnimationUtility.GetObjectReferenceCurveBindings(clip);
+        Require(!spriteBindings.Any(binding=>binding.path=="Second/Logo"&&binding.propertyName=="m_Sprite"),"intro-logo-animation-has-no-sprite-reset");
+        var languages=new[]{"ko","en","ja","zh-Hans","zh-Hant"};
+        var titles=new Dictionary<string,string>{{"ko","모두의 레스토랑"},{"en","Everyone's Restaurant"},{"ja","みんなのレストラン"},{"zh-Hans","大家的餐厅"},{"zh-Hant","大家的餐廳"}};
+        var sizes=new[]{new Vector2Int(1920,1080),new Vector2Int(1280,720),new Vector2Int(1024,768)};
+        var jobs=new[]{new{kind="loading",scene="Assets/Scenes/LoadingScene.unity",image=806527775L,source="Assets/Sprites/Loading/로딩_타이틀.png"},
+            new{kind="intro",scene="Assets/Scenes/IntroScene.unity",image=123219921L,source="Assets/Sprites/Intro/UI_인트로_4번씬_모두의 레스토랑.png"}};
+        int fixtureWrites=0,fixtureSaves=0;
+        foreach(var job in jobs)
+        {
+            var blocks=Regex.Matches(File.ReadAllText(job.scene),@"(?ms)^--- !u!(?<type>\d+) &(?<id>\d+)[^\n]*\n.*?(?=^--- !u!|\z)").Cast<Match>().ToDictionary(m=>long.Parse(m.Groups["id"].Value),m=>m.Value);
+            long imageGo=EN02SerializedLayout.Ref(blocks[job.image],"m_GameObject");
+            long imageRect=blocks.First(pair=>pair.Value.StartsWith("--- !u!224",StringComparison.Ordinal)&&EN02SerializedLayout.Ref(pair.Value,"m_GameObject")==imageGo).Key;
+            long canvasRect=imageRect;while(EN02SerializedLayout.Ref(blocks[canvasRect],"m_Father")!=0)canvasRect=EN02SerializedLayout.Ref(blocks[canvasRect],"m_Father");
+            long firstRect=0;
+            if(job.kind=="intro")
+            {
+                long firstGo=blocks.Single(pair=>pair.Value.StartsWith("--- !u!1 &",StringComparison.Ordinal)&&Regex.IsMatch(pair.Value,@"(?m)^  m_Name: First\r?$" )).Key;
+                firstRect=blocks.First(pair=>pair.Value.StartsWith("--- !u!224",StringComparison.Ordinal)&&EN02SerializedLayout.Ref(pair.Value,"m_GameObject")==firstGo).Key;
+            }
+            var source=AssetDatabase.LoadAssetAtPath<Sprite>(job.source);
+            Require(source,"original-source-exists:"+job.kind);
+            foreach(string language in languages)
+                Require(language=="ko"||catalog.ForLanguage(source,language),"brand-catalog-variant:"+job.kind+":"+language);
+            foreach(string saved in languages.Concat(new string[]{null,"invalid-saved-language"}))
+            foreach(var size in sizes)
+            {
+                string expectedLanguage=saved!=null&&languages.Contains(saved)?saved:"ko";
+                string fixture=job.kind+":"+(saved??"missing")+":"+size.x+"x"+size.y;
+                var store=new BrandMemoryPreferences(saved);
+                using(PandaLocale.BeginPreview(null,store,fontResolver:fontResolver))
+                {
+                    object ownedState=stateField.GetValue(null);
+                    Require(!ReferenceEquals(ownedState,originalState)&&ReferenceEquals(ownedState.GetType().GetField("Preferences",flags).GetValue(ownedState),store),"isolated-memory-state:"+fixture);
+                    // BeginPreview itself loads synchronously. Reset only its owned Loaded/Active fields so the
+                    // original Image lifecycle's first Current read exercises cold Ensure with the supplied store.
+                    ownedState.GetType().GetField("Loaded",flags).SetValue(ownedState,false);
+                    ownedState.GetType().GetField("Active",flags).SetValue(ownedState,0);
+                    store.ResetCounters();
+                    using(var layout=EN02SerializedLayout.BuildAtRect(job.scene,canvasRect,parent))
+                    {
+                        register(layout);var image=layout.Get<Image>(job.image);var binding=image?image.GetComponent<PandaLocalizedImage>():null;
+                        var selected=catalog.ForLanguage(source,expectedLanguage);if(!selected)selected=source;
+                        bool selectedBeforeFirstRender=image&&binding&&image.sprite==selected&&binding.SourceSprite==source;
+                        bool initiallyInactive=image&&!image.gameObject.activeInHierarchy;
+                        Require(image&&binding&&binding.SourceSprite==source&&(initiallyInactive||selectedBeforeFirstRender),"visible-selected-before-first-camera-render:"+fixture,AssetDatabase.GetAssetPath(image?image.sprite:null));
+                        Require(PandaLocale.Current==expectedLanguage&&store.reads==1,"cold-saved-preference-read:"+fixture,"reads="+store.reads+", language="+PandaLocale.Current);
+                        Require(PandaLocale.Text("brand.title","모두의 레스토랑")==titles[expectedLanguage],"brand-title-key:"+fixture);
+                        var rect=image.rectTransform;var originalSize=rect.sizeDelta;var originalPosition=rect.anchoredPosition;var originalScale=rect.localScale;
+                        bool preserveAspect=image.preserveAspect;bool raycast=image.raycastTarget;var material=image.material;
+                        Require(preserveAspect,"brand-preserve-aspect:"+fixture);
+                        GameObject first=job.kind=="intro"?layout.Get<RectTransform>(firstRect).gameObject:null;
+                        if(first)
+                        {
+                            foreach(float time in new[]{0f,24.9f,25f,25.5f,26f})
+                            {
+                                clip.SampleAnimation(first,time);
+                                EN02SerializedLayout.SetDisplayActive(image.gameObject,image.gameObject.activeSelf);
+                                bool activeExpected=activeCurve.Evaluate(time)>.5f;float alphaExpected=alphaCurve.Evaluate(time);
+                                bool pass=image.gameObject.activeSelf==activeExpected&&Mathf.Abs(image.color.a-alphaExpected)<.001f&&(!activeExpected||image.sprite==selected);
+                                Require(pass,"original-animation-pose:"+fixture+":"+time,"active="+image.gameObject.activeSelf+", alpha="+image.color.a);
+                                animationStates.Add(new JObject{["fixture"]=fixture,["time"]=time,["active"]=image.gameObject.activeSelf,["expectedActive"]=activeExpected,["alpha"]=image.color.a,["expectedAlpha"]=alphaExpected,["sprite"]=AssetDatabase.GetAssetPath(image.sprite),["passed"]=pass});
+                            }
+                        }
+                        Require(image.gameObject.activeInHierarchy&&image.sprite==selected,"first-visible-logo-selected:"+fixture);
+                        setSize(size);layout.RefreshViewport();Canvas.ForceUpdateCanvases();
+                        foreach(var label in layout.Root.GetComponentsInChildren<PandaLocalizedLabel>(false))
+                        {
+                            label.Refresh();var result=label.LastResult;
+                            Require(result!=null&&result.Language==expectedLanguage&&result.Text==PandaLocale.Text(result.Key,result.Text),"visible-progress-language:"+fixture+":"+result?.Key);
+                        }
+                        // Same open screen, same-language calls, hidden locale change, reentry, repeated loading/intro poses.
+                        foreach(string language in new[]{"ko","en","ja","zh-Hans","zh-Hant","ko",expectedLanguage,expectedLanguage})
+                        {
+                            PandaLocale.SetLanguage(language,false);var variant=catalog.ForLanguage(source,language);var expected=variant?variant:source;
+                            Require(image.sprite==expected&&binding.SourceSprite==source,"open-logo-language-cycle:"+fixture+":"+language);
+                        }
+                        EN02SerializedLayout.SetDisplayActive(image.gameObject,false);
+                        string inactiveLanguage=expectedLanguage=="zh-Hant"?"ja":"zh-Hant";
+                        PandaLocale.SetLanguage(inactiveLanguage,false);
+                        EN02SerializedLayout.SetDisplayActive(image.gameObject,true);
+                        Require(image.sprite==catalog.ForLanguage(source,inactiveLanguage),"inactive-language-latest-on-enable:"+fixture);
+                        PandaLocale.SetLanguage(expectedLanguage,false);
+                        PandaLocalizedImage.SetSprite(image,source);PandaLocalizedImage.SetSprite(image,source);
+                        Require(image.sprite==selected&&binding.SourceSprite==source,"same-source-rebind:"+fixture);
+                        if(first)
+                        {
+                            clip.SampleAnimation(first,0);EN02SerializedLayout.SetDisplayActive(image.gameObject,false);
+                            clip.SampleAnimation(first,26);EN02SerializedLayout.SetDisplayActive(image.gameObject,image.gameObject.activeSelf);
+                            Require(image.sprite==selected&&image.gameObject.activeInHierarchy&&Mathf.Abs(image.color.a-1)<.001f,"repeated-intro-final-pose:"+fixture);
+                        }
+                        Require(rect.sizeDelta==originalSize&&rect.anchoredPosition==originalPosition&&rect.localScale==originalScale&&image.preserveAspect==preserveAspect&&image.raycastTarget==raycast&&image.material==material,"original-logo-display-properties:"+fixture);
+                        Require(store.writes==0&&store.saves==0,"no-preference-writes:"+fixture);
+                        if(saved!=null&&languages.Contains(saved))
+                        {
+                            string captureName="brand-"+job.kind+"-"+saved;capture(captureName);
+                            captures.Add(Path.GetFullPath(Path.Combine(outputDirectory,captureName+"-"+size.x+"x"+size.y+".png")));
+                        }
+                        cases.Add(new JObject{["kind"]=job.kind,["saved"]=saved,["expectedLanguage"]=expectedLanguage,["width"]=size.x,["height"]=size.y,["selectedBeforeFirstRender"]=selectedBeforeFirstRender,["initiallyInactive"]=initiallyInactive,["firstActivationSelected"]=image.sprite==selected,["source"]=job.source,["sprite"]=AssetDatabase.GetAssetPath(image.sprite),["preferenceReads"]=store.reads,["preferenceWrites"]=store.writes,["preferenceSaves"]=store.saves});
+                    }
+                    fixtureWrites+=store.writes;fixtureSaves+=store.saves;
+                }
+                Require(ReferenceEquals(stateField.GetValue(null),originalState)&&ReferenceEquals(originalState.GetType().GetField("Preferences",flags).GetValue(originalState),originalPreferences),"original-state-and-store-restored:"+fixture);
+            }
+        }
+        var report=new JObject{["passed"]=errors.Count==0,["fixtureCases"]=cases.Count,["checksCount"]=checks.Count,["fixturePreferenceWrites"]=fixtureWrites,["fixturePreferenceSaves"]=fixtureSaves,["savedLanguageCases"]=30,["missingOrInvalidCases"]=12,["normalGameCallbacks"]=0,["cases"]=cases,["checks"]=checks,["animationStates"]=animationStates,["captures"]=captures,["errors"]=errors,
+            ["method"]="Original serialized Canvas hierarchy and the same two Image IDs. BeginPreview-owned memory state only is reset cold; actual Image OnEnable/Refresh calls Ensure, reads supplied selected preference and selects the Sprite before first visible camera render. An originally inactive intro Image may retain its source Sprite until actual OnEnable; every active animation pose must already use the selected Sprite. Original FirstIntro.SampleAnimation supplies real active/alpha poses, with no Logo Sprite curve. Actual production locale listeners, hidden reentry, same-source rebind and five-language cycles run without normal controllers or account callbacks.",
+            ["limitations"]="EditMode lifecycle is explicitly invoked by the existing original-layout renderer. This is not normal Play, app restart, Android or real pointer skip. SkipIntroVideo is not called because it triggers normal Scene loading; original skip/timing scripts and animation hashes are checked separately for preservation. Animation sampling reaches the final visible pose only on a disposable passive clone."};
+        File.WriteAllText(Path.Combine(outputDirectory,"brand-logo-checks.json"),report.ToString());
+        return report;
+    }
+
     public static JObject RunChinese(string outputDirectory)
     {
         Directory.CreateDirectory(outputDirectory);
