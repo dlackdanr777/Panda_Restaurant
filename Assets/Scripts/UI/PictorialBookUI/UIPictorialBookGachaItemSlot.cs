@@ -15,6 +15,12 @@ public class UIPictorialBookGachaItemSlot : MonoBehaviour
 
 
 
+    // Normal1 and Normal2 intentionally share a single Image in the book slot.
+    [SerializeField] private Sprite _bookOneSprite;
+    [SerializeField] private Sprite _bookTwoSprite;
+    [SerializeField] private Material _bookOneMaterial;
+    [SerializeField] private Material _bookTwoMaterial;
+
     private GachaItemData _data;
 
     internal bool IsBoundTo(GachaItemData item) => _data == item;
@@ -71,6 +77,15 @@ public class UIPictorialBookGachaItemSlot : MonoBehaviour
     private void SetStar(Rank rank)
     {
         _itemStar.SetStar(rank);
+        // An unconfigured prefab keeps its existing normal frame.
+        if (_bookOneSprite && _bookTwoSprite && _bookOneMaterial && _bookTwoMaterial)
+        {
+            bool two = rank == Rank.Normal2;
+            Sprite selected = two ? _bookTwoSprite : _bookOneSprite;
+            Material shared = two ? _bookTwoMaterial : _bookOneMaterial;
+            if (_normalFrameImage.sprite != selected) _normalFrameImage.sprite = selected;
+            if (_normalFrameImage.material != shared) _normalFrameImage.material = shared;
+        }
         switch (rank)
         {
             case Rank.Normal1:

@@ -1,0 +1,23 @@
+classification,path,reason
+commit-included,Assets/Scripts/UI/PictorialBookUI/UIPictorialBookGachaItemSlot.cs,Applied BookSlot.patch with four serialized 1/2 frame/material fields.
+commit-included,Assets/PandaBookFX.meta,Unity root folder GUID.
+commit-included,Assets/PandaBookFX/BookFoil.cginc,Book foil shader include plus 3-star top-left animated residue fix.
+commit-included,Assets/PandaBookFX/BookFoil.cginc.meta,Required shader include GUID.
+commit-included,Assets/PandaBookFX/BookFoil.shader,Book foil UI shader.
+commit-included,Assets/PandaBookFX/BookFoil.shader.meta,Required shader GUID.
+commit-included,Assets/PandaBookFX/Editor.meta,Editor folder GUID.
+commit-included,Assets/PandaBookFX/Editor/PandaBookFoilInstaller.cs,Book FX Prepare/Apply/Verify editor installer.
+commit-included,Assets/PandaBookFX/Editor/PandaBookFoilInstaller.cs.meta,Required installer GUID.
+commit-included,Assets/PandaBookFX/Frames.meta,Frame folder GUID.
+commit-included,Assets/PandaBookFX/Frames/BookSlot_01.png,1-star R2 frame.
+commit-included,Assets/PandaBookFX/Frames/BookSlot_01.png.meta,Sprite importer settings and GUID.
+commit-included,Assets/PandaBookFX/Frames/BookSlot_02.png,2-star R2 frame.
+commit-included,Assets/PandaBookFX/Frames/BookSlot_02.png.meta,Sprite importer settings and GUID.
+commit-included,Assets/PandaBookFX/Frames/BookSlot_03.png,Approved 3-star soda frame without top-left decorative star.
+commit-included,Assets/PandaBookFX/Frames/BookSlot_03.png.meta,Sprite importer settings and GUID.
+commit-included,Assets/PandaBookFX/Frames/BookSlot_04.png,4-star R2 frame.
+commit-included,Assets/PandaBookFX/Frames/BookSlot_04.png.meta,Sprite importer settings and GUID.
+commit-included,Assets/PandaBookFX/Frames/BookSlot_05.png,5-star R2 frame.
+commit-included,Assets/PandaBookFX/Frames/BookSlot_05.png.meta,Sprite importer settings and GUID.
+excluded-held,Review/c2d9e6b5-2047-4e16-af96-87d4ee3d23ef/local/Review.md,Local-only validation and blocker evidence.
+excluded-held,Review/c2d9e6b5-2047-4e16-af96-87d4ee3d23ef/local/changes.csv,Local-only required change classification.
