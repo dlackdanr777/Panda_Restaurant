@@ -21,6 +21,8 @@ public class UIChallengeTab : MonoBehaviour
     private readonly List<ChallengeData> _sortedDataList = new List<ChallengeData>();
     private bool _isDirty = true;
     private bool _isSelected;
+    public int R19Finished { get; private set; }
+    public int R19Total { get; private set; }
 
     public void Init(List<ChallengeData> dataList)
     {
@@ -144,6 +146,8 @@ public class UIChallengeTab : MonoBehaviour
         _sortedDataList.AddRange(_noneDataList);
         _sortedDataList.AddRange(_clearDataList);
 
+        R19Finished = _clearDataList.Count + _doneDataList.Count;
+        R19Total = _sortedDataList.Count;
         UpdateSlots(_sortedDataList);
     }
 

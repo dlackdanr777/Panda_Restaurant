@@ -41,6 +41,12 @@ public sealed class PandaShopLayout18 : MonoBehaviour
             x=p.left.xMax+22;
         }
         p.panel=new Rect(x,p.top,p.w-x-24,p.h-p.top-28);
+        if(tab==0 || tab==1)
+        {
+            float widthIn=Mathf.Min(p.w*.89f,1530f);
+            float heightIn=Mathf.Min(Mathf.Min(p.h-p.top-69f,676f),.4f*(widthIn-62f)+66f);
+            p.panel=new Rect((p.w-widthIn)*.5f,p.top-22f+(p.h-p.top+22f-heightIn)*.5f,widthIn,heightIn);
+        }
         p.columns=tab==3?3:tab==2?3:5;
         return p.panel.height>360;
     }
@@ -119,15 +125,21 @@ public sealed class PandaShopLayout18 : MonoBehaviour
         var grid=grids[t];
         int cols=p.columns;
         Vector2 cell=grid.cellSize;
-        float gap=t==2?16:24;
+        bool catalogue=t==0 || t==1;
+        float gap=catalogue?Mathf.Max(28,cell.x*.14f):t==2?16:24;
         float scale=Mathf.Min((w-8)/(cols*cell.x+(cols-1)*gap),(h-8)/((t==2?3:2)*(cell.y+gap)-gap));
         float vw=w/scale,vh=h/scale;
         int rows=Mathf.Max(1,(n+cols-1)/cols);
         int top=Mathf.Max(4,Mathf.FloorToInt((vh-rows*cell.y-(rows-1)*gap)*.5f));
         float gx=Mathf.Max(0,(vw-10-cols*cell.x)/(cols-1));
+        if(catalogue)
+        {
+            gx=Mathf.Min(gx,cell.x*.24f);
+            vw=Mathf.Min(vw,cols*cell.x+(cols-1)*gx+10);
+        }
         Set(scrolls[t],pos,vw,vh,scale);
         var content=(RectTransform)grid.transform;
-        if(t==2)content.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,vw);
+        if(t==2 || catalogue)content.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,vw);
         grid.constraint=GridLayoutGroup.Constraint.FixedColumnCount;
         grid.constraintCount=cols;
         grid.spacing=new Vector2(gx,gap);

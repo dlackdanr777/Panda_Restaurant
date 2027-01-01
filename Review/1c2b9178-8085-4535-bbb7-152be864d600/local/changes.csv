@@ -1,0 +1,19 @@
+classification,path,reason
+commit-included,Assets/Scripts/UI/ChallengeUI/UIChallengeTab.cs,R19 total/finished summary properties required by the page layout.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaFinish20.cs,R20.2 BatchApply202 and complete R17/R18/R19/Table/BookFX sequence.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaPage19Tests.cs,R19 page plan/layout tests.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaPage19Tests.cs.meta,Required Unity GUID.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaPageInstaller19.cs,R19 page inspector installer.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaPageInstaller19.cs.meta,Required Unity GUID.
+commit-included,Assets/Prefabs/UI/UIChallenge/R19Board.png,R19 pictorial page board artwork.
+commit-included,Assets/Prefabs/UI/UIChallenge/R19Board.png.meta,Sprite importer settings and GUID.
+commit-included,Assets/Scripts/UI/PictorialBookUI/PandaPage19.cs,R19 responsive page runtime.
+commit-included,Assets/Scripts/UI/PictorialBookUI/PandaPage19.cs.meta,Required Unity GUID.
+commit-included,Assets/Scripts/UI/PictorialBookUI/PandaPaper19.cs,R19 page paper renderer.
+commit-included,Assets/Scripts/UI/PictorialBookUI/PandaPaper19.cs.meta,Required Unity GUID.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaShopLayout18.cs,R20.2 shop layout update.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaShopSurface18.cs,R20.2 shop surface update.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaTablePreview20.cs,R20 five-part table preview runtime.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaTablePreview20.cs.meta,Required Unity GUID.
+excluded-held,Review/1c2b9178-8085-4535-bbb7-152be864d600/local/Review.md,Local-only validation and blocker evidence.
+excluded-held,Review/1c2b9178-8085-4535-bbb7-152be864d600/local/changes.csv,Local-only required change classification.

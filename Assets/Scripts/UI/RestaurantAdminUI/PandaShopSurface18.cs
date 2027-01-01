@@ -23,6 +23,11 @@ public sealed class PandaShopSurface18 : MaskableGraphic
         Box(mesh,full.x,full.y,full.width,plan.top-24-full.y,RGB(255,240,207));
         Box(mesh,full.x,plan.top-26,full.width,6,RGB(186,119,71));
         Box(mesh,full.x,plan.top-28,full.width,4,_line);
+        if(plan.tab==0 || plan.tab==1)
+        {
+            Panel(mesh,plan.panel,RGB(237,200,151));
+            return;
+        }
         if(plan.tab==2)
         {
             Panel(mesh,plan.left,RGB(255,243,211));
