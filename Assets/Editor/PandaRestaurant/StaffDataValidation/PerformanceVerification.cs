@@ -42,10 +42,10 @@ internal static class PerformanceVerification
     private const string Root = "Temp/PerformanceVerification/";
     private const string RestaurantRoot = Root + "RestaurantMemory/";
     private const string PopupRoot = Root + "PopupPerformance/";
-    private const string AlbumConfigPath = Root + "capture-config.json";
+    private static string AlbumConfigPath => PandaFinish20.Live(_report?.id) ? PandaFinish20.Config(_report.id) : Root + "capture-config.json";
     private const string AlbumDisplayKey = "Panda.Performance.AlbumDisplay";
-    private const string AlbumCorrelationId = "d4ea74e2-5c05-4980-8fb8-b50f244de10e";
-    private const string AlbumPublishRoot = "Review/" + AlbumCorrelationId + "/publish/";
+    private static string AlbumCorrelationId => PandaFinish20.Live(_report?.id) ? _report.id : "d4ea74e2-5c05-4980-8fb8-b50f244de10e";
+    private static string AlbumPublishRoot => PandaFinish20.Live(_report?.id) ? "Review/" + _report.id + "/publish/" : "Review/" + AlbumCorrelationId + "/publish/";
     private const long AlbumPublishFileLimit = 100000000;
     private const string Key = CustomerPartyManualPlayBootstrap.PerformanceKey;
     private const string ModeKey = Key + ".Mode";
@@ -343,8 +343,11 @@ internal static class PerformanceVerification
         }
         if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.timeSinceStartup < _nextPoll) return;
         _nextPoll = EditorApplication.timeSinceStartup + 1;
-        if (!File.Exists(Root + "request.txt")) return;
-        string request = File.ReadAllText(Root + "request.txt").Trim();
+        string liveRun=null;
+        bool existing=File.Exists(Root+"request.txt");
+        if(!existing && _report!=null) return;
+        string request=existing ? File.ReadAllText(Root+"request.txt").Trim() : PandaFinish20.Poll(out liveRun);
+        if (request==null) return;
         if (request == "album-inspect")
         {
             File.Delete(Root + "request.txt");
@@ -366,11 +369,11 @@ internal static class PerformanceVerification
             && request != "popup-before" && request != "popup-after"
             && request != "restaurant-smoke" && request != "restaurant-before"
             && request != "restaurant-after") return;
-        File.Delete(Root + "request.txt");
+        if(existing) File.Delete(Root + "request.txt");
         SessionState.SetString(ModeKey, request);
         Directory.CreateDirectory(Dir);
         _report = new Report {
-            id = Guid.NewGuid().ToString("N"), startedUtc = DateTime.UtcNow.ToString("O"), status = "STARTING",
+            id = liveRun ?? Guid.NewGuid().ToString("N"), startedUtc = DateTime.UtcNow.ToString("O"), status = "STARTING",
             mode = request,
             scenario = RestaurantMode
                 ? "Stage1 Floor1/Floor2 restaurant operation; excluded Floor3, fairies and popup store"
@@ -2058,6 +2061,8 @@ internal static class PerformanceVerification
             _report.unavailable.Add(id + " closed before final sample");
             yield break;
         }
+        if (live && PandaFinish20.Live(_report.id) && !PandaFinish20.Drawn(id))
+            _report.unavailable.Add(id+" R20 live surface not visible");
         if (live) AuditPandaUi(id, root);
         if (live && (id == "P_UIFurniture" || id == "P_UIKitchen") &&
             !PandaStatEvidence14.Record(id, root, Path.Combine(AlbumFolder, id + "_final.required.tsv")))

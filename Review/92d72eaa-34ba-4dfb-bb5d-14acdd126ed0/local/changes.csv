@@ -1,0 +1,5 @@
+classification,path,reason
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaFinish20.cs,R20.2 request poll, session safety, bind bridge and UI visibility observation.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PerformanceVerification.cs,Live20 request bridge, runId/config/publish routing and capture-boundary checks.
+excluded-held,Review/92d72eaa-34ba-4dfb-bb5d-14acdd126ed0/local/Review.md,Local-only bridge and blocked execution evidence.
+excluded-held,Review/92d72eaa-34ba-4dfb-bb5d-14acdd126ed0/local/changes.csv,Local-only required change classification.

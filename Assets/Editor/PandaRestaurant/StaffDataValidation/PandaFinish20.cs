@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using PandaRestaurant.Editor.QAMachine;
 
 // Manual authoring only. Never opens or closes scenes, never starts Play.
 public static class PandaFinish20
@@ -78,23 +79,112 @@ public static class PandaFinish20
         Verify();
     }
 
-    // Explicit opt-in on a closed project only. No callbacks during asset import.
-    public static void BatchApply202()
+    // Invoked once per idle poll of the existing PerformanceVerification runner.
+    const string Inbox = "Temp/Panda202Live/";
+    static readonly string Session = Guid.NewGuid().ToString("N");
+    [Serializable] sealed class Request
     {
-        Need(Application.isBatchMode && Environment.GetCommandLineArgs().Contains("-pandaApply202"), "Explicit batch opt-in required");
-        for(int i=0;i<SceneManager.sceneCount;i++)
-            Need(!SceneManager.GetSceneAt(i).isDirty, "Unsaved changes at startup");
-        var stage = EditorSceneManager.OpenScene(PathName, OpenSceneMode.Single);
-        CheckScene(stage, true);
-        PandaDetailInstaller17.Validate();
-        PandaShopInstaller18.Validate();
-        PandaPageInstaller19.Inspect();
-        Run();
-        CheckScene(stage, true);
-        var reopened = EditorSceneManager.OpenScene(PathName, OpenSceneMode.Single);
-        CheckScene(reopened, true);
-        Verify();
-        Debug.Log("R202 REOPEN_VERIFY_OK");
+        public string id, session, action, language;
+        public long expires;
+        public int width, height;
+    }
+    internal static string Config(string id) => Inbox + id + ".json";
+    internal static bool Live(string id) => !string.IsNullOrEmpty(id) && File.Exists(Config(id));
+    internal static string Poll(out string run)
+    {
+        run = null;
+        const string path = Inbox + "request.json";
+        if (!File.Exists(path) || Application.isBatchMode || EditorApplication.isUpdating ||
+            EditorApplication.isCompiling || EditorApplication.isPlayingOrWillChangePlaymode) return null;
+        var q = JsonUtility.FromJson<Request>(File.ReadAllText(path));
+        Need(q != null && Guid.TryParseExact(q.id,"N",out _),"Bad request ID");
+        string dest = Config(q.id);
+        File.Move(path, dest);
+        string receipt = dest+".reply";
+        try
+        {
+            long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            Need(q.expires >= now && q.expires <= now+90,"Expired request");
+            if(q.action=="probe")
+            {
+                File.WriteAllText(receipt,Session+"|"+System.Diagnostics.Process.GetCurrentProcess().Id+"|"+Application.dataPath);
+                return null;
+            }
+            Need(q.session==Session,"Editor session changed");
+            Need(!EditorUtility.scriptCompilationFailed && !EditorApplication.isPaused &&
+                !BuildPipeline.isBuildingPlayer && PrefabStageUtility.GetCurrentPrefabStage()==null &&
+                !File.Exists("Temp/PopupStoreVerification/request.txt") &&
+                !File.Exists("Temp/LifecycleVerification/request.txt") &&
+                !File.Exists("Temp/PerformanceVerification/request.txt"),"Editor busy or conflicting queue");
+            var check=typeof(UnityEditor.TestTools.TestRunner.Api.TestRunnerApi).GetMethod("IsRunActive",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            Need(check!=null && !(bool)check.Invoke(null,null),"Test Runner busy or unknown");
+            Need(SceneManager.sceneCount==1 && !SceneManager.GetActiveScene().isDirty,"Keep unsaved scenes");
+            var prior=SceneManager.GetActiveScene().path;
+            Need(prior.StartsWith("Assets/") && File.Exists(prior),"Save or preserve untitled scene");
+            Need(!CustomerPartyManualPlayBootstrap.Lifecycle && !CustomerPartyManualPlayBootstrap.Performance &&
+                !SessionState.GetBool(CustomerPartyManualPlayBootstrap.SessionKey,false),"Other QA active");
+            if (q.action=="bind")
+            {
+                try
+                {
+                    if(prior!=PathName) EditorSceneManager.OpenScene(PathName, OpenSceneMode.Single);
+                    CheckScene(SceneManager.GetActiveScene(),true);
+                    PandaDetailInstaller17.Validate();
+                    PandaShopInstaller18.Validate();
+                    PandaPageInstaller19.Inspect();
+                    Run();
+                    CheckScene(SceneManager.GetActiveScene(),true);
+                    Need(SceneManager.sceneCount==1,"Scene setup changed");
+                    EditorSceneManager.OpenScene(PathName,OpenSceneMode.Single);
+                    Verify();
+                }
+                finally
+                {
+                    var stage=SceneManager.GetActiveScene();
+                    if(prior!=PathName && stage.path==PathName && SceneManager.sceneCount==1 &&
+                        !stage.isDirty && !EditorApplication.isPlayingOrWillChangePlaymode)
+                        EditorSceneManager.OpenScene(prior,OpenSceneMode.Single);
+                }
+                Need(SceneManager.GetActiveScene().path==prior && !SceneManager.GetActiveScene().isDirty,"Check restored scene");
+                File.WriteAllText(receipt,"REOPEN_VERIFIED");
+                return null;
+            }
+            Need(q.action=="album-core-after" || q.action=="album-views-after","Unsupported mode");
+            Need(q.width>0 && q.height>0 && q.width<=4096 && q.height<=4096,"Dimensions");
+            Need(CustomerPartyStage1Preview.CanStart(out var reason),reason);
+            run=q.id;
+            File.WriteAllText(receipt,"ACCEPTED");
+            return q.action;
+        }
+        catch(Exception e)
+        {
+            File.WriteAllText(receipt,"ERROR "+e);
+            Debug.LogException(e);
+            return null;
+        }
+    }
+
+    // Observe existing active UI only at capture boundaries.
+    internal static bool Drawn(string id)
+    {
+        bool Visible(UnityEngine.UI.Graphic g) => g && g.isActiveAndEnabled && g.canvas &&
+            g.canvas.isActiveAndEnabled && !g.canvasRenderer.cull &&
+            g.canvasRenderer.GetInheritedAlpha()>.01f && g.rectTransform.rect.width>1 &&
+            g.rectTransform.rect.height>1;
+        int kind=id=="P_UIFurniture"?0:id=="P_UIKitchen"?1:id=="P_UIStaff"?2:-1;
+        if(kind>=0) return Resources.FindObjectsOfTypeAll<PandaDetailLayout17>()
+            .Any(l=>l.isActiveAndEnabled && l.kind==kind && Visible(l.surface));
+        if(id.StartsWith("P_Shop_",StringComparison.Ordinal))
+            return Resources.FindObjectsOfTypeAll<PandaShopLayout18>()
+                .Any(l=>l.isActiveAndEnabled && Visible(l.surface));
+        PandaPage19.Page page;
+        if(id.StartsWith("P_UIPictorialBook_",StringComparison.Ordinal)) page=PandaPage19.Page.Book;
+        else if(id.StartsWith("P_UIChallenge_",StringComparison.Ordinal)) page=PandaPage19.Page.Quests;
+        else if(id=="P_UIMainChallenge") page=PandaPage19.Page.MainQuest;
+        else return true;
+        return Resources.FindObjectsOfTypeAll<PandaPage19>()
+            .Any(l=>l.isActiveAndEnabled && l.page==page && Visible(l.paper));
     }
 
     static void Table(bool write)
