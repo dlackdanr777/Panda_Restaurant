@@ -69,6 +69,12 @@ public class UIKitchen : MobileUIView
     private Vector3 _tmpScale;
 
     public KitchenUtensilData SelectedData => _uikitchenPreview != null ? _uikitchenPreview.SelectedData : null;
+    public int R17SelectionIndex()
+    {
+        var selected = SelectedData;
+        return _currentTypeDataList == null || selected == null
+            ? -1 : _currentTypeDataList.IndexOf(selected);
+    }
     public RectTransform BuyButtonRect => _uikitchenPreview != null ? _uikitchenPreview.BuyButtonRect : null;
 
     public bool TrySelectKitchen(string id)

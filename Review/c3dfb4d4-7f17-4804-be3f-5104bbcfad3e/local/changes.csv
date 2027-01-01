@@ -1,0 +1,18 @@
+classification,path,reason
+commit-included,Assets/Scripts/UI/FurnitureUI/UIFurniture.cs,R17 selection-index reader.
+commit-included,Assets/Scripts/UI/Kitchen/UIKitchen.cs,R17 selection-index reader.
+commit-included,Assets/Scripts/UI/StaffUI/UIStaff.cs,R17 selection-index reader.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaDetailInstaller17.cs,R17 Stage1 Inspector binding tool.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaDetailInstaller17.cs.meta,Required Unity GUID for R17 installer.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaDetailPlan17Tests.cs,R17 plan regression tests.
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PandaDetailPlan17Tests.cs.meta,Required Unity GUID for R17 tests.
+commit-included,Assets/Prefabs/UI/UIRestaurantAdmin/R17Room.png,R17 room artwork.
+commit-included,Assets/Prefabs/UI/UIRestaurantAdmin/R17Room.png.meta,Sprite import settings and GUID.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaDetailLayout17.cs,R17 responsive Inspector layout runtime.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaDetailLayout17.cs.meta,Required Unity GUID.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaDetailPlan17.cs,R17 safe-area layout calculation.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaDetailPlan17.cs.meta,Required Unity GUID.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaDetailSurface17.cs,R17 UI mesh surface.
+commit-included,Assets/Scripts/UI/RestaurantAdminUI/PandaDetailSurface17.cs.meta,Required Unity GUID.
+excluded-held,Review/c3dfb4d4-7f17-4804-be3f-5104bbcfad3e/local/Review.md,Local-only validation evidence and blocker summary.
+excluded-held,Review/c3dfb4d4-7f17-4804-be3f-5104bbcfad3e/local/changes.csv,Local-only required change classification.

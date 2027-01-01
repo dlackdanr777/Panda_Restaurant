@@ -67,6 +67,12 @@ public class UIStaff : MobileUIView
     private bool _canvasInteractableBeforeGacha;
     private bool _canvasBlockedRaycastsBeforeGacha;
     public StaffData SelectedStaff => _previewStaffData;
+    public int R17SelectionIndex()
+    {
+        var selected = SelectedStaff;
+        return _currentTypeDataList == null || selected == null
+            ? -1 : _currentTypeDataList.IndexOf(selected);
+    }
     public int SelectionRevision { get; private set; }
     public RectTransform BuyButtonRect => _uiStaffPreview != null ? _uiStaffPreview.BuyButtonRect : null;
     public RectTransform EquipButtonRect => _uiStaffPreview != null ? _uiStaffPreview.EquipButtonRect : null;

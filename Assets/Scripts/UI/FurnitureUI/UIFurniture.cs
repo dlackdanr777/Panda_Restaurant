@@ -76,6 +76,12 @@ public class UIFurniture : MobileUIView
     private Vector3 _tmpScale;
 
     public FurnitureData SelectedData => _uiFurniturePreview != null ? _uiFurniturePreview.SelectedData : null;
+    public int R17SelectionIndex()
+    {
+        var selected = SelectedData;
+        return _currentTypeDataList == null || selected == null
+            ? -1 : _currentTypeDataList.IndexOf(selected);
+    }
     public RectTransform BuyButtonRect => _uiFurniturePreview != null ? _uiFurniturePreview.BuyButtonRect : null;
     public RectTransform EquipButtonRect => _uiFurniturePreview != null ? _uiFurniturePreview.EquipButtonRect : null;
     public RectTransform ScoreButtonRect => _uiFurniturePreview != null ? _uiFurniturePreview.ScoreButtonRect : null;
