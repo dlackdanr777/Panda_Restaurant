@@ -1,0 +1,6 @@
+classification,path,reason
+commit-included,Assets/Editor/PandaRestaurant/StaffDataValidation/PerformanceVerification.cs,Recovered capture configuration, fixed GameView resolution, locale isolation, and restoration.
+commit-included,Assets/Editor/PandaRestaurant/Localization/EN02CommonMailChecks.cs,Updated two compile-blocking calls to the current UISettingUserId.Init(string) signature.
+commit-included,Assets/Editor/PandaRestaurant/Localization/JA01Checks.cs,Updated one compile-blocking call to the current UISettingUserId.Init(string) signature.
+excluded-held,Review/d4ea74e2-5c05-4980-8fb8-b50f244de10e/local/Review.md,Local-only recovery and resume record; not publishable visual evidence.
+excluded-held,Review/d4ea74e2-5c05-4980-8fb8-b50f244de10e/local/changes.csv,Local-only change classification required by project reporting.
