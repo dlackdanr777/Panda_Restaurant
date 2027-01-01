@@ -2658,6 +2658,18 @@ MonoBehaviour:
   japaneseWrappingMode: 0
   japaneseSizeDeltaOverride: 1
   japaneseSizeDelta: {x: -260, y: -578.9177}
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseSizeDeltaOverride: 1
+  simplifiedChineseSizeDelta: {x: -260, y: -578.9177}
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseSizeDeltaOverride: 1
+  traditionalChineseSizeDelta: {x: -260, y: -578.9177}
 --- !u!114 &725000000000002001
 MonoBehaviour:
   m_ObjectHideFlags: 0

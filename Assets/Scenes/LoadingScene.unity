@@ -1199,3 +1199,17 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 40
   japaneseMaximumSize: 40
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 40
+  simplifiedChineseMaximumSize: 40
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 40
+  traditionalChineseMaximumSize: 40

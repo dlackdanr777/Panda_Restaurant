@@ -50,7 +50,7 @@ public static class PandaLocalizationFontBuilder
         public int samplingPointSize, atlasPadding, atlasWidth, atlasHeight, atlasCount;
         public long sourceBytes, generatedAssetBytes;
         public bool created, reused, extended, acceptedEmptyDynamicAtlas, includeFontData, multiAtlas, success;
-        public bool preserveAuthoredJapaneseCharacters;
+        public bool preserveAuthoredJapaneseCharacters, preserveAuthoredCharacters;
         public int characterCountBefore, glyphCountBefore, atlasCountBefore, addedCharacterCount;
         public string scope = "Selected catalog entries for this language, its native language name, ASCII digits and punctuation. Rich-text tags, format placeholders and control characters are excluded from glyph requests. This is not complete CJK coverage or application installation size.";
     }
@@ -180,6 +180,47 @@ public static class PandaLocalizationFontBuilder
         return info;
     }
 
+    // Explicitly scoped authoring: only SC/TC body and display assets may change.
+    public static FontBuildInfo[] BuildChinese()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
+            throw new InvalidOperationException("Chinese font authoring requires idle Edit Mode.");
+        var catalog = JsonUtility.FromJson<Catalog>(File.ReadAllText(CatalogPath, Encoding.UTF8));
+        var reports = new List<FontBuildInfo>();
+        foreach (var pair in new[] { new[] { "zh-Hans", "SC", "简体中文" }, new[] { "zh-Hant", "TC", "繁體中文" } })
+        {
+            var language = RequireLanguage(catalog, pair[0]);
+            foreach (string weight in new[] { "Regular", "Bold" })
+            {
+                var target = new Target(pair[0], "NotoSans" + pair[1] + "-" + weight, pair[2]);
+                var info = new FontBuildInfo {
+                    languageCode = pair[0] + (weight == "Bold" ? "-display" : ""),
+                    sourceAssetPath = SourcePath(target), generatedAssetPath = OutputFolder + "/" + target.FileStem + " SDF.asset",
+                    selectedEntryCount = language.entries.Count(entry => entry != null && !string.IsNullOrEmpty(entry.text)),
+                    scope = "Explicit SC/TC selected catalog and dynamic glyphs only. Original title roles use regional Bold; other roles retain regional Regular."
+                };
+                reports.Add(info); LastReport = reports.ToArray();
+                BuildOne(target, language, info, true, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+-×%/.,:()[]{}!?…—·・\u00a0");
+                if (!info.success) throw new InvalidOperationException(info.error ?? "Chinese font validation failed.");
+            }
+        }
+        var mapping = AssetDatabase.LoadAssetAtPath<PandaLocalizedFontCatalog>("Assets/Resources/PandaLocalizedFonts.asset");
+        if (!mapping) throw new InvalidOperationException("Original role mapping must already exist.");
+        var settings = new SerializedObject(mapping); var entries = settings.FindProperty("entries");
+        var simplified = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(OutputFolder + "/NotoSansSC-Bold SDF.asset");
+        var traditional = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(OutputFolder + "/NotoSansTC-Bold SDF.asset");
+        for (int i = 0; i < entries.arraySize; i++)
+        {
+            var entry = entries.GetArrayElementAtIndex(i);
+            entry.FindPropertyRelative("simplifiedChineseFont").objectReferenceValue = simplified;
+            entry.FindPropertyRelative("traditionalChineseFont").objectReferenceValue = traditional;
+        }
+        settings.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(mapping); AssetDatabase.SaveAssetIfDirty(mapping);
+        return LastReport;
+    }
+
+    static bool CanExtend(string code) => code == "ja" || code == "zh-Hans" || code == "zh-Hant";
+
     private static void BuildOne(Target target, Language language, FontBuildInfo info, bool extendExisting = false, string additionalVisibleCharacters = "")
     {
         info.sourceBytes = new FileInfo(info.sourceAssetPath).Length;
@@ -221,32 +262,32 @@ public static class PandaLocalizationFontBuilder
         if (existing != null)
         {
             info.reused = true;
-            Inspect(existing, scalars, info, extendExisting && target.Code == "ja");
+            Inspect(existing, scalars, info, extendExisting && CanExtend(target.Code));
             info.characterCountBefore = info.characterCount;
             info.glyphCountBefore = info.glyphCount;
             info.atlasCountBefore = info.atlasCount;
             if (extendExisting)
             {
-                if (target.Code != "ja") throw new InvalidOperationException("Existing-asset extension is restricted to Japanese.");
-                if (sourceMissing.Length != 0) throw new InvalidOperationException("JP source font lacks requested glyphs: " + string.Join(", ", info.sourceMissingScalars));
+                if (!CanExtend(target.Code)) throw new InvalidOperationException("Existing-asset extension is restricted to explicitly selected CJK languages.");
+                if (sourceMissing.Length != 0) throw new InvalidOperationException("Selected source font lacks requested glyphs: " + string.Join(", ", info.sourceMissingScalars));
                 if (!string.IsNullOrEmpty(info.error)) throw new InvalidOperationException(info.error);
                 // TMP clears dynamic tables on Editor exit when this asset flag is true.
                 // Keep the explicitly authored Japanese coverage across Editor restart and build.
                 var japaneseSettings = new SerializedObject(existing);
                 var clearOnBuild = japaneseSettings.FindProperty("m_ClearDynamicDataOnBuild");
-                if (clearOnBuild == null) throw new InvalidOperationException("JP dynamic-table retention flag is missing.");
+                if (clearOnBuild == null) throw new InvalidOperationException("Selected dynamic-table retention flag is missing.");
                 clearOnBuild.boolValue = false; japaneseSettings.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(existing); AssetDatabase.SaveAssetIfDirty(existing);
-                info.preserveAuthoredJapaneseCharacters = true;
+                info.preserveAuthoredJapaneseCharacters = target.Code == "ja"; info.preserveAuthoredCharacters = true;
                 uint[] missing = scalars.Where(value => !existing.characterLookupTable.ContainsKey(value)).ToArray();
                 if (missing.Length > 0)
                 {
                     if (!existing.TryAddCharacters(missing, out uint[] remaining, false) || (remaining != null && remaining.Length > 0))
-                        throw new InvalidOperationException("JP atlas extension could not add: " + string.Join(", ", HexScalars(remaining ?? missing)));
-                    for (int index = 0; index < existing.atlasTextures.Length; index++)
+                        throw new InvalidOperationException(target.Code + " atlas extension could not add: " + string.Join(", ", HexScalars(remaining ?? missing)));
+                    for (int index = 0; index < existing.atlasTextureCount; index++)
                     {
                         var texture = existing.atlasTextures[index];
-                        if (texture == null) throw new InvalidOperationException("JP extension returned a missing atlas.");
+                        if (texture == null) throw new InvalidOperationException(target.Code + " extension returned a missing atlas.");
                         if (!EditorUtility.IsPersistent(texture))
                         {
                             texture.name = existing.name + " Atlas " + index;
@@ -260,7 +301,7 @@ public static class PandaLocalizationFontBuilder
                 }
                 Inspect(existing, scalars, info);
                 info.addedCharacterCount = info.characterCount - info.characterCountBefore;
-                info.status = info.success ? info.extended ? "EXTENDED JP AND VALIDATED" : "JP ALREADY COMPLETE AND VALIDATED" : "JP EXTENSION VALIDATION FAILED";
+                info.status = info.success ? info.extended ? target.Code + " EXTENDED AND VALIDATED" : target.Code + " ALREADY COMPLETE AND VALIDATED" : target.Code + " EXTENSION VALIDATION FAILED";
             }
             else info.status = info.success ? "REUSED AND VALIDATED" : "EXISTING ASSET NEEDS REVIEW";
             return; // Other existing generated assets are inspection-only.
@@ -278,12 +319,12 @@ public static class PandaLocalizationFontBuilder
                 AtlasSize, AtlasSize, AtlasPopulationMode.Dynamic, true);
             if (asset == null) throw new InvalidOperationException("TMP_FontAsset.CreateFontAsset returned no asset.");
             asset.name = target.FileStem + " SDF";
-            if (target.Code == "ja")
+            if (CanExtend(target.Code))
             {
                 var settings = new SerializedObject(asset);
                 settings.FindProperty("m_ClearDynamicDataOnBuild").boolValue = false;
                 settings.ApplyModifiedPropertiesWithoutUndo();
-                info.preserveAuthoredJapaneseCharacters = true;
+                info.preserveAuthoredJapaneseCharacters = target.Code == "ja"; info.preserveAuthoredCharacters = true;
             }
             bool populated = asset.TryAddCharacters(scalars, out uint[] missing, false);
             if (!populated || (missing != null && missing.Length != 0))
@@ -294,7 +335,7 @@ public static class PandaLocalizationFontBuilder
             }
             EnsureFolder(OutputFolder);
             AssetDatabase.CreateAsset(asset, info.generatedAssetPath);
-            foreach (var texture in asset.atlasTextures)
+            foreach (var texture in asset.atlasTextures.Take(asset.atlasTextureCount))
             {
                 if (texture == null) throw new InvalidOperationException("TMP returned a missing atlas texture.");
                 texture.name = asset.name + " Atlas " + Array.IndexOf(asset.atlasTextures, texture);
@@ -340,17 +381,18 @@ public static class PandaLocalizationFontBuilder
         info.atlasWidth = asset.atlasWidth;
         info.atlasHeight = asset.atlasHeight;
         info.multiAtlas = asset.isMultiAtlasTexturesEnabled;
-        info.atlasCount = asset.atlasTextures?.Length ?? 0;
-        info.atlasNames = (asset.atlasTextures ?? Array.Empty<Texture2D>())
+        // TMP doubles backing-array capacity; only atlasTextureCount slots contain live pages.
+        info.atlasCount = asset.atlasTextureCount;
+        info.atlasNames = (asset.atlasTextures ?? Array.Empty<Texture2D>()).Take(info.atlasCount)
             .Select(texture => texture != null ? texture.name + " " + texture.width + "x" + texture.height : "MISSING").ToArray();
         info.generatedAssetBytes = File.Exists(info.generatedAssetPath) ? new FileInfo(info.generatedAssetPath).Length : 0;
         // A committed empty dynamic TMP asset legitimately has its single original 1x1 atlas.
         // TryAddCharacters initializes that same texture to the authored atlas dimensions on first population.
-        bool emptyDynamicAtlas = allowEmptyDynamicAtlas && info.languageCode == "ja"
+        bool emptyDynamicAtlas = allowEmptyDynamicAtlas && CanExtend(info.languageCode.Replace("-display", string.Empty))
             && info.characterCount == 0 && info.glyphCount == 0 && info.atlasCount == 1
             && asset.atlasTextures[0] != null && asset.atlasTextures[0].width == 1 && asset.atlasTextures[0].height == 1;
         info.acceptedEmptyDynamicAtlas |= emptyDynamicAtlas;
-        bool atlasDimensionsMatch = emptyDynamicAtlas || asset.atlasTextures.All(texture => texture != null
+        bool atlasDimensionsMatch = emptyDynamicAtlas || asset.atlasTextures.Take(info.atlasCount).All(texture => texture != null
             && texture.width == asset.atlasWidth && texture.height == asset.atlasHeight);
         bool settingsMatch = asset.atlasPopulationMode == AtlasPopulationMode.Dynamic
             && asset.atlasRenderMode == GlyphRenderMode.SDFAA && asset.faceInfo.pointSize == SamplingPointSize

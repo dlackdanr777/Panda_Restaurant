@@ -47,6 +47,19 @@ public sealed class GachaCollectionUiTheme : ScriptableObject
     public Color Cream = new Color32(255, 248, 226, 255);
     public Color Wood = new Color32(174, 112, 69, 255);
     public Color Accent = new Color32(230, 169, 64, 255);
+    [Header("Chinese guarantee gauge typography")]
+    [Min(1)] public float SimplifiedChineseGuaranteeProgressFontSize = 21.4f;
+    public Vector2 SimplifiedChineseGuaranteeProgressPosition = new Vector2(0, -4.8f);
+    public Vector2 SimplifiedChineseGuaranteeProgressArea = new Vector2(1036, 31);
+    [Min(1)] public float TraditionalChineseGuaranteeProgressFontSize = 21.4f;
+    public Vector2 TraditionalChineseGuaranteeProgressPosition = new Vector2(0, -4.8f);
+    public Vector2 TraditionalChineseGuaranteeProgressArea = new Vector2(1036, 31);
+    [Min(1)] public float SimplifiedChineseGuaranteeNoticeFontSize = 22;
+    public Vector2 SimplifiedChineseGuaranteeNoticePosition = new Vector2(12, -31);
+    public Vector2 SimplifiedChineseGuaranteeNoticeArea = new Vector2(1036, 25);
+    [Min(1)] public float TraditionalChineseGuaranteeNoticeFontSize = 22;
+    public Vector2 TraditionalChineseGuaranteeNoticePosition = new Vector2(12, -31);
+    public Vector2 TraditionalChineseGuaranteeNoticeArea = new Vector2(1036, 25);
     public static GachaCollectionUiTheme Load() => Resources.Load<GachaCollectionUiTheme>("GachaCollectionUiTheme");
     public Sprite ProductFrame(Rank rank) => rank == Rank.Special ? SpecialProductFrame :
         rank == Rank.Unique ? UniqueProductFrame : rank == Rank.Rare ? RareProductFrame : NormalProductFrame;

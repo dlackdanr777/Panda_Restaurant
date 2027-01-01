@@ -16,7 +16,8 @@ public class UIManagementEquipSlot : MonoBehaviour
 
     internal static string GetDisplayNameField(string kind, string id)
     {
-        return PandaLocale.Current == "ja" && PandaLocale.HasTranslation("ja", PandaEnglish.DataKey(kind, id, "cardName"))
+        return (PandaLocale.Current == "ja" || PandaLocale.Current == "zh-Hans" || PandaLocale.Current == "zh-Hant")
+            && PandaLocale.HasTranslation(PandaLocale.Current, PandaEnglish.DataKey(kind, id, "cardName"))
             ? "cardName" : "name";
     }
 

@@ -25,7 +25,7 @@ public static partial class JA01Checks
     }
 
     // Reuses the existing authored renderer, source-alpha reader and actual slot presenters.
-    public static Report RunStaffListSpacing(string outputDirectory)
+    public static Report RunStaffListSpacing(string outputDirectory, string selectedLanguage="ja")
     {
         if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Staff spacing requires Edit Mode.");
         Directory.CreateDirectory(outputDirectory);var report=new Report();var owned=new List<Object>();
@@ -33,8 +33,8 @@ public static partial class JA01Checks
             .Where(r=>Value(r,"kind")=="staff").Select(r=>Read<GachaStaffData>(r,"data").StaffData).ToArray();
         try
         {
-            using(var c=new Context(outputDirectory,report))
-            using(PandaLocale.BeginPreview("ja",new PandaLocale.MemoryPreferenceStore(),fontResolver:code=>c.fonts.TryGetValue(code,out var font)?font:null))
+            using(var c=new Context(outputDirectory,report,selectedLanguage))
+            using(PandaLocale.BeginPreview(c.Language,new PandaLocale.MemoryPreferenceStore(),fontResolver:code=>c.fonts.TryGetValue(code,out var font)?font:null))
             using(var panel=EN02SerializedLayout.Build(Stage,377949160,c.host.transform,typeof(UIStaff),typeof(UIStaffPreview),typeof(UIStaffSelectSlot),typeof(UIItemStar),typeof(ScrollRect)))
             {
                 c.Register(panel);Activate(panel);Require(c,staff.Length==92,"Actual current staff source models92");
@@ -73,7 +73,7 @@ public static partial class JA01Checks
                     foreach(var size in Sizes)
                     {
                         c.SetSize(size);panel.RefreshViewport();Rebuild();
-                        foreach(string language in new[]{"ko","en","ja"})
+                        foreach(string language in selectedLanguage=="ja"?new[]{"ko","en","ja"}:new[]{selectedLanguage})
                         {
                             PandaLocale.SetLanguage(language,false);
                             for(int i=0;i<staff.Length;i++)
@@ -125,18 +125,19 @@ public static partial class JA01Checks
                         }
                     }
                     var first=slots[0];var firstView=first.Get<UIRestaurantAdminStaffSlot>(7961986341052693660);var nameText=Read<TMP_Text>(firstView,"_nameText");
-                    PandaLocale.SetLanguage("ja",false);Bind(first,staff[0]);string expected=nameText.text;
+                    PandaLocale.SetLanguage(c.Language,false);Bind(first,staff[0]);string expected=nameText.text;
                     Bind(first,staff[1]);Bind(first,staff[0]);Bind(first,staff[0]);Require(c,nameText.text==expected,"Staff list A/B/A/same-data name reuse");
                     foreach(string language in new[]{"en","zh-Hans","zh-Hant","ko","ja"})
                     {
                         EN02SerializedLayout.SetDisplayActive(first.Root,false);PandaLocale.SetLanguage(language,false);EN02SerializedLayout.SetDisplayActive(first.Root,true);
                         Require(c,Mathf.Abs(Read<Image>(firstView,"_image").rectTransform.anchoredPosition.y-9.357f)<.01f&&Mathf.Abs(nameText.rectTransform.anchoredPosition.y+48.9f)<.01f,"Staff list position survives hide/reentry "+language);
                     }
-                    Require(c,nameText.text==expected,"Staff list Japanese restored after five-language reentry");firstView.SetGacha(null);Require(c,!nameText.gameObject.activeSelf,"Unowned slot hides old name");Bind(first,staff[0]);Require(c,nameText.isActiveAndEnabled&&nameText.text==expected,"Unowned/owned reuse restores current name");
+                    PandaLocale.SetLanguage(c.Language,false);
+                    Require(c,nameText.text==expected,"Staff list requested language restored after five-language reentry");firstView.SetGacha(null);Require(c,!nameText.gameObject.activeSelf,"Unowned slot hides old name");Bind(first,staff[0]);Require(c,nameText.isActiveAndEnabled&&nameText.text==expected,"Unowned/owned reuse restores current name");
                     foreach(var slot in slots)Read<Button>(slot.Get<UIRestaurantAdminStaffSlot>(7961986341052693660),"_button").onClick.Invoke();Require(c,clicks==9,"Actual slot Init/click callbacks once per visible card");
                     if(scroll){Rebuild();float top=parent.anchoredPosition.y;scroll.verticalNormalizedPosition=0;Canvas.ForceUpdateCanvases();Require(c,Mathf.Abs(parent.anchoredPosition.y-top)>1,"Actual staff ScrollRect moves original grid");scroll.verticalNormalizedPosition=1;}
                     report.staffSpacingPassed=report.failures.Count==0&&report.overflow==0&&report.clipping==0&&report.glyphFailures==0&&report.japaneseFontFailures==0&&report.lineCollisions==0&&report.canvasResolutionFailures==0;
-                    report.limitations.Add("Original Stage1 Staff Canvas377949160/ScrollRect/content968720500/Grid and nine current slot Prefab subtrees; actual pure presentation, name binding, ownership, rank and equipped-role paths. All92 staff x ko/en/ja x3 resolutions; Chinese locale restoration, A/B/A/same, hidden reentry, unowned/owned, isolated Init callbacks and ScrollRect normalized movement. Source-alpha>=26 (actual source Texture2D dimensions, independent of packed atlas) and actual TMP glyph bounds, including visible button sprite and following-row frame clearance. Baseline portrait/name positions15.357/-44.9 and footer+4UI are reconstructed only on isolated clones for the same text/portrait; font identity/size and original name/footer gap remain unchanged. Level1 durations use the production calculator with local permanent bonus0. The raw CompleteReport smallText counter is retained for pre-existing English label sizes and is separate from staffSpacingPassed. Normal UIStaff.Init/Show/RefreshStaff/account reads, live pointer/raycast dispatch, player data, SDK and normal Play were not run. Captured ownership/assignment is a local presentation fixture, not an account claim.");
+                    report.limitations.Add("Original Stage1 Staff Canvas377949160/ScrollRect/content968720500/Grid and nine current slot Prefab subtrees; actual pure presentation, name binding, ownership, rank and equipped-role paths. All92 staff x "+(selectedLanguage=="ja"?"ko/en/ja":selectedLanguage)+" x3 resolutions; five-language restoration, A/B/A/same, hidden reentry, unowned/owned, isolated Init callbacks and ScrollRect normalized movement. Source-alpha>=26 (actual source Texture2D dimensions, independent of packed atlas) and actual TMP glyph bounds, including visible button sprite and following-row frame clearance. Baseline portrait/name positions15.357/-44.9 and footer+4UI are reconstructed only on isolated clones for the same text/portrait; font identity/size and original name/footer gap remain unchanged. Level1 durations use the production calculator with local permanent bonus0. The raw CompleteReport smallText counter is retained for pre-existing English label sizes and is separate from staffSpacingPassed. Normal UIStaff.Init/Show/RefreshStaff/account reads, live pointer/raycast dispatch, player data, SDK and normal Play were not run. Captured ownership/assignment is a local presentation fixture, not an account claim.");
                     Checkpoint(c,"staff-list-spacing");
                 }
                 finally{foreach(var slot in slots)slot.Dispose();}
@@ -245,17 +246,17 @@ public static partial class JA01Checks
                     view.SetListPresentation(SetEffectType.KitchenUntensils);
                     c.Capture("management-equipment-names");
                 }
-                var first=rows.First(r=>PandaLocale.HasTranslation("ja",PandaEnglish.DataKey(Value(r,"kind"),Value(r,"id"),"cardName")));var second=rows.First(r=>!ReferenceEquals(r,first));var card=slots[0].Root.GetComponent<UIManagementEquipSlot>();var text=slots[0].Get<TMP_Text>(9196837379829358872);
+                var first=rows.FirstOrDefault(r=>PandaLocale.HasTranslation(c.Language,PandaEnglish.DataKey(Value(r,"kind"),Value(r,"id"),"cardName")))??rows[0];var second=rows.First(r=>!ReferenceEquals(r,first));var card=slots[0].Root.GetComponent<UIManagementEquipSlot>();var text=slots[0].Get<TMP_Text>(9196837379829358872);
                 Action<object> bind=r=>card.SetData(Value(r,"kind"),Value(r,"id"),Value(r,"name"),Read<FoodType>(r,"food"));
                 bind(first);string expected=text.text;bind(second);bind(first);bind(first);Require(c,text.text==expected,"Management equipment A/B/A/same reuse");
-                EN02SerializedLayout.SetDisplayActive(slots[0].Root,false);PandaLocale.SetLanguage("en",false);EN02SerializedLayout.SetDisplayActive(slots[0].Root,true);PandaLocale.SetLanguage("ja",false);
+                EN02SerializedLayout.SetDisplayActive(slots[0].Root,false);PandaLocale.SetLanguage("en",false);EN02SerializedLayout.SetDisplayActive(slots[0].Root,true);PandaLocale.SetLanguage(c.Language,false);
                 Require(c,text.text==expected,"Management equipment inactive locale reentry");CheckCycle(c,text,"management equipment name");
                 PandaLocale.SetLanguage("en",false);Require(c,text.text==PandaEnglish.DataText(Value(first,"kind"),Value(first,"id"),"name",Value(first,"name")),"Management English retains original canonical name");
-                PandaLocale.SetLanguage("ja",false);Require(c,text.text==PandaEnglish.DataText(Value(first,"kind"),Value(first,"id"),"cardName",Value(first,"name")),"Management Japanese reselects explicit card name");
+                PandaLocale.SetLanguage(c.Language,false);string displayField=UIManagementEquipSlot.GetDisplayNameField(Value(first,"kind"),Value(first,"id"));Require(c,text.text==PandaEnglish.DataText(Value(first,"kind"),Value(first,"id"),displayField,Value(first,"name")),"Management current language reselects actual compact/canonical name");
             }
             finally{foreach(var slot in slots)slot.Dispose();}
         }
-        c.report.limitations.Add("Management equipment names: actual UIManagementSetEffect saved slot parent, eight original Set Count Group prefab subtrees, and UIManagementEquipSlot.SetData for all634 furniture/kitchen models. Japanese alone can reuse its existing367 explicit card names; other languages and detail canonical names remain unchanged. Equipment selection/UserInfo, manager Init, render cameras and item ownership are not executed.");
+        c.report.limitations.Add("Management equipment names: actual UIManagementSetEffect saved slot parent, eight original Set Count Group prefab subtrees, and UIManagementEquipSlot.SetData for all634 furniture/kitchen models. The production current-language selector uses an explicit compact name only when present, otherwise the same-ID canonical name. Equipment selection/UserInfo, manager Init, render cameras and item ownership are not executed.");
     }
 
     static void CheckConsumerRoles(Context c)
@@ -350,7 +351,7 @@ public static partial class JA01Checks
                     }
                     slot.SetData(customers[0],null);string expected=text.text;slot.SetData(customers[1],null);slot.SetData(customers[0],null);slot.SetData(customers[0],null);Require(c,text.text==expected,"Customer slot A/B/A/same");
                     Call(slot,"SetLocalizedName",null,null);Require(c,string.IsNullOrEmpty(text.text),"Customer slot empty name clear");slot.SetData(customers[0],null);
-                    EN02SerializedLayout.SetDisplayActive(clone,false);PandaLocale.SetLanguage("en",false);EN02SerializedLayout.SetDisplayActive(clone,true);PandaLocale.SetLanguage("ja",false);Require(c,text.text==expected,"Customer slot inactive locale reentry");CheckCycle(c,text,"customer skin slot name");Require(c,callbacks==0,"Customer skin slot callback isolation");
+                    EN02SerializedLayout.SetDisplayActive(clone,false);PandaLocale.SetLanguage("en",false);EN02SerializedLayout.SetDisplayActive(clone,true);PandaLocale.SetLanguage(c.Language,false);Require(c,text.text==expected,"Customer slot inactive locale reentry");CheckCycle(c,text,"customer skin slot name");Require(c,callbacks==0,"Customer skin slot callback isolation");
                 }
                 finally{Object.DestroyImmediate(clone);}
             }

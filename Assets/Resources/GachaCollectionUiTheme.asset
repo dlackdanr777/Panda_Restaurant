@@ -55,3 +55,15 @@ MonoBehaviour:
   Cream: {r: 1, g: 0.97255, b: 0.88627, a: 1}
   Wood: {r: 0.68235, g: 0.43922, b: 0.27059, a: 1}
   Accent: {r: 0.90196, g: 0.66275, b: 0.25098, a: 1}
+  SimplifiedChineseGuaranteeProgressFontSize: 21.4
+  SimplifiedChineseGuaranteeProgressPosition: {x: 0, y: -4.8}
+  SimplifiedChineseGuaranteeProgressArea: {x: 1036, y: 31}
+  SimplifiedChineseGuaranteeNoticeFontSize: 22
+  SimplifiedChineseGuaranteeNoticePosition: {x: 12, y: -31}
+  SimplifiedChineseGuaranteeNoticeArea: {x: 1036, y: 25}
+  TraditionalChineseGuaranteeProgressFontSize: 21.4
+  TraditionalChineseGuaranteeProgressPosition: {x: 0, y: -4.8}
+  TraditionalChineseGuaranteeProgressArea: {x: 1036, y: 31}
+  TraditionalChineseGuaranteeNoticeFontSize: 22
+  TraditionalChineseGuaranteeNoticePosition: {x: 12, y: -31}
+  TraditionalChineseGuaranteeNoticeArea: {x: 1036, y: 25}

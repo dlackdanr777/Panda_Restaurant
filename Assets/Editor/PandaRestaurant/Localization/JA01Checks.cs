@@ -27,7 +27,12 @@ public static partial class JA01Checks
     static readonly Vector2Int[] Sizes = { new Vector2Int(1920,1080), new Vector2Int(1280,720), new Vector2Int(1024,768) };
     [Serializable] public sealed class Report
     {
-        public string method = "Original authored passive UI subtrees and Prefab clones, production pure presenters/Init, existing EN02 loaders. Japanese catalog checks are separate from actual display connections.";
+        public string language = "ja";
+        public int registeredLanguageKeys, languageFontFailures;
+        public int redundantCompactNameAliases;
+        public int untrackedTranslationFailures, punctuationDiagnosticObservations;
+        public int japaneseTemplateClones;
+        public string method = "Original authored passive UI subtrees and Prefab clones, production pure presenters/Init, existing EN02 loaders. Requested-language catalog checks are separate from actual display connections.";
         public bool allPassed;
         public string completedStage;
         public int intentionallyEmptyLabels, numericPlateChecks, numericPlateFailures, canvasResolutionChecks, canvasResolutionFailures, slotFramePixelChecks, slotFramePixelFailures;
@@ -43,13 +48,34 @@ public static partial class JA01Checks
         public List<CatalogObservation> catalog = new List<CatalogObservation>();
         public List<CanvasObservation> canvasResolutions = new List<CanvasObservation>();
         public List<StaffSpacingObservation> staffSpacing = new List<StaffSpacingObservation>();
+        public List<CycleLayoutObservation> cycleLayouts = new List<CycleLayoutObservation>();
+        public List<LineSpacingCycleObservation> lineSpacingCycles = new List<LineSpacingCycleObservation>();
+        public List<ExpectedSafetyLogCheck> expectedSafetyLogChecks = new List<ExpectedSafetyLogCheck>();
         public bool staffSpacingPassed;
         public int staffSpacingUnavailablePortraits;
         public string[] resolutions = { "1920x1080", "1280x720", "1024x768" };
     }
+    [Serializable] public sealed class ExpectedSafetyLogCheck
+    {
+        public string marker,message,reason,sessionState;
+        public int expectedCount,observedCount;
+        public bool playableBefore,blockedAfter,unpaidVerified,verified;
+    }
     [Serializable] public sealed class CanvasObservation
     {
         public string capture,canvas,mode,renderMode,cameraName;public bool cameraMatches;public int width,height;public Vector2 reference,canvasScreenPixels;public float match,expectedScale,actualScale;public bool passed;
+    }
+    [Serializable] public sealed class CycleLayoutObservation
+    {
+        public string identity,source,target,language,drivers;
+        public bool widthDriven,heightDriven,selfFitterChecked,selfFitterMatches;
+        public Vector2 size,preferred;
+    }
+    [Serializable] public sealed class LineSpacingCycleObservation
+    {
+        public string identity,source,target,language,expectationSource;
+        public float sourceLineSpacing,expectedLineSpacing,actualLineSpacing;
+        public bool matches;
     }
     [Serializable] public sealed class CatalogObservation
     {
@@ -63,6 +89,8 @@ public static partial class JA01Checks
         public int width, height, lines;
         public float fontSize, nominalScreenPixels, inkScreenHeight, normalizedFullHDFontPixels, normalizedFullHDInkPixels;
         public bool inspectorBelow14, belowAuthoredAutoMinimum, japaneseFontRequired, japaneseFontSelected;
+        public bool languageFontRequired, languageFontSelected;
+        public bool untrackedTranslation, closingPunctuationAtLineStart, openingPunctuationAtLineEnd, numericUnitLineBreak;
         public Vector2 authoredArea, ink, slotVisibleFrameScreenPixels, slotExpectedFrameScreenPixels;
         public bool slotFramePixelMatch;
         public string slotScaleContext;
@@ -95,10 +123,14 @@ public static partial class JA01Checks
         public readonly HashSet<string> keys = new HashSet<string>(), uses = new HashSet<string>();
         public readonly string output;
         public readonly Report report;
+        public readonly string Language;
+        public string TypographyPrefix => Language=="zh-Hans"?"simplifiedChinese":Language=="zh-Hant"?"traditionalChinese":"japanese";
         public RenderTexture texture;
         public Vector2Int size;
-        public Context(string output, Report report)
+        public Context(string output, Report report, string language="ja")
         {
+            if(language!="ja"&&language!="zh-Hans"&&language!="zh-Hant")throw new ArgumentException("Unsupported CJK verification language: "+language);
+            Language=language;report.language=language;
             this.output=output; this.report=report;
             scene = EditorSceneManager.NewPreviewScene();
             host = new GameObject("JA01 actual UI preview",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler));
@@ -115,6 +147,11 @@ public static partial class JA01Checks
                 fonts[pair[0]]=fontOwner.CloneFont(AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Resources/Localization/Fonts/NotoSans"+pair[1]+"-Regular SDF.asset"));
             var display=AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Resources/Localization/Fonts/MPLUSRounded1c-ExtraBold SDF.asset");
             if(display)fonts["ja-display"]=fontOwner.CloneFont(display);
+            foreach(var pair in new[]{new[]{"zh-Hans","SC"},new[]{"zh-Hant","TC"}})
+            {
+                var chineseDisplay=AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Resources/Localization/Fonts/NotoSans"+pair[1]+"-Bold SDF.asset");
+                if(chineseDisplay)fonts[pair[0]+"-display"]=fontOwner.CloneFont(chineseDisplay);
+            }
         }
         readonly HashSet<Canvas> previewCanvases=new HashSet<Canvas>();
         public readonly HashSet<RectTransform> independentSlots=new HashSet<RectTransform>();
@@ -208,6 +245,20 @@ public static partial class JA01Checks
             }
             return fontsById.TryGetValue(id,out var font)&&font?font:fallback;
         }
+        public bool TryAuthoredLineSpacing(TMP_Text text,out float spacing,out string profile)
+        {
+            spacing=float.NaN;profile=null;
+            if(!sources.TryGetValue(text.GetInstanceID(),out var source)||!targetIds.TryGetValue(text.GetInstanceID(),out var id)||!long.TryParse(id,out long target))return false;
+            source=source.Split('#')[0];
+            if(!File.Exists(source)||!source.EndsWith(".unity")&&!source.EndsWith(".prefab"))return false;
+            var blocks=(Dictionary<long,string>)CallStatic(typeof(EN02SerializedLayout),"ReadBlocks",source);
+            if(!blocks.TryGetValue(target,out var block))return false;
+            spacing=EN02SerializedLayout.Number(block,"m_lineSpacing",float.NaN);if(float.IsNaN(spacing))return false;
+            long gameObject=EN02SerializedLayout.Ref(block,"m_GameObject");
+            string script=AssetDatabase.AssetPathToGUID("Assets/Scripts/UI/PandaLocalizedLabel.cs");
+            profile=blocks.Values.FirstOrDefault(value=>EN02SerializedLayout.Ref(value,"m_GameObject")==gameObject&&value.Contains("guid: "+script+","));
+            return true;
+        }
         public void Capture(string name)
         {
             SyncCanvasScales();Canvas.ForceUpdateCanvases();PlaceIndependentSlots();Canvas.ForceUpdateCanvases();camera.Render();RecordCaptureCanvases(name);var previous=RenderTexture.active;RenderTexture.active=texture;
@@ -222,12 +273,12 @@ public static partial class JA01Checks
             if(scene.IsValid())EditorSceneManager.ClosePreviewScene(scene);EN02SerializedLayout.ClearSourceCache();
         }
     }
-    public static Report Run(string outputDirectory)
+    public static Report Run(string outputDirectory, string language="ja")
     {
         if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("JA01 requires Edit Mode.");
         Directory.CreateDirectory(outputDirectory);var report=new Report();var input=JsonUtility.FromJson<Input>(File.ReadAllText(Inputs));
-        using(var context=new Context(outputDirectory,report))
-        using(PandaLocale.BeginPreview("ja",new PandaLocale.MemoryPreferenceStore(),fontResolver:code=>context.fonts.TryGetValue(code,out var font)?font:null))
+        using(var context=new Context(outputDirectory,report,language))
+        using(PandaLocale.BeginPreview(context.Language,new PandaLocale.MemoryPreferenceStore(),fontResolver:code=>context.fonts.TryGetValue(code,out var font)?font:null))
         {
             try
             {
@@ -262,18 +313,20 @@ public static partial class JA01Checks
     static Report CompleteReport(Report report,string outputDirectory)
     {
         report.limitations.Add("Independent UI rendering is separate from normal game navigation, app restart, Android/device and native-speaker approval. No SDK/login/execution restriction was bypassed.");
-        report.limitations.Add("Local ink bounds and nominal pixel sizes are diagnostics. Full-screen captures must also be reviewed for Japanese readability, punctuation and adjacent artwork.");
+        report.limitations.Add("Local ink bounds and nominal pixel sizes are diagnostics. Full-screen captures must also be reviewed for "+report.language+" readability, punctuation and adjacent artwork.");
         report.limitations.Add("EditMode invokes actual localization lifecycle callbacks explicitly through the existing EN02SerializedLayout helper; this does not claim automatic Play lifecycle coverage.");
         report.allPassed=report.failures.Count==0&&report.catalogMissing==0&&report.catalogGlyphFailures==0&&report.placeholderFailures==0&&report.unresolvedTargets==0&&report.missingTranslations==0&&report.sourceFallbacks==0&&report.glyphFailures==0&&report.japaneseFontFailures==0&&report.canvasResolutionFailures==0&&report.slotFramePixelFailures==0&&report.overflow==0&&report.clipping==0&&report.smallText==0&&report.lineCollisions==0;
-        File.WriteAllText(Path.Combine(outputDirectory,"ja01-checks.json"),JsonUtility.ToJson(report,true));return report;
+        report.languageFontFailures=report.japaneseFontFailures;
+        File.WriteAllText(Path.Combine(outputDirectory,ReportFile(report)),JsonUtility.ToJson(report,true));return report;
     }
-    public static Report RunChangedPresentations(string outputDirectory)
+    static string ReportFile(Report report)=>report.language=="ja"?"ja01-checks.json":"zh01-checks.json";
+    public static Report RunChangedPresentations(string outputDirectory, string language="ja")
     {
         if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("JA01 requires Edit Mode.");
         Directory.CreateDirectory(outputDirectory);var report=new Report();var input=JsonUtility.FromJson<Input>(File.ReadAllText(Inputs));
-        report.limitations.Add("Focused preflight reuses existing changed actual-presentation checks. It is not the complete Japanese acceptance run; catalog, full shop, upgrades and remaining-consumer exhaustive loops are reserved for Run. Focused stages retain exceptions as failures and continue so independent fixture problems can be classified together. The full Run remains strict.");
-        using(var context=new Context(outputDirectory,report))
-        using(PandaLocale.BeginPreview("ja",new PandaLocale.MemoryPreferenceStore(),fontResolver:code=>context.fonts.TryGetValue(code,out var font)?font:null))
+        report.limitations.Add("Focused preflight reuses existing changed actual-presentation checks. It is not the complete requested-language acceptance run; catalog, full shop, upgrades and remaining-consumer exhaustive loops are reserved for Run. Focused stages retain exceptions as failures and continue so independent fixture problems can be classified together. The full Run remains strict.");
+        using(var context=new Context(outputDirectory,report,language))
+        using(PandaLocale.BeginPreview(context.Language,new PandaLocale.MemoryPreferenceStore(),fontResolver:code=>context.fonts.TryGetValue(code,out var font)?font:null))
         {
             FocusedStage(context,"focused-static",()=>CheckStatic(context,input));
             FocusedStage(context,"focused-staff-details",()=>
@@ -293,28 +346,46 @@ public static partial class JA01Checks
         }
         return CompleteReport(report,outputDirectory);
     }
-    public static Report RunDisplayFontConsumers(string outputDirectory)
+    public static Report RunDisplayFontConsumers(string outputDirectory, string language="ja")
     {
         if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("JA01 requires Edit Mode.");
         Directory.CreateDirectory(outputDirectory);var report=new Report();
-        report.limitations.Add("Focused verification of actual cloned staff/item inspection cards after source-font cache preservation. The full Japanese font-weight run is stored in the parent directory.");
-        using(var context=new Context(outputDirectory,report))
-        using(PandaLocale.BeginPreview("ja",new PandaLocale.MemoryPreferenceStore(),fontResolver:code=>context.fonts.TryGetValue(code,out var font)?font:null))
+        report.limitations.Add("Focused verification of actual cloned staff/item inspection cards after source-font cache preservation. The full language font-role run is stored in the parent directory.");
+        using(var context=new Context(outputDirectory,report,language))
+        using(PandaLocale.BeginPreview(context.Language,new PandaLocale.MemoryPreferenceStore(),fontResolver:code=>context.fonts.TryGetValue(code,out var font)?font:null))
         {
             CheckPublicStates(context);Checkpoint(context,"display-font-clones");
         }
         return CompleteReport(report,outputDirectory);
     }
+    public static Report RunGachaLayoutChecks(string outputDirectory,string language="ja")
+    {
+        if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("Gacha layout verification requires Edit Mode.");
+        Directory.CreateDirectory(outputDirectory);var report=new Report();
+        report.limitations.Add("Finishing regression reuses only the existing actual payment/guarantee/result-slot and remaining-card-consumer stages. The complete language catalog/UI run remains in the parent output. Line-spacing cycles compare the original TMP YAML and explicit language Inspector profile, including ko/en/ja restoration and Chinese hidden reentry. No normal game/account/SDK/payment action or source asset save.");
+        using(var context=new Context(outputDirectory,report,language))
+        using(PandaLocale.BeginPreview(context.Language,new PandaLocale.MemoryPreferenceStore(),fontResolver:code=>context.fonts.TryGetValue(code,out var font)?font:null))
+        {
+            try
+            {
+                CheckPaymentGuaranteeAndSlotBadge(context);Checkpoint(context,"gacha-payment-guarantee-layout");
+                CheckRemainingCardConsumers(context);Checkpoint(context,"gacha-remaining-card-layout");
+            }
+            finally{Checkpoint(context,report.completedStage??"gacha-layout-starting");}
+        }
+        return CompleteReport(report,outputDirectory);
+    }
     static void FocusedStage(Context context,string stage,Action check)
     {
-        try{context.scaler.matchWidthOrHeight=.2f;PandaLocale.SetLanguage("ja",false);check();}
+        try{context.scaler.matchWidthOrHeight=.2f;PandaLocale.SetLanguage(context.Language,false);check();}
         catch(Exception error){Require(context,false,"Focused stage exception "+stage+": "+error);}
         finally{Checkpoint(context,stage);}
     }
     static void Checkpoint(Context c,string stage)
     {
         c.report.completedStage=stage;c.report.actualUniqueTranslationUnits=c.keys.Count;c.report.actualDisplayUses=c.uses.Count;c.report.checkedKeys=c.keys.OrderBy(x=>x,StringComparer.Ordinal).ToList();
-        File.WriteAllText(Path.Combine(c.output,"ja01-checks.json"),JsonUtility.ToJson(c.report,true));
+        c.report.languageFontFailures=c.report.japaneseFontFailures;
+        File.WriteAllText(Path.Combine(c.output,ReportFile(c.report)),JsonUtility.ToJson(c.report,true));
     }
     static object CallStatic(Type type,string method,params object[] args)=>type.GetMethod(method,Private).Invoke(null,args);
     static object Call(object target,string method,params object[] args)=>target.GetType().GetMethod(method,Private).Invoke(target,args);
@@ -336,30 +407,37 @@ public static partial class JA01Checks
     static void CheckCatalogAndTemplates(Context c,Input input)
     {
         var catalog=JsonUtility.FromJson<Catalog>(File.ReadAllText("Assets/Resources/PandaLocale.json"));
-        var japanese=catalog.languages.Single(l=>l.code=="ja");var english=catalog.languages.Single(l=>l.code=="en");
-        c.report.registeredJapaneseKeys=japanese.entries.Length;
-        var japaneseKeys=new HashSet<string>(japanese.entries.Select(e=>e.key));
+        var selected=catalog.languages.Single(l=>l.code==c.Language);var english=catalog.languages.Single(l=>l.code=="en");
+        c.report.registeredLanguageKeys=selected.entries.Length;
+        if(c.Language=="ja")c.report.registeredJapaneseKeys=selected.entries.Length;
+        var selectedKeys=new HashSet<string>(selected.entries.Select(e=>e.key));
         var englishKeys=new HashSet<string>(english.entries.Select(e=>e.key));
-        foreach(var entry in english.entries.Concat(japanese.entries.Where(e=>!englishKeys.Contains(e.key))))
+        bool CompactAlias(Entry entry)=>!selectedKeys.Contains(entry.key)
+            &&(entry.key.EndsWith(".cardName",StringComparison.Ordinal)||entry.key.EndsWith(".shortName",StringComparison.Ordinal))
+            &&selectedKeys.Contains(entry.key.Substring(0,entry.key.LastIndexOf('.'))+".name");
+        c.report.redundantCompactNameAliases=english.entries.Count(CompactAlias);
+        foreach(var entry in english.entries.Where(entry=>!CompactAlias(entry)).Concat(selected.entries.Where(e=>!englishKeys.Contains(e.key))))
         {
             var result=PandaLocale.GetText(entry.key,"__JA01_MISSING_SOURCE__");var visible=PandaLocalizedLabel.VisibleCharacters(result.Text);
             visible=Regex.Replace(visible,@"\{[^}]*\}","");
-            bool glyphs=c.fonts["ja"].HasCharacters(visible,out uint[] missing,false,true);
+            bool glyphs=c.fonts[c.Language].HasCharacters(visible,out uint[] missing,false,true);
             bool placeholders=englishKeys.Contains(entry.key)?Placeholders(entry.text).SequenceEqual(Placeholders(result.Text)):Placeholders(result.Text).Length==0;
             c.report.catalogChecked++;if(result.Status!=PandaLocale.TranslationStatus.Translated)c.report.catalogMissing++;
             if(!glyphs)c.report.catalogGlyphFailures++;if(!placeholders)c.report.placeholderFailures++;
             c.report.catalog.Add(new CatalogObservation{key=entry.key,text=result.Text,status=result.Status.ToString(),renderedLanguage=result.RenderedLanguage,glyphs=glyphs,missingCharacters=missing,placeholders=placeholders});
         }
-        c.report.limitations.Add("Catalog includes all Japanese-only cardName variants as well as English-parity keys. Japanese-only short names require no placeholders; their original-name data remains unchanged.");
+        c.report.limitations.Add("Catalog checks the requested language's own entries and English base keys. Redundant compact names intentionally omitted for Chinese resolve to the same-ID canonical name through the production selector; Japanese-only key counts are not a Chinese target.");
         c.report.templateRows=input.templates.Length;
         foreach(var entry in input.templates)
         {
             var indices=Regex.Matches(entry.korean??"",@"\{(\d+)(?:,[^}:]+)?(?::[^}]+)?\}").Cast<Match>().Select(m=>int.Parse(m.Groups[1].Value)).ToArray();
             var args=Enumerable.Repeat<object>(12345,indices.Length==0?0:indices.Max()+1).ToArray();
-            var result=args.Length==0?PandaLocale.GetText(entry.key,entry.korean):PandaLocale.FormatResult(entry.key,entry.korean,args);
+            string selectedKey=entry.key;
+            if(!PandaLocale.HasTranslation(c.Language,selectedKey)&&(selectedKey.EndsWith(".cardName",StringComparison.Ordinal)||selectedKey.EndsWith(".shortName",StringComparison.Ordinal)))selectedKey=selectedKey.Substring(0,selectedKey.LastIndexOf('.'))+".name";
+            var result=args.Length==0?PandaLocale.GetText(selectedKey,entry.korean):PandaLocale.FormatResult(selectedKey,entry.korean,args);
             Require(c,result.Status==PandaLocale.TranslationStatus.Translated,"Template translation/format: "+entry.key+" "+result.Status);
         }
-        Require(c,japaneseKeys.Count==japanese.entries.Length,"Duplicate Japanese translation keys.");
+        Require(c,selectedKeys.Count==selected.entries.Length,"Duplicate "+c.Language+" translation keys.");
     }
     static readonly Dictionary<string,string> SlotPlacementSources=new Dictionary<string,string>{
         {"Assets/Prefabs/UI/UIMailbox/MailBox Slot.prefab","UIMailbox.CreateSlot287 -> Stage1#356146521 VerticalLayoutGroup#356146522"},
@@ -455,30 +533,96 @@ public static partial class JA01Checks
     {
         var label=text.GetComponent<PandaLocalizedLabel>();var resolver=text.GetComponent<PandaEnglishResolver>();
         var originalFont=label?label.OriginalFont:text.font;var originalMaterial=label?label.OriginalMaterial:text.fontSharedMaterial;
-        Vector2 originalSizeDelta=label&&((int)Read(label,"typographyProperties")&128)!=0?Read<Vector2>(label,"initialSizeDelta"):text.rectTransform.sizeDelta;
-        PandaLocale.SetLanguage("ja",false);string japanese=text.text;var japaneseFont=text.font;var japaneseSizeDelta=text.rectTransform.sizeDelta;
-        PandaLocale.SetLanguage("ko",false);string korean=text.text;Require(c,text.font==originalFont&&text.fontSharedMaterial==originalMaterial,identity+" Korean font/material restore");Require(c,text.rectTransform.sizeDelta==originalSizeDelta,identity+" Korean RectTransform size restore");
-        PandaLocale.SetLanguage("en",false);var englishFont=text.font;var englishMaterial=text.fontSharedMaterial;
-        PandaLocale.SetLanguage("ja",false);Require(c,text.text==japanese&&text.font==japaneseFont,identity+" ko→ja");
-        PandaLocale.SetLanguage("en",false);Require(c,text.font==englishFont&&text.fontSharedMaterial==englishMaterial,identity+" English font/material restore");Require(c,text.rectTransform.sizeDelta==originalSizeDelta,identity+" English RectTransform size restore");PandaLocale.SetLanguage("ja",false);Require(c,text.text==japanese&&text.font==japaneseFont&&text.rectTransform.sizeDelta==japaneseSizeDelta,identity+" en→ja");
-        PandaLocale.SetLanguage("ko",false);Require(c,text.text==korean&&text.font==originalFont&&text.fontSharedMaterial==originalMaterial,identity+" ja→ko restore");
-        EN02SerializedLayout.SetDisplayActive(text.gameObject,false);PandaLocale.SetLanguage("ja",false);EN02SerializedLayout.SetDisplayActive(text.gameObject,true);Require(c,text.text==japanese,identity+" closed→ja→reopen");
-        foreach(string language in new[]{"zh-Hans","zh-Hant"})
+        bool authoredSpacing=c.TryAuthoredLineSpacing(text,out float sourceSpacing,out string authoredSpacingProfile);
+        if(!authoredSpacing)sourceSpacing=label&&((int)Read(label,"typographyProperties")&16)!=0?Read<float>(label,"initialLineSpacing"):text.lineSpacing;
+        var spacingSettings=label?new SerializedObject(label):null;
+        void CheckLineSpacing(string language)
         {
-            PandaLocale.SetLanguage(language,false);Require(c,text.rectTransform.sizeDelta==originalSizeDelta,identity+" "+language+" RectTransform size restore");
-            if(resolver&&resolver.IsBound&&resolver.LastResults.Length>0&&resolver.LastResults.All(r=>r.Status==PandaLocale.TranslationStatus.MissingTranslation))
-                Require(c,text.text==korean&&text.font==originalFont&&text.fontSharedMaterial==originalMaterial,identity+" "+language+" Korean source font/material fallback");
-            else if(label&&label.enabled&&label.LastResult!=null&&label.LastResult.Status==PandaLocale.TranslationStatus.MissingTranslation)
-                Require(c,text.text==korean&&text.font==originalFont&&text.fontSharedMaterial==originalMaterial,identity+" "+language+" Korean source font/material fallback");
+            string prefix=language=="en"?"english":language=="ja"?"japanese":language=="zh-Hans"?"simplifiedChinese":language=="zh-Hant"?"traditionalChinese":null;
+            float expected=sourceSpacing;string evidence=authoredSpacing?"authored TMP YAML":"captured runtime source";
+            if(prefix!=null&&authoredSpacingProfile!=null)
+            {
+                if(EN02SerializedLayout.Scalar(authoredSpacingProfile,prefix+"LineSpacingOverride")=="1")
+                {expected=EN02SerializedLayout.Number(authoredSpacingProfile,prefix+"LineSpacing",float.NaN);evidence="authored language profile YAML";}
+            }
+            else if(prefix!=null&&spacingSettings!=null)
+            {
+                var enabled=spacingSettings.FindProperty(prefix+"LineSpacingOverride");
+                if(enabled!=null&&enabled.boolValue){expected=spacingSettings.FindProperty(prefix+"LineSpacing").floatValue;evidence="explicit runtime Inspector profile";}
+            }
+            bool matches=!float.IsNaN(expected)&&Mathf.Abs(text.lineSpacing-expected)<.001f;
+            c.report.lineSpacingCycles.Add(new LineSpacingCycleObservation{identity=identity,source=c.sources.TryGetValue(text.GetInstanceID(),out var source)?source:"unresolved",target=c.targetIds.TryGetValue(text.GetInstanceID(),out var target)?target:text.name,language=language,expectationSource=evidence,sourceLineSpacing=sourceSpacing,expectedLineSpacing=expected,actualLineSpacing=text.lineSpacing,matches=matches});
+            Require(c,matches,identity+" lineSpacing matches independent source/profile "+language+" expected="+expected+" actual="+text.lineSpacing+" ("+evidence+")");
         }
-        PandaLocale.SetLanguage("ja",false);Require(c,text.text==japanese,identity+" language cycle final Japanese");
+        Vector2 originalSizeDelta=label&&((int)Read(label,"typographyProperties")&128)!=0?Read<Vector2>(label,"initialSizeDelta"):text.rectTransform.sizeDelta;
+        var selfFitter=text.GetComponent<ContentSizeFitter>();bool fitActive=selfFitter&&selfFitter.isActiveAndEnabled;
+        bool widthDriven=fitActive&&selfFitter.horizontalFit!=ContentSizeFitter.FitMode.Unconstrained;
+        bool heightDriven=fitActive&&selfFitter.verticalFit!=ContentSizeFitter.FitMode.Unconstrained;
+        bool ignored=text.GetComponents<Component>().OfType<ILayoutIgnorer>().Any(item=>item.ignoreLayout);
+        var parentGroup=text.transform.parent?text.transform.parent.GetComponent<LayoutGroup>():null;
+        if(parentGroup&&parentGroup.isActiveAndEnabled&&!ignored)
+        {
+            if(parentGroup is GridLayoutGroup){widthDriven=heightDriven=true;}
+            else if(parentGroup is HorizontalOrVerticalLayoutGroup flow){widthDriven|=flow.childControlWidth;heightDriven|=flow.childControlHeight;}
+        }
+        var drivers=new List<Component>();var layoutRoot=text.rectTransform;
+        for(var item=text.transform as RectTransform;item;item=item.parent as RectTransform)
+        {
+            foreach(var component in item.GetComponents<Behaviour>())
+                if(component.isActiveAndEnabled&&(component is LayoutGroup||component is ContentSizeFitter)){drivers.Add(component);layoutRoot=item;}
+            if(item.GetComponent<Canvas>())break;
+        }
+        void SettleLayout()
+        {
+            if(drivers.Count==0){Canvas.ForceUpdateCanvases();text.ForceMeshUpdate(true,true);return;}
+            // TMP preferred sizes change with glyph metrics. Rebuild the actual authored
+            // controller tree before sampling either side of a locale transition.
+            for(int step=0;step<2;step++){text.ForceMeshUpdate(true,true);LayoutRebuilder.ForceRebuildLayoutImmediate(layoutRoot);Canvas.ForceUpdateCanvases();}
+            text.ForceMeshUpdate(true,true);
+        }
+        void RecordLayout(string language)
+        {
+            if(drivers.Count==0)return;
+            bool checkedSelf=fitActive&&(selfFitter.horizontalFit!=ContentSizeFitter.FitMode.Unconstrained||selfFitter.verticalFit!=ContentSizeFitter.FitMode.Unconstrained),matches=true;
+            if(checkedSelf)
+            {
+                if(selfFitter.horizontalFit!=ContentSizeFitter.FitMode.Unconstrained){float expected=selfFitter.horizontalFit==ContentSizeFitter.FitMode.PreferredSize?LayoutUtility.GetPreferredWidth(text.rectTransform):LayoutUtility.GetMinWidth(text.rectTransform);matches&=Mathf.Abs(text.rectTransform.rect.width-expected)<.05f;}
+                if(selfFitter.verticalFit!=ContentSizeFitter.FitMode.Unconstrained){float expected=selfFitter.verticalFit==ContentSizeFitter.FitMode.PreferredSize?LayoutUtility.GetPreferredHeight(text.rectTransform):LayoutUtility.GetMinHeight(text.rectTransform);matches&=Mathf.Abs(text.rectTransform.rect.height-expected)<.05f;}
+                Require(c,matches,identity+" original ContentSizeFitter output matches current preferred/minimum text "+language);
+            }
+            c.report.cycleLayouts.Add(new CycleLayoutObservation{identity=identity,source=c.sources.TryGetValue(text.GetInstanceID(),out var source)?source:"unresolved",target=c.targetIds.TryGetValue(text.GetInstanceID(),out var target)?target:text.name,language=language,drivers=string.Join(";",drivers.Select(driver=>driver.GetType().Name+":"+driver.name)),widthDriven=widthDriven,heightDriven=heightDriven,selfFitterChecked=checkedSelf,selfFitterMatches=matches,size=text.rectTransform.sizeDelta,preferred=new Vector2(LayoutUtility.GetPreferredWidth(text.rectTransform),LayoutUtility.GetPreferredHeight(text.rectTransform))});
+        }
+        // Each language may have its own authorized Inspector profile. Compare stable repeated
+        // presentations, rather than incorrectly demanding that Chinese use the source rectangle.
+        var states=new Dictionary<string,(string text,TMP_FontAsset font,Material material,Vector2 size,Vector2 position)>();
+        foreach(string language in new[]{"ko","zh-Hans","zh-Hant","ja","en"})
+        {
+            PandaLocale.SetLanguage(language,false);SettleLayout();RecordLayout(language);CheckLineSpacing(language);
+            states[language]=(text.text,text.font,text.fontSharedMaterial,text.rectTransform.sizeDelta,text.rectTransform.anchoredPosition);
+        }
+        var korean=states["ko"];
+        Require(c,korean.font==originalFont&&korean.material==originalMaterial,identity+" Korean font/material restore");
+        Require(c,(widthDriven||Mathf.Abs(korean.size.x-originalSizeDelta.x)<.001f)&&(heightDriven||Mathf.Abs(korean.size.y-originalSizeDelta.y)<.001f),identity+" Korean RectTransform size restore on axes not owned by authored layout controllers");
+        foreach(string language in new[]{"ko","zh-Hans","zh-Hant","zh-Hans","zh-Hant","ja","en","ko",c.Language})
+        {
+            PandaLocale.SetLanguage(language,false);SettleLayout();CheckLineSpacing(language);var expected=states[language];
+            Require(c,text.text==expected.text&&text.font==expected.font&&text.fontSharedMaterial==expected.material,identity+" active language text/font/material cycle "+language);
+            Require(c,text.rectTransform.sizeDelta==expected.size&&text.rectTransform.anchoredPosition==expected.position,identity+" language Inspector geometry restore "+language);
+            bool missing=resolver&&resolver.IsBound&&resolver.LastResults.Length>0&&resolver.LastResults.All(r=>r.Status==PandaLocale.TranslationStatus.MissingTranslation)
+                ||label&&label.enabled&&label.LastResult!=null&&label.LastResult.Status==PandaLocale.TranslationStatus.MissingTranslation;
+            if(missing)Require(c,text.text==korean.text&&text.font==originalFont&&text.fontSharedMaterial==originalMaterial,identity+" "+language+" Korean source font/material fallback");
+        }
+        var selected=states[c.Language];
+        EN02SerializedLayout.SetDisplayActive(text.gameObject,false);PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage(c.Language,false);EN02SerializedLayout.SetDisplayActive(text.gameObject,true);
+        SettleLayout();CheckLineSpacing(c.Language);
+        Require(c,text.text==selected.text&&text.font==selected.font&&text.rectTransform.sizeDelta==selected.size&&text.rectTransform.anchoredPosition==selected.position,identity+" hidden/reopen current language "+c.Language);
     }
     static void CloneTypography(GameObject root,EN02SerializedLayout owner)
     {
         foreach(var text in root.GetComponentsInChildren<TMP_Text>(true)){text.font=owner.CloneFont(text.font);text.fontSharedMaterial=text.font.material;}
         foreach(var label in root.GetComponentsInChildren<PandaLocalizedLabel>(true))
         {
-            var so=new SerializedObject(label);foreach(var name in new[]{"englishFontOverride","japaneseFontOverride"}){var property=so.FindProperty(name);if(property.objectReferenceValue is TMP_FontAsset font)property.objectReferenceValue=owner.CloneFont(font);}so.ApplyModifiedPropertiesWithoutUndo();
+            var so=new SerializedObject(label);foreach(var name in new[]{"englishFontOverride","japaneseFontOverride","simplifiedChineseFontOverride","traditionalChineseFontOverride"}){var property=so.FindProperty(name);if(property!=null&&property.objectReferenceValue is TMP_FontAsset font)property.objectReferenceValue=owner.CloneFont(font);}so.ApplyModifiedPropertiesWithoutUndo();
         }
     }
     static string IndexPath(Transform item,Transform root){var parts=new List<int>();for(var p=item;p!=root;p=p.parent)parts.Add(p.GetSiblingIndex());parts.Reverse();return string.Join("/",parts);}
@@ -540,10 +684,35 @@ public static partial class JA01Checks
                     foreach(var text in BoundTexts(layout.Root).Where(t=>t.GetComponent<PandaEnglishResolver>() is PandaEnglishResolver r&&r.IsBound&&r.DataIdentifier.StartsWith("category.food:",StringComparison.Ordinal)))Measure(c,text,"shop-attribute-"+kinds[index],id);
                     foreach(var text in BoundTexts(activeCard.gameObject))Measure(c,text,"shop-card-"+kinds[index],id);
                 }
+                if(kinds[index]=="recipe")
+                {
+                    var recipeA=eligible.Single(row=>Value(row,"id")=="FOOD32");var recipeB=eligible.First(row=>Value(row,"id")!="FOOD32");
+                    var actualName=layout.Get<TMP_Text>(1313539711);
+                    foreach(var row in new[]{recipeA,recipeB,recipeA,recipeA})
+                    {
+                        CallStatic(typeof(EN02ShopChecks),"BindActualDetail",layout,row);
+                        string id=Value(row,"id");
+                        foreach(string language in new[]{"ko","zh-Hans","zh-Hant","ja","en","zh-Hans","zh-Hant",c.Language})
+                        {
+                            PandaLocale.SetLanguage(language,false);
+                            string compactKey=PandaEnglish.DataKey("recipe",id,"shortName");
+                            bool useCompact=id=="FOOD32"&&(language!="zh-Hans"&&language!="zh-Hant"||PandaLocale.HasTranslation(language,compactKey));
+                            string expectedKey=PandaEnglish.DataKey("recipe",id,useCompact?"shortName":"name");
+                            string expected=PandaEnglish.DataText("recipe",id,useCompact?"shortName":"name",Value(row,"name"));
+                            var resolver=actualName.GetComponent<PandaEnglishResolver>();
+                            var label=actualName.GetComponent<PandaLocalizedLabel>();
+                            var results=resolver&&resolver.IsBound?resolver.LastResults:label&&label.LastResult!=null?new[]{label.LastResult}:Array.Empty<PandaLocale.LocalizationResult>();
+                            Require(c,actualName.text==expected&&results.Any(result=>result.Key==expectedKey),"Actual recipe selector key reevaluation "+id+" "+language+": "+expectedKey);
+                        }
+                    }
+                    EN02SerializedLayout.SetDisplayActive(actualName.gameObject,false);PandaLocale.SetLanguage("ja",false);PandaLocale.SetLanguage(c.Language,false);EN02SerializedLayout.SetDisplayActive(actualName.gameObject,true);
+                    Require(c,actualName.text==PandaEnglish.DataText("recipe","FOOD32",PandaLocale.HasTranslation(c.Language,PandaEnglish.DataKey("recipe","FOOD32","shortName"))?"shortName":"name",Value(recipeA,"name")),"Actual recipe selector hidden locale/reentry");
+                    Measure(c,actualName,"recipe-name-selection-reuse","FOOD32");
+                }
                 foreach(var row in new[]{eligible[0],eligible[eligible.Length-1],eligible[0],eligible[0]})CallStatic(typeof(EN02ShopChecks),"AttributeBindCard",activeCard,row);
                 var cardName=Read<TMP_Text>(activeCard,"_nameText");string field=UIRestaurantAdminSlot.GetDisplayNameField(kinds[index],Value(eligible[0],"id"));
                 Require(c,cardName.text==PandaEnglish.DataText(kinds[index],Value(eligible[0],"id"),field,Value(eligible[0],"name")),"Shop A→B→A/same-data "+kinds[index]);CheckCycle(c,cardName,"shop-card "+kinds[index]);
-                activeCard.SetLock(null,"???");PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage("ja",false);Require(c,cardName.text=="???","Locked card retained name "+kinds[index]);
+                activeCard.SetLock(null,"???");PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage(c.Language,false);Require(c,cardName.text=="???","Locked card retained name "+kinds[index]);
                 var categoryRows=eligible.Where(r=>kinds[index]=="furniture"?(FurnitureType)Read(r,"furnitureType")==FurnitureType.Table2
                     :kinds[index]=="kitchen"?(KitchenUtensilType)Read(r,"kitchenType")==KitchenUtensilType.Burner2
                     :(FoodType)Read(r,"food")==FoodType.Natural).ToArray();
@@ -622,7 +791,7 @@ public static partial class JA01Checks
                 c.Capture("staff-owned");
             }
             foreach(var text in BoundTexts(layout.Root))CheckCycle(c,text,"staff owned "+text.name);
-            view.SetUnownedPresentation();PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage("ja",false);Require(c,Read<TMP_Text>(view,"_descriptionText").text=="???","Unowned staff retained description.");
+            view.SetUnownedPresentation();PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage(c.Language,false);Require(c,Read<TMP_Text>(view,"_descriptionText").text=="???","Unowned staff retained description.");
         }
         using(var layout=EN02SerializedLayout.Build(Stage,100977339,c.host.transform,typeof(UIStaffSkin)))
         {
@@ -744,8 +913,19 @@ public static partial class JA01Checks
                 }
                 try
                 {
+                    if(c.Language!="ja")
+                    {
+                        // Reproduce the real risk: clone an already Japanese-rendered authored
+                        // template, then use the production card clone/presenter in Chinese.
+                        PandaLocale.SetLanguage("ja",false);EN02SerializedLayout.SetDisplayActive(template.Root,true);
+                        var seed=Read<GachaData>(rows.First(r=>Value(r,"kind")== (family==0?"staff":"item")),"data");
+                        Call(source,"SetName",seed);Call(source,"SetDescription",seed);Call(source,"SetType",seed);
+                        foreach(var text in BoundTexts(template.Root)){text.ForceMeshUpdate(true,true);Require(c,!text.GetComponent<PandaLocalizedLabel>()||text.GetComponent<PandaLocalizedLabel>().OriginalFont,"Japanese template retains original font provenance");}
+                        EN02SerializedLayout.SetDisplayActive(template.Root,false);
+                    }
                     using(var popup=new GachaResultCardPopup(popupParent,source))
                     {
+                        if(c.Language!="ja"){c.report.japaneseTemplateClones++;PandaLocale.SetLanguage(c.Language,false);}
                         var card=popup.Card;RegisterPrefab(c,source.gameObject,card.gameObject,Stage+"#"+rects[family]);
                         foreach(var size in Sizes)
                         {
@@ -766,7 +946,7 @@ public static partial class JA01Checks
                         }
                     }
                 }
-                finally{if(inspectionCanvas)Object.DestroyImmediate(inspectionCanvas);}
+                finally{PandaLocale.SetLanguage(c.Language,false);if(inspectionCanvas)Object.DestroyImmediate(inspectionCanvas);}
             }
         }
         finally{foreach(var model in owned)if(model)Object.DestroyImmediate(model);}
@@ -821,7 +1001,7 @@ public static partial class JA01Checks
                     var representative=Read<GachaItemData>(rows.First(r=>Value(r,"kind")=="item"),"data");
                     if(simple)((UIItemPreview)view).SetLocalizedPresentation(representative,1,false);else{((UIPictorialBookGachaItemView)view).SetLocalizedPresentation(representative,1,false,true);((UIPictorialBookGachaItemView)view).SetUpgradeCountPresentation(representative,10,1);Read<GameObject>(view,"_blackImage").SetActive(false);}
                     ItemPortrait(c,view,representative);c.Capture("item-detail-"+controllers[index]);
-                    if(!simple){var data=Read<GachaItemData>(rows.First(r=>Value(r,"kind")=="item"),"data");((UIPictorialBookGachaItemView)view).SetLocalizedPresentation(data,0,false,false);PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage("ja",false);Require(c,Read<TMP_Text>(view,"_itemNameText").text=="???","Unowned item leaked owned text "+controllers[index]);}
+                    if(!simple){var data=Read<GachaItemData>(rows.First(r=>Value(r,"kind")=="item"),"data");((UIPictorialBookGachaItemView)view).SetLocalizedPresentation(data,0,false,false);PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage(c.Language,false);Require(c,Read<TMP_Text>(view,"_itemNameText").text=="???","Unowned item leaked owned text "+controllers[index]);}
                 }
             }
         }
@@ -883,12 +1063,15 @@ public static partial class JA01Checks
         try
         {
             int playRequests=0,closeRequests=0;view.Bind(()=>{playRequests++;return false;},()=>{closeRequests++;return true;});
-            holder.SetActive(true);clone.SetActive(true);Call(view,"OnEnable");
+            holder.SetActive(true);EN02SerializedLayout.SetDisplayActive(clone,true);Call(view,"OnEnable");
             foreach(var size in Sizes)
             {
                 c.SetSize(size);view.HideAll();Call(view,"ResetTutorialPage");view.RenderTutorial(true,true,"");view.RenderTicketCount(1,1);
                 for(int page=0;page<view.PageCount;page++)
                 {
+                    // RenderPage can reveal the static last-page Play label.
+                    // Match its real OnEnable before recording the full page.
+                    EN02SerializedLayout.SetDisplayActive(clone,true);
                     foreach(var text in BoundTexts(clone))Measure(c,text,"popupstore-actual-tutorial","page:"+page);
                     c.Capture("popupstore-tutorial-page-"+page);
                     if(page<view.PageCount-1)Require(c,view.TryNext(),"Actual popup tutorial navigation "+page);
@@ -1017,11 +1200,11 @@ public static partial class JA01Checks
                     av.SetLocalizedPresentation(row.key,row.korean,args);Measure(c,Read<TMP_Text>(av,"_text"),"ad-presentation",row.key);
                 }
                 av.SetAdButtonText("광고 요청");var action=Read<UIButtonAndText>(av,"_adButton").Text;Measure(c,action,"ad-action","request");CheckCycle(c,action,"ad-action");
-                av.SetAdButtonText("01:09");PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage("ja",false);Require(c,action.text=="01:09","Ad timer remains exact raw data");
+                av.SetAdButtonText("01:09");PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage(c.Language,false);Require(c,action.text=="01:09","Ad timer remains exact raw data");
                 av.SetDiaButtonText("30");Require(c,Read<UIButtonAndText>(av,"_diaButton").Text.text=="30","Ad diamond number remains raw");c.Capture("ad-presentation");ShowOnly(layouts,inquiry);
                 foreach(var row in input.templates.Where(r=>r.key.StartsWith("source.inquiry.status."))){iv.SetLocalizedStatus(true,false,0,row.korean);Measure(c,Read<TMP_Text>(iv,"_statusText"),"inquiry",row.key);}
                 iv.SetLocalizedStatus(false,false,0,"");Measure(c,Read<TMP_Text>(iv,"_statusText"),"inquiry","login");iv.SetLocalizedStatus(true,true,10,"");Measure(c,Read<TMP_Text>(iv,"_statusText"),"inquiry","cooldown");
-                iv.SetUserIdPresentation(false,null);Measure(c,Read<TMP_Text>(iv,"_userIdText"),"inquiry","user-status");iv.SetUserIdPresentation(true,"raw-account-id");PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage("ja",false);Require(c,Read<TMP_Text>(iv,"_userIdText").text=="raw-account-id","Inquiry raw ID preserved");c.Capture("inquiry");ShowOnly(layouts,floor);
+                iv.SetUserIdPresentation(false,null);Measure(c,Read<TMP_Text>(iv,"_userIdText"),"inquiry","user-status");iv.SetUserIdPresentation(true,"raw-account-id");PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage(c.Language,false);Require(c,Read<TMP_Text>(iv,"_userIdText").text=="raw-account-id","Inquiry raw ID preserved");c.Capture("inquiry");ShowOnly(layouts,floor);
                 foreach(var row in input.templates.Where(r=>r.key.StartsWith("source.floor.lock."))){fv.SetLocalizedTitle(row.korean);Measure(c,Read<TMP_Text>(fv,"_titleText"),"floor-lock",row.key);}c.Capture("floor-lock");
             }
             Require(c,callbacks==0,"Presentation language refresh never invokes popup callbacks");
@@ -1033,7 +1216,7 @@ public static partial class JA01Checks
         using(var slot=EN02SerializedLayout.BuildAtRect("Assets/Prefabs/UI/UIMailbox/MailBox Slot.prefab",7924031916278883811,c.host.transform,typeof(UIMailSlot)))
         using(var detail=EN02SerializedLayout.BuildAtRect(Stage,1739268010,c.host.transform,typeof(UIMailDetailPopup)))
         using(var settings=EN02SerializedLayout.Build(Stage,543445881,c.host.transform,typeof(UIsetting),typeof(UISettingUserId)))
-        using(var mailbox=EN02SerializedLayout.Build(Stage,197542103,c.host.transform,typeof(UIMailbox)))
+        using(var mailbox=EN02SerializedLayout.Build(Stage,197542103,c.host.transform,typeof(UIMailbox),typeof(UIMailDetailPopup)))
         using(var attendance=EN02SerializedLayout.BuildAtRect("Assets/Prefabs/UI/UIAttendance/UIAttendance Slot.prefab",2085896373387891734,c.host.transform,typeof(UIAttendanceSlot)))
         {
             CenterIndependentSlot(c,slot);var layouts=new[]{slot,detail,settings,mailbox,attendance};foreach(var layout in layouts)c.Register(layout);
@@ -1063,18 +1246,23 @@ public static partial class JA01Checks
                 var lastSender=senderSources[senderSources.Length-1];var senderA=senderSources[0];var expectedSlot=Read<TMP_Text>(sv,"_senderText").text;var expectedDetail=Read<TMP_Text>(dv,"_senderText").text;
                 var senderMailA=(MailData)CallStatic(typeof(EN02CommonMailChecks),"Mail","sender-reuse:A",senderA[0],"Source body remains verbatim.",BackEnd.PostType.Admin);var senderMailB=(MailData)CallStatic(typeof(EN02CommonMailChecks),"Mail","sender-reuse:B",lastSender[0],"Source body remains verbatim.",BackEnd.PostType.Admin);
                 sv.SetLocalizedPresentation(senderMailA,"",senderA[1]);dv.SetLocalizedPresentation(senderMailA,"",senderA[1]);sv.SetLocalizedPresentation(senderMailB,"",lastSender[1]);dv.SetLocalizedPresentation(senderMailB,"",lastSender[1]);sv.SetLocalizedPresentation(senderMailB,"",lastSender[1]);dv.SetLocalizedPresentation(senderMailB,"",lastSender[1]);Require(c,Read<TMP_Text>(sv,"_senderText").text==expectedSlot&&Read<TMP_Text>(dv,"_senderText").text==expectedDetail,"Mail sender B/A/B/same exact source/model reuse");
-                EN02SerializedLayout.SetDisplayActive(slot.Root,false);EN02SerializedLayout.SetDisplayActive(detail.Root,false);PandaLocale.SetLanguage("en",false);EN02SerializedLayout.SetDisplayActive(slot.Root,true);EN02SerializedLayout.SetDisplayActive(detail.Root,true);PandaLocale.SetLanguage("ja",false);Require(c,Read<TMP_Text>(sv,"_senderText").text==expectedSlot&&Read<TMP_Text>(dv,"_senderText").text==expectedDetail,"Mail sender closed locale/reentry");
+                EN02SerializedLayout.SetDisplayActive(slot.Root,false);EN02SerializedLayout.SetDisplayActive(detail.Root,false);PandaLocale.SetLanguage("en",false);EN02SerializedLayout.SetDisplayActive(slot.Root,true);EN02SerializedLayout.SetDisplayActive(detail.Root,true);PandaLocale.SetLanguage(c.Language,false);Require(c,Read<TMP_Text>(sv,"_senderText").text==expectedSlot&&Read<TMP_Text>(dv,"_senderText").text==expectedDetail,"Mail sender closed locale/reentry");
                 sv.SetLocalizedPresentation(mail,statuses[0]);dv.SetLocalizedPresentation(mail,statuses[0]);
                 ShowOnly(layouts,slot);CheckCycle(c,Read<TMP_Text>(sv,"_contentText"),"mail-status");c.Capture("mail-list");ShowOnly(layouts,detail);c.Capture("mail-detail");
                 sv.SetLocalizedPresentation(external,"");dv.SetLocalizedPresentation(external,"");sv.SetReceiptPresentation(false,true,false);dv.SetReceiptPresentation(false,true,false);
-                foreach(string language in new[]{"ko","ja","en","ja","ko","ja"}){PandaLocale.SetLanguage(language,false);Require(c,Read<TMP_Text>(dv,"_descriptionText").text==external.Content&&Read<TMP_Text>(sv,"_senderText").text==external.Author,"External mail source preserved "+language);}
+                foreach(string language in new[]{"ko","zh-Hans","zh-Hant","ja","en","ko",c.Language}){PandaLocale.SetLanguage(language,false);Require(c,Read<TMP_Text>(dv,"_descriptionText").text==external.Content&&Read<TMP_Text>(sv,"_senderText").text==external.Author,"External mail source preserved "+language);}
                 sv.SetLocalizedPresentation(mail,statuses[0]);dv.SetLocalizedPresentation(mail,statuses[0]);sv.SetLocalizedPresentation(mail,"");dv.SetLocalizedPresentation(mail,"");Require(c,Read<TMP_Text>(dv,"_descriptionText").text==mail.Content,"Mail status-to-source reuse clears old status");
                 ShowOnly(layouts,settings);setting.SetVersionPresentation(Application.version);var version=Read<TMP_Text>(setting,"_versionText");Open(version.transform,settings.Root.transform);EN02SerializedLayout.SetDisplayActive(version.gameObject,true);Measure(c,version,"settings","version");
                 setting.SetLinkedAccountPresentation(true,null);EN02SerializedLayout.SetDisplayActive(settings.Root,true);foreach(long groupLabel in new[]{1945876655L,1104056943L})Measure(c,settings.Get<TMP_Text>(groupLabel),"settings-linked-static",groupLabel.ToString(CultureInfo.InvariantCulture));var linked=Read<UITextAndText>(setting,"_googleLinkText").Text2;Open(linked.transform,settings.Root.transform);EN02SerializedLayout.SetDisplayActive(linked.gameObject,true);Measure(c,linked,"settings","linked-no-email");CheckCycle(c,linked,"settings-linked");
-                setting.SetLinkedAccountPresentation(true,"player_123456789@example.com");PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage("ja",false);Require(c,linked.text=="player_123456789@example.com","Settings raw email preserved");
+                setting.SetLinkedAccountPresentation(true,"player_123456789@example.com");PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage(c.Language,false);Require(c,linked.text=="player_123456789@example.com","Settings raw email preserved");
                 setting.SetLinkedAccountPresentation(false,null);var user=Read<UISettingUserId>(setting,"_userId");user.Init("로그인안됨",true);var userText=settings.Get<TMP_Text>(706208856);Open(userText.transform,settings.Root.transform);EN02SerializedLayout.SetDisplayActive(userText.gameObject,true);Measure(c,userText,"settings","not-signed-in");CheckCycle(c,userText,"settings-user-status");
-                user.Init("raw-user-id");PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage("ja",false);Require(c,userText.text=="raw-user-id","Settings user ID preserved");c.Capture("settings-status");
-                ShowOnly(layouts,mailbox);foreach(bool newest in new[]{true,false}){mailView.SetSortPresentation(newest);var sort=Read<UIButtonAndText>(mailView,"_sortButton").Text;Open(sort.transform,mailbox.Root.transform);EN02SerializedLayout.SetDisplayActive(sort.gameObject,true);Measure(c,sort,"mailbox-sort",newest?"newest":"oldest");}c.Capture("mailbox-sort");
+                user.Init("raw-user-id");PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage(c.Language,false);Require(c,userText.text=="raw-user-id","Settings user ID preserved");c.Capture("settings-status");
+                // UIMailbox.Show hides the embedded detail before opening the list.
+                // Its authored title is a server/history placeholder, not list UI.
+                var embeddedDetail=Read<UIMailDetailPopup>(mailView,"_detailPopup");
+                Require(c,embeddedDetail&&embeddedDetail==mailbox.Get<UIMailDetailPopup>(1739268011),"Mailbox must retain its actual embedded detail reference");
+                EN02SerializedLayout.SetDisplayActive(embeddedDetail.gameObject,false);
+                ShowOnly(layouts,mailbox);Require(c,!embeddedDetail.gameObject.activeInHierarchy,"Mailbox list must hide the unselected server/history detail");foreach(bool newest in new[]{true,false}){mailView.SetSortPresentation(newest);var sort=Read<UIButtonAndText>(mailView,"_sortButton").Text;Open(sort.transform,mailbox.Root.transform);EN02SerializedLayout.SetDisplayActive(sort.gameObject,true);Measure(c,sort,"mailbox-sort",newest?"newest":"oldest");}c.Capture("mailbox-sort");
                 ShowOnly(layouts,attendance);Open(day.transform,attendance.Root.transform);EN02SerializedLayout.SetDisplayActive(day.gameObject,true);
                 foreach(int value in new[]{1,9,10,28,30,31}){av.SetDayPresentation(value);Measure(c,day,"attendance",value.ToString(CultureInfo.InvariantCulture));}
                 av.SetSpecialDayPresentation();Measure(c,day,"attendance","perfect");CheckCycle(c,day,"attendance-perfect");av.SetDayPresentation(31);av.SetSpecialDayPresentation();Require(c,day.text==PandaEnglish.Text("attendance.perfect","개근상"),"Attendance day-to-special reuse");c.Capture("attendance-slot-only");
@@ -1266,7 +1454,21 @@ public static partial class JA01Checks
                 payment.Close();foreach(int progress in new[]{0,98,99}){hud.Refresh(progress,10,false);Measure(c,Read<TMP_Text>(hud,"_progress"),"gacha-guarantee",progress.ToString(CultureInfo.InvariantCulture));}
                 GachaCollectionMachineHud.SetGuaranteedProgressPresentation(Read<TMP_Text>(hud,"_progress"));Measure(c,Read<TMP_Text>(hud,"_progress"),"gacha-guarantee","guaranteed");
                 foreach(var text in BoundTexts(hud.gameObject))CheckCycle(c,text,"gacha-guarantee "+text.name);
-                foreach(var text in BoundTexts(hud.gameObject))Measure(c,text,"gacha-guarantee","notice-and-complete");c.Capture("gacha-guarantee");
+                foreach(var text in BoundTexts(hud.gameObject))Measure(c,text,"gacha-guarantee","notice-and-complete");
+                var gauge=Read<RectTransform>(hud,"_gauge");var progressText=Read<TMP_Text>(hud,"_progress");
+                var noticeText=hud.GetComponentsInChildren<TMP_Text>(true).Single(text=>text.name=="Bonus Guarantee Notice");
+                Rect GaugeInk(TMP_Text text)
+                {
+                    var bounds=EN02SerializedLayout.VisibleGlyphBounds(text);var min=new Vector2(float.PositiveInfinity,float.PositiveInfinity);var max=new Vector2(float.NegativeInfinity,float.NegativeInfinity);
+                    foreach(var point in new[]{new Vector3(bounds.min.x,bounds.min.y),new Vector3(bounds.min.x,bounds.max.y),new Vector3(bounds.max.x,bounds.min.y),new Vector3(bounds.max.x,bounds.max.y)})
+                    {var actual=(Vector2)gauge.InverseTransformPoint(text.transform.TransformPoint(point));min=Vector2.Min(min,actual);max=Vector2.Max(max,actual);}
+                    return Rect.MinMaxRect(min.x,min.y,max.x,max.y);
+                }
+                var progressInk=GaugeInk(progressText);var noticeInk=GaugeInk(noticeText);var gaugeArea=gauge.rect;
+                bool InsideGauge(Rect ink)=>ink.xMin>=gaugeArea.xMin-.5f&&ink.xMax<=gaugeArea.xMax+.5f&&ink.yMin>=gaugeArea.yMin-.5f&&ink.yMax<=gaugeArea.yMax+.5f;
+                Require(c,!progressInk.Overlaps(noticeInk),"Actual guarantee progress/notice glyphs overlap in common Gauge space: "+progressInk+" / "+noticeInk+" "+c.Language+" "+size);
+                Require(c,InsideGauge(progressInk)&&InsideGauge(noticeInk),"Actual guarantee text leaves original Gauge: "+gaugeArea+" progress="+progressInk+" notice="+noticeInk+" "+c.Language+" "+size);
+                c.Capture("gacha-guarantee");
                 payment.Show(GachaMachineKind.Staff,true,100,10,theme.Diamond,false,_=>actions++);Require(c,!payment.TicketButton.interactable,"Actual payment unavailable-ticket state");c.Capture("gacha-payment");payment.Close();Require(c,!payment.IsOpen,"Actual payment close");
             }
             holder.SetActive(false);var rows=((IEnumerable)CallStatic(typeof(EN02StaffChecks),"LoadRows",owned)).Cast<object>().Where(r=>Value(r,"kind")=="staff").ToArray();
@@ -1333,8 +1535,8 @@ public static partial class JA01Checks
                     customerView.SetUnknownPresentation();foreach(string field in new[]{"_npcNameText","_tendencyTypeText","_descriptionText","_effectDescription"}){var text=Read<TMP_Text>(customerView,field);Open(text.transform,customer.Root.transform);Measure(c,text,"customer-unknown",field);CheckCycle(c,text,"customer-unknown "+field);}
                     ShowOnly(layouts,visit);foreach(int count in new[]{25,50,100,200,300,400,500}){vv.EnableLockGroup(string.Empty,count);var text=Read<UIImageAndText>(vv,"_lockGroup").Text;Open(text.transform,visit.Root.transform);Measure(c,text,"customer-visits",count.ToString(CultureInfo.InvariantCulture));}
                     ShowOnly(layouts,picker);pv.Open();EN02SerializedLayout.SetDisplayActive(picker.Root,true);
-                    foreach(var option in pv.Options){Require(c,option.nativeName.isActiveAndEnabled&&option.nativeName.font==option.fontOverride&&option.nativeName.font.HasCharacters(PandaLocalizedLabel.VisibleCharacters(option.nativeName.text),out uint[] _,true,false),"Picker native name/font/glyphs "+option.code);Require(c,option.selected.activeSelf==(option.code=="ja"),"Picker current selection "+option.code);}
-                    foreach(var text in BoundTexts(picker.Root))Measure(c,text,"language-picker","Japanese");c.Capture("language-picker");pv.Close();
+                    foreach(var option in pv.Options){Require(c,option.nativeName.isActiveAndEnabled&&option.nativeName.font==option.fontOverride&&option.nativeName.font.HasCharacters(PandaLocalizedLabel.VisibleCharacters(option.nativeName.text),out uint[] _,true,false),"Picker native name/font/glyphs "+option.code);Require(c,option.selected.activeSelf==(option.code==c.Language),"Picker current selection "+option.code);}
+                    foreach(var text in BoundTexts(picker.Root))Measure(c,text,"language-picker",c.Language);c.Capture("language-picker");pv.Close();
                 }
             }
             finally{pv.Close();foreach(var data in owned)if(data)Object.DestroyImmediate(data);}
@@ -1426,7 +1628,7 @@ public static partial class JA01Checks
                     staffView.EquipGroupSetActive(true);foreach(EquipStaffType role in Enum.GetValues(typeof(EquipStaffType)).Cast<EquipStaffType>().Where(t=>t<EquipStaffType.Length))
                     {staffView.SetEquippedRolePresentation(role);Measure(c,staff.Get<TMP_Text>(1206591898654958714),"restaurant-staff-equipped-role",role.ToString());}
                     foreach(var text in BoundTexts(staff.Root))CheckCycle(c,text,"restaurant-staff-name "+text.name);
-                    staffView.SetGacha(null);PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage("ja",false);Require(c,staff.Get<TMP_Text>(6045249944111013996).text=="???","Actual reused unowned staff card clears its name");
+                    staffView.SetGacha(null);PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage(c.Language,false);Require(c,staff.Get<TMP_Text>(6045249944111013996).text=="???","Actual reused unowned staff card clears its name");
                     ShowOnly(layouts,skin);
                     foreach(var row in rows.Where(r=>Value(r,"kind")=="staffskin"))
                     {var data=Read<StaffSkinData>(row,"data");skinView.SetLocalizedName(null,data);Measure(c,Read<TMP_Text>(skinView,"_nameText"),"staff-skin-slot-name",data.Id);}
@@ -1439,31 +1641,38 @@ public static partial class JA01Checks
         }
         finally{foreach(var model in owned)if(model)Object.DestroyImmediate(model);}
     }
-    static void Measure(Context c,TMP_Text text,string domain,string model,string explicitKey=null,bool actualProductionConnection=true)
+    static bool HasExpectedLanguageFont(Context c,TMP_Text text)
+    {
+        var label=text.GetComponent<PandaLocalizedLabel>();var resolver=text.GetComponent<PandaEnglishResolver>();
+        var sourceFont=resolver&&resolver.IsBound?(TMP_FontAsset)Read(resolver,"originalFont"):label?label.OriginalFont:null;
+        sourceFont=c.AuthoredFont(text,sourceFont);
+        var expected=PandaLocale.FontForSourceLanguage(c.Language,sourceFont)??c.fonts[c.Language];
+        if(label)
+        {
+            var settings=new SerializedObject(label);var explicitFont=settings.FindProperty(c.TypographyPrefix+"FontOverride")?.objectReferenceValue as TMP_FontAsset;
+            if(explicitFont)expected=explicitFont;
+            else if(!settings.FindProperty("applyLanguageFont").boolValue)expected=sourceFont;
+        }
+        return text.font&&expected&&text.font.sourceFontFile==expected.sourceFontFile;
+    }
+    static void Measure(Context c,TMP_Text text,string domain,string model,string explicitKey=null,bool actualProductionConnection=true,PandaLocale.LocalizationResult directTranslation=null)
     {
         if(!text||!text.isActiveAndEnabled)return;
         var measurementCanvas=text.GetComponentInParent<Canvas>();if(measurementCanvas)c.SyncCanvasScale(c.DisplayRootCanvas(measurementCanvas));
         Canvas.ForceUpdateCanvases();text.ForceMeshUpdate(true,true);
         var label=text.GetComponent<PandaLocalizedLabel>();var resolver=text.GetComponent<PandaEnglishResolver>();bool resolved=resolver&&resolver.IsBound;
-        var results=resolved?resolver.LastResults:label&&label.enabled&&label.LastResult!=null?new[]{label.LastResult}:Array.Empty<PandaLocale.LocalizationResult>();
+        var results=directTranslation!=null?new[]{directTranslation}:resolved?resolver.LastResults:label&&label.enabled&&label.LastResult!=null?new[]{label.LastResult}:Array.Empty<PandaLocale.LocalizationResult>();
         if(string.IsNullOrEmpty(text.text)&&results.All(r=>string.IsNullOrEmpty(r.Text))){c.report.intentionallyEmptyLabels++;return;}
-        string requested=resolved?resolver.RequestedLanguage:PandaLocale.Current;
-        string rendered=resolved?resolver.RenderedLanguage:label&&label.UsedGlyphFallback?"ko":results.Length>0?results[0].RenderedLanguage:"untracked";
+        string requested=directTranslation!=null?directTranslation.Language:resolved?resolver.RequestedLanguage:PandaLocale.Current;
+        string rendered=directTranslation!=null?directTranslation.RenderedLanguage:resolved?resolver.RenderedLanguage:label&&label.UsedGlyphFallback?"ko":results.Length>0?results[0].RenderedLanguage:"untracked";
         string key=explicitKey??(results.Length>0?string.Join("|",results.Select(r=>r.Key).Distinct()):"");
-        bool missing=results.Any(r=>r.Status!=PandaLocale.TranslationStatus.Translated)&&requested=="ja";
-        bool fallback=requested=="ja"&&(rendered=="ko"||rendered=="mixed"||Regex.IsMatch(PandaLocalizedLabel.VisibleCharacters(text.text),"[가-힣]"));
-        bool japaneseFontRequired=requested=="ja"&&rendered=="ja"&&Regex.IsMatch(PandaLocalizedLabel.VisibleCharacters(text.text),@"[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]");
-        var sourceFont=resolved?(TMP_FontAsset)Read(resolver,"originalFont"):label?label.OriginalFont:null;
-        sourceFont=c.AuthoredFont(text,sourceFont);
-        var expectedJapaneseFont=PandaLocale.FontForSourceLanguage("ja",sourceFont)??c.fonts["ja"];
-        if(label)
-        {
-            var settings=new SerializedObject(label);
-            var explicitFont=settings.FindProperty("japaneseFontOverride").objectReferenceValue as TMP_FontAsset;
-            if(explicitFont)expectedJapaneseFont=explicitFont;
-            else if(!settings.FindProperty("applyLanguageFont").boolValue)expectedJapaneseFont=sourceFont;
-        }
-        bool japaneseFontSelected=!japaneseFontRequired||text.font&&expectedJapaneseFont&&text.font.sourceFontFile==expectedJapaneseFont.sourceFontFile;
+        bool missing=results.Any(r=>r.Status!=PandaLocale.TranslationStatus.Translated)&&requested==c.Language;
+        bool untrackedChinese=actualProductionConnection&&c.Language!="ja"&&requested==c.Language&&rendered=="untracked"
+            &&Regex.IsMatch(PandaLocalizedLabel.VisibleCharacters(text.text),@"[\u3400-\u9fff\uf900-\ufaff]");
+        if(untrackedChinese){missing=true;c.report.untrackedTranslationFailures++;}
+        bool fallback=requested==c.Language&&(results.Length>0&&rendered!=c.Language||rendered=="ko"||rendered=="mixed"||Regex.IsMatch(PandaLocalizedLabel.VisibleCharacters(text.text),"[가-힣]"));
+        bool japaneseFontRequired=requested==c.Language&&rendered==c.Language&&Regex.IsMatch(PandaLocalizedLabel.VisibleCharacters(text.text),@"[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]");
+        bool japaneseFontSelected=!japaneseFontRequired||HasExpectedLanguageFont(c,text);
         bool glyphs=text.font&&text.font.HasCharacters(PandaLocalizedLabel.VisibleCharacters(text.text),out uint[] _,true,false)
             &&(!resolved||resolver.GlyphStatus==PandaLocalizedLabel.GlyphCheckStatus.Complete&&!resolver.UsedGlyphFallback)
             &&(resolved||!label||label.GlyphStatus==PandaLocalizedLabel.GlyphCheckStatus.Complete&&!label.UsedGlyphFallback);
@@ -1474,6 +1683,23 @@ public static partial class JA01Checks
         bool small=false;
         bool collisions=false;
         for(int line=1;line<text.textInfo.lineCount;line++){var a=EN02SerializedLayout.VisibleLineGlyphBounds(text,line-1);var b=EN02SerializedLayout.VisibleLineGlyphBounds(text,line);if(a.size.y>0&&b.size.y>0&&a.min.y<b.max.y-.1f)collisions=true;}
+        bool closingAtStart=false,openingAtEnd=false,unitBreak=false;
+        if(c.Language!="ja"&&requested==c.Language&&rendered==c.Language)
+        {
+            const string closing="，。！？、；：）》」』】〉〕｝］!?;:,.)]}";
+            const string opening="（《「『【〈〔｛［([{",units="秒分时時倍次个個位名楼樓%％金钻鑽s";
+            char previousEnd='\0';
+            for(int line=0;line<text.textInfo.lineCount;line++)
+            {
+                var visible=text.textInfo.characterInfo.Take(text.textInfo.characterCount).Where(ch=>ch.lineNumber==line&&ch.isVisible).Select(ch=>ch.character).ToArray();
+                if(visible.Length==0)continue;char first=visible[0],last=visible[visible.Length-1];
+                if(line>0){closingAtStart|=closing.IndexOf(first)>=0;unitBreak|=char.IsDigit(previousEnd)&&units.IndexOf(first)>=0;}
+                if(line<text.textInfo.lineCount-1)openingAtEnd|=opening.IndexOf(last)>=0;
+                previousEnd=last;
+            }
+            // Diagnostics require contextual/full-frame review, not an automatic pass or blanket suppression.
+            if(closingAtStart||openingAtEnd||unitBreak)c.report.punctuationDiagnosticObservations++;
+        }
         Vector2 origin=RectTransformUtility.WorldToScreenPoint(c.camera,text.transform.TransformPoint(Vector3.zero));Vector2 up=RectTransformUtility.WorldToScreenPoint(c.camera,text.transform.TransformPoint(Vector3.up));float pixels=Vector2.Distance(origin,up);
         Vector2 screenMin=RectTransformUtility.WorldToScreenPoint(c.camera,text.transform.TransformPoint(ink.min));Vector2 screenMax=RectTransformUtility.WorldToScreenPoint(c.camera,text.transform.TransformPoint(ink.max));
         var actualCanvas=text.GetComponentInParent<Canvas>();float actualCanvasScale=actualCanvas?c.DisplayRootCanvas(actualCanvas).scaleFactor:c.host.GetComponent<Canvas>().scaleFactor;
@@ -1513,7 +1739,7 @@ public static partial class JA01Checks
             if(resolved&&results.Length==0)c.report.unknownDynamicLabels++;
         }
         else{c.report.stressObservations++;if(outside)c.report.stressOverflow++;if(clipped)c.report.stressClipping++;if(small)c.report.stressSmallText++;if(!glyphs)c.report.stressGlyphFailures++;}
-        c.report.observations.Add(new Observation{actualProductionConnection=actualProductionConnection,outsideOwnTMPArea=outsideOwnTMP,numericParentFrameChecked=numericPlateChecked,numericParentFrameFits=numericPlateFits,numericParentFrame=numericFrame,domain=domain,model=model,source=source,target=target,key=key,text=text.text,requestedLanguage=requested,renderedLanguage=rendered,status=string.Join("|",results.Select(r=>r.Status.ToString()).Distinct()),font=text.font?text.font.name:"",fontSource=text.font?AssetDatabase.GetAssetPath(text.font.sourceFontFile):"",width=c.size.x,height=c.size.y,lines=text.textInfo.lineCount,fontSize=text.fontSize,nominalScreenPixels=text.fontSize*pixels,inkScreenHeight=ink.size.y*pixels,normalizedFullHDFontPixels=normalizedFont,normalizedFullHDInkPixels=normalizedInk,inspectorBelow14=text.fontSize<13.95f,belowAuthoredAutoMinimum=authoredAutoSmall,japaneseFontRequired=japaneseFontRequired,japaneseFontSelected=japaneseFontSelected,authoredArea=area.size,ink=ink.size,slotVisibleFrameScreenPixels=slotFramePixels,slotExpectedFrameScreenPixels=slotExpectedPixels,slotFramePixelMatch=slotPixelsMatch,slotScaleContext=slotContext,missingTranslation=missing,sourceFallback=fallback,glyphs=glyphs,outsideArea=outside,clipped=clipped,belowMinimum=small,lineCollision=collisions,outsideViewport=offscreen});
+        c.report.observations.Add(new Observation{actualProductionConnection=actualProductionConnection,outsideOwnTMPArea=outsideOwnTMP,numericParentFrameChecked=numericPlateChecked,numericParentFrameFits=numericPlateFits,numericParentFrame=numericFrame,domain=domain,model=model,source=source,target=target,key=key,text=text.text,requestedLanguage=requested,renderedLanguage=rendered,status=string.Join("|",results.Select(r=>r.Status.ToString()).Distinct()),font=text.font?text.font.name:"",fontSource=text.font?AssetDatabase.GetAssetPath(text.font.sourceFontFile):"",width=c.size.x,height=c.size.y,lines=text.textInfo.lineCount,fontSize=text.fontSize,nominalScreenPixels=text.fontSize*pixels,inkScreenHeight=ink.size.y*pixels,normalizedFullHDFontPixels=normalizedFont,normalizedFullHDInkPixels=normalizedInk,inspectorBelow14=text.fontSize<13.95f,belowAuthoredAutoMinimum=authoredAutoSmall,japaneseFontRequired=japaneseFontRequired,japaneseFontSelected=japaneseFontSelected,languageFontRequired=japaneseFontRequired,languageFontSelected=japaneseFontSelected,authoredArea=area.size,ink=ink.size,slotVisibleFrameScreenPixels=slotFramePixels,slotExpectedFrameScreenPixels=slotExpectedPixels,slotFramePixelMatch=slotPixelsMatch,slotScaleContext=slotContext,untrackedTranslation=untrackedChinese,closingPunctuationAtLineStart=closingAtStart,openingPunctuationAtLineEnd=openingAtEnd,numericUnitLineBreak=unitBreak,missingTranslation=missing,sourceFallback=fallback,glyphs=glyphs,outsideArea=outside,clipped=clipped,belowMinimum=small,lineCollision=collisions,outsideViewport=offscreen});
     }
 }
 #endif

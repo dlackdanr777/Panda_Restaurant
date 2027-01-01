@@ -172,6 +172,126 @@ public static class EN02ImageChecks
             (byte)Mathf.Clamp(Mathf.RoundToInt(alpha), 0, 255));
     }
 
+    public static JObject RunChinese(string outputDirectory)
+    {
+        Directory.CreateDirectory(outputDirectory);
+        var catalog=Resources.Load<PandaLocalizedSpriteCatalog>("PandaLocalizedSprites");
+        if(!catalog)throw new InvalidOperationException("Localized sprite catalog is missing.");
+        var entries=new SerializedObject(catalog).FindProperty("variants");
+        var jobs=new List<(Sprite source,Sprite simplified,Sprite traditional)>();
+        var reserves=new JArray();var errors=new JArray();var checks=new JArray();
+        for(int i=0;i<entries.arraySize;i++)
+        {
+            var row=entries.GetArrayElementAtIndex(i);var source=row.FindPropertyRelative("source").objectReferenceValue as Sprite;
+            var simplified=row.FindPropertyRelative("simplifiedChinese").objectReferenceValue as Sprite;
+            var traditional=row.FindPropertyRelative("traditionalChinese").objectReferenceValue as Sprite;
+            if(!source)continue;
+            if(simplified||traditional)jobs.Add((source,simplified,traditional));
+            else if(row.FindPropertyRelative("japanese").objectReferenceValue)reserves.Add(AssetDatabase.GetAssetPath(source));
+        }
+        if(jobs.Count!=30)errors.Add("Expected30 current Chinese information-image sources; actual "+jobs.Count);
+        if(reserves.Count!=5)errors.Add("Expected5 existing Japanese reserve image sources without Chinese variants; actual "+reserves.Count);
+        var scene=EditorSceneManager.NewPreviewScene();
+        var owner=new GameObject("Chinese image identity",typeof(RectTransform),typeof(Image));
+        var rendererOwner=new GameObject("Chinese renderer identity",typeof(SpriteRenderer));
+        SceneManager.MoveGameObjectToScene(owner,scene);SceneManager.MoveGameObjectToScene(rendererOwner,scene);
+        try
+        {
+            using(PandaLocale.BeginPreview("ko",new PandaLocale.MemoryPreferenceStore(),fontResolver:_=>null))
+            {
+                foreach(var job in jobs)
+                {
+                    var image=owner.GetComponent<Image>();var renderer=rendererOwner.GetComponent<SpriteRenderer>();
+                    PandaLocalizedImage.SetSprite(image,job.source);PandaLocalizedImage.SetSprite(renderer,job.source);
+                    bool pass=job.simplified&&job.traditional&&catalog.HasVariant(job.source);
+                    foreach(string locale in ImageLocales)
+                    {
+                        PandaLocale.SetLanguage(locale,false);var translated=catalog.ForLanguage(job.source,locale);var expected=translated?translated:job.source;
+                        pass&=image.sprite==expected&&renderer.sprite==expected;
+                        owner.SetActive(false);rendererOwner.SetActive(false);PandaLocale.SetLanguage(locale=="zh-Hans"?"zh-Hant":"zh-Hans",false);PandaLocale.SetLanguage(locale,false);
+                        owner.SetActive(true);rendererOwner.SetActive(true);pass&=image.sprite==expected&&renderer.sprite==expected;
+                    }
+                    foreach(string locale in new[]{"zh-Hans","zh-Hant"})
+                    {
+                        PandaLocale.SetLanguage(locale,false);var expected=catalog.ForLanguage(job.source,locale);
+                        PandaLocalizedImage.SetSprite(image,null);PandaLocalizedImage.SetSprite(renderer,null);pass&=!image.sprite&&!renderer.sprite;
+                        PandaLocalizedImage.SetSprite(image,job.source);PandaLocalizedImage.SetSprite(renderer,job.source);
+                        PandaLocalizedImage.SetSprite(image,job.source);PandaLocalizedImage.SetSprite(renderer,job.source);
+                        pass&=image.sprite==expected&&renderer.sprite==expected&&image.GetComponent<PandaLocalizedImage>().SourceSprite==job.source&&renderer.GetComponent<PandaLocalizedImage>().SourceSprite==job.source;
+                    }
+                    foreach(var sprite in new[]{job.simplified,job.traditional}.Where(sprite=>sprite))
+                    {
+                        var importer=AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(sprite)) as TextureImporter;
+                        var original=AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(job.source)) as TextureImporter;
+                        pass&=sprite.rect==job.source.rect&&sprite.pivot==job.source.pivot&&Mathf.Approximately(sprite.pixelsPerUnit,job.source.pixelsPerUnit)
+                            &&sprite.border==job.source.border&&importer&&original&&importer.alphaIsTransparency==original.alphaIsTransparency;
+                    }
+                    checks.Add(new JObject{["kind"]="actual-catalog-image-and-renderer",["source"]=AssetDatabase.GetAssetPath(job.source),["simplifiedChinese"]=AssetDatabase.GetAssetPath(job.simplified),["traditionalChinese"]=AssetDatabase.GetAssetPath(job.traditional),["shared"]=job.simplified==job.traditional,["passed"]=pass});
+                    if(!pass)errors.Add(AssetDatabase.GetAssetPath(job.source)+" source/variant/lifecycle/import geometry");
+                }
+                foreach(string locale in new[]{"zh-Hans","zh-Hant"})
+                {
+                    VerifyJapaneseSerializedImages(owner.transform,catalog,checks,errors,locale);
+                    VerifyJapaneseRecipeConsumer(owner.transform,catalog,checks,errors,locale);
+                    var raw=EN02DialogueChecks.CheckTutorialScreenshotLocalization(Path.Combine(outputDirectory,locale),locale);
+                    checks.Add(new JObject{["kind"]="actual-tutorial-raw-image-consumer",["language"]=locale,["report"]=JObject.Parse(JsonUtility.ToJson(raw)),["passed"]=raw.success});
+                    if(!raw.success)errors.Add(locale+" actual tutorial RawImage/crop/active-switch/reentry regression");
+                }
+                if(jobs.Count>1)VerifyChineseOnlyBindings(owner.transform,catalog,jobs[0].source,jobs[1].source,checks,errors);
+            }
+        }
+        finally{UnityEngine.Object.DestroyImmediate(owner);UnityEngine.Object.DestroyImmediate(rendererOwner);EditorSceneManager.ClosePreviewScene(scene);}
+        var report=new JObject{["passed"]=errors.Count==0,["simplifiedChineseSources"]=jobs.Count(job=>job.simplified),["traditionalChineseSources"]=jobs.Count(job=>job.traditional),["sharedVariants"]=jobs.Count(job=>job.simplified&&job.simplified==job.traditional),["reserveSourcesExcluded"]=reserves,["checks"]=checks,["errors"]=errors,
+            ["method"]="Existing original Image subtrees and actual GachaCard Slot InitPresentation/SetImage/ClearData; Image and SpriteRenderer identity, active SC/TC switch, five-language return, reentry, empty/same/A-B-A, geometry and overlay state. A disposable catalog clone isolates the Chinese-only binding branch without changing persistent entries. No account/SDK/normal Play, and no claim of artwork text correctness without visual review."};
+        File.WriteAllText(Path.Combine(outputDirectory,"zh-images-checks.json"),report.ToString());
+        if(errors.Count>0)throw new InvalidOperationException("Chinese image source/reuse regression. Inspect zh-images-checks.json.");
+        return report;
+    }
+
+    static void VerifyChineseOnlyBindings(Transform parent,PandaLocalizedSpriteCatalog original,Sprite source,Sprite alternate,JArray checks,JArray errors)
+    {
+        var copy=UnityEngine.Object.Instantiate(original);copy.hideFlags=HideFlags.HideAndDontSave;
+        var data=new SerializedObject(copy);var variants=data.FindProperty("variants");variants.arraySize=1;
+        var row=variants.GetArrayElementAtIndex(0);row.FindPropertyRelative("source").objectReferenceValue=source;
+        row.FindPropertyRelative("english").objectReferenceValue=null;row.FindPropertyRelative("japanese").objectReferenceValue=null;
+        row.FindPropertyRelative("simplifiedChinese").objectReferenceValue=original.ForLanguage(source,"zh-Hans");
+        row.FindPropertyRelative("traditionalChinese").objectReferenceValue=original.ForLanguage(source,"zh-Hant");data.ApplyModifiedPropertiesWithoutUndo();
+        var field=typeof(PandaLocalizedImage).GetField("catalog",BindingFlags.Static|BindingFlags.NonPublic);var retained=field.GetValue(null);
+        var owners=new List<GameObject>();bool pass=copy.HasVariant(source)&&!copy.EnglishFor(source)&&!copy.JapaneseFor(source);
+        try
+        {
+            field.SetValue(null,copy);
+            foreach(bool spriteRenderer in new[]{false,true})
+            {
+                var go=spriteRenderer?new GameObject("Chinese-only production binding",typeof(SpriteRenderer)):new GameObject("Chinese-only production binding",typeof(RectTransform),typeof(Image));go.transform.SetParent(parent,false);owners.Add(go);
+                var image=go.GetComponent<Image>();var renderer=go.GetComponent<SpriteRenderer>();
+                void Set(Sprite sprite){if(spriteRenderer)PandaLocalizedImage.SetSprite(renderer,sprite);else PandaLocalizedImage.SetSprite(image,sprite);}
+                Sprite Current()=>spriteRenderer?renderer.sprite:image.sprite;
+                PandaLocale.SetLanguage("zh-Hans",false);Set(source);var binding=go.GetComponent<PandaLocalizedImage>();
+                pass&=binding&&Current()==copy.ForLanguage(source,"zh-Hans");
+                if(!binding)continue;
+                var visible=new GameObject("legacy overlay initially visible");visible.transform.SetParent(go.transform,false);
+                var hidden=new GameObject("legacy overlay initially hidden");hidden.transform.SetParent(go.transform,false);hidden.SetActive(false);
+                var state=new SerializedObject(binding);var overlays=state.FindProperty("englishHiddenOverlays");overlays.arraySize=2;overlays.GetArrayElementAtIndex(0).objectReferenceValue=visible;overlays.GetArrayElementAtIndex(1).objectReferenceValue=hidden;state.ApplyModifiedPropertiesWithoutUndo();binding.Refresh();
+                foreach(string locale in ImageLocales)
+                {
+                    PandaLocale.SetLanguage(locale,false);var selected=copy.ForLanguage(source,locale);pass&=Current()==(selected?selected:source)&&binding.SourceSprite==source;
+                    pass&=visible.activeSelf==!selected&&!hidden.activeSelf;
+                }
+                foreach(string locale in new[]{"zh-Hans","zh-Hant"})
+                {
+                    PandaLocale.SetLanguage(locale,false);Set(alternate);pass&=Current()==alternate&&visible.activeSelf&&!hidden.activeSelf;
+                    Set(source);Set(source);pass&=Current()==copy.ForLanguage(source,locale)&&!visible.activeSelf&&!hidden.activeSelf;
+                    Set(null);pass&=!Current()&&visible.activeSelf&&!hidden.activeSelf;Set(source);
+                    go.SetActive(false);PandaLocale.SetLanguage("ko",false);go.SetActive(true);pass&=Current()==source&&visible.activeSelf&&!hidden.activeSelf;
+                }
+            }
+        }
+        finally{field.SetValue(null,retained);foreach(var go in owners)UnityEngine.Object.DestroyImmediate(go);UnityEngine.Object.DestroyImmediate(copy);}
+        checks.Add(new JObject{["kind"]="chinese-only-image-and-renderer-binding",["passed"]=pass,["source"]=AssetDatabase.GetAssetPath(source),["persistentCatalogMutated"]=false});
+        if(!pass)errors.Add("Chinese-only binding/overlay restore/reuse failure");
+    }
+
     public static JObject RunJapanese(string outputDirectory)
     {
         // Regression checks use committed catalog data, never authoring Logs manifests.
@@ -206,7 +326,7 @@ public static class EN02ImageChecks
                 foreach (string locale in new[] { "ko", "ja", "en", "ja", "ko", "zh-Hans", "zh-Hant", "ja" })
                 {
                     PandaLocale.SetLanguage(locale, false);
-                    var expected = locale == "ja" ? japanese : locale == "en" && catalog.EnglishFor(source) ? catalog.EnglishFor(source) : source;
+                    var selected = catalog.ForLanguage(source,locale);var expected = selected ? selected : source;
                     pass &= image.sprite == expected && renderer.sprite == expected;
                 }
                 owner.SetActive(false); PandaLocale.SetLanguage("ko", false); owner.SetActive(true);
@@ -230,9 +350,9 @@ public static class EN02ImageChecks
         return report;
     }
 
-    private static readonly string[] ImageLocales = { "ko", "ja", "en", "ja", "ko", "zh-Hans", "zh-Hant" };
+    private static readonly string[] ImageLocales = { "ko", "zh-Hans", "zh-Hant", "zh-Hans", "zh-Hant", "ja", "en", "ko" };
 
-    private static void VerifyJapaneseSerializedImages(Transform parent, PandaLocalizedSpriteCatalog catalog, JArray checks, JArray errors)
+    private static void VerifyJapaneseSerializedImages(Transform parent, PandaLocalizedSpriteCatalog catalog, JArray checks, JArray errors, string requiredLanguage="ja")
     {
         var inputs = JObject.Parse(File.ReadAllText("Assets/Editor/PandaRestaurant/Localization/EN02VerificationInputs.json"));
         var targets = new JArray(((JArray)inputs["imageTargets"]).Select(x => x.DeepClone()));
@@ -256,7 +376,7 @@ public static class EN02ImageChecks
                 PandaLocale.SetLanguage("ko", false);
                 EN02SerializedLayout.SetDisplayActive(layout.Root, false); EN02SerializedLayout.SetDisplayActive(layout.Root, true);
                 Sprite source = binding ? binding.SourceSprite : null;
-                bool pass = image && binding && source && catalog.JapaneseFor(source);
+                bool pass = image && binding && source && catalog.ForLanguage(source,requiredLanguage);
                 var overlays = ((JArray)target["overlays"]).Select(v => layout.Get<GameObject>(long.Parse((string)v))).Where(v => v).ToArray();
                 var states = overlays.ToDictionary(v => v, v => v.activeSelf);
                 foreach (string locale in ImageLocales)
@@ -277,7 +397,7 @@ public static class EN02ImageChecks
         }
     }
 
-    private static void VerifyJapaneseRecipeConsumer(Transform parent, PandaLocalizedSpriteCatalog catalog, JArray checks, JArray errors)
+    private static void VerifyJapaneseRecipeConsumer(Transform parent, PandaLocalizedSpriteCatalog catalog, JArray checks, JArray errors, string requiredLanguage="ja")
     {
         const string prefab = "Assets/Prefabs/UI/UIGacha/GachaCard Slot.prefab";
         var root = Regex.Matches(File.ReadAllText(prefab), @"(?ms)^--- !u!224 &(\d+)\r?\n(?:(?!^--- !u!).)*").Cast<Match>()
@@ -309,7 +429,7 @@ public static class EN02ImageChecks
                 if (owned.Count != 14) throw new InvalidOperationException("Expected14 actual recipe-item CSV rows, got " + owned.Count);
                 foreach (var data in owned)
                 {
-                    bool pass = data.Sprite && catalog.JapaneseFor(data.Sprite);
+                    bool pass = data.Sprite && catalog.ForLanguage(data.Sprite,requiredLanguage);
                     foreach (string locale in ImageLocales)
                     {
                         PandaLocale.SetLanguage(locale, false);
@@ -341,6 +461,7 @@ public static class EN02ImageChecks
         public JObject tutorialScreenshot;
         public bool openLocaleChange, inactiveRefresh, reuse, koreanRestore, missingForeignReturnsSource, originalSpriteReferencesPreserved, staticLocaleBindings = true;
         public bool japaneseCatalogPreserved = true;
+        public bool chineseCatalogPreserved = true, availableForeignVariantSelected = true;
         public readonly List<string> pairs = new List<string>();
         public readonly List<string> problems = new List<string>();
         public string limitation = "Original image pixels and current-reference graph were reviewed separately. These checks cover source/variant identity, actual serialized image bindings, and pure Image/SpriteRenderer reuse; final UI captures provide layout evidence.";
@@ -372,11 +493,13 @@ public static class EN02ImageChecks
         var variants = serialized.FindProperty("variants");
         report.catalogEntriesBefore = variants.arraySize;
         var japaneseBefore = new Dictionary<Sprite, Sprite>();
+        var chineseBefore = new Dictionary<Sprite, (Sprite simplified,Sprite traditional)>();
         for (int i = 0; i < variants.arraySize; i++)
         {
             var entry = variants.GetArrayElementAtIndex(i);
             var original = entry.FindPropertyRelative("source").objectReferenceValue as Sprite;
             if (original) japaneseBefore[original] = entry.FindPropertyRelative("japanese").objectReferenceValue as Sprite;
+            if (original) chineseBefore[original]=(entry.FindPropertyRelative("simplifiedChinese").objectReferenceValue as Sprite,entry.FindPropertyRelative("traditionalChinese").objectReferenceValue as Sprite);
         }
         for (int i = 0; i < pairs.Count; i++)
         {
@@ -391,6 +514,8 @@ public static class EN02ImageChecks
                 index = variants.arraySize; variants.arraySize++;
                 variants.GetArrayElementAtIndex(index).FindPropertyRelative("source").objectReferenceValue = source;
                 variants.GetArrayElementAtIndex(index).FindPropertyRelative("japanese").objectReferenceValue = null;
+                variants.GetArrayElementAtIndex(index).FindPropertyRelative("simplifiedChinese").objectReferenceValue = null;
+                variants.GetArrayElementAtIndex(index).FindPropertyRelative("traditionalChinese").objectReferenceValue = null;
             }
             variants.GetArrayElementAtIndex(index).FindPropertyRelative("english").objectReferenceValue = english;
             report.pairs.Add(sourcePath + " -> " + englishPath);
@@ -404,6 +529,8 @@ public static class EN02ImageChecks
             for (int j = 0; j < variants.arraySize; j++)
                 if (variants.GetArrayElementAtIndex(j).FindPropertyRelative("source").objectReferenceValue == original.Key) { index = j; break; }
             report.japaneseCatalogPreserved &= index >= 0 && variants.GetArrayElementAtIndex(index).FindPropertyRelative("japanese").objectReferenceValue == original.Value;
+            report.chineseCatalogPreserved &= index >= 0 && variants.GetArrayElementAtIndex(index).FindPropertyRelative("simplifiedChinese").objectReferenceValue == chineseBefore[original.Key].simplified
+                && variants.GetArrayElementAtIndex(index).FindPropertyRelative("traditionalChinese").objectReferenceValue == chineseBefore[original.Key].traditional;
         }
         report.variants = pairs.Count;
         var previewScene = EditorSceneManager.NewPreviewScene();
@@ -425,7 +552,9 @@ public static class EN02ImageChecks
                 PandaLocale.SetLanguage("en", false); PandaLocalizedImage.SetSprite(image, null);
                 PandaLocale.SetLanguage("ko", false); PandaLocale.SetLanguage("en", false); report.reuse = image.sprite == null;
                 PandaLocalizedImage.SetSprite(image, source); PandaLocale.SetLanguage("zh-Hans", false);
-                report.missingForeignReturnsSource = image.sprite == source;
+                var foreign=catalog.ForLanguage(source,"zh-Hans");
+                report.missingForeignReturnsSource = foreign || image.sprite == source;
+                report.availableForeignVariantSelected = image.sprite == (foreign?foreign:source);
                 PandaLocale.SetLanguage("ko", false); report.koreanRestore = image.sprite == source;
                 report.originalSpriteReferencesPreserved = owner.GetComponent<PandaLocalizedImage>().SourceSprite == source;
                 var renderer = rendererOwner.GetComponent<SpriteRenderer>();
@@ -470,7 +599,7 @@ public static class EN02ImageChecks
             if ((bool?)report.tutorialScreenshot["success"] != true) report.problems.Add("Actual tutorial RawImage crop/locale/reentry regression failed.");
         }
         File.WriteAllText(Path.Combine(outputDirectory, "image-checks.json"), EN02Json.Token(report).ToString());
-        if (!report.openLocaleChange || !report.inactiveRefresh || !report.reuse || !report.koreanRestore || !report.missingForeignReturnsSource || !report.originalSpriteReferencesPreserved || !report.staticLocaleBindings || !report.japaneseCatalogPreserved || report.tutorialScreenshot != null && (bool?)report.tutorialScreenshot["success"] != true)
+        if (!report.openLocaleChange || !report.inactiveRefresh || !report.reuse || !report.koreanRestore || !report.missingForeignReturnsSource || !report.availableForeignVariantSelected || !report.originalSpriteReferencesPreserved || !report.staticLocaleBindings || !report.japaneseCatalogPreserved || !report.chineseCatalogPreserved || report.tutorialScreenshot != null && (bool?)report.tutorialScreenshot["success"] != true)
             throw new InvalidOperationException("Localized sprite identity regression; inspect image-checks.json.");
         return report;
     }

@@ -80,7 +80,7 @@ public static class EN02DialogueChecks
                 PopupStoreApprovedUiEvidence.Run("after",
                     root => fonts.PrepareBeforeActivation(root, sourceFonts.AssertUnchanged),
                     root => { sourceFonts.AssertUnchanged("before-localizers"); fonts.AssertIsolated(root); EN02SerializedLayout.SetDisplayActive(root, true); fonts.AssertIsolated(root); sourceFonts.AssertUnchanged("after-localizers"); RecordGameplayLabels(root, language, sourceLabelIds, renderedLabels); },
-                    sourceFonts.AssertUnchanged, sourceFonts.AssertUnchanged, language == "ja" ? new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(1024, 768) } : null);
+                    sourceFonts.AssertUnchanged, sourceFonts.AssertUnchanged, language == "ja" || language == "zh-Hans" || language == "zh-Hant" ? new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(1024, 768) } : null);
                 sourceFonts.AssertUnchanged("evidence-returned");
             }
             sourceFonts.AssertUnchanged("preview-and-fonts-disposed");
@@ -88,7 +88,28 @@ public static class EN02DialogueChecks
         finally
         {
             // Retain the first failure before the Temp directory disappears at Editor exit.
-            if (File.Exists(temporaryReport)) File.Copy(temporaryReport, retainedReport, true);
+            if (File.Exists(temporaryReport))
+            {
+                File.Copy(temporaryReport, retainedReport, true);
+                // Failed evidence can already contain useful full frames. Retain
+                // them before Editor exit removes Temp, without changing the raw
+                // success/error fields or replacing the original test failure.
+                try
+                {
+                    var partialEvidence = JObject.Parse(File.ReadAllText(retainedReport));
+                    string partialFrames = Path.Combine(outputDirectory, "gameplay-" + language);
+                    Directory.CreateDirectory(partialFrames);
+                    foreach (JObject frame in (partialEvidence["frames"] as JArray) ?? new JArray())
+                    {
+                        string file = (string)frame["file"];
+                        if (string.IsNullOrEmpty(file) || !File.Exists(file)) continue;
+                        string retained = Path.Combine(partialFrames, Path.GetFileName(file));
+                        File.Copy(file, retained, true);frame["retainedFile"] = Path.GetFullPath(retained);
+                    }
+                    File.WriteAllText(retainedReport, partialEvidence.ToString());
+                }
+                catch (Exception retentionError) { Debug.LogWarning("Gameplay failure-frame retention: " + retentionError.Message); }
+            }
             File.WriteAllText(Path.Combine(outputDirectory, "gameplay-rendered-labels-" + language + ".json"), renderedLabels.ToString());
         }
         var evidence = JObject.Parse(File.ReadAllText(retainedReport));
@@ -211,12 +232,13 @@ public static class EN02DialogueChecks
 
         public TMP_FontAsset ForLanguage(string language)
         {
-            if (language == "ja-display")
+            if (language == "ja-display" || language == "zh-Hans-display" || language == "zh-Hant-display")
             {
                 var mapping = Resources.Load<PandaLocalizedFontCatalog>("PandaLocalizedFonts");
-                var display = mapping ? mapping.Entries.Where(entry => entry != null && entry.japaneseFont)
-                    .Select(entry => entry.japaneseFont).Distinct().ToArray() : Array.Empty<TMP_FontAsset>();
-                if (display.Length != 1) throw new InvalidOperationException("Japanese display capture requires one configured font role.");
+                var display = mapping ? mapping.Entries.Where(entry => entry != null)
+                    .Select(entry => language=="zh-Hans-display"?entry.simplifiedChineseFont:language=="zh-Hant-display"?entry.traditionalChineseFont:entry.japaneseFont)
+                    .Where(font=>font).Distinct().ToArray() : Array.Empty<TMP_FontAsset>();
+                if (display.Length != 1) throw new InvalidOperationException(language+" capture requires one configured font role.");
                 return CloneFont(display[0]);
             }
             string resource = (string)catalog["languages"].FirstOrDefault(l => (string)l["code"] == language)?["fontResource"];
@@ -319,6 +341,8 @@ public static class EN02DialogueChecks
                 text.fontSharedMaterial = CloneMaterial(material, font);
                 RebindReferences(text, font);
             }
+            foreach (var label in root.GetComponentsInChildren<PandaLocalizedLabel>(true))
+                RebindReferences(label,label.GetComponent<TMP_Text>()?.font);
             foreach (var mesh in root.GetComponentsInChildren<TMP_SubMeshUI>(true)) RebindReferences(mesh, CloneFont(mesh.fontAsset));
         }
 
@@ -372,6 +396,7 @@ public static class EN02DialogueChecks
 
     [Serializable] public sealed class TutorialImageReport
     {
+        public string language="en";
         public string sourcePrefab = PopupTutorial;
         public string scope = "Actual authored page0/2 Sprite/Crop and RawImage/AspectRatioFitter; production private screenshot and locale callbacks only. No Show, Bind, Init, SDK, account, navigation or gameplay progression.";
         public bool success, directApply = true, localeRefresh = true, koreanRestore = true,
@@ -382,16 +407,17 @@ public static class EN02DialogueChecks
     [Serializable] public sealed class TutorialImagePage
     {
         public int page;
-        public string sourceSprite, englishSprite;
-        public Rect crop, originalUv, englishUv;
+        public string sourceSprite, englishSprite, localizedSprite;
+        public Rect crop, originalUv, englishUv, localizedUv;
+        public bool activeFiveLanguageCycle=true;
         public bool directApply, localeRefresh, koreanRestore, inactiveRefresh, pagePreserved, noRequests;
     }
 
     // Run after the accepted actual gameplay PNG is paired in the central Sprite
     // catalog. This exercises the existing RawImage consumer, not a lookalike Image.
-    public static TutorialImageReport CheckTutorialScreenshotLocalization(string outputDirectory)
+    public static TutorialImageReport CheckTutorialScreenshotLocalization(string outputDirectory,string language="en")
     {
-        var report = new TutorialImageReport();
+        var report = new TutorialImageReport{language=language};
         var scene = EditorSceneManager.NewPreviewScene();
         GameObject host = null;
         EN02SerializedLayout layout = null;
@@ -436,24 +462,33 @@ public static class EN02DialogueChecks
                     currentPage.SetValue(view, index);
                     apply.Invoke(null, new object[] { image, aspect, sprite, crop });
                     Rect originalUv = image.uvRect;
-                    PandaLocale.SetLanguage("en", false);
+                    PandaLocale.SetLanguage(language, false);
                     var english = PandaLocalizedImage.ForCurrentLanguage(sprite);
                     if (!english || english == sprite)
-                        throw new InvalidOperationException("Accepted English gameplay Sprite pair is not installed for page " + index);
+                        throw new InvalidOperationException("Accepted "+language+" gameplay Sprite pair is not installed for page " + index);
                     apply.Invoke(null, new object[] { image, aspect, sprite, crop });
                     var result = new TutorialImagePage { page = index, sourceSprite = AssetDatabase.GetAssetPath(sprite),
-                        englishSprite = AssetDatabase.GetAssetPath(english), crop = crop, originalUv = originalUv, englishUv = image.uvRect };
+                        englishSprite = language=="en"?AssetDatabase.GetAssetPath(english):null,localizedSprite=AssetDatabase.GetAssetPath(english),crop=crop,originalUv=originalUv,englishUv=image.uvRect,localizedUv=image.uvRect };
                     result.directApply = image.texture == english.texture && SameRect(image.uvRect, originalUv);
                     EN02SerializedLayout.SetDisplayActive(layout.Root, true);
                     group.SetActive(true);
                     callback("OnEnable");
                     callback("RefreshLocalizedScreenshot");
                     result.localeRefresh = image.texture == english.texture && SameRect(image.uvRect, originalUv);
+                    if(language=="zh-Hans"||language=="zh-Hant")
+                    {
+                        foreach(string selected in new[]{"ko","zh-Hans","zh-Hant","zh-Hans","zh-Hant","ja","en","ko",language})
+                        {
+                            PandaLocale.SetLanguage(selected,false);var expected=PandaLocalizedImage.ForCurrentLanguage(sprite);
+                            result.activeFiveLanguageCycle&=image.texture==expected.texture&&SameRect(image.uvRect,originalUv)&&view.CurrentPage==index;
+                        }
+                        result.localeRefresh&=result.activeFiveLanguageCycle;
+                    }
                     PandaLocale.SetLanguage("ko", false);
                     result.koreanRestore = image.texture == sprite.texture && SameRect(image.uvRect, originalUv);
                     callback("OnDisable");
                     EN02SerializedLayout.SetDisplayActive(layout.Root, false);
-                    PandaLocale.SetLanguage("en", false);
+                    PandaLocale.SetLanguage(language, false);
                     bool stayedKoreanWhileInactive = image.texture == sprite.texture;
                     EN02SerializedLayout.SetDisplayActive(layout.Root, true);
                     group.SetActive(true);

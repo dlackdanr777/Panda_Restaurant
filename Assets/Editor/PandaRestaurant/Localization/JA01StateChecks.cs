@@ -201,17 +201,17 @@ public static partial class JA01Checks
         if(matched.Length==0)return;
         foreach(var result in matched)
         {
-            Require(c,result.Status==PandaLocale.TranslationStatus.Translated&&result.RenderedLanguage=="ja","Direct actual exchange translation "+result.Key+" "+state);
+            Require(c,result.Status==PandaLocale.TranslationStatus.Translated&&result.RenderedLanguage==c.Language,"Direct actual exchange translation "+result.Key+" "+state);
             c.keys.Add(result.Key);
             string source=c.sources.TryGetValue(text.GetInstanceID(),out var p)?p:"Assets/Scripts/UI/GachaUI/TokenExchangeView.cs";
             string target=c.targetIds.TryGetValue(text.GetInstanceID(),out var id)?id:text.name;
             c.uses.Add(source+"#"+target+"|actual-refresh:"+state+"|"+result.Key);
             int before=c.report.observations.Count;
-            Measure(c,text,"token-exchange-direct-state",state,result.Key);
+            Measure(c,text,"token-exchange-direct-state",state,result.Key,directTranslation:result);
             if(c.report.observations.Count>before)
             {
                 var observation=c.report.observations[c.report.observations.Count-1];
-                observation.requestedLanguage="ja";observation.renderedLanguage=result.RenderedLanguage;observation.status=result.Status.ToString();
+                observation.requestedLanguage=c.Language;observation.renderedLanguage=result.RenderedLanguage;observation.status=result.Status.ToString();
             }
         }
     }
@@ -270,7 +270,7 @@ public static partial class JA01Checks
                     {
                         var product=snapshot.Products[slot];var text=Read<TMP_Text>(cards[slot],"Name");var resolver=text.GetComponent<PandaEnglishResolver>();
                         string key=TokenExchangeView.ProductCardNameKey(product);string expected=PandaEnglish.Text(key,product.Name);
-                        Require(c,Read<string>(cards[slot],"Id")==product.Id&&text.text==expected&&resolver&&resolver.IsBound&&resolver.DisplayedTranslation&&resolver.LastResults.Any(result=>result.Key==key)&&text.font==c.fonts["ja"],"Exchange distinct offer/slot text/font/binding mismatch "+product.Id+" slot"+slot);
+                        Require(c,Read<string>(cards[slot],"Id")==product.Id&&text.text==expected&&resolver&&resolver.IsBound&&resolver.DisplayedTranslation&&resolver.LastResults.Any(result=>result.Key==key)&&HasExpectedLanguageFont(c,text),"Exchange distinct offer/slot text/font/binding mismatch "+product.Id+" slot"+slot);
                         coverage.Add(c.targetIds[text.GetInstanceID()]+"|"+product.Id);
                         Measure(c,text,"token-exchange-distinct-six",product.Id+":slot"+slot);
                     }
@@ -307,7 +307,7 @@ public static partial class JA01Checks
                         Require(c,ReferenceEquals(Read(view,"_snapshot"),snapshot)&&view.SelectedProductId==selectedId&&snapshot.DisplayVersion==displayVersion,"Exchange refresh-count cache changed snapshot/selection/display version.");
                         string expected=PandaEnglish.Format("exchange.refresh.remaining",Read<string>(view,"_refreshPrefix")+"{0}/{1}",counts[0],counts[1]);
                         var resolver=refreshLabel.GetComponent<PandaEnglishResolver>();
-                        Require(c,refreshLabel.text==expected&&resolver&&resolver.IsBound&&resolver.DisplayedTranslation&&resolver.LastResults.Any(result=>result.Key=="exchange.refresh.remaining")&&refreshLabel.font==c.fonts["ja"],"Exchange retained remaining/limit cache text/font/binding "+counts[0]+"/"+counts[1]);
+                        Require(c,refreshLabel.text==expected&&resolver&&resolver.IsBound&&resolver.DisplayedTranslation&&resolver.LastResults.Any(result=>result.Key=="exchange.refresh.remaining")&&HasExpectedLanguageFont(c,refreshLabel),"Exchange retained remaining/limit cache text/font/binding "+counts[0]+"/"+counts[1]);
                         int beforeDisplay=reads;resolver.Refresh();
                         Measure(c,refreshLabel,"token-exchange-refresh-cache",counts[0]+"/"+counts[1]);
                         Require(c,reads==beforeDisplay&&refreshLabel.text==expected,"Exchange same-value refresh-label presentation re-read service or changed cached text.");
@@ -319,7 +319,7 @@ public static partial class JA01Checks
                 typeof(TokenExchangeView).GetField("_requestError",Private).SetValue(view,Read<string>(view,"_requestFailedText"));
                 CheckStateExchangeRefresh(c,view,"request-failed-existing-state");
                 typeof(TokenExchangeView).GetField("_requestError",Private).SetValue(view,null);
-                int before=reads;PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage("ja",false);
+                int before=reads;PandaLocale.SetLanguage("ko",false);PandaLocale.SetLanguage(c.Language,false);
                 Require(c,reads==before,"Additional exchange language refresh re-read external snapshot.");
                 foreach(string field in new[]{"_name","_description","_quantity","_refreshLabel"})
                 {
@@ -335,7 +335,7 @@ public static partial class JA01Checks
             view.ReleaseEditorOwnedPresentation("JA01-state");
         }
         finally{Object.DestroyImmediate(owner);Object.DestroyImmediate(theme);foreach(var model in owned)if(model)Object.DestroyImmediate(model);}
-        c.report.limitations.Add("Exchange coverage uses production Refresh/RebuildCards and its resolver-owned actual fields. Current policy49 staff+104 items+2 tickets form155 valid offers using existing settings prices/ticket sprites/quantities. Cyclic offsets0..154 each show six distinct offers, measuring all155x6 exact serialized Name positions at every resolution with actual product IDs, Japanese key/text/font and ink; empty six cards are also covered. A separate full-frame mixed list uses two long staff names,two long item names and both tickets. The43 staff ranks disallowed by CanPurchaseStaff are measured only as stress, not current sellable coverage. On the identical snapshot/selection/display version, quantity1→3→1 and remaining3→2→3→3/limit3→5→3→3 directly exercise the retained production cache without InvalidateAppliedState. Each explicit Refresh reads the diagnostic snapshot exactly once; same-value resolver display and language/reopen cycles add zero reads and preserve selection/version. No purchase or catalog-refresh callback is invoked. Error-state injection is disposable view state only.");
+        c.report.limitations.Add("Exchange coverage uses production Refresh/RebuildCards and its resolver-owned actual fields. Current policy49 staff+104 items+2 tickets form155 valid offers using existing settings prices/ticket sprites/quantities. Cyclic offsets0..154 each show six distinct offers, measuring all155x6 exact serialized Name positions at every resolution with actual product IDs, requested-language key/text/font and ink; empty six cards are also covered. A separate full-frame mixed list uses two long staff names,two long item names and both tickets. The43 staff ranks disallowed by CanPurchaseStaff are measured only as stress, not current sellable coverage. On the identical snapshot/selection/display version, quantity1→3→1 and remaining3→2→3→3/limit3→5→3→3 directly exercise the retained production cache without InvalidateAppliedState. Each explicit Refresh reads the diagnostic snapshot exactly once; same-value resolver display and language/reopen cycles add zero reads and preserve selection/version. No purchase or catalog-refresh callback is invoked. Error-state injection is disposable view state only.");
     }
     static void CheckStateExchangeRefresh(Context c,TokenExchangeView view,string state)
     {
@@ -350,13 +350,71 @@ public static partial class JA01Checks
         {
             var resolver=text.GetComponent<PandaEnglishResolver>();
             if(!text.isActiveAndEnabled||string.IsNullOrEmpty(text.text)||resolver==null||resolver.LastResults.Length==0)continue;
-            Require(c,resolver.DisplayedTranslation&&text.font==c.fonts["ja"],"Actual exchange target did not apply Japanese font/glyphs: "+text.name+" "+state);
+            Require(c,resolver.DisplayedTranslation&&HasExpectedLanguageFont(c,text),"Actual exchange target did not apply requested-language font/glyphs: "+text.name+" "+state);
         }
     }
 
     const string StatePopupPath="Assets/Resources/UI/PopupStore/UIPopupStore.prefab";
     const string StateTutorialPath="Assets/Resources/UI/PopupStore/Account/PopupStorePhasePreviewView.prefab";
     const string StateRewardPath="Assets/Resources/UI/PopupStore/Account/PopupStorePhaseRewardView.prefab";
+
+    [Serializable] public sealed class PopupTutorialViewportObservation
+    {
+        public string language;public int width,height;public float canvasScale;
+        public Rect panel,closeButton;public bool panelInsideViewport,closeInsideViewport,geometryMatchesKorean;
+    }
+    [Serializable] public sealed class PopupTutorialViewportReport
+    {
+        public string method="Existing original-prefab isolated StatePopupHost and actual tutorial Bind/RenderTutorial/TryNext. KO/EN/JA/SC/TC compare the same frame and close-button rectangles; no account, Play, start/close callback, reward, source layout edit or scene save.";
+        public bool languageGeometryPreserved=true,hasExistingViewportClipping,noRequests;
+        public List<PopupTutorialViewportObservation> observations=new List<PopupTutorialViewportObservation>();
+        public List<string> captures=new List<string>(),failures=new List<string>();
+    }
+    public static PopupTutorialViewportReport ComparePopupTutorialViewport(string outputDirectory)
+    {
+        Directory.CreateDirectory(outputDirectory);var evidence=new PopupTutorialViewportReport();var checks=new Report();
+        using(var c=new Context(outputDirectory,checks,"ja"))
+        using(PandaLocale.BeginPreview("ja",new PandaLocale.MemoryPreferenceStore(),fontResolver:code=>c.fonts.TryGetValue(code,out var font)?font:null))
+        using(EN02DialogueChecks.BeginExpectedEvidenceLogs())
+        using(var host=new StatePopupHost(c))
+        {
+            host.InitializePhase();var view=host.Tutorial;
+            view.RenderTutorial(true,false,Read<string>(host.Root.GetComponent<PopupStoreStartController>(),"_unavailableTicketText"));
+            while(view.CurrentPage<view.PageCount-1)if(!view.TryNext())throw new InvalidOperationException("Actual baseline tutorial navigation failed.");
+            var panel=view.transform.Find("Tutorial/Recipe Tutorial Frame") as RectTransform;
+            var close=Read<Button>(view,"_closeButton").transform as RectTransform;
+            if(!panel||!close)throw new InvalidOperationException("Original tutorial frame/close button not found.");
+            Rect ScreenRect(RectTransform rect)
+            {
+                var corners=new Vector3[4];rect.GetWorldCorners(corners);var min=new Vector2(float.PositiveInfinity,float.PositiveInfinity);var max=new Vector2(float.NegativeInfinity,float.NegativeInfinity);
+                foreach(var corner in corners){var point=RectTransformUtility.WorldToScreenPoint(c.camera,corner);min=Vector2.Min(min,point);max=Vector2.Max(max,point);}
+                return Rect.MinMaxRect(min.x,min.y,max.x,max.y);
+            }
+            bool Same(Rect a,Rect b)=>Mathf.Abs(a.x-b.x)<.1f&&Mathf.Abs(a.y-b.y)<.1f&&Mathf.Abs(a.width-b.width)<.1f&&Mathf.Abs(a.height-b.height)<.1f;
+            foreach(var size in Sizes)
+            {
+                c.SetSize(size);Rect koreanPanel=default,koreanClose=default;
+                foreach(string language in new[]{"ko","en","ja","zh-Hans","zh-Hant"})
+                {
+                    PandaLocale.SetLanguage(language,false);EN02SerializedLayout.SetDisplayActive(host.Root,true);Canvas.ForceUpdateCanvases();
+                    foreach(var text in host.Root.GetComponentsInChildren<TMP_Text>(false))text.ForceMeshUpdate(true,true);
+                    Canvas.ForceUpdateCanvases();var panelPixels=ScreenRect(panel);var closePixels=ScreenRect(close);
+                    if(language=="ko"){koreanPanel=panelPixels;koreanClose=closePixels;}
+                    bool inside(Rect area)=>area.xMin>=-.5f&&area.xMax<=size.x+.5f&&area.yMin>=-.5f&&area.yMax<=size.y+.5f;
+                    bool matches=Same(panelPixels,koreanPanel)&&Same(closePixels,koreanClose);
+                    evidence.languageGeometryPreserved&=matches;
+                    evidence.hasExistingViewportClipping|=language=="ko"&&(!inside(panelPixels)||!inside(closePixels));
+                    evidence.observations.Add(new PopupTutorialViewportObservation{language=language,width=size.x,height=size.y,canvasScale=host.Root.GetComponent<Canvas>().scaleFactor,panel=panelPixels,closeButton=closePixels,panelInsideViewport=inside(panelPixels),closeInsideViewport=inside(closePixels),geometryMatchesKorean=matches});
+                    c.Capture("popupstore-tutorial-viewport-"+language);
+                }
+            }
+            evidence.noRequests=view.PlayRequestCount==0&&view.CloseRequestCount==0;
+            PandaLocale.SetLanguage("ja",false);host.AssertUnpaid();evidence.captures.AddRange(checks.captures);evidence.failures.AddRange(checks.failures);
+        }
+        string path=Path.Combine(outputDirectory,"popupstore-tutorial-viewport-baseline.json");File.WriteAllText(path,JsonUtility.ToJson(evidence,true));
+        if(!evidence.languageGeometryPreserved||!evidence.noRequests||evidence.failures.Count!=0)throw new InvalidOperationException("Actual tutorial language-baseline comparison failed. Inspect "+path);
+        return evidence;
+    }
 
     // Adapter over the existing transaction-tested host. Reflection accesses only that
     // Editor fixture and its font-isolation utilities, never account/claim authority.
@@ -402,7 +460,20 @@ public static partial class JA01Checks
                 Delivery=Root.GetComponent<PopupStorePackingPresentation>();Packing=Root.GetComponent<PopupStorePacking>();Orders=Root.GetComponent<PopupStoreOrderDisplay>();
                 Counter=Root.GetComponentInChildren<PopupStoreSalesCounter>(true);Hud=Root.GetComponentInChildren<PopupStoreCurrentGradeHud>(true);Panel=Root.GetComponent<PopupStoreResultPanel>();
                 var canvas=Root.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=context.camera;canvas.planeDistance=1;
-                context.SyncCanvasScale(canvas);check("JA-popup-host-ready");
+                context.SyncCanvasScale(canvas);
+                // EditMode does not deliver the presentation OnEnable calls that
+                // the real active Prefab receives in Play. Match that lifecycle
+                // without invoking the account/bootstrap Init or Show methods.
+                EN02SerializedLayout.SetDisplayActive(Root,true);
+                foreach(string id in new[]{"9501004"})
+                {
+                    var text=PopupTarget(context,Root,id);var label=text.GetComponent<PandaLocalizedLabel>();
+                    Require(context,text.isActiveAndEnabled&&label&&label.LastResult!=null
+                        &&label.LastResult.Status==PandaLocale.TranslationStatus.Translated&&label.LastResult.Language==context.Language
+                        &&HasExpectedLanguageFont(context,text),"Popup background must use actual tracked localization/font: "+id+" "+context.Language);
+                    Measure(context,text,"popupstore-state-static-background","host-ready");
+                }
+                check("JA-popup-host-ready");
             }
             catch{(host as IDisposable)?.Dispose();(fonts as IDisposable)?.Dispose();throw;}
         }
@@ -417,7 +488,7 @@ public static partial class JA01Checks
             var rect=(RectTransform)holder.transform;rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.sizeDelta=Vector2.zero;
             var source=AssetDatabase.LoadAssetAtPath<GameObject>(path);var child=Object.Instantiate(source,holder.transform,false);
             RegisterPrefab(context,source,child,path);CloneTypography(child,context.fontOwner);Call(fonts,"BindBeforeActivation",child);
-            holder.SetActive(true);child.SetActive(true);return child;
+            holder.SetActive(true);EN02SerializedLayout.SetDisplayActive(child,true);return child;
         }
         public void InitializePhase()
         {
@@ -495,11 +566,18 @@ public static partial class JA01Checks
         foreach(var size in Sizes)
         {
             c.SetSize(size);
+            // Real presenters can reveal previously hidden children (for example
+            // the last-page Play button). Deliver their actual localization
+            // lifecycle in EditMode before inspecting the whole rendered state.
+            EN02SerializedLayout.SetDisplayActive(host.Root,true);
             foreach(string target in targets)
             {
                 var text=PopupTarget(c,host.Root,target);Require(c,text.isActiveAndEnabled,"Popup actual target hidden: "+target+" "+state);
                 Measure(c,text,"popupstore-actual-state",state);
             }
+            foreach(var text in host.Root.GetComponentsInChildren<TMP_Text>(false).Where(text=>text.isActiveAndEnabled
+                &&c.targetIds.TryGetValue(text.GetInstanceID(),out string id)&&id=="1655010180068961937"))
+                Measure(c,text,"popupstore-state-static-button",state);
             c.Capture("popupstore-state-"+state);
         }
     }
@@ -515,7 +593,7 @@ public static partial class JA01Checks
             PandaLocale.SetLanguage(language,false);
             states.Add(language+":font="+Signature(text.font)+",material="+Signature(text.fontSharedMaterial)+",status="+label.LastResult?.Status+",labelEnabled="+label.isActiveAndEnabled);
         }
-        PandaLocale.SetLanguage("ja",false);c.report.failures.Add(identity+" localization restore diagnostic: "+string.Join("; ",states));
+        PandaLocale.SetLanguage(c.Language,false);c.report.failures.Add(identity+" localization restore diagnostic: "+string.Join("; ",states));
     }
     static void CheckStatePopupStore(Context c)
     {
@@ -601,9 +679,18 @@ public static partial class JA01Checks
             using(var host=new StatePopupHost(c))
             {
                 host.InitializePhase();host.StartPhase();
-                UnityEngine.TestTools.LogAssert.Expect(LogType.Error,new Regex("^POPUP_STORE_PHASE_PREVIEW_BLOCKED"));
-                host.Phase.FailClosed("JA01 disposable presentation safety check");host.Phase.RenderHud();host.Hud.RefreshDisplay();
-                MeasurePopupState(c,host,"progress-check-required","2300513");host.AssertUnpaid();
+                const string reason="JA01 disposable presentation safety check",message="POPUP_STORE_PHASE_PREVIEW_BLOCKED "+reason;
+                bool playableBefore=host.Phase.CanPlay&&host.Phase.LastError==null;int observed=0;
+                Application.LogCallback observe=(text,stack,type)=>{if(type==LogType.Error&&text==message)observed++;};
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Error,message);Application.logMessageReceived+=observe;
+                try{host.Phase.FailClosed(reason);}finally{Application.logMessageReceived-=observe;}
+                host.Phase.RenderHud();host.Hud.RefreshDisplay();
+                MeasurePopupState(c,host,"progress-check-required","2300513");
+                int failuresBeforeUnpaid=c.report.failures.Count;host.AssertUnpaid();
+                bool unpaidVerified=c.report.failures.Count==failuresBeforeUnpaid;
+                bool blocked=host.Phase.LastError==reason&&!host.Phase.CanPlay&&!host.Phase.CanEnter&&host.Phase.Session.State==PopupStorePhaseState.Faulted;
+                var expectation=new ExpectedSafetyLogCheck{marker="JA01.CheckStatePopupStore.FailClosed",message=message,reason=reason,expectedCount=1,observedCount=observed,playableBefore=playableBefore,blockedAfter=blocked,unpaidVerified=unpaidVerified,sessionState=host.Phase.Session.State.ToString(),verified=playableBefore&&blocked&&observed==1&&unpaidVerified};
+                c.report.expectedSafetyLogChecks.Add(expectation);Require(c,expectation.verified,"Exact disposable FailClosed log and actual packing/entry/reward guard verification");
             }
         }
         c.report.limitations.Add("PopupStore state coverage reuses the existing result memory host, actual saved popup/tutorial/reward Prefabs, before-activation font isolation, source-font guard and transaction/account snapshot guard. Legacy SSS is reached through real local packing/delivery. Unpaid phase captions use the current authored score-profile snapshot, real admission fixture, receipts, deadline, cleanup, exit/continue and terminal result presenters. No receipt/core-state/account authority fields are overwritten. No result confirmation, reward Begin/Open/Confirm, claim, SDK, purchase or persistent write is performed.");

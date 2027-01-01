@@ -118,10 +118,10 @@ public class UIStaffSkinSlot : MonoBehaviour
         PandaEnglish.BindResolver(_nameText, kind + ":" + id + ":skin-list", () =>
         {
             string field = "name";
-            if (PandaLocale.Current == "ja")
-            {
-                if (PandaLocale.HasTranslation("ja", PandaEnglish.DataKey(kind, id, "cardName"))) field = "cardName";
-                else if (PandaLocale.HasTranslation("ja", PandaEnglish.DataKey(kind, id, "shortName"))) field = "shortName";
+            if (PandaLocale.Current == "ja" || PandaLocale.Current == "zh-Hans" || PandaLocale.Current == "zh-Hant")
+        {
+                if (PandaLocale.HasTranslation(PandaLocale.Current, PandaEnglish.DataKey(kind, id, "cardName"))) field = "cardName";
+                else if (PandaLocale.HasTranslation(PandaLocale.Current, PandaEnglish.DataKey(kind, id, "shortName"))) field = "shortName";
             }
             return PandaEnglish.DataText(kind, id, field, korean);
         });

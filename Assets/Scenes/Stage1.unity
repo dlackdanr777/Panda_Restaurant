@@ -637159,6 +637159,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 50
   japaneseMaximumSize: 50
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 50
+  simplifiedChineseMaximumSize: 50
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 50
+  traditionalChineseMaximumSize: 50
 --- !u!114 &725000000000000268
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -638377,6 +638391,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 50
   japaneseMaximumSize: 50
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 50
+  simplifiedChineseMaximumSize: 50
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 50
+  traditionalChineseMaximumSize: 50
 --- !u!114 &725000000000000693
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -640655,6 +640683,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 24
   japaneseMaximumSize: 25
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 24
+  simplifiedChineseMaximumSize: 25
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 24
+  traditionalChineseMaximumSize: 25
 --- !u!114 &725000000000002039
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641062,6 +641104,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 14
   japaneseMaximumSize: 14.25
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 14
+  simplifiedChineseMaximumSize: 14.25
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 14
+  traditionalChineseMaximumSize: 14.25
 --- !u!114 &725000000000002063
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641181,6 +641237,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 14
   japaneseMaximumSize: 15
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 14
+  simplifiedChineseMaximumSize: 15
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 14
+  traditionalChineseMaximumSize: 15
 --- !u!114 &725000000000002070
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641247,6 +641317,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 18
   japaneseMaximumSize: 18
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 1
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 18
+  simplifiedChineseMaximumSize: 18
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 1
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 18
+  traditionalChineseMaximumSize: 18
 --- !u!114 &725000000000002073
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641368,6 +641452,14 @@ MonoBehaviour:
   japaneseVerticalAlignment: 4096
   japaneseWrappingOverride: 1
   japaneseWrappingMode: 0
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
 --- !u!114 &725000000000002080
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641464,6 +641556,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 36
   japaneseMaximumSize: 36
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 36
+  simplifiedChineseMaximumSize: 36
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 36
+  traditionalChineseMaximumSize: 36
 --- !u!114 &725000000000002085
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641577,6 +641683,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 14.25
   japaneseMaximumSize: 14.25
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 14.25
+  simplifiedChineseMaximumSize: 14.25
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 14.25
+  traditionalChineseMaximumSize: 14.25
 --- !u!114 &725000000000002091
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -641636,6 +641756,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 14
   japaneseMaximumSize: 14.25
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 14
+  simplifiedChineseMaximumSize: 14.25
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 14
+  traditionalChineseMaximumSize: 14.25
 --- !u!114 &725000000000002094
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642096,6 +642230,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 15
   japaneseMaximumSize: 15
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 14
+  simplifiedChineseMaximumSize: 14
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 14
+  traditionalChineseMaximumSize: 14
 --- !u!114 &725000000000002122
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642151,6 +642299,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 30
   japaneseMaximumSize: 32
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 30
+  simplifiedChineseMaximumSize: 32
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 30
+  traditionalChineseMaximumSize: 32
 --- !u!114 &725000000000002125
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642553,6 +642715,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 15
   japaneseMaximumSize: 20
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 1
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 15
+  simplifiedChineseMaximumSize: 20
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 1
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 15
+  traditionalChineseMaximumSize: 20
 --- !u!114 &725000000000002150
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642722,6 +642898,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 20
   japaneseMaximumSize: 28
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 1
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 20
+  simplifiedChineseMaximumSize: 28
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 1
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 20
+  traditionalChineseMaximumSize: 28
 --- !u!114 &725000000000002160
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642751,6 +642941,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 14
   japaneseMaximumSize: 14.25
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 14
+  simplifiedChineseMaximumSize: 14.25
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 14
+  traditionalChineseMaximumSize: 14.25
 --- !u!114 &725000000000002161
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -642917,6 +643121,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 16
   japaneseMaximumSize: 18
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 16
+  simplifiedChineseMaximumSize: 18
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 16
+  traditionalChineseMaximumSize: 18
 --- !u!114 &725000000000002170
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -643108,6 +643326,20 @@ MonoBehaviour:
   japaneseAutoSizeOverride: 1
   japaneseMinimumSize: 14.25
   japaneseMaximumSize: 14.25
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 14.25
+  simplifiedChineseMaximumSize: 14.25
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 14.25
+  traditionalChineseMaximumSize: 14.25
 --- !u!114 &725000000000002181
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -644406,6 +644638,28 @@ MonoBehaviour:
   japaneseSizeDelta: {x: 33.1093, y: 16}
   japaneseAnchoredPositionOverride: 1
   japaneseAnchoredPosition: {x: 2.8, y: -18.5}
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 14
+  simplifiedChineseMaximumSize: 14
+  simplifiedChineseSizeDeltaOverride: 1
+  simplifiedChineseSizeDelta: {x: 33.1093, y: 16}
+  simplifiedChineseAnchoredPositionOverride: 1
+  simplifiedChineseAnchoredPosition: {x: 2.8, y: -18.5}
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 14
+  traditionalChineseMaximumSize: 14
+  traditionalChineseSizeDeltaOverride: 1
+  traditionalChineseSizeDelta: {x: 33.1093, y: 16}
+  traditionalChineseAnchoredPositionOverride: 1
+  traditionalChineseAnchoredPosition: {x: 2.8, y: -18.5}
 --- !u!114 &727320000000000001
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -644432,6 +644686,28 @@ MonoBehaviour:
   japaneseSizeDelta: {x: 33.1093, y: 16}
   japaneseAnchoredPositionOverride: 1
   japaneseAnchoredPosition: {x: 2.8, y: -18.5}
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 14
+  simplifiedChineseMaximumSize: 14
+  simplifiedChineseSizeDeltaOverride: 1
+  simplifiedChineseSizeDelta: {x: 33.1093, y: 16}
+  simplifiedChineseAnchoredPositionOverride: 1
+  simplifiedChineseAnchoredPosition: {x: 2.8, y: -18.5}
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 14
+  traditionalChineseMaximumSize: 14
+  traditionalChineseSizeDeltaOverride: 1
+  traditionalChineseSizeDelta: {x: 33.1093, y: 16}
+  traditionalChineseAnchoredPositionOverride: 1
+  traditionalChineseAnchoredPosition: {x: 2.8, y: -18.5}
 --- !u!114 &727320000000000002
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -644458,6 +644734,28 @@ MonoBehaviour:
   japaneseSizeDelta: {x: 33.1093, y: 16}
   japaneseAnchoredPositionOverride: 1
   japaneseAnchoredPosition: {x: 2.8, y: -18.5}
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 14
+  simplifiedChineseMaximumSize: 14
+  simplifiedChineseSizeDeltaOverride: 1
+  simplifiedChineseSizeDelta: {x: 33.1093, y: 16}
+  simplifiedChineseAnchoredPositionOverride: 1
+  simplifiedChineseAnchoredPosition: {x: 2.8, y: -18.5}
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 14
+  traditionalChineseMaximumSize: 14
+  traditionalChineseSizeDeltaOverride: 1
+  traditionalChineseSizeDelta: {x: 33.1093, y: 16}
+  traditionalChineseAnchoredPositionOverride: 1
+  traditionalChineseAnchoredPosition: {x: 2.8, y: -18.5}
 --- !u!114 &727320000000000003
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -644484,6 +644782,28 @@ MonoBehaviour:
   japaneseSizeDelta: {x: 33.1093, y: 16}
   japaneseAnchoredPositionOverride: 1
   japaneseAnchoredPosition: {x: 2.8, y: -18.5}
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 14
+  simplifiedChineseMaximumSize: 14
+  simplifiedChineseSizeDeltaOverride: 1
+  simplifiedChineseSizeDelta: {x: 33.1093, y: 16}
+  simplifiedChineseAnchoredPositionOverride: 1
+  simplifiedChineseAnchoredPosition: {x: 2.8, y: -18.5}
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 14
+  traditionalChineseMaximumSize: 14
+  traditionalChineseSizeDeltaOverride: 1
+  traditionalChineseSizeDelta: {x: 33.1093, y: 16}
+  traditionalChineseAnchoredPositionOverride: 1
+  traditionalChineseAnchoredPosition: {x: 2.8, y: -18.5}
 --- !u!114 &727320000000000004
 MonoBehaviour:
   m_ObjectHideFlags: 0

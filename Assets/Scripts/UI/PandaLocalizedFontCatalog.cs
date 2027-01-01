@@ -12,6 +12,8 @@ public sealed class PandaLocalizedFontCatalog : ScriptableObject
     {
         public TMP_FontAsset sourceFont;
         public TMP_FontAsset japaneseFont;
+        public TMP_FontAsset simplifiedChineseFont;
+        public TMP_FontAsset traditionalChineseFont;
     }
 
     [SerializeField] List<Entry> entries = new List<Entry>();
@@ -22,14 +24,22 @@ public sealed class PandaLocalizedFontCatalog : ScriptableObject
             && configured.sourceFontFile && actual.sourceFontFile == configured.sourceFontFile);
 
     public TMP_FontAsset SelectJapanese(TMP_FontAsset source)
+        => SelectForLanguage(source, "ja");
+
+    public TMP_FontAsset SelectForLanguage(TMP_FontAsset source, string language)
     {
         if (!source || entries == null) return null;
         foreach (var entry in entries)
-            if (entry != null && entry.sourceFont == source && entry.japaneseFont)
-                return entry.japaneseFont;
+            if (entry != null && entry.sourceFont == source && ForLanguage(entry, language))
+                return ForLanguage(entry, language);
         foreach (var entry in entries)
-            if (entry != null && entry.japaneseFont && IsSameSource(source, entry.sourceFont))
-                return entry.japaneseFont;
+            if (entry != null && ForLanguage(entry, language) && IsSameSource(source, entry.sourceFont))
+                return ForLanguage(entry, language);
         return null;
     }
+
+    static TMP_FontAsset ForLanguage(Entry entry, string language)
+        => language == "ja" ? entry.japaneseFont
+            : language == "zh-Hans" ? entry.simplifiedChineseFont
+            : language == "zh-Hant" ? entry.traditionalChineseFont : null;
 }

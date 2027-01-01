@@ -63,6 +63,40 @@ public static class PandaEnglishVerification
     public static void BatchJapaneseDisplayClones() { RunInOutput("ja-display-clones", "Logs/Localization/L10N_JA_01/FontWeight/Clones"); }
     public static void BatchJapaneseDisplayGameplay() { RunInOutput("ja-gameplay", "Logs/Localization/L10N_JA_01/FontWeight/Gameplay"); }
     public static void BatchStaffListSpacing() { RunInOutput("staff-list-spacing", "Logs/Localization/L10N_JA_01/StaffListSpacing"); }
+    public static void BatchChinesePrepare() { RunInOutput("zh-prepare", "Logs/Localization/L10N_ZH_01/Prepare"); }
+    public static void BatchChineseImages() { RunInOutput("zh-images", "Logs/Localization/L10N_ZH_01/Images"); }
+    public static void BatchChineseHansChecks() { RunInOutput("zh-hans", "Logs/Localization/L10N_ZH_01/Hans"); }
+    public static void BatchChineseHantChecks() { RunInOutput("zh-hant", "Logs/Localization/L10N_ZH_01/Hant"); }
+    public static void BatchChineseHansFocused() { RunInOutput("zh-hans-focused", "Logs/Localization/L10N_ZH_01/Hans/Focused"); }
+    public static void BatchChineseHantFocused() { RunInOutput("zh-hant-focused", "Logs/Localization/L10N_ZH_01/Hant/Focused"); }
+    public static void BatchChineseHansClones() { RunInOutput("zh-hans-clones", "Logs/Localization/L10N_ZH_01/Hans/Clones"); }
+    public static void BatchChineseHantClones() { RunInOutput("zh-hant-clones", "Logs/Localization/L10N_ZH_01/Hant/Clones"); }
+    public static void BatchChineseHansStaffSpacing() { RunInOutput("zh-hans-spacing", "Logs/Localization/L10N_ZH_01/Hans/StaffSpacing"); }
+    public static void BatchChineseHantStaffSpacing() { RunInOutput("zh-hant-spacing", "Logs/Localization/L10N_ZH_01/Hant/StaffSpacing"); }
+    public static void BatchChineseHansGachaLayouts() { RunInOutput("zh-hans-gacha-layout", "Logs/Localization/L10N_ZH_01/Hans/GachaLayout"); }
+    public static void BatchChineseHantGachaLayouts() { RunInOutput("zh-hant-gacha-layout", "Logs/Localization/L10N_ZH_01/Hant/GachaLayout"); }
+    public static void BatchChineseHansGameplay() { RunInOutput("zh-hans-gameplay", "Logs/Localization/L10N_ZH_01/Hans/Gameplay"); }
+    public static void BatchChineseHantGameplay() { RunInOutput("zh-hant-gameplay", "Logs/Localization/L10N_ZH_01/Hant/Gameplay"); }
+    public static void BatchChineseGameplays() { BatchChineseHansGameplay(); BatchChineseHantGameplay(); }
+    public static void BatchChineseChecks() { BatchChineseHansChecks(); BatchChineseHantChecks(); }
+    public static void BatchChineseTutorialViewportBaseline() { RunInOutput("zh-tutorial-viewport", "Logs/Localization/L10N_ZH_01/ViewportBaseline"); }
+    public static void BatchChineseFinishingChecks()
+    {
+        bool Passed(string folder,string command,string finding)
+        {
+            var record=JObject.Parse(File.ReadAllText(Path.Combine(folder,command+"-result.json")));
+            return (bool?)record["executionCompletedWithOnlyExpectedSafetyLogs"]==true
+                &&(finding==null||(bool?)record[command]?[finding]==true)
+                &&(!command.EndsWith("-gacha-layout",StringComparison.Ordinal)||(int?)record[command]?["punctuationDiagnosticObservations"]==0);
+        }
+        BatchChineseImages();if(!Passed("Logs/Localization/L10N_ZH_01/Images","zh-images","passed"))return;
+        BatchChineseHansGachaLayouts();if(!Passed("Logs/Localization/L10N_ZH_01/Hans/GachaLayout","zh-hans-gacha-layout","allPassed"))return;
+        BatchChineseHantGachaLayouts();if(!Passed("Logs/Localization/L10N_ZH_01/Hant/GachaLayout","zh-hant-gacha-layout","allPassed"))return;
+        BatchChineseHansStaffSpacing();if(!Passed("Logs/Localization/L10N_ZH_01/Hans/StaffSpacing","zh-hans-spacing","staffSpacingPassed"))return;
+        BatchChineseHantStaffSpacing();if(!Passed("Logs/Localization/L10N_ZH_01/Hant/StaffSpacing","zh-hant-spacing","staffSpacingPassed"))return;
+        BatchChineseTutorialViewportBaseline();if(!Passed("Logs/Localization/L10N_ZH_01/ViewportBaseline","zh-tutorial-viewport","languageGeometryPreserved"))return;
+        BatchChinesePrepare();
+    }
     [MenuItem("Tools/Panda Restaurant/Localization/JA-01 Verify Independent UI")]
     public static void BatchJapaneseChecks() { RunInOutput("ja", "Logs/Localization/L10N_JA_01"); }
     public static void BatchJapaneseChangedPresentations() { RunInOutput("ja-changed", "Logs/Localization/L10N_JA_01/Focused"); }
@@ -136,8 +170,9 @@ public static class PandaEnglishVerification
     static void RunInOutput(string command, string outputDirectory)
     {
         Directory.CreateDirectory(outputDirectory);
-        var before = Snapshot();
-        var result = new JObject { ["command"] = command, ["runnerVersion"] = outputDirectory.Contains("L10N_JA_01") ? "L10N-JA-01" : outputDirectory.Contains("UI_ATTR_02") ? "UI-ATTR-02" : command.StartsWith("attribute-", StringComparison.Ordinal) ? "UI-ATTR-01" : "EN03", ["utc"] = DateTime.UtcNow.ToString("O"), ["before"] = before };
+        string authorizedFontAuthoring=command=="zh-prepare"?"zh":command=="ja-prepare"?"ja":command=="ja-display-prepare"?"ja-display":null;
+        var before = Snapshot(authorizedFontAuthoring);
+        var result = new JObject { ["command"] = command, ["runnerVersion"] = outputDirectory.Contains("L10N_ZH_01") ? "L10N-ZH-01" : outputDirectory.Contains("L10N_JA_01") ? "L10N-JA-01" : outputDirectory.Contains("UI_ATTR_02") ? "UI-ATTR-02" : command.StartsWith("attribute-", StringComparison.Ordinal) ? "UI-ATTR-01" : "EN03", ["utc"] = DateTime.UtcNow.ToString("O"), ["before"] = before };
         var errors = new List<string>();
         Application.LogCallback capture = (message, stack, type) => {
             if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
@@ -151,6 +186,34 @@ public static class PandaEnglishVerification
             string[] domains = command == "all" ? new[] { "shop", "staff", "dialogue", "common" } : new[] { command };
             foreach (string domain in domains)
             {
+                if(domain=="zh-images")
+                {result[domain]=EN02ImageChecks.RunChinese(Path.GetFullPath(outputDirectory));continue;}
+                if(domain=="zh-tutorial-viewport")
+                {result[domain]=JObject.Parse(JsonUtility.ToJson(JA01Checks.ComparePopupTutorialViewport(Path.GetFullPath(outputDirectory))));continue;}
+                if (domain=="zh-prepare")
+                {
+                    result[domain]=JToken.FromObject(PandaLocalizationFontBuilder.BuildChinese());
+                    result["authorizedFontScope"]="Only SC/TC body and display SDF assets. Existing JP/KO/EN fonts and user Scene state are protected.";
+                    continue;
+                }
+                if(domain.StartsWith("zh-hans",StringComparison.Ordinal)||domain.StartsWith("zh-hant",StringComparison.Ordinal))
+                {
+                    string language=domain.StartsWith("zh-hans",StringComparison.Ordinal)?"zh-Hans":"zh-Hant";
+                    if(domain.EndsWith("-gameplay",StringComparison.Ordinal))
+                    {
+                        result[domain]=EN02DialogueChecks.CaptureLocalizedPopupStoreGameplay(Path.GetFullPath(outputDirectory),language);
+                        continue;
+                    }
+                    var chineseReport=domain.EndsWith("-focused",StringComparison.Ordinal)?JA01Checks.RunChangedPresentations(Path.GetFullPath(outputDirectory),language)
+                        :domain.EndsWith("-gacha-layout",StringComparison.Ordinal)?JA01Checks.RunGachaLayoutChecks(Path.GetFullPath(outputDirectory),language)
+                        :domain.EndsWith("-clones",StringComparison.Ordinal)?JA01Checks.RunDisplayFontConsumers(Path.GetFullPath(outputDirectory),language)
+                        :domain.EndsWith("-spacing",StringComparison.Ordinal)?JA01Checks.RunStaffListSpacing(Path.GetFullPath(outputDirectory),language)
+                        :JA01Checks.Run(Path.GetFullPath(outputDirectory),language);
+                    var observations=chineseReport.observations;var catalog=chineseReport.catalog;
+                    try{chineseReport.observations=null;chineseReport.catalog=null;var summary=JObject.Parse(JsonUtility.ToJson(chineseReport));summary["detailedReport"]=Path.GetFullPath(Path.Combine(outputDirectory,"zh01-checks.json"));result[domain]=summary;}
+                    finally{chineseReport.observations=observations;chineseReport.catalog=catalog;}
+                    continue;
+                }
                 if (domain == "staff-list-spacing")
                 {
                     result[domain] = JObject.Parse(JsonUtility.ToJson(JA01Checks.RunStaffListSpacing(Path.GetFullPath(outputDirectory))));
@@ -252,10 +315,42 @@ public static class PandaEnglishVerification
         {
             Application.logMessageReceived -= capture;
             result["errorLogs"] = new JArray(errors);
-            var after = Snapshot(); result["after"] = after;
+            var after = Snapshot(authorizedFontAuthoring); result["after"] = after;
             result["protectedFontsPreserved"] = JToken.DeepEquals(before["protectedFonts"], after["protectedFonts"]);
             result["protectedFontMemoryPreserved"] = JToken.DeepEquals(before["protectedFontMemory"], after["protectedFontMemory"]);
             result["userScenePreserved"] = JToken.DeepEquals(before, after);
+            // Keep every raw error and the original command-success decision.
+            // Only the exact, actually verified disposable guard exercise may
+            // additionally be classified as an expected safety log.
+            var expectedSafety=new JArray();var unexpectedErrors=new JArray();var allowances=new Dictionary<string,int>(StringComparer.Ordinal);bool expectationsValid=true;
+            foreach(var domain in result.Properties().ToArray())
+            {
+                if(!(domain.Value is JObject details)||!(details["expectedSafetyLogChecks"] is JArray markers))continue;
+                foreach(var marker in markers.OfType<JObject>())
+                {
+                    string message=(string)marker["message"];
+                    bool verified=(string)marker["marker"]=="JA01.CheckStatePopupStore.FailClosed"
+                        &&message=="POPUP_STORE_PHASE_PREVIEW_BLOCKED JA01 disposable presentation safety check"
+                        &&(string)marker["reason"]=="JA01 disposable presentation safety check"
+                        &&(int?)marker["expectedCount"]==1&&(int?)marker["observedCount"]==1
+                        &&(bool?)marker["playableBefore"]==true&&(bool?)marker["blockedAfter"]==true
+                        &&(bool?)marker["unpaidVerified"]==true&&(string)marker["sessionState"]=="Faulted"&&(bool?)marker["verified"]==true;
+                    if(!verified){expectationsValid=false;continue;}
+                    allowances[message]=allowances.TryGetValue(message,out int count)?count+1:1;
+                }
+            }
+            int expectedSafetyCount=allowances.Values.Sum();
+            foreach(string raw in errors)
+            {
+                string matched=allowances.Keys.FirstOrDefault(message=>allowances[message]>0
+                    &&raw.StartsWith("Error: "+message+"\n",StringComparison.Ordinal)
+                    &&raw.Contains("PopupStorePhasePreview")&&raw.Contains("FailClosed")&&raw.Contains("JA01Checks")&&raw.Contains("CheckStatePopupStore"));
+                if(matched==null)unexpectedErrors.Add(raw);else{expectedSafety.Add(raw);allowances[matched]--;}
+            }
+            bool exactSafetyMatch=expectationsValid&&allowances.Values.All(count=>count==0)&&expectedSafety.Count==expectedSafetyCount;
+            result["expectedSafetyLogs"]=expectedSafety;result["unexpectedErrorLogs"]=unexpectedErrors;
+            result["expectedSafetyLogClassificationPassed"]=exactSafetyMatch;
+            result["executionCompletedWithOnlyExpectedSafetyLogs"]=(bool?)result["completed"]==true&&unexpectedErrors.Count==0&&exactSafetyMatch&&JToken.DeepEquals(before,after);
             result["commandSucceeded"] = (bool?)result["completed"] == true && errors.Count == 0 && JToken.DeepEquals(before, after);
             File.WriteAllText(Path.Combine(outputDirectory, command + "-result.json"), result.ToString());
             Debug.Log("L10N EN-02 " + command + ": " + ((bool)result["commandSucceeded"] ? "completed; inspect domain findings" : "REVIEW"));
@@ -410,7 +505,7 @@ public static class PandaEnglishVerification
         return new JObject { ["scope"] = "Read-only AssetDatabase reverse dependencies for three residual images; atlas membership is not proof of a displayed consumer.", ["queriedSerializedAssets"] = paths.Length, ["images"] = rows };
     }
 
-    static JObject Snapshot()
+    static JObject Snapshot(string authorizedFontAuthoring=null)
     {
         var scenes = new JArray();
         for (int index = 0; index < SceneManager.sceneCount; index++)
@@ -421,9 +516,18 @@ public static class PandaEnglishVerification
         }
         var protectedFonts = new JObject();
         var protectedFontMemory = new JObject();
-        foreach (string path in new[] { "Assets/TextMesh Pro/Fonts/Dovemayo_gothic SDF.asset", "Assets/TextMesh Pro/Fonts/영덕대게체(상점 타이틀).asset",
+        var protectedPaths=new List<string> { "Assets/TextMesh Pro/Fonts/Dovemayo_gothic SDF.asset", "Assets/TextMesh Pro/Fonts/영덕대게체(상점 타이틀).asset",
             "Assets/TextMesh Pro/Fonts/영덕대게체.asset", "Assets/TextMesh Pro/Fonts/영덕대게체(손님 소개).asset",
-            "Assets/TextMesh Pro/Examples & Extras/Resources/Fonts & Materials/Oswald Bold SDF.asset" })
+            "Assets/TextMesh Pro/Examples & Extras/Resources/Fonts & Materials/Oswald Bold SDF.asset" };
+        foreach(string path in Directory.GetFiles("Assets/Resources/Localization/Fonts","*.asset").Select(path=>path.Replace('\\','/')))
+        {
+            string name=Path.GetFileName(path);
+            bool allowed=authorizedFontAuthoring=="zh"&&(name.StartsWith("NotoSansSC-",StringComparison.Ordinal)||name.StartsWith("NotoSansTC-",StringComparison.Ordinal))
+                ||authorizedFontAuthoring=="ja"&&name.StartsWith("NotoSansJP-",StringComparison.Ordinal)
+                ||authorizedFontAuthoring=="ja-display"&&name.StartsWith("MPLUSRounded1c-",StringComparison.Ordinal);
+            if(!allowed)protectedPaths.Add(path);
+        }
+        foreach (string path in protectedPaths.Distinct(StringComparer.Ordinal))
         {
             string name = Path.GetFileName(path);
             using (var sha = SHA256.Create())

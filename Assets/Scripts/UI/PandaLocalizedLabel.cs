@@ -55,6 +55,46 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
     [SerializeField] bool japaneseOverflowOverride;
     [SerializeField] TextOverflowModes japaneseOverflowMode = TextOverflowModes.Overflow;
 
+    [Header("Simplified Chinese typography (this label only)")]
+    [SerializeField] TMP_FontAsset simplifiedChineseFontOverride;
+    [SerializeField] bool simplifiedChineseAutoSizeOverride;
+    [SerializeField, Min(1)] float simplifiedChineseMinimumSize = 18;
+    [SerializeField, Min(1)] float simplifiedChineseMaximumSize = 36;
+    [SerializeField] bool simplifiedChineseMarginOverride;
+    [SerializeField] Vector4 simplifiedChineseMargin;
+    [SerializeField] bool simplifiedChineseAnchoredPositionOverride;
+    [SerializeField] Vector2 simplifiedChineseAnchoredPosition;
+    [SerializeField] bool simplifiedChineseSizeDeltaOverride;
+    [SerializeField] Vector2 simplifiedChineseSizeDelta;
+    [SerializeField] bool simplifiedChineseVerticalAlignmentOverride;
+    [SerializeField] VerticalAlignmentOptions simplifiedChineseVerticalAlignment = VerticalAlignmentOptions.Geometry;
+    [SerializeField] bool simplifiedChineseWrappingOverride;
+    [SerializeField] TextWrappingModes simplifiedChineseWrappingMode = TextWrappingModes.Normal;
+    [SerializeField] bool simplifiedChineseLineSpacingOverride;
+    [SerializeField] float simplifiedChineseLineSpacing;
+    [SerializeField] bool simplifiedChineseOverflowOverride;
+    [SerializeField] TextOverflowModes simplifiedChineseOverflowMode = TextOverflowModes.Overflow;
+
+    [Header("Traditional Chinese typography (Taiwan) (this label only)")]
+    [SerializeField] TMP_FontAsset traditionalChineseFontOverride;
+    [SerializeField] bool traditionalChineseAutoSizeOverride;
+    [SerializeField, Min(1)] float traditionalChineseMinimumSize = 18;
+    [SerializeField, Min(1)] float traditionalChineseMaximumSize = 36;
+    [SerializeField] bool traditionalChineseMarginOverride;
+    [SerializeField] Vector4 traditionalChineseMargin;
+    [SerializeField] bool traditionalChineseAnchoredPositionOverride;
+    [SerializeField] Vector2 traditionalChineseAnchoredPosition;
+    [SerializeField] bool traditionalChineseSizeDeltaOverride;
+    [SerializeField] Vector2 traditionalChineseSizeDelta;
+    [SerializeField] bool traditionalChineseVerticalAlignmentOverride;
+    [SerializeField] VerticalAlignmentOptions traditionalChineseVerticalAlignment = VerticalAlignmentOptions.Geometry;
+    [SerializeField] bool traditionalChineseWrappingOverride;
+    [SerializeField] TextWrappingModes traditionalChineseWrappingMode = TextWrappingModes.Normal;
+    [SerializeField] bool traditionalChineseLineSpacingOverride;
+    [SerializeField] float traditionalChineseLineSpacing;
+    [SerializeField] bool traditionalChineseOverflowOverride;
+    [SerializeField] TextOverflowModes traditionalChineseOverflowMode = TextOverflowModes.Overflow;
+
     public enum GlyphCheckStatus { NotChecked, Complete, MissingFont, MissingCharacters, ExternalTextChanged }
     public PandaLocale.LocalizationResult LastResult { get; private set; }
     public GlyphCheckStatus GlyphStatus { get; private set; }
@@ -142,6 +182,31 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
             PandaLocale.Changed += ApplyLanguage;
             UpdateCycleBinding();
         }
+        Refresh();
+    }
+
+    // Generated labels use their existing Inspector-editable theme without recapturing a translated source.
+    public void ConfigureChineseLayout(string language, float size, Vector2 position, Vector2 area)
+    {
+        if (language == "zh-Hans")
+        {
+            simplifiedChineseAutoSizeOverride = true;
+            simplifiedChineseMinimumSize = simplifiedChineseMaximumSize = size;
+            simplifiedChineseAnchoredPositionOverride = true;
+            simplifiedChineseAnchoredPosition = position;
+            simplifiedChineseSizeDeltaOverride = true;
+            simplifiedChineseSizeDelta = area;
+        }
+        else if (language == "zh-Hant")
+        {
+            traditionalChineseAutoSizeOverride = true;
+            traditionalChineseMinimumSize = traditionalChineseMaximumSize = size;
+            traditionalChineseAnchoredPositionOverride = true;
+            traditionalChineseAnchoredPosition = position;
+            traditionalChineseSizeDeltaOverride = true;
+            traditionalChineseSizeDelta = area;
+        }
+        else return;
         Refresh();
     }
 
@@ -253,7 +318,9 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
     {
         if (language == "en" && englishFontOverride) return englishFontOverride;
         if (language == "ja" && japaneseFontOverride) return japaneseFontOverride;
-        if (applyLanguageFont && language == "ja")
+        if (language == "zh-Hans" && simplifiedChineseFontOverride) return simplifiedChineseFontOverride;
+        if (language == "zh-Hant" && traditionalChineseFontOverride) return traditionalChineseFontOverride;
+        if (applyLanguageFont && (language == "ja" || language == "zh-Hans" || language == "zh-Hant"))
             return PandaLocale.FontForSourceLanguage(language, sourceFont) ?? fallback;
         return fallback;
     }
@@ -341,17 +408,16 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
 
     void ApplyTypography(string language)
     {
-        if (language != "en" && language != "ja") { RestoreTypography(); return; }
+        if (language != "en" && language != "ja" && language != "zh-Hans" && language != "zh-Hant") { RestoreTypography(); return; }
         if (typographyLanguage != language) RestoreTypography();
-        bool japanese = language == "ja";
-        bool autoSizeOverride = japanese ? japaneseAutoSizeOverride : englishAutoSizeOverride;
-        bool marginOverride = japanese ? japaneseMarginOverride : englishMarginOverride;
-        bool verticalAlignmentOverride = japanese ? japaneseVerticalAlignmentOverride : englishVerticalAlignmentOverride;
-        bool wrappingOverride = japanese ? japaneseWrappingOverride : englishWrappingOverride;
-        bool lineSpacingOverride = japanese ? japaneseLineSpacingOverride : englishLineSpacingOverride;
-        bool overflowOverride = japanese ? japaneseOverflowOverride : englishOverflowOverride;
-        bool anchoredPositionOverride = japanese ? japaneseAnchoredPositionOverride : englishAnchoredPositionOverride;
-        bool sizeDeltaOverride = japanese && japaneseSizeDeltaOverride;
+        bool autoSizeOverride = LanguageSetting(language, englishAutoSizeOverride, japaneseAutoSizeOverride, simplifiedChineseAutoSizeOverride, traditionalChineseAutoSizeOverride);
+        bool marginOverride = LanguageSetting(language, englishMarginOverride, japaneseMarginOverride, simplifiedChineseMarginOverride, traditionalChineseMarginOverride);
+        bool verticalAlignmentOverride = LanguageSetting(language, englishVerticalAlignmentOverride, japaneseVerticalAlignmentOverride, simplifiedChineseVerticalAlignmentOverride, traditionalChineseVerticalAlignmentOverride);
+        bool wrappingOverride = LanguageSetting(language, englishWrappingOverride, japaneseWrappingOverride, simplifiedChineseWrappingOverride, traditionalChineseWrappingOverride);
+        bool lineSpacingOverride = LanguageSetting(language, englishLineSpacingOverride, japaneseLineSpacingOverride, simplifiedChineseLineSpacingOverride, traditionalChineseLineSpacingOverride);
+        bool overflowOverride = LanguageSetting(language, englishOverflowOverride, japaneseOverflowOverride, simplifiedChineseOverflowOverride, traditionalChineseOverflowOverride);
+        bool anchoredPositionOverride = LanguageSetting(language, englishAnchoredPositionOverride, japaneseAnchoredPositionOverride, simplifiedChineseAnchoredPositionOverride, traditionalChineseAnchoredPositionOverride);
+        bool sizeDeltaOverride = LanguageSetting(language, false, japaneseSizeDeltaOverride, simplifiedChineseSizeDeltaOverride, traditionalChineseSizeDeltaOverride);
         if (!autoSizeOverride && !marginOverride && !verticalAlignmentOverride && !wrappingOverride
             && !lineSpacingOverride && !overflowOverride && !anchoredPositionOverride && !sizeDeltaOverride) return;
         typographyLanguage = language;
@@ -364,30 +430,34 @@ public sealed class PandaLocalizedLabel : MonoBehaviour
             }
             typographyProperties |= 1;
             label.enableAutoSizing = true;
-            label.fontSizeMin = Mathf.Max(1, japanese ? japaneseMinimumSize : englishMinimumSize);
-            label.fontSizeMax = Mathf.Max(label.fontSizeMin, japanese ? japaneseMaximumSize : englishMaximumSize);
+            label.fontSizeMin = Mathf.Max(1, LanguageSetting(language, englishMinimumSize, japaneseMinimumSize, simplifiedChineseMinimumSize, traditionalChineseMinimumSize));
+            label.fontSizeMax = Mathf.Max(label.fontSizeMin, LanguageSetting(language, englishMaximumSize, japaneseMaximumSize, simplifiedChineseMaximumSize, traditionalChineseMaximumSize));
         }
         if (marginOverride)
-        { if ((typographyProperties & 2) == 0) initialMargin = label.margin; typographyProperties |= 2; label.margin = japanese ? japaneseMargin : englishMargin; }
+        { if ((typographyProperties & 2) == 0) initialMargin = label.margin; typographyProperties |= 2; label.margin = LanguageSetting(language, englishMargin, japaneseMargin, simplifiedChineseMargin, traditionalChineseMargin); }
         if (verticalAlignmentOverride)
-        { if ((typographyProperties & 4) == 0) initialVerticalAlignment = label.verticalAlignment; typographyProperties |= 4; label.verticalAlignment = japanese ? japaneseVerticalAlignment : englishVerticalAlignment; }
+        { if ((typographyProperties & 4) == 0) initialVerticalAlignment = label.verticalAlignment; typographyProperties |= 4; label.verticalAlignment = LanguageSetting(language, englishVerticalAlignment, japaneseVerticalAlignment, simplifiedChineseVerticalAlignment, traditionalChineseVerticalAlignment); }
         if (wrappingOverride)
-        { if ((typographyProperties & 8) == 0) initialWrappingMode = label.textWrappingMode; typographyProperties |= 8; label.textWrappingMode = japanese ? japaneseWrappingMode : englishWrappingMode; }
+        { if ((typographyProperties & 8) == 0) initialWrappingMode = label.textWrappingMode; typographyProperties |= 8; label.textWrappingMode = LanguageSetting(language, englishWrappingMode, japaneseWrappingMode, simplifiedChineseWrappingMode, traditionalChineseWrappingMode); }
         if (lineSpacingOverride)
-        { if ((typographyProperties & 16) == 0) initialLineSpacing = label.lineSpacing; typographyProperties |= 16; label.lineSpacing = japanese ? japaneseLineSpacing : englishLineSpacing; }
+        { if ((typographyProperties & 16) == 0) initialLineSpacing = label.lineSpacing; typographyProperties |= 16; label.lineSpacing = LanguageSetting(language, englishLineSpacing, japaneseLineSpacing, simplifiedChineseLineSpacing, traditionalChineseLineSpacing); }
         if (overflowOverride)
-        { if ((typographyProperties & 32) == 0) initialOverflowMode = label.overflowMode; typographyProperties |= 32; label.overflowMode = japanese ? japaneseOverflowMode : englishOverflowMode; }
+        { if ((typographyProperties & 32) == 0) initialOverflowMode = label.overflowMode; typographyProperties |= 32; label.overflowMode = LanguageSetting(language, englishOverflowMode, japaneseOverflowMode, simplifiedChineseOverflowMode, traditionalChineseOverflowMode); }
         if (anchoredPositionOverride)
         {
             if ((typographyProperties & 64) == 0) initialAnchoredPosition = label.rectTransform.anchoredPosition;
-            typographyProperties |= 64; label.rectTransform.anchoredPosition = japanese ? japaneseAnchoredPosition : englishAnchoredPosition;
+            typographyProperties |= 64; label.rectTransform.anchoredPosition = LanguageSetting(language, englishAnchoredPosition, japaneseAnchoredPosition, simplifiedChineseAnchoredPosition, traditionalChineseAnchoredPosition);
         }
         if (sizeDeltaOverride)
         {
             if ((typographyProperties & 128) == 0) initialSizeDelta = label.rectTransform.sizeDelta;
-            typographyProperties |= 128; label.rectTransform.sizeDelta = japaneseSizeDelta;
+            typographyProperties |= 128; label.rectTransform.sizeDelta = LanguageSetting(language, initialSizeDelta, japaneseSizeDelta, simplifiedChineseSizeDelta, traditionalChineseSizeDelta);
         }
     }
+
+    static T LanguageSetting<T>(string language, T english, T japanese, T simplified, T traditional)
+        => language == "ja" ? japanese : language == "zh-Hans" ? simplified
+            : language == "zh-Hant" ? traditional : english;
 
     void RestoreTypography()
     {
@@ -741,16 +811,16 @@ public static class PandaLocale
     // previews resolve the same role to disposable fonts rather than asset mutation.
     public static TMP_FontAsset FontForSourceLanguage(string code, TMP_FontAsset sourceFont)
     {
-        if (code != "ja" || !sourceFont) return null;
+        if ((code != "ja" && code != "zh-Hans" && code != "zh-Hant") || !sourceFont) return null;
         Ensure();
         if (!state.FontCatalogLoaded)
         {
             state.FontCatalog = Resources.Load<PandaLocalizedFontCatalog>("PandaLocalizedFonts");
             state.FontCatalogLoaded = true;
         }
-        var mapped = state.FontCatalog ? state.FontCatalog.SelectJapanese(sourceFont) : null;
+        var mapped = state.FontCatalog ? state.FontCatalog.SelectForLanguage(sourceFont, code) : null;
         if (!mapped) return null;
-        return state.FontResolver != null ? state.FontResolver("ja-display") : mapped;
+        return state.FontResolver != null ? state.FontResolver(code + "-display") : mapped;
     }
 
     // Preview state, listeners and preferences are isolated from the production selection.

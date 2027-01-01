@@ -1956,6 +1956,18 @@ MonoBehaviour:
   japaneseWrappingMode: 0
   japaneseMarginOverride: 1
   japaneseMargin: {x: 37.824852, y: 0, z: 0, w: 0}
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseMarginOverride: 1
+  simplifiedChineseMargin: {x: 37.824852, y: 0, z: 0, w: 0}
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseMarginOverride: 1
+  traditionalChineseMargin: {x: 37.824852, y: 0, z: 0, w: 0}
 --- !u!114 &725000000000005000
 MonoBehaviour:
   m_ObjectHideFlags: 0
