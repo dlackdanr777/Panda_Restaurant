@@ -1,0 +1,54 @@
+﻿evidenceId,path,kind,platform,environment,bytes,sha256,width,height,status,notes
+R14-c1b65b3e4e89,after/P_Floor1HUD_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,653791,d489e324270ed8512f1e2e62b098194956a87560f0e8dca8e14608748a1e3877,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-53841ba9bf2a,after/P_Floor2HUD_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,499970,93600be7bc32880d6dc8fb5b7b862976d155c25e7a0347d01348b08672f7cfc3,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-780320d8dfdb,after/P_Floor3HUD_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,1322404,33dfacfceed3fa71f363d6a05d9778f27ea0c757e4154d690ce09d1e1ce55254,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-d3a49f222587,after/P_Floor3Map_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,1836029,c5d55735bb68a2ad92847c84640a66929132b31eced192a0d5984c6ba0a52a30,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-eeb9f2a7b550,after/P_PopupBusiness_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,1876536,fe3b74a4c743e22cc318326fe214e9cba0654693d77375ee00fb58e3346b2e90,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-fb5f53945290,after/P_PopupEntry_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,1476814,a66a5fbd45a8cda4ad1db2f228cd58c93434f6c5b85b9673c82a76702de16b63,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-80e2e3387ef2,after/P_RestaurantAdminUI_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,621107,4183ac16a5594ecfdece6eca87bb9b60eb439a2c920e8382c9692d297e9f6792,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-6330fd26ffa0,after/P_Shop_Furniture_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,621715,ce7d03b7c64c3539cf0007a73eda331032eef7c3d534346a353f5aff35989c9d,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-b2467f7525dc,after/P_Shop_Kitchen_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,640365,9c7beb9b79b80f8b360220d1fd316df28302b311b1ba4b53780e43ab0f49a111,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-643469527948,after/P_Shop_Recipe_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,773984,2bef3e7227bcb8e6dba6266b4249d39e4a3ad0f5da624644f3b7d5ffed58c711,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-7b0af30597b0,after/P_Shop_Staff_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,573862,07676b141ad7ecda914f740ffe3e7e93a81c3ba15abf61cdd869bafdae66605c,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-602bc0e39e58,after/P_UIChallenge_AllTime_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,856866,1870f3fb33b6ce8f24c4fabde10ea2a2b71f69b11fdbd74129622c70e3e197d9,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-0ae5bf5ad529,after/P_UIChallenge_Daily_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,843048,ca50ec809032db7704da12708975c65e16c7d87f8800d4b0fd7c32505f3215ff,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-00c1c1c200ba,after/P_UIChallenge_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,842673,e8faa780b461a6008dbceca68a70043e85cc475e716ee7f9467b6a8562062df4,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-e0f98a67edcf,after/P_UIChallenge_Weekly_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,845934,98b7e3e79d9da025837376ec73c7e2380d27c4f21f4b59cda269debf1336313b,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-43efb5afadcb,after/P_UIFurniture_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,773837,93fdd172d4ffb8670d81de485fd77bf088dabfca6f1f2724b2549bb14cea4d14,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-91a07be2db0b,after/P_UIGacha_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,793406,05b867c3ec9c735bb528ef54c03ed11eb51c9baa59d1c0e1ca31e9a86504b3f0,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-d73e147b6d69,after/P_UIKitchen_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,780220,cffd3cbccd6247757d93120b307e96ef0062c0668666ca865540ac5dc625bd9f,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-9f649eba0836,after/P_UIMainChallenge_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,837245,37ee91a3e91ae927389f09876525122a7accadb9cb431b62c9180d70d8869680,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-3e7bc1edbca5,after/P_UIManagement_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,873179,d65669db6d17f5b1085adda406bda8bef5a7c559392a39808f881e877bce23a7,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-1f291e8be4df,after/P_UIPictorialBook_Customer_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,991298,e12e89c41b9616d73adfd091fd9b99739a536c1e54def6d546858e6d407f891d,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-509a51dc2d3f,after/P_UIPictorialBook_GachaItem_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,1240477,ccae1239b3c0890d2629f4d4ae5ca55947a7a18d4d01c3b054d5fe5a60cce81b,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-e81b5aa2b027,after/P_UIPictorialBook_Status_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,787256,ca607a0efe44ddfde69a6d9f6ccf602244222ffe3a60b59b4f81ce056c6fbfe0,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-452e73668e2f,after/P_UIPictorialBook_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,1241916,d12eabe5997ee59f09b9f7c827f5c0e95d40e58881964e6dcc33ad6df3684e90,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-87a19c6b8d31,after/P_UIStaff_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,775051,1f5cd344d36824857da55d7bf561fb3894b607a7591b3f288acf0239cbf16788,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-5c26b17fec10,after/P_UITip_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,729994,78641332e945441d1c0f196ef2874c20b6323cc2ead9bae57d4a46c796d33646,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-38f8d321fada,audit-summary.json,json,Unity2D,Review,418,d77b61a63c2d7e24bb43cb8735aa7c0313b522a631aec9f2b60f3b47592aa3f4,,,PUBLISH,manifest.csv self-excluded
+R14-58ef2c596394,before/P_UIFurniture_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,726049,cb753684db45e816515b84d4e148034db52582ee5864c970c9102c1ec27065be,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-08241b42edf5,before/P_UIKitchen_trace8.png,png,Unity2D,2000x1000 GameView/STATIC,734699,e67efb89a946d599cb567609198e58a4296a154ff70a88012a21d354c8727804,2000,1000,PUBLISH,manifest.csv self-excluded
+R14-652d5876e7e7,changes.txt,txt,Unity2D,Review,2347,d053eb3dd926983547a0aebe9e626476fa172785c2af663429ef0953fadd5c6b,,,PUBLISH,manifest.csv self-excluded
+R14-373f919cc4bd,Commit.txt,txt,Unity2D,Review,652,add1a0555e547cf5e50b656f7b9fdfc086bc09970f8863da0876f0fe54af47de,,,PUBLISH,manifest.csv self-excluded
+R14-3795bdc7ee74,Coverage.csv,csv,Unity2D,Review,28883,709b231814a4cebbd087e84db51fb5ba55d6c2682d2f2467550c91fb2c643726,,,PUBLISH,manifest.csv self-excluded
+R14-1c5c14294502,details/P_UIFurniture-effect-after-1x.png,png,Unity2D,2000x1000 GameView/STATIC,3743,e43fe9799406c26b2fdfb293bb4b10f1ea9756981318683fbd65d376405728d5,273,23,PUBLISH,manifest.csv self-excluded
+R14-be5244b0374a,details/P_UIFurniture-effect-after-4x.png,png,Unity2D,2000x1000 GameView/STATIC,5433,c2c97c6495f3243269322315c65ba22ae6d292ed9af38f8c3cb6f30da994a4ed,1092,92,PUBLISH,manifest.csv self-excluded
+R14-d272b53673ed,details/P_UIFurniture-effect-before-1x.png,png,Unity2D,2000x1000 GameView/STATIC,151,544513b988455a166cb016e919d8b4cbde7f35c7c8b768cea5313da12388ac27,273,23,PUBLISH,manifest.csv self-excluded
+R14-50309047d802,details/P_UIFurniture-effect-before-4x.png,png,Unity2D,2000x1000 GameView/STATIC,587,6f151f8021875cd322b84a8ae1be353a8c3062ea2fdcfcee166e2c17f5a3725b,1092,92,PUBLISH,manifest.csv self-excluded
+R14-85d19916dd1a,details/P_UIFurniture-score-after-1x.png,png,Unity2D,2000x1000 GameView/STATIC,2527,31cb9bc5bf6ea2b915c02f1f948505677cbd01a1b523da28d7969780597cc17c,273,23,PUBLISH,manifest.csv self-excluded
+R14-50fc4933359a,details/P_UIFurniture-score-after-4x.png,png,Unity2D,2000x1000 GameView/STATIC,3889,f693d1e1521a66e14665bd9fbd9e74f49454e523f38c948fd31d3df71c1bacaa,1092,92,PUBLISH,manifest.csv self-excluded
+R14-1533a1a73e42,details/P_UIFurniture-score-before-1x.png,png,Unity2D,2000x1000 GameView/STATIC,151,544513b988455a166cb016e919d8b4cbde7f35c7c8b768cea5313da12388ac27,273,23,PUBLISH,manifest.csv self-excluded
+R14-f3dc2a9a5b7b,details/P_UIFurniture-score-before-4x.png,png,Unity2D,2000x1000 GameView/STATIC,587,6f151f8021875cd322b84a8ae1be353a8c3062ea2fdcfcee166e2c17f5a3725b,1092,92,PUBLISH,manifest.csv self-excluded
+R14-9a6e973dcb08,details/P_UIKitchen-effect-after-1x.png,png,Unity2D,2000x1000 GameView/STATIC,3656,f955e3d9b9b205491994933760d84a7fd9ce6823f3b17faa042d46c153ec7495,273,23,PUBLISH,manifest.csv self-excluded
+R14-95efeb8eb291,details/P_UIKitchen-effect-after-4x.png,png,Unity2D,2000x1000 GameView/STATIC,5330,cc68ca7daa2269cda31450e36d30c6f1353a7f93f52a430329ae419d050b1bd1,1092,92,PUBLISH,manifest.csv self-excluded
+R14-8dc952bd4c77,details/P_UIKitchen-effect-before-1x.png,png,Unity2D,2000x1000 GameView/STATIC,151,aa5ee3242daba9d0e1c755601a7984afb77ceab7872e3fa71b91b0bd895689f4,273,23,PUBLISH,manifest.csv self-excluded
+R14-24b881c5aa62,details/P_UIKitchen-effect-before-4x.png,png,Unity2D,2000x1000 GameView/STATIC,587,73482e157f7832370bcf2d055e87aade639f767e4fb0e6e7d5aba0f25cec5b52,1092,92,PUBLISH,manifest.csv self-excluded
+R14-33eafd9065c5,details/P_UIKitchen-score-after-1x.png,png,Unity2D,2000x1000 GameView/STATIC,2367,8c8d9d78500c0ebf075655aaa858607cac4d1b32045b4bddf32e918f1e986693,273,23,PUBLISH,manifest.csv self-excluded
+R14-33e05018127c,details/P_UIKitchen-score-after-4x.png,png,Unity2D,2000x1000 GameView/STATIC,3608,b3cbd7575b28d01e91a337ece426186de37ac0717b669d5ccf417083d18e770e,1092,92,PUBLISH,manifest.csv self-excluded
+R14-90cb9d285bbc,details/P_UIKitchen-score-before-1x.png,png,Unity2D,2000x1000 GameView/STATIC,151,aa5ee3242daba9d0e1c755601a7984afb77ceab7872e3fa71b91b0bd895689f4,273,23,PUBLISH,manifest.csv self-excluded
+R14-6ee38b2dd154,details/P_UIKitchen-score-before-4x.png,png,Unity2D,2000x1000 GameView/STATIC,587,73482e157f7832370bcf2d055e87aade639f767e4fb0e6e7d5aba0f25cec5b52,1092,92,PUBLISH,manifest.csv self-excluded
+R14-58d204a5a05d,metrics.csv,csv,Unity2D,Review,1270,40dbce36fd2f14583739bb628862126430a7d82afb9d1b73257d976e0c135bef,,,PUBLISH,manifest.csv self-excluded
+R14-db95d4207ee2,Outstanding.csv,csv,Unity2D,Review,785,c24ad400700493b536f65cddcbe1d259e17f2d2e1d505c4f8ea7669e043a96d8,,,PUBLISH,manifest.csv self-excluded
+R14-932857cb9ed1,Review.md,md,Unity2D,Review,5525,74d7851e961a372391aa151d072f31f572d36e7e0bc0a3bc25b37e2916131953,,,PUBLISH,manifest.csv self-excluded
+R14-c3152f022360,tests.csv,csv,Unity2D,Review,9351,57357b962b6efb6d8cd093767a3ac240257ca557ba61d7180f6b73ec339ec485,,,PUBLISH,manifest.csv self-excluded
+R14-981969726f10,timeline.csv,csv,Unity2D,Review,1674,8a8cfb815f681c8e99ddec77f43629aedd16fbedc9a510bc0d8e7c3f0f85160a,,,PUBLISH,manifest.csv self-excluded

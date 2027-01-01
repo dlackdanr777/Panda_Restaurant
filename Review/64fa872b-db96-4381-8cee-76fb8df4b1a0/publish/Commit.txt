@@ -1,0 +1,5 @@
+[Test] 판다 UI 실제 Play 26화면 안정화 재검증
+
+- R5 관찰기만 적용해 2000×1000 실제 Play 26화면과 제인 J01~04의 9표본·안정화 PNG를 기록
+- 8 PLAY_OK·10 EXPECTED·8 REVIEW로 분류하고 제품 결함으로 확정된 REPRODUCED는 0건
+- 메일·팝업 보상·가챠 회귀와 큐/SDK/Scene 복원을 별도 검증하고 GamerId 잔류 및 미실행 4개를 명시

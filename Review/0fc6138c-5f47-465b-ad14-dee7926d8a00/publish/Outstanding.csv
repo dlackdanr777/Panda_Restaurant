@@ -1,0 +1,6 @@
+﻿severity,id,scope,status,reason
+P1,R15-screens,Settings/Login/SessionExpired 15 rows,NOT_RUN,No approved offline GameView entry bridge; real login/network prohibited
+P1,R15-input,20 reentry and clipboard,NOT_RUN,No real Settings entry; clipboard must not be read/written by QA
+P0,R15-100dia,100 dia persistence/duplicate prevention,OPEN,ConfirmNewLink requests restart/logout before local AddDia; no server receipt/idempotency/balance restore evidence
+P1,R15-qa-player,Full PANDA_QA_PLAYER player compile,BLOCKED,15 unrelated existing AP/Tween references; no R15-path compiler diagnostic
+P2,R15-device,Android device/profiler,NOT_RUN,No device

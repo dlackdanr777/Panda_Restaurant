@@ -1,0 +1,22 @@
+{
+  "baseline": 215,
+  "approved_baseline": 0,
+  "unique_rows": 215,
+  "outstanding": 215,
+  "pending_groups": {
+    "NEW_17": 17,
+    "RECHECK_26": 26,
+    "OTHER_SIZE_172": 172
+  },
+  "errors": 0,
+  "declared_axes_with_evidence": {
+    "layout": 6,
+    "overlap": 6,
+    "copy": 6,
+    "dynamicText": 6,
+    "dynamicUI": 6,
+    "style": 6
+  },
+  "result": "INCOMPLETE",
+  "png_check": "Pillow"
+}

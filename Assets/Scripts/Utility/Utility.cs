@@ -368,6 +368,29 @@ public static class Utility
         };
     }
 
+    public static string GetCurrentGachaItemEffectDescription(GachaItemData data)
+    {
+        return CurrentGachaEffectText(GetGachaItemEffectDescription(data));
+    }
+
+    // Only the collection view omits the upgrade preview. Keep the upgrade dialog intact.
+    public static string CurrentGachaEffectText(string description)
+    {
+        if (string.IsNullOrEmpty(description)) return description;
+        int start = description.IndexOf("\nNext level: <color=", System.StringComparison.Ordinal);
+        if (start >= 0) return description.Substring(0, start);
+        string suffix = "</color>)";
+        start = description.IndexOf("(<color=", System.StringComparison.Ordinal);
+        if (start < 0)
+        {
+            start = description.IndexOf("\uFF08<color=", System.StringComparison.Ordinal);
+            suffix = "</color>\uFF09";
+        }
+        if (start < 0) return description;
+        int end = description.IndexOf(suffix, start, System.StringComparison.Ordinal);
+        return end < 0 ? description : description.Remove(start, end - start + suffix.Length);
+    }
+
 
     public static float GetGachaItemEffectValue(GachaItemData data)
     {

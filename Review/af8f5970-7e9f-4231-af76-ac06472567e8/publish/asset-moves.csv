@@ -1,0 +1,11 @@
+category,count,bytes,decision,reason
+inventory,700,,KEEP/REVIEW,Static image candidates
+observed,0,,NONE,No isolated Stage1 Play or screen.tsv
+referenced,588,,KEEP,Direct serialized/text references found
+review_only,104,,HOLD,No selected Canvas observation
+protected_or_unresolved_hold,8,,HOLD,Resources Editor StreamingAssets protected or ambiguous
+same_bytes,62,,HOLD,Byte equality is not GUID/importer/sprite equality
+moved,0,0,NONE,No REVIEWED_UI_ONLY row
+quarantined,0,0,NONE,No proven unused UI image
+deleted,0,0,PROHIBITED,No permanent deletion
+

@@ -8,6 +8,11 @@ using System.Collections.Generic;
 
 public class UIMainChallenge : MobileUIView
 {
+    [Header("Panel motion")]
+    [SerializeField, Range(.78f, 1f)] private float _entryScale = .88f;
+    [SerializeField, Range(.78f, 1f)] private float _exitScale = .93f;
+    private int _panelVersion;
+
     private ChallengeManager _subscribedChallengeManager;
 
     [Header("Components")]
@@ -58,6 +63,8 @@ public class UIMainChallenge : MobileUIView
 
     public override void Init()
     {
+        PandaUiPolish.Press(_shortCutButton);
+        PandaUiPolish.Press(_rewardButton);
         _rewardButton.onClick.RemoveListener(OnRewardButtonClicked);
         _rewardButton.onClick.AddListener(OnRewardButtonClicked);
         _shortCutButton.onClick.RemoveListener(OnShortcutButtonClicked);
@@ -75,16 +82,18 @@ public class UIMainChallenge : MobileUIView
 
     public override void Show()
     {
+        int version = ++_panelVersion;
         VisibleState = VisibleState.Appearing;
         gameObject.SetActive(true);
         _dontTouchArea.gameObject.SetActive(false);
         _canvasGroup.blocksRaycasts = false;
         UpdateData();
-        _animeUI.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
+        _animeUI.transform.localScale = Vector3.one * PandaUiPolish.PanelScale(_entryScale);
 
         TweenData tween = _animeUI.TweenScale(new Vector3(1, 1, 1), _showDuration, _showTweenMode);
         tween.OnComplete(() =>
         {
+            if (!this || version != _panelVersion || !gameObject.activeInHierarchy) return;
             VisibleState = VisibleState.Appeared;
             _canvasGroup.blocksRaycasts = true;
         });
@@ -93,14 +102,16 @@ public class UIMainChallenge : MobileUIView
 
     public override void Hide()
     {
+        int version = ++_panelVersion;
         VisibleState = VisibleState.Disappearing;
         _animeUI.SetActive(true);
         _canvasGroup.blocksRaycasts = false;
         _animeUI.transform.localScale = new Vector3(1f, 1f, 1f);
 
-        TweenData tween = _animeUI.TweenScale(new Vector3(0.3f, 0.3f, 0.3f), _hideDuration, _hideTweenMode);
+        TweenData tween = _animeUI.TweenScale(Vector3.one * PandaUiPolish.PanelScale(_exitScale), _hideDuration, _hideTweenMode);
         tween.OnComplete(() =>
         {
+            if (!this || version != _panelVersion || !gameObject.activeInHierarchy) return;
             VisibleState = VisibleState.Disappeared;
             gameObject.SetActive(false);
         });
@@ -389,6 +400,7 @@ public class UIMainChallenge : MobileUIView
 
     private void OnDisable()
     {
+        ++_panelVersion;
         DespawnCoin();
         DespawnDia();
     }

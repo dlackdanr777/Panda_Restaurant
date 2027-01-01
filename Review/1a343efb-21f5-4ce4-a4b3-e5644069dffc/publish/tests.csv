@@ -1,0 +1,22 @@
+﻿testId,platform,target,method,runId,discovered,passed,failed,skipped,durationMs,result,expected,actual,evidence,notes
+PandaIdentityGuard132Tests,Unity2D,Editor Android,Explicit fixture,650d8db2-a8d7-4442-9d8d-71372c8cebd5,8,8,0,0,360,PASS,8 PASS,8/8 pass; workspace=True,../local/raw-results/result-r132-identity.json,
+Identity restoration cycles,Unity2D,Original Stage1 Play,Two normal entry/stop cycles,e4eba326-90c4-49bb-b0a4-4e067a83fa3f,2,2,0,0,,PASS,2 restored cycles,GamerId/Backend/SDK false; workspace snapshot equal,../local/identity-cycles-final.json,Temporary auto-poll helper failed across domain reload and was removed; actual cycles verified by existing cleanup logs/snapshot.
+PandaUiClearance13Tests,Unity2D,Editor Android,Explicit geometry fixture,8c59dcc2-7184-41cb-b0c4-b73ef9f61ee0,6,6,0,0,281,PASS,6 PASS,6/6 pass; workspace=True,../local/raw-results/result-r132-clearance.json,
+PandaUiReview13Tests,Unity2D,Editor Android,Explicit copy fixture,c0ccac53-a8f1-437e-a45f-236beac1d3eb,10,10,0,0,253,PASS,10 PASS,10/10 pass; workspace=True,../local/raw-results/result-r132-review.json,
+CustomerPartyManualPlayTests+PopupStoreSessionLifetimeTests,Unity2D,Editor Android,Manual/AP/session policy,c2873a7e-782c-4daa-a847-165e83cafe08,57,57,0,0,2270,PASS,57 PASS,57/57 pass; workspace=True,../local/raw-results/result-r132-manual-regression.json,
+FurnitureKitchenRefreshTests,Unity2D,Editor Android,Focused fixture,dcacfe58-cfb7-4e23-964c-cfaa26740d5c,10,10,0,0,3554,PASS,10 PASS,10/10 pass; workspace=True,../local/raw-results/result-r12-ui06-furniture.json,CSV terminal blank row aligned with production parser
+run-popup-hotpaths,Unity2D,Editor Android,Material/grade/order/pack,c2036b4d-a028-4d8f-8d53-c74266338ce7,250,250,0,0,5116,PASS,250 PASS,250/250 pass; workspace=True,../local/raw-results/result-popup-hotpaths.json,
+PandaUiDetail12Tests,Unity2D,Editor Android,R12 fixture,4d5802aa-c200-41b0-8d4f-7d200c61ba8a,7,7,0,0,246,PASS,7 PASS,7/7 pass; workspace=True,../local/raw-results/result-r12-detail.json,
+KimchiRecipeGuidanceTests,Unity2D,Editor Android,Recipe/tutor fixture,2b556d5b-30ef-4848-bd59-17cd5c9eec85,6,6,0,0,3329,PASS,6 PASS,6/6 pass; workspace=True,../local/raw-results/result-r12-recipe-regression.json,
+EnhancementFairy,Unity2D,Editor Android,Fairy fixtures,544c5217-0e07-46b8-88a9-c31b3c079ec5,38,38,0,0,7422,PASS,38 PASS,38/38 pass; workspace=True,../local/raw-results/result-r12-fairy-regression.json,
+UIRefreshRegressionTests,Unity2D,Editor Android,UI preview fixture,ec24d0e6-ee27-439b-9cc8-0ff362cf9246,21,21,0,0,11584,PASS,21 PASS,21/21 pass; workspace=True,../local/raw-results/result-ui-refresh.json,
+PopupStoreMaterialTests.R11_,Unity2D,Editor Android,R11 fixture,a000a6f3-f1de-4309-b791-cb4db47c96fc,8,8,0,0,303,PASS,8 PASS,8/8 pass; workspace=True,../local/raw-results/result-ui-r11.json,
+PandaUiR4Tests,Unity2D,Editor Android,R4 fixture,558a61ce-0513-49cb-87b3-2e5e04593fed,9,9,0,0,218,PASS,9 PASS,9/9 pass; workspace=True,../local/raw-results/result-ui-r4.json,
+VerifyGauge,Unity2D,Memory RT 5 resolutions,VerifyGauge.py PNG+TSV,99859614-b5d3-4719-8950-d24648bf4fbf,30,30,0,0,,PASS,30 PASS,30 after PASS; 30 before FIX_REQUIRED,../local/gauge-after.txt,"Gauge-only test, not whole UI"
+album-views-after,Unity2D,Stage1 GameView 2000x1000,Offline traced album,60d40acd390d4932a8afdfbc55c7712b,6,6,0,0,33354,PASS,6 COMPLETE,6 COMPLETE; restored=True,after/gameview-2000x1000,SDK/login/ads/IAP false
+album-core-after,Unity2D,Stage1 GameView 2000x1000,Offline traced album,b642a865cd9d4648beaf4cc040476e31,16,16,0,0,60658,PASS,16 COMPLETE,16 COMPLETE; restored=True,after/gameview-2000x1000,SDK/login/ads/IAP false
+album-floor-after,Unity2D,Stage1 GameView 2000x1000,Offline traced album,162cfdda48484f30a85741d2c6cea126,4,4,0,0,27973,PASS,4 COMPLETE,4 COMPLETE; restored=True,after/gameview-2000x1000,SDK/login/ads/IAP false
+ReviewUI.compare,Unity2D,26 actual GameView screens,trace1 vs trace8,7a5985d5-ae7d-4856-91f6-3015d7d75609,215,26,0,189,,INCOMPLETE,215 all-pass,26 REVIEW / 189 NOT_RUN / 323 candidates,../local/reviewui-compare.txt,Exit code 2
+R132ImageReview,Unity2D,Static 104 assets,GUID/path/R12 inventory,50db9734-4c52-4dd4-89bd-9953c916ce71,104,0,0,104,,HOLD,Observed moves,104 exists+GUID; 0 observed moves,ImageReview.csv,No selected Canvas asset-path evidence
+Android device,Android,Physical device,APK/device/profiler,,0,0,0,0,,NOT_RUN,device PASS,not run,,No device
+Actual after video,Unity2D,GameView,3-8s transition video,,0,0,0,0,,NOT_RUN,actual video,not run,,CONCEPT video only

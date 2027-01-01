@@ -1,0 +1,9 @@
+category,count,decision,reason
+queue_total,104,HOLD,All files exist and GUID matches
+queue_observed,0,NOT_RUN,No selected Canvas asset-path screen evidence
+queue_referenced,104,REVIEW_ONLY,Static R12.1/R13 path and GUID references
+same_bytes_only,0,N/A,Byte-only evidence not used
+moved,0,HOLD,No confirmed UI-only move target
+quarantined,0,HOLD,No proven unused UI image
+deleted,0,PROHIBITED,Permanent deletion forbidden
+

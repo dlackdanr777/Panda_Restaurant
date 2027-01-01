@@ -60,7 +60,6 @@ public class UIKitchenPreview : MonoBehaviour
         PandaEnglish.BindResolver(_setGroup.Text1, "kitchen:" + data.Id, () => Utility.FoodTypeStringConverter(data.FoodType));
         PandaEnglish.BindResolver(_setGroup.Text2, "kitchen:" + data.Id, () => Utility.GetKitchenFoodTypeSetEffectDescription(data.FoodType));
 
-        string effectText = Utility.GetEquipEffectDescription(data.EquipEffectType, data.EffectValue);
         if (data.EquipEffectType == EquipEffectType.AddCookSpeed)
         {
             _cookSpeedGroup.gameObject.SetActive(true);
@@ -91,6 +90,9 @@ public class UIKitchenPreview : MonoBehaviour
     public void SetData(ERestaurantFloorType type, KitchenUtensilData data)
     {
         _currentData = data;
+        PandaUiPolish.AbsoluteValue(_scoreGroup, _scoreSignGroup);
+        PandaUiPolish.AbsoluteValue(_cookSpeedGroup, _effectSignGroup);
+        PandaUiPolish.AbsoluteValue(_tipPerMinuteGroup, _effectSignGroup);
         _floorType = type;
         _usingButton.gameObject.SetActive(false);
         _equipButton.gameObject.SetActive(false);
@@ -116,57 +118,13 @@ public class UIKitchenPreview : MonoBehaviour
             _scoreGroup.gameObject.SetActive(true);
             _setGroup.gameObject.SetActive(true);
             _effetGroup.gameObject.SetActive(true);
-            _tipPerMinuteGroup.gameObject.SetActive(true);
             _uiFoodType.gameObject.SetActive(true);
             _selectGroup.ImageColor = Color.white;
         }
 
-        _uiFoodType.SetFoodType(data.FoodType);
         _selectGroup.SetSprite(data.ThumbnailSprite);
         SetLocalizedPresentation(data);
-
-        KitchenUtensilData equipData = UserInfo.GetEquipKitchenUtensil(UserInfo.CurrentStage, _floorType, data.Type);
-        if (equipData == null)
-        {
-            _scoreSignGroup.Image1SetActive(false);
-            _scoreSignGroup.Image2SetActive(false);
-            _effectSignGroup.Image1SetActive(false);
-            _effectSignGroup.Image2SetActive(false);
-        }
-        else
-        {
-            if (equipData.AddScore < data.AddScore)
-            {
-                _scoreSignGroup.Image1SetActive(false);
-                _scoreSignGroup.Image2SetActive(true);
-            }
-            else if (data.AddScore < equipData.AddScore)
-            {
-                _scoreSignGroup.Image1SetActive(true);
-                _scoreSignGroup.Image2SetActive(false);
-            }
-            else
-            {
-                _scoreSignGroup.Image1SetActive(false);
-                _scoreSignGroup.Image2SetActive(false);
-            }
-
-            if (equipData.EffectValue < data.EffectValue)
-            {
-                _effectSignGroup.Image1SetActive(false);
-                _effectSignGroup.Image2SetActive(true);
-            }
-            else if (data.EffectValue < equipData.EffectValue)
-            {
-                _effectSignGroup.Image1SetActive(true);
-                _effectSignGroup.Image2SetActive(false);
-            }
-            else
-            {
-                _effectSignGroup.Image1SetActive(false);
-                _effectSignGroup.Image2SetActive(false);
-            }
-        }
+        var effectGroup = data.EquipEffectType == EquipEffectType.AddCookSpeed ? _cookSpeedGroup : _tipPerMinuteGroup;
 
         if (UserInfo.IsGiveKitchenUtensil(UserInfo.CurrentStage, data))
         {
@@ -225,7 +183,7 @@ public class UIKitchenPreview : MonoBehaviour
                     _scoreButton.SetText(data.BuyScore.ToString());
                     _selectGroup.SetSprite(_questionMarkSprite);
                     PandaEnglish.Bind(_scoreGroup.Text, "shop.hidden", "", "???");
-                    PandaEnglish.Bind(_tipPerMinuteGroup.Text, "shop.hidden", "", "???");
+                    PandaEnglish.Bind(effectGroup.Text, "shop.hidden", "", "???");
                     PandaEnglish.Bind(_setGroup.Text1, "shop.hidden", "", "???");
                     PandaEnglish.Bind(_setGroup.Text2, "shop.hidden", "", "???");
                     _effectSignGroup.Image1SetActive(false);
@@ -267,7 +225,7 @@ public class UIKitchenPreview : MonoBehaviour
                 _selectGroup.ImageColor = Utility.GetColor(ColorType.None);
                 _selectGroup.SetSprite(_questionMarkSprite);
                 PandaEnglish.Bind(_scoreGroup.Text, "shop.hidden", "", "???");
-                PandaEnglish.Bind(_tipPerMinuteGroup.Text, "shop.hidden", "", "???");
+                PandaEnglish.Bind(effectGroup.Text, "shop.hidden", "", "???");
                 PandaEnglish.Bind(_setGroup.Text1, "shop.hidden", "", "???");
                 PandaEnglish.Bind(_setGroup.Text2, "shop.hidden", "", "???");
                 _effectSignGroup.Image1SetActive(false);

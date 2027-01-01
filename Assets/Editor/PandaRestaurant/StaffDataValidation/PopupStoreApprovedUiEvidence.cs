@@ -20,11 +20,20 @@ public static class PopupStoreApprovedUiEvidence
         public string startedUtc, finishedUtc, error;
         public bool success;
         public Frame[] frames;
+        public LayoutRow[] layout;
     }
     [Serializable] private sealed class Frame
     {
         public string file, state, grade, clockState;
         public int width, height, score, successfulOrders, finalizations, rewardDraws;
+    }
+    [Serializable] private sealed class LayoutRow
+    {
+        public string transformPath, labelKey, state, overflowMode;
+        public int width, height, captureIndex, frame, pageCount, currentPage;
+        public float fontSize, fontSizeMin, fontSizeMax, preferredWidth, preferredHeight,
+            rectWidth, rectHeight, scale, contentWidth, viewportWidth, range, offset;
+        public bool textOverflowing, textTruncated, masked;
     }
 
     public static void Run(string label, Action<GameObject> beforeActivation = null, Action<GameObject> refreshLocalizedDisplay = null, Action validateSourceFonts = null, Action<string> validateStage = null, Vector2Int[] resolutions = null)
@@ -38,9 +47,16 @@ public static class PopupStoreApprovedUiEvidence
         Directory.CreateDirectory(folder);
         var report = new Report { startedUtc = DateTime.UtcNow.ToString("O") };
         var frames = new List<Frame>();
+        var layout = new List<LayoutRow>();
         try
         {
-            foreach (var resolution in resolutions ?? new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(2340, 1080) })
+            bool localized = beforeActivation != null || refreshLocalizedDisplay != null || validateSourceFonts != null || validateStage != null;
+            if (localized && resolutions == null)
+                resolutions = new[] { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(2340, 1080) };
+            foreach (var resolution in resolutions ?? new[] {
+                new Vector2Int(2000, 1000), new Vector2Int(1280, 720), new Vector2Int(1920, 1080),
+                new Vector2Int(2400, 1080), new Vector2Int(2160, 1620)
+            })
             {
                 object host = null;
                 StaffGachaOfflineFonts fonts = null;
@@ -94,24 +110,46 @@ public static class PopupStoreApprovedUiEvidence
                     validateStage?.Invoke("evidence-after-service-refresh");
                     PopupStoreApprovedTestSession.Attach(root, 1);
                     validateStage?.Invoke("evidence-after-isolated-admission-attach");
-                    Capture(root, camera, target, folder, "start", frames, refreshLocalizedDisplay, validateSourceFonts);
+                    Capture(root, camera, target, folder, "start", frames, layout, refreshLocalizedDisplay, validateSourceFonts);
+
+                    if (!localized)
+                    {
+                        var plush = root.GetComponentsInChildren<PopupStoreMaterialList>(true)
+                            .Single(list => list.Kind == PopupStoreMaterialKind.Plush);
+                        var previous = Read<Button>(plush, "_previousButton");
+                        var next = Read<Button>(plush, "_nextButton");
+                        int moves = 0;
+                        while (next.interactable && moves++ < 20) next.onClick.Invoke();
+                        if (next.interactable) throw new InvalidOperationException("Plush list did not reach its final page.");
+                        Capture(root, camera, target, folder, "material-last", frames, layout, refreshLocalizedDisplay, validateSourceFonts);
+                        if (!previous.interactable) throw new InvalidOperationException("The final plush page has no previous page.");
+                        previous.onClick.Invoke();
+                        Capture(root, camera, target, folder, "material-previous", frames, layout, refreshLocalizedDisplay, validateSourceFonts);
+                        moves = 0;
+                        while (previous.interactable && moves++ < 20) previous.onClick.Invoke();
+                        if (previous.interactable) throw new InvalidOperationException("Plush list did not return to its first page.");
+                    }
 
                     // Advance only the explicitly isolated diagnostic instance with existing runtime APIs.
                     Call(host, "StartCustomers", 3, 90d);
-                    Capture(root, camera, target, folder, "play-ready-max-order", frames, refreshLocalizedDisplay, validateSourceFonts);
-                    // Pack the center customer so both authored tutorial crops keep their teaching content.
-                    Call(host, "Pack", 1);
-                    Call(host, "AdvanceVisualTo", "Settle");
-                    var presentation = root.GetComponent<PopupStorePackingPresentation>();
-                    presentation.TickPresentation(Read<float>(presentation, "_settleDuration") * .5f);
-                    Capture(root, camera, target, folder, "play-packed-counter", frames, refreshLocalizedDisplay, validateSourceFonts);
+                    Capture(root, camera, target, folder, "play-ready-max-order", frames, layout, refreshLocalizedDisplay, validateSourceFonts);
+                    if (localized)
+                    {
+                        // Pack the center customer so both authored tutorial crops keep their teaching content.
+                        Call(host, "Pack", 1);
+                        Call(host, "AdvanceVisualTo", "Settle");
+                        var presentation = root.GetComponent<PopupStorePackingPresentation>();
+                        presentation.TickPresentation(Read<float>(presentation, "_settleDuration") * .5f);
+                        Capture(root, camera, target, folder, "play-packed-counter", frames, layout, refreshLocalizedDisplay, validateSourceFonts);
+                    }
+                    else Call(host, "Pack", 0);
                     Call(host, "CompleteVisual", true);
                     Call(host, "FinishDepartures");
-                    Capture(root, camera, target, folder, "play-100-C-max-order", frames, refreshLocalizedDisplay, validateSourceFonts);
+                    Capture(root, camera, target, folder, "play-100-C-max-order", frames, layout, refreshLocalizedDisplay, validateSourceFonts);
 
                     Call(host, "End");
                     Call(host, "ShowResult");
-                    Capture(root, camera, target, folder, "result-100-C", frames, refreshLocalizedDisplay, validateSourceFonts);
+                    Capture(root, camera, target, folder, "result-100-C", frames, layout, refreshLocalizedDisplay, validateSourceFonts);
                 }
                 finally
                 {
@@ -133,13 +171,14 @@ public static class PopupStoreApprovedUiEvidence
         finally
         {
             report.finishedUtc = DateTime.UtcNow.ToString("O"); report.frames = frames.ToArray();
+            report.layout = layout.ToArray();
             File.WriteAllText(folder + "/report.json", JsonUtility.ToJson(report, true));
             Debug.Log("POPUP_STORE_UI_EVIDENCE label=" + label + "; success=" + report.success + "; frames=" + frames.Count
                 + "; scope=memory-render-not-GameView; report=" + folder + "/report.json");
         }
     }
 
-    private static void Capture(GameObject root, Camera camera, RenderTexture target, string folder, string state, List<Frame> frames, Action<GameObject> refreshLocalizedDisplay, Action validateSourceFonts)
+    private static void Capture(GameObject root, Camera camera, RenderTexture target, string folder, string state, List<Frame> frames, List<LayoutRow> layout, Action<GameObject> refreshLocalizedDisplay, Action validateSourceFonts)
     {
         // Fonts were detached while the original prefab was inactive. Dispatch only
         // localization display callbacks here; no gameplay lifecycle is simulated.
@@ -152,10 +191,12 @@ public static class PopupStoreApprovedUiEvidence
             list.Refresh();
             Read<ScrollRect>(list, "_scrollRect").Rebuild(CanvasUpdate.PostLayout);
         }
+        foreach (var indicator in root.GetComponentsInChildren<PopupStoreScrollPageIndicator>(true)) indicator.Refresh();
         foreach (var text in root.GetComponentsInChildren<TMP_Text>(true)) text.ForceMeshUpdate(true, true);
         Canvas.ForceUpdateCanvases();
         validateSourceFonts?.Invoke();
         ValidateHudIconNeighbors(root, camera);
+        CaptureLayout(root, state, target, frames.Count, layout);
         camera.Render();
         validateSourceFonts?.Invoke();
         Texture2D screenshot = null;
@@ -168,6 +209,7 @@ public static class PopupStoreApprovedUiEvidence
             screenshot.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
             screenshot.Apply(false, false);
             File.WriteAllBytes(path, screenshot.EncodeToPNG());
+            PandaUiClearance13.Scan(root, camera, Path.ChangeExtension(path, ".tsv"), true);
         }
         finally { RenderTexture.active = previous; if (screenshot != null) Object.DestroyImmediate(screenshot); }
         var score = root.GetComponent<PopupStoreScore>();
@@ -199,6 +241,69 @@ public static class PopupStoreApprovedUiEvidence
         var iconRect = Rect.MinMaxRect(points.Min(p => p.x), points.Min(p => p.y), points.Max(p => p.x), points.Max(p => p.y));
         if (textRect.Overlaps(iconRect)) throw new InvalidOperationException("Actual HUD text overlaps its icon: " + text.name + " / " + icon.name
             + "; text=" + textRect + "; icon=" + iconRect);
+    }
+
+    private static readonly Dictionary<string, string> LabelKeys = new Dictionary<string, string>
+    {
+        ["Next Grade"] = "popup.grade.next",
+        ["Phase Goal Label"] = "popup.grade.phase",
+        ["Panel Title"] = "popup.material.category",
+        ["Daily Business Tickets HUD"] = "popup.hud.tickets",
+        ["Daily Business Tickets"] = "popup.business.tickets",
+        ["Daily Business Tickets Help"] = "popup.business.help",
+        ["Daily Business Reset Time"] = "popup.business.reset",
+        ["Daily Business Start Warning"] = "popup.business.warning",
+        ["Business Start Status"] = "popup.business.status"
+    };
+
+    private static void CaptureLayout(GameObject root, string state, RenderTexture target, int captureIndex, List<LayoutRow> rows)
+    {
+        foreach (var text in root.GetComponentsInChildren<TMP_Text>(true))
+        {
+            if (!LabelKeys.TryGetValue(text.gameObject.name, out string key)) continue;
+            var preferred = text.GetPreferredValues(text.text, float.PositiveInfinity, float.PositiveInfinity);
+            var rect = text.rectTransform.rect;
+            rows.Add(new LayoutRow
+            {
+                transformPath = TransformPath(text.transform, root.transform), labelKey = key, state = state,
+                width = target.width, height = target.height, captureIndex = captureIndex, frame = Time.frameCount,
+                fontSize = text.fontSize, fontSizeMin = text.fontSizeMin, fontSizeMax = text.fontSizeMax,
+                preferredWidth = preferred.x, preferredHeight = preferred.y, rectWidth = rect.width, rectHeight = rect.height,
+                scale = text.rectTransform.lossyScale.x, overflowMode = text.overflowMode.ToString(),
+                textOverflowing = text.isTextOverflowing, textTruncated = text.isTextTruncated,
+                masked = text.GetComponentInParent<Mask>(true) != null || text.GetComponentInParent<RectMask2D>(true) != null
+            });
+        }
+        foreach (var list in root.GetComponentsInChildren<PopupStoreMaterialList>(true))
+        {
+            if (list.Kind != PopupStoreMaterialKind.Plush) continue;
+            var scroll = Read<ScrollRect>(list, "_scrollRect");
+            var indicator = list.GetComponentInChildren<PopupStoreScrollPageIndicator>(true);
+            float range = scroll.content.rect.width - scroll.viewport.rect.width;
+            rows.Add(new LayoutRow
+            {
+                transformPath = TransformPath(list.transform, root.transform), labelKey = "popup.material.plush", state = state,
+                width = target.width, height = target.height, captureIndex = captureIndex, frame = Time.frameCount,
+                rectWidth = scroll.viewport.rect.width, rectHeight = scroll.viewport.rect.height,
+                scale = list.transform.lossyScale.x, contentWidth = scroll.content.rect.width, viewportWidth = scroll.viewport.rect.width,
+                range = range, offset = -scroll.content.anchoredPosition.x,
+                pageCount = indicator != null ? indicator.PageCount : 0,
+                currentPage = indicator != null ? indicator.CurrentPage : -1,
+                masked = scroll.viewport.GetComponent<RectMask2D>() != null
+            });
+        }
+    }
+
+    private static string TransformPath(Transform transform, Transform root)
+    {
+        var parts = new List<string>();
+        for (var current = transform; current != null; current = current.parent)
+        {
+            parts.Add(current.name);
+            if (current == root) break;
+        }
+        parts.Reverse();
+        return string.Join("/", parts);
     }
 
     private static T Read<T>(object target, string field)

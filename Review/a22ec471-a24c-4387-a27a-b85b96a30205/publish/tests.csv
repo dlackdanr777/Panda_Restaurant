@@ -1,0 +1,16 @@
+platform,testId,runId,method,expected,actual,result,durationMs,evidence,notes
+Unity2D,package.manifest,,Python and PowerShell SHA256,11 paths and matching bytes,11 matched,PASS,,,Input package verified
+Unity2D,patch.check,,git apply check and apply.py check,25 READY or DONE,25 DONE,PASS,,,No reverse or forced application
+Unity2D,editor.load,3e7a9020cc9b4ab39599733f3123c85b,Source mtime versus Library DLL mtime,Current source loaded,Source 2026-12-28 and DLL 2026-12-26,FAIL,,,Confirmed stale assembly
+Unity2D,static.compile,1564b10b1d864a32b5b7f4b39b59bad9,dotnet build with 2 missing sources injected,0 errors,0 errors 192 warnings,PASS,20080,static-build.log,Unity 6000.0.16f1 Android define
+Unity2D,ui-refresh,9355fdbc508645b8ae05b6fae70ff39a,Existing Gacha review request bridge,48 current R234 regressions,45 PASS 3 FAIL,FAIL,31864,ui-refresh-nunit.xml,Executed stale 2026-12-26 assembly
+Unity2D,staff-ai.shutdown.reinit,9355fdbc508645b8ae05b6fae70ff39a,StaffAiShutdownTests,New source binds OnPercentUpdated once,Old OnUpdateEvent lookup failed,FAIL,283,ui-refresh-nunit.xml,ChallengeTabInitAfterPreviousSourceDestroyed_SubscribesAndCleansUpAgain
+Unity2D,staff-ai.shutdown.destroy,9355fdbc508645b8ae05b6fae70ff39a,StaffAiShutdownTests,Destroy unsubscribes without recreating manager,Old OnUpdateEvent lookup failed,FAIL,8,ui-refresh-nunit.xml,ChallengeUiTeardownAfterSourceDestroyed_DoesNotRecreateChallengeManager
+Unity2D,staff-ai.shutdown.replace,9355fdbc508645b8ae05b6fae70ff39a,StaffAiShutdownTests,Replacement only unsubscribes original,Old OnUpdateEvent lookup failed,FAIL,18,ui-refresh-nunit.xml,ChallengeUiTeardownAfterReplacement_UnsubscribesOnlyOriginalSource
+Unity2D,gacha.catalog-list,9355fdbc508645b8ae05b6fae70ff39a,UIRefreshRegressionTests,Gacha list items retained at X=0,Pass,STALE,730,ui-refresh-nunit.xml,Old assembly so not final R234 proof
+Unity2D,panda-ui-r4,,Unity EditMode fixture,9 cases pass,Discovered and compiled; 0 executed,NOT_RUN,,PandaUiR4Tests.cs,No existing request bridge and duplicate Editor forbidden
+Unity2D,album.before,3feed5ec37244c119e0a902ec6203d94,Safe original Editor memory Play,2000x1000 Jane and all album groups,QA refusal,BLOCKED,,album-inspection-final.json,Historical ZIP also missing
+Unity2D,album.after,,Safe original Editor memory Play,38 Play and 106 static,Not attempted,BLOCKED,,,No safe Play and no new Before
+Unity2D,album.pack,,album_run pack,PNG archive and CSV/HTML,Not attempted,BLOCKED,,,No evidence to pack; empty ZIP prohibited
+Android,conditional.compile,1564b10b1d864a32b5b7f4b39b59bad9,Generated Android Unity csproj,0 errors,0 errors 192 warnings,PASS,20080,static-build.log,Not an Android player build
+Android,device.runtime,,Physical device,Input tween and rendering,Not attempted,NOT_RUN,,,Device execution out of scope

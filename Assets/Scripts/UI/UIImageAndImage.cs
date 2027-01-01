@@ -38,6 +38,17 @@ public class UIImageAndImage : MonoBehaviour
         _image2.material = material;
     }
 
+    // Stage1 preview rows also contain the numeric label. Only the two leaf images are obsolete.
+    public void HideComparisonLeaves(Transform value)
+    {
+        if (!value || value.parent != transform) return;
+        if (_image1 && _image1.transform.parent == value && _image1.gameObject.activeSelf)
+            _image1.gameObject.SetActive(false);
+        if (_image2 && _image2.transform.parent == value && _image2.gameObject.activeSelf)
+            _image2.gameObject.SetActive(false);
+        if (!gameObject.activeSelf) gameObject.SetActive(true);
+    }
+
     public void Image1SetActive(bool active)
     {
         _image1.gameObject.SetActive(active);

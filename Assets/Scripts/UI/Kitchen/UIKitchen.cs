@@ -143,7 +143,10 @@ public class UIKitchen : MobileUIView
     {
         VisibleState = VisibleState.Appearing;
         if (!_entryPrepared)
+        {
+            UpdateFloorUI();
             SetKitchenUtensilDataDataOptimized(KitchenUtensilType.Burner1);
+        }
         gameObject.SetActive(true);
         _canvasGroup.blocksRaycasts = false;
         _animeUI.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);

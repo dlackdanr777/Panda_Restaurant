@@ -6,6 +6,11 @@ using UnityEngine.UI;
 
 public class UIManagement : MobileUIView
 {
+    [Header("Panel motion")]
+    [SerializeField, Range(.78f, 1f)] private float _entryScale = .88f;
+    [SerializeField, Range(.78f, 1f)] private float _exitScale = .93f;
+    private int _panelVersion;
+
     [Header("Components")]
     [SerializeField] private UIManagementLayout _managementLayout;
     [SerializeField] private MainScene _mainScene;
@@ -38,6 +43,8 @@ public class UIManagement : MobileUIView
 
     public override void Init()
     {
+        PandaUiPolish.Press(_leftFloorButton);
+        PandaUiPolish.Press(_rightFloorButton);
         _setEffectGroup.Init();
         _managementLayout.Init();
 
@@ -51,13 +58,14 @@ public class UIManagement : MobileUIView
 
     public override void Show()
     {
+        int version = ++_panelVersion;
         VisibleState = VisibleState.Appearing;
         gameObject.SetActive(true);
         _canvasGroup.blocksRaycasts = false;
         _animeUI.gameObject.SetActive(true);
         _kitchenCamera.gameObject.SetActive(true);
         _restaurantCamera.gameObject.SetActive(true);
-        _animeUI.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
+        _animeUI.transform.localScale = Vector3.one * PandaUiPolish.PanelScale(_entryScale);
         _currentFloor = _mainScene.CurrentFloor;
 
         OnChangeFloorType(_currentFloor);
@@ -65,6 +73,7 @@ public class UIManagement : MobileUIView
         TweenData tween = _animeUI.TweenScale(new Vector3(1, 1, 1), _showDuration, _showTweenMode);
         tween.OnComplete(() =>
         {
+            if (!this || version != _panelVersion || !gameObject.activeInHierarchy) return;
             VisibleState = VisibleState.Appeared;
             _canvasGroup.blocksRaycasts = true;
         });
@@ -73,14 +82,16 @@ public class UIManagement : MobileUIView
 
     public override void Hide()
     {
+        int version = ++_panelVersion;
         VisibleState = VisibleState.Disappearing;
         _canvasGroup.blocksRaycasts = false;
         _animeUI.SetActive(true);
         _animeUI.transform.localScale = new Vector3(1f, 1f, 1f);
 
-        TweenData tween = _animeUI.TweenScale(new Vector3(0.3f, 0.3f, 0.3f), _hideDuration, _hideTweenMode);
+        TweenData tween = _animeUI.TweenScale(Vector3.one * PandaUiPolish.PanelScale(_exitScale), _hideDuration, _hideTweenMode);
         tween.OnComplete(() =>
         {
+            if (!this || version != _panelVersion || !gameObject.activeInHierarchy) return;
             VisibleState = VisibleState.Disappeared;
             _kitchenCamera.gameObject.SetActive(false);
             _restaurantCamera.gameObject.SetActive(false);
@@ -112,4 +123,9 @@ public class UIManagement : MobileUIView
         OnChangeFloorType(_currentFloor);
     }
 
+
+    private void OnDisable()
+    {
+        ++_panelVersion;
+    }
 }

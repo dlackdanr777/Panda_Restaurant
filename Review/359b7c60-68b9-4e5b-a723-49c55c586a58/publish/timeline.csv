@@ -1,0 +1,15 @@
+evidenceId,timeUtc,relativeTimeMs,kind,expectation,observation,status
+R11-HANDOFF-01,2026-12-29T12:39:42Z,0,concept,ZIP 13개와 SHA-256이 일치한다,13개 모두 OK, PASS
+R11-STATE-01,2026-12-29T12:43:37Z,235557,editor-state,EditMode clean idle이며 SDK/login false다,Scene clean and playing/compiling/updating false, PASS
+R11-BUILD-01,2026-12-29T12:50:48Z,666000,compile,UI01-02가 Unity 컴파일된다,Unicode literal encoding 오류 후 ASCII escape로 수정, FIXED
+R11-TEST-01,2026-12-29T12:45:12Z,373229,r11-first,8개 R11 사례가 실행된다,7 PASS / 1 FAIL; inactive SendMessage assertion, FAIL
+R11-TEST-02,2026-12-29T12:46:40Z,461057,r11-retest,동일 8개 사례가 실제 Reflection 호출로 통과한다,8 PASS, PASS
+R11-TEST-03,2026-12-29T13:11:24Z,1930952,r11-final,최종 코드에서 8개 사례가 통과한다,8 PASS, PASS
+R11-TEST-04,2026-12-29T12:52:55Z,836822,hotpaths,재료 및 표시점 회귀가 유지된다,250 PASS, PASS
+R11-UI03-01,2026-12-29T13:08:29Z,1807074,deferred-first,숨김 Challenge 갱신이 통과한다,5 PASS / 1 FAIL; stale description, FAIL
+R11-UI03-02,2026-12-29T13:10:36Z,1933934,deferred-retest,stale 설명 캐시가 상태 변경에서 1회 복원된다,6 PASS, PASS
+R11-EVIDENCE-01,2026-12-29T13:17:24Z,2338265,memory-render,5해상도 6상태와 UI05 7/6점이 캡처된다,30 PNG / 180 layout rows, PASS
+R11-ENTRY-01,2026-12-29T12:59:34Z,1266960,entry-focused,입장 연결 회귀가 통과한다,173 PASS / 2 unrelated asset-byte FAIL, FAIL
+R11-PLAY-01,, ,actual-gameview,동일 환경에서 실제 사용자 Play가 실행된다,GamerId 잔류 복원 결함으로 미실행, NOT_RUN
+R11-DEVICE-01,, ,android-device,Android 기기/프로파일러가 실행된다,기기 미실행, NOT_RUN
+

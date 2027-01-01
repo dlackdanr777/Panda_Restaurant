@@ -1,0 +1,22 @@
+metricId,featureId,environment,unit,samples,value,status,notes
+UI05_content_width,unity.uiux.panda.067,Authored Canvas,Canvas unit,1,3824,PASS,32 items x 104 plus 31 x 16
+UI05_viewport_width,unity.uiux.panda.067,Authored Canvas,Canvas unit,1,584,PASS,RectMask2D viewport
+UI05_range,unity.uiux.panda.067,Authored Canvas,Canvas unit,1,3240,PASS,3824 - 584
+UI05_step,unity.uiux.panda.067,Authored Canvas,Canvas unit,1,600,PASS,Serialized authored page distance
+UI05_page_count,unity.uiux.panda.067,All five memory resolutions,count,5,7,PASS
+UI05_last_offset,unity.uiux.panda.067,All five memory resolutions,Canvas unit,5,3240,PASS
+UI05_previous_offset,unity.uiux.panda.067,All five memory resolutions,Canvas unit,5,3000,PASS
+UI05_active_page_last,unity.uiux.panda.067,All five memory resolutions,zero-based index,5,6,PASS
+UI05_active_page_previous,unity.uiux.panda.067,All five memory resolutions,zero-based index,5,5,PASS
+UI04_ticket_y,unity.uiux.panda.067,Prefab Canvas unit,Canvas unit,1,164,PASS,fileID 2200041
+UI04_help_y,unity.uiux.panda.067,Prefab Canvas unit,Canvas unit,1,100,PASS,fileID 2200051
+UI04_reset_y,unity.uiux.panda.067,Prefab Canvas unit,Canvas unit,1,55,PASS,fileID 2200061
+UI04_warning_y,unity.uiux.panda.067,Prefab Canvas unit,Canvas unit,1,-5,PASS,fileID 2200071
+UI04_status_y,unity.uiux.panda.067,Prefab Canvas unit,Canvas unit,1,-78,PASS,fileID 2200081
+UI03_track_height,unity.uiux.panda.067,Prefab Canvas unit,Canvas unit,1,35.11552,PASS,30.272 x 1.16 once
+UI03_count_font_max,unity.uiux.panda.067,Prefab Canvas unit,Canvas unit,1,21.66,PASS,19 x 1.14
+evidence_png,unity.uiux.panda.067,EditMode RenderTexture,count,1,30,PASS,5 resolutions x 6 states
+evidence_layout_rows,unity.uiux.panda.067,EditMode RenderTexture,count,1,180,PASS,6 rows x 30 captures
+performance_fps,unity.uiux.panda.067,Android device,FPS,0,,NOT_RUN,No device run
+performance_alloc,unity.uiux.panda.067,Unity profiler,bytes,0,,NOT_RUN,No profiler run
+

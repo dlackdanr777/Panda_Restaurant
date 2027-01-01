@@ -12787,6 +12787,18 @@
         {
           "key": "brand.title",
           "text": "Everyone's Restaurant"
+        },
+        {
+          "key": "recipe.cook.seconds",
+          "text": "{0} s"
+        },
+        {
+          "key": "recipe.cook.start",
+          "text": "Start cooking"
+        },
+        {
+          "key": "settings.userId.unavailable",
+          "text": "ID unavailable"
         }
       ]
     },
@@ -26067,6 +26079,18 @@
         {
           "key": "brand.title",
           "text": "みんなのレストラン"
+        },
+        {
+          "key": "recipe.cook.seconds",
+          "text": "{0}秒"
+        },
+        {
+          "key": "recipe.cook.start",
+          "text": "調理開始"
+        },
+        {
+          "key": "settings.userId.unavailable",
+          "text": "IDを確認できません"
         }
       ]
     },
@@ -38009,6 +38033,18 @@
         {
           "key": "brand.title",
           "text": "大家的餐厅"
+        },
+        {
+          "key": "recipe.cook.seconds",
+          "text": "{0}秒"
+        },
+        {
+          "key": "recipe.cook.start",
+          "text": "开始烹饪"
+        },
+        {
+          "key": "settings.userId.unavailable",
+          "text": "无法确认ID"
         }
       ]
     },
@@ -49963,6 +49999,18 @@
         {
           "key": "brand.title",
           "text": "大家的餐廳"
+        },
+        {
+          "key": "recipe.cook.seconds",
+          "text": "{0}秒"
+        },
+        {
+          "key": "recipe.cook.start",
+          "text": "開始烹調"
+        },
+        {
+          "key": "settings.userId.unavailable",
+          "text": "無法確認ID"
         }
       ]
     }

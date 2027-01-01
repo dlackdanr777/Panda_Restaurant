@@ -20,6 +20,12 @@ public sealed class PopupStoreStartPanel : MonoBehaviour
     [SerializeField] private string _ticketsFormat = "오늘의 영업권 {0}/{1}";
     [SerializeField] private string _usageHudFormat = "영업권 {0}/{1}";
 
+    [Header("Action hierarchy")]
+    [SerializeField] private Color _primaryTint = new Color32(172, 92, 67, 255);
+    [SerializeField] private Color _secondaryTint = new Color32(255, 248, 236, 255);
+    [SerializeField] private Color _readyInk = new Color32(31, 98, 86, 255);
+    private Color _statusInk;
+    private bool _hasInk;
     private Button _boundStart, _boundClose;
     private bool _hasRender, _show, _canStart, _canClose = true;
     private bool _ownsInput, _oldInteractable, _oldRaycasts, _dispatching;
@@ -45,6 +51,9 @@ public sealed class PopupStoreStartPanel : MonoBehaviour
             Unbind();
             _boundStart = _startButton;
             _boundClose = _closeButton;
+            PandaUiPolish.ActionStyle(_boundStart, _primaryTint, Color.white);
+            PandaUiPolish.ActionStyle(_boundClose, _secondaryTint, PandaUiPolish.Ink);
+            PandaUiPolish.Label(_ticketsText, TextAlignmentOptions.Center, PandaUiPolish.Ink);
             _boundStart.onClick.AddListener(OnStartClicked);
             _boundClose.onClick.AddListener(OnCloseClicked);
             PopupStoreSound.BindButton(_boundStart);
@@ -67,6 +76,8 @@ public sealed class PopupStoreStartPanel : MonoBehaviour
         string limitLabel = limit < 0 ? "—" : limit.ToString(CultureInfo.InvariantCulture);
         PandaEnglish.Bind(_ticketsText, "popupstore.tickets", "popupstore.tickets.today", _ticketsFormat, remainingLabel, limitLabel);
         PandaEnglish.Bind(_usageHudText, "popupstore.tickets", "popupstore.tickets", _usageHudFormat, remainingLabel, limitLabel);
+        if (!_hasInk) { _statusInk = _statusText.color; _hasInk = true; }
+        PandaUiPolish.Label(_statusText, TextAlignmentOptions.Center, canStart ? _readyInk : _statusInk);
         _statusText.text = status ?? string.Empty;
 #if UNITY_EDITOR
         _reviewNotice.SetActive(editorReview);

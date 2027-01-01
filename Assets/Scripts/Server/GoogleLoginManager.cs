@@ -511,7 +511,7 @@ namespace Muks.BackEnd
                         if (bro.GetStatusCode() == "201")
                         {
                             // JWT에서 이미 이메일을 추출했으므로 그대로 사용
-                            Debug.Log($"[GoogleLoginManager] 구글 연동: 신규 연동 완료 (201) email={_pendingDisplayName}");
+                            Debug.Log("[GoogleLoginManager] 구글 연동: 신규 응답 (201)");
                             onNewLink?.Invoke();
                         }
                         else
@@ -531,7 +531,7 @@ namespace Muks.BackEnd
                             else
                             {
                                 // 다른 계정으로 전환됨 → 계정 전환 여부 확인 팝업
-                                Debug.Log($"[GoogleLoginManager] 구글 연동: 다른 계정으로 전환됨 (200) {indateBefore} → {indateAfter}");
+                                Debug.Log("[GoogleLoginManager] 구글 연동: 계정 전환 응답 (200)");
                                 onExistingOtherAccount?.Invoke();
                             }
                         }
@@ -539,7 +539,7 @@ namespace Muks.BackEnd
                     else
                     {
                         // 에러: 현재 계정이 이미 다른 구글 계정에 연동됨
-                        Debug.Log("[GoogleLoginManager] 구글 연동: 에러 — " + bro.GetMessage());
+                        Debug.Log("[GoogleLoginManager] 구글 연동 실패");
                         _pendingToken = null;
                         onFail?.Invoke();
                         RequireRestartAfterAccountAuthentication();
@@ -1165,7 +1165,7 @@ namespace Muks.BackEnd
                         if (bro.GetStatusCode() == "201")
                         {
                             // JWT에서 이미 이메일을 추출했으므로 그대로 사용
-                            Debug.Log($"[GoogleLoginManager] 구글 연동: 신규 연동 완료 (201) email={_pendingDisplayName}");
+                            Debug.Log("[GoogleLoginManager] 구글 연동: 신규 응답 (201)");
                             onNewLink?.Invoke();
                         }
                         else
@@ -1185,7 +1185,7 @@ namespace Muks.BackEnd
                             else
                             {
                                 // 다른 계정으로 전환됨 → 계정 전환 여부 확인 팝업
-                                Debug.Log($"[GoogleLoginManager] 구글 연동: 다른 계정으로 전환됨 (200) {indateBefore} → {indateAfter}");
+                                Debug.Log("[GoogleLoginManager] 구글 연동: 계정 전환 응답 (200)");
                                 onExistingOtherAccount?.Invoke();
                             }
                         }
@@ -1193,7 +1193,7 @@ namespace Muks.BackEnd
                     else
                     {
                         // 에러: 현재 계정이 이미 다른 구글 계정에 연동됨
-                        Debug.Log("[GoogleLoginManager] 구글 연동: 에러 — " + bro.GetMessage());
+                        Debug.Log("[GoogleLoginManager] 구글 연동 실패");
                         _pendingToken = null;
                         onFail?.Invoke();
                         RequireRestartAfterAccountAuthentication();

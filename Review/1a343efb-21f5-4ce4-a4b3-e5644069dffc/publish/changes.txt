@@ -1,0 +1,30 @@
+Start HEAD: 19198a0b48955edf92bb4635c87171cb892a4fad
+End HEAD: 19198a0b48955edf92bb4635c87171cb892a4fad (uncommitted)
+Handoff patch SHA-256: 26edfb3d1b9ae0e9aa61e2ecbee224c63136f8397e1bfe16d4bbf3e2727b61c6
+Handoff forward check: PASS
+Handoff reverse check: FAIL / not applied
+Application: manual source/fileID merge
+New GUID count: 5
+New GUID duplicate count: 0
+Prefab changes: 10 requested R13 properties only
+Scene save: none
+Asset move/quarantine/delete: 0
+Stage/commit/push: none
+
+Product and validation changes:
+Assets/Resources/UI/PopupStore/UIPopupStore.prefab
+Assets/Editor/PandaRestaurant/StaffDataValidation/CustomerPartyStage1Preview.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PopupStoreApprovedUiEvidence.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PerformanceVerification.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PopupStoreVerificationRunner.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/FurnitureKitchenRefreshTests.cs
+Assets/Scripts/UI/PictorialBookUI/UIPictorialBookGachaItemView.cs
+Assets/Scripts/UI/SettingUI/UISettingUserId.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaIdentityGuard132Tests.cs/.meta
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaUiClearance13.cs/.meta
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaUiClearance13Tests.cs/.meta
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaUiReview13.cs/.meta
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaUiReview13Tests.cs/.meta
+
+No R12.1 file was overwritten outside the patch and explicit copy fixes. R12.1 full GameView/asset limitations remain recorded separately.
+

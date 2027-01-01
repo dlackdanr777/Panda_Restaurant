@@ -1,5 +1,4 @@
 using Muks.Tween;
-using NUnit.Framework.Constraints;
 using TMPro;
 using Unity.VisualScripting;
 using UnityEngine;
@@ -7,6 +6,8 @@ using UnityEngine.UI;
 
 public class UIPictorialBookGachaItemView : MonoBehaviour
 {
+    [SerializeField, Range(.24f, .65f)] private float _lockedVeilLimit = .37f;
+
     [Header("Components")]
     [SerializeField] private GameObject _blackImage;
     [SerializeField] private ParticleSystem _flashEffect;
@@ -22,6 +23,24 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _descriptionText;
     [SerializeField] private TextMeshProUGUI _effectDescriptionText;
     [SerializeField] private UIImageAndText _addScoreLayout;
+
+    private static void ShowAbsoluteItemValue(UIImageAndText group)
+    {
+        if (!group || !group.Text) return;
+        Image sign = null;
+        foreach (var image in group.GetComponentsInChildren<Image>(true))
+        {
+            if (image.transform == group.transform || image.GetComponent<Button>()
+                || image.transform.childCount != 0
+                || !System.String.Equals(image.gameObject.name, "Arrow Image",
+                    System.StringComparison.OrdinalIgnoreCase)) continue;
+            if (sign) { sign = null; break; }
+            sign = image;
+        }
+        if (sign) sign.gameObject.SetActive(false);
+        group.Text.alignment = TextAlignmentOptions.Center;
+    }
+
     [SerializeField] private UIImageAndText _tipPerMinuteLayout;
     [SerializeField] private UIButtonAndText _upgradeButton;
     [SerializeField] private UITextAndText _giveCountGroup;
@@ -33,9 +52,89 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
 
     private GachaItemData _data;
 
+    private void CorrectOwnedCountCaption()
+    {
+        if (!_giveCountGroup) return;
+        TextMeshProUGUI caption = null;
+        foreach (var label in _giveCountGroup.GetComponentsInChildren<TextMeshProUGUI>(true))
+        {
+            if (label == _giveCountGroup.Text1) continue;
+            if (!System.String.Equals((label.text ?? string.Empty).Trim(),
+                "\uBCF4\uC720 \uAC2F\uC218", System.StringComparison.Ordinal)) continue;
+            if (caption) { caption = null; break; }
+            caption = label;
+        }
+        if (caption) caption.text = "\uBCF4\uC720 \uAC1C\uC218";
+    }
+
+    [Header("Tip unit (optional authored reference)")]
+    [SerializeField] private TMP_Text _minuteCaption;
+    [SerializeField, Range(12f, 28f)] private float _minuteSize = 19f;
+    private string _originalUnit;
+    private bool _unitBound;
+
+    private void OnEnable()
+    {
+        if (!_unitBound && _tipPerMinuteLayout)
+        {
+            if (!_minuteCaption)
+            {
+                foreach (var label in _tipPerMinuteLayout.GetComponentsInChildren<TMP_Text>(true))
+                {
+                    if (!string.Equals((label.text ?? string.Empty).Trim(), "Per minutes", System.StringComparison.OrdinalIgnoreCase)) continue;
+                    if (_minuteCaption) { _minuteCaption = null; break; }
+                    _minuteCaption = label;
+                }
+            }
+            if (!_minuteCaption || !_minuteCaption.transform.IsChildOf(_tipPerMinuteLayout.transform)
+                || _minuteCaption == _tipPerMinuteLayout.Text) return;
+            _originalUnit = _minuteCaption.text;
+            _unitBound = true;
+        }
+        if (!_unitBound) return;
+        PandaLocale.Changed -= RefreshMinuteUnit;
+        PandaLocale.Changed += RefreshMinuteUnit;
+        RefreshMinuteUnit();
+    }
+
+    private void OnDisable() => PandaLocale.Changed -= RefreshMinuteUnit;
+
+    private void RefreshMinuteUnit()
+    {
+        if (!_minuteCaption) return;
+        string fallback = PandaLocale.Current.StartsWith("ko", System.StringComparison.OrdinalIgnoreCase)
+            ? "\uBD84\uB2F9 \uD301" : _originalUnit;
+        _minuteCaption.text = PandaLocale.Text("book.tipPerMinute", fallback);
+        PandaUiPolish.Label(_minuteCaption, TextAlignmentOptions.Center, PandaUiPolish.Ink);
+        _minuteCaption.enableAutoSizing = true;
+        _minuteCaption.fontSizeMin = 12f;
+        _minuteCaption.fontSizeMax = Mathf.Max(12f, _minuteSize);
+        _minuteCaption.textWrappingMode = TextWrappingModes.NoWrap;
+        var unitRect = _minuteCaption.rectTransform;
+        if (unitRect.anchorMin == unitRect.anchorMax && !unitRect.GetComponent<ContentSizeFitter>() &&
+            !unitRect.parent.GetComponent<LayoutGroup>())
+        {
+            // Preserve the top edge when enlarging the small caption below the amount.
+            float extra = Mathf.Max(0, 24f - unitRect.rect.height);
+            if (extra > 0)
+            {
+                unitRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 24f);
+                unitRect.anchoredPosition -= Vector2.up * (extra * (1f - unitRect.pivot.y));
+            }
+        }
+    }
 
     public void Init()
     {
+        CorrectOwnedCountCaption();
+        // Keep the mask and all ownership checks. Only tint the page veil.
+        if (_blackImage && _blackImage.TryGetComponent<Image>(out var veil) && veil != _itemImage)
+        {
+            Color color = veil.color;
+            color.a = Mathf.Min(color.a, Mathf.Clamp(_lockedVeilLimit, .24f, .65f));
+            veil.color = color;
+        }
+        PandaUiPolish.Label(_itemNameText, TextAlignmentOptions.Center, PandaUiPolish.Ink);
         _upgradeButton.AddListener(OnUpgradeButtonClicked);
     }
 
@@ -75,9 +174,8 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
         UpdateData();
 
         _itemImage.TweenStop();
-        _itemImage.transform.localScale = new Vector3(1f, 1f, 1f);
-        _itemImage.TweenScale(new Vector3(0.9f, 0.9f, 0.9f), 0.35f, Ease.OutBack);
-        _itemImage.TweenScale(Vector3.one, 0.15f, Ease.OutBack);
+        _itemImage.transform.localScale = Vector3.one * .9f;
+        _itemImage.TweenScale(Vector3.one, .23f, Ease.OutBack);
         PandaEnglish.BindData(_descriptionText, "item", _data.Id, "description", _data.Description);
     }
 
@@ -143,6 +241,9 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
         SetLocalizedPresentation(_data, UserInfo.GetGachaItemLevel(_data), UserInfo.IsGachaItemMaxLevel(_data), shownOwned);
         _addScoreLayout.SetText(_data.AddScore.ToString());
         _tipPerMinuteLayout.SetText(Utility.ConvertToMoney(_data.TipPerMinute));
+        ShowAbsoluteItemValue(_addScoreLayout);
+        ShowAbsoluteItemValue(_tipPerMinuteLayout);
+        _effectDescriptionText.alignment = TextAlignmentOptions.Center;
         SetStar(_data.Rank);
         PandaLocalizedImage.SetSprite(_itemImage, _data.Sprite);
         Utility.ChangeImagePivot(_itemImage);
@@ -221,7 +322,7 @@ public class UIPictorialBookGachaItemView : MonoBehaviour
         if (owned) PandaEnglish.BindData(_itemNameText,"item",data.Id,"name",data.Name);
         else PandaEnglish.Clear(_itemNameText,"???");
         PandaEnglish.BindData(_descriptionText,"item",data.Id,"description",data.Description);
-        PandaEnglish.BindResolver(_effectDescriptionText,"item:"+data.Id+":effect",()=>Utility.GetGachaItemEffectDescription(data,level<=0?1:level,isMaxLevel));
+        PandaEnglish.BindResolver(_effectDescriptionText,"item:"+data.Id+":effect",()=>Utility.CurrentGachaEffectText(Utility.GetGachaItemEffectDescription(data,level<=0?1:level,isMaxLevel)));
     }
 
     public void SetUpgradeCountPresentation(GachaItemData data,int requiredItemCount,int giveItemCount)

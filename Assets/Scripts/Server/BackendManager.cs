@@ -1772,21 +1772,23 @@ namespace Muks.BackEnd
 #else
 
             RequireLiveBackendOwner();
-            if (canApply != null && !canApply()) return;
+            if (!TryBeginSettingsIdRequest(canApply, out var idRequest, out string idAccount, out long idGeneration))
+                return;
             Backend.BMember.GetUserInfo((bro) =>
             {
-                if (canApply != null && !canApply()) return;
+                if (!TryConsumeSettingsIdRequest(idRequest, idAccount, idGeneration, canApply)) return;
                 if (bro.IsSuccess())
                 {
                     string gamerId = bro.GetReturnValuetoJSON()["row"]["gamerId"]?.ToString();
                     if (!string.IsNullOrEmpty(gamerId))
                         UserInfo.SetGamerId(gamerId);
-                    Debug.Log($"[BackendManager] GamerId 조회 완료: {gamerId}");
+                    BindSettingsId(idAccount, idGeneration, gamerId);
+                    Debug.Log("[BackendManager] GamerId 조회 완료");
                     onSuccess?.Invoke();
                 }
                 else
                 {
-                    Debug.LogWarning("[BackendManager] GamerId 조회 실패: " + bro.GetMessage());
+                    Debug.LogWarning("[BackendManager] GamerId 조회 실패");
                     onFail?.Invoke();
                 }
             });
@@ -1797,6 +1799,7 @@ namespace Muks.BackEnd
 
         public void LogOut()
         {
+            ClearSettingsId();
             InvalidateGameDataRestore();
             if (!IsOfflineOwner) _isSaveEnabled = false;
             _isLogin = false;
@@ -5298,21 +5301,23 @@ namespace Muks.BackEnd
         public void FetchGamerIdAsync(Action onSuccess = null, Action onFail = null, Func<bool> canApply = null)
         {
             RequireLiveBackendOwner();
-            if (canApply != null && !canApply()) return;
+            if (!TryBeginSettingsIdRequest(canApply, out var idRequest, out string idAccount, out long idGeneration))
+                return;
             Backend.BMember.GetUserInfo((bro) =>
             {
-                if (canApply != null && !canApply()) return;
+                if (!TryConsumeSettingsIdRequest(idRequest, idAccount, idGeneration, canApply)) return;
                 if (bro.IsSuccess())
                 {
                     string gamerId = bro.GetReturnValuetoJSON()["row"]["gamerId"]?.ToString();
                     if (!string.IsNullOrEmpty(gamerId))
                         UserInfo.SetGamerId(gamerId);
-                    Debug.Log($"[BackendManager] GamerId 조회 완료: {gamerId}");
+                    BindSettingsId(idAccount, idGeneration, gamerId);
+                    Debug.Log("[BackendManager] GamerId 조회 완료");
                     onSuccess?.Invoke();
                 }
                 else
                 {
-                    Debug.LogWarning("[BackendManager] GamerId 조회 실패: " + bro.GetMessage());
+                    Debug.LogWarning("[BackendManager] GamerId 조회 실패");
                     onFail?.Invoke();
                 }
             });
@@ -5321,6 +5326,7 @@ namespace Muks.BackEnd
 
         public void LogOut()
         {
+            ClearSettingsId();
             InvalidateGameDataRestore();
             if (!IsOfflineOwner) _isSaveEnabled = false;
             _isLogin = false;

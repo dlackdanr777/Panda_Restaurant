@@ -1,0 +1,18 @@
+﻿evidenceId,timeUtc,kind,observation,status
+R14-HANDOFF,2026-12-30T03:44:57.845Z,handoff,ZIP 13 hashes; patch forward PASS; 2 base diverged,REVIEW_REQUIRED
+R14-REFRESH,2026-12-30T03:54:18.3921702Z,compile,Original Editor R14 assembly loaded,PASS
+R14-STATS-INITIAL,2026-12-30T03:54:32.5029703Z,test,6/6 NUnit but C# literal evidence not codepage-safe,BLOCKED
+R14-STATS-FINAL,2026-12-30T03:55:39.7344082Z,test,Unicode-safe 6/6 PASS; workspace unchanged,PASS
+R14-CHALLENGE,2026-12-30T03:55:51.5028262Z,test,12/12 TYPE01 and periodic display PASS,PASS
+R14-REGRESSION,2026-12-30T03:56:46.7066778Z,test,R12/R13/Popup 415/415 related cases PASS,PASS
+R14-QA-PY,,python,Initial root discovery 0 (wrong folder); QA-folder 19/19 PASS,PASS
+R14-VIEWS,2026-12-30T03:59:30.7770664Z,gameview,COMPLETE 2000x1000 restored=True errors=0 unavailable=0,PASS
+R14-CORE,2026-12-30T04:00:37.5852848Z,gameview,COMPLETE 2000x1000 restored=True errors=0 unavailable=0,PASS
+R14-FLOOR,2026-12-30T04:02:03.4232940Z,gameview,COMPLETE 2000x1000 restored=True errors=0 unavailable=0,PASS
+R14-COLLECT,2026-12-30T04:03:26.974768Z,audit,26 pairs; Problems=0; target pixel 4/4 NONFLAT,PASS
+R14-AUDIT-0,2026-12-30T04:03:29.950463Z,audit,215 NOT_RUN; no axis approvals; errors=0,INCOMPLETE
+R14-AUDIT-MISKEY,2026-12-30T04:06:24.298010Z,audit,36 attests missing same-run linkage,FAIL
+R14-AUDIT-FINAL,2026-12-30T04:06:39.607364Z,audit,26 REVIEW/189 NOT_RUN; 36 target axes; errors=0,INCOMPLETE
+R14-BUILD,,build,Android player 0 errors/94 warnings; Editor 0 errors/98 warnings,PASS
+R14-VIDEO,,video,actual after video not captured,NOT_RUN
+R14-DEVICE,,device,Android device/profiler not run,NOT_RUN

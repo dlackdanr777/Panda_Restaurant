@@ -1,0 +1,28 @@
+Start HEAD: 80e83569f9ef8cf4adb10f0d0b91465402e7c3a9
+End HEAD: 80e83569f9ef8cf4adb10f0d0b91465402e7c3a9 (uncommitted)
+Patch: Panda_UI_R11.patch
+Patch SHA-256: 1b106396cc5a2911992c28c223c349d7cd847084f002286bf9f80f719e1d4136
+Patch forward check: PASS
+Patch reverse check: FAIL / not already applied
+Final git diff check: PASS
+Scene/GUID/meta changes: none
+Stage/commit/push: none
+Unintended ProjectSettings changes: none
+
+Modified:
+Assets/Scripts/UI/Floor3UI/PopupStoreMaterialList.cs
+Assets/Scripts/UI/Floor3UI/PopupStoreScrollPageIndicator.cs
+Assets/Scripts/UI/PictorialBookUI/UIPictorialBookGachaItemView.cs
+Assets/Scripts/UI/ManagementUI/UImanagementManagementGroup.cs
+Assets/Scripts/UI/ManagementUI/UIManagementSetCount.cs
+Assets/Scripts/UI/ChallengeUI/UIChallengeTabSlot.cs
+Assets/Prefabs/UI/UIChallenge/UI Challenge Tab Slot.prefab
+Assets/Scripts/UI/Floor3UI/PopupStoreStartPanel.cs
+Assets/Resources/UI/PopupStore/UIPopupStore.prefab
+Assets/Editor/PandaRestaurant/StaffDataValidation/PopupStoreMaterialTests.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PopupStoreVerificationRunner.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PopupStoreApprovedUiEvidence.cs
+
+Known policy deviation:
+Stage1 UI01 _minuteCaption was not serialized because scene save is prohibited. The optional serialized field remains available for a later Inspector connection and runtime binding rejects ambiguous or wrong-owner labels.
+

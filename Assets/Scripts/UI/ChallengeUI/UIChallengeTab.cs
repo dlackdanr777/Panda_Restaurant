@@ -25,7 +25,11 @@ public class UIChallengeTab : MonoBehaviour
     public void Init(List<ChallengeData> dataList)
     {
         _dataList = dataList;
-        _subscribedChallengeManager = ChallengeManager.Instance;
+        _isDirty = true;
+        var manager = ChallengeManager.Instance;
+        if (ReferenceEquals(_subscribedChallengeManager, manager)) return;
+        UnsubscribeProgress();
+        _subscribedChallengeManager = manager;
         _subscribedChallengeManager.OnChallengePercentUpdateHandler += OnPercentUpdated;
     }
 
@@ -162,7 +166,11 @@ public class UIChallengeTab : MonoBehaviour
 
     private void OnDestroy()
     {
+        UnsubscribeProgress();
+    }
 
+    private void UnsubscribeProgress()
+    {
         if (_subscribedChallengeManager != null)
             _subscribedChallengeManager.OnChallengePercentUpdateHandler -= OnPercentUpdated;
         _subscribedChallengeManager = null;

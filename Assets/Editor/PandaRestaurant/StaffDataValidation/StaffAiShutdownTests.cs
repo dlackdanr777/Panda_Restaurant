@@ -52,7 +52,7 @@ public sealed class StaffAiShutdownTests
         new Subscriber(typeof(UIChallenge),
             new[] { "OnDailyChallengeUpdateHandler", "OnAllTimeChallengeUpdateHandler", "OnWeeklyChallengeUpdateHandler" },
             new[] { "OnDailyUpdateUI", "OnAllTimeUpdateUI", "OnWeeklyUpdateUI" }),
-        new Subscriber(typeof(UIChallengeTab), new[] { "OnChallengePercentUpdateHandler" }, new[] { "OnPercentUpdated" }),
+        new Subscriber(typeof(UIChallengeTab), new[] { nameof(ChallengeManager.OnChallengePercentUpdateHandler) }, new[] { "OnPercentUpdated" }),
         new Subscriber(typeof(UIChallengeNotification), new[] { "OnDailyChallengeUpdateHandler" }, new[] { "RefreshNotificationMessage" }),
         new Subscriber(typeof(UIMainChallengeNotification), new[] { "OnMainChallengeUpdateHandler" }, new[] { "RefreshNotificationMessage" }),
         new Subscriber(typeof(UIMainChallenge), new[] { "OnMainChallengeUpdateHandler" }, new[] { "UpdateData" })
@@ -175,7 +175,13 @@ public sealed class StaffAiShutdownTests
                     }
                     else
                     {
-                        ((UIChallengeTab)ui).Init(new List<ChallengeData>());
+                        var tab = (UIChallengeTab)ui;
+                        tab.Init(new List<ChallengeData>());
+                        tab.Init(new List<ChallengeData>());
+                        var callbacks = (Delegate)Field(managerType, spec.Events[0]).GetValue(source);
+                        Assert.That(callbacks, Is.Not.Null);
+                        Assert.That(callbacks.GetInvocationList().Count(d => ReferenceEquals(d.Target, tab)), Is.EqualTo(1),
+                            "Repeated Init must bind exactly one progress listener.");
                     }
 
                     Assert.That(ReferenceEquals(Field(ui.GetType(), cacheField).GetValue(ui), source), Is.True);

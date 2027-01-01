@@ -1,0 +1,39 @@
+Start HEAD: 29b92292772ed73b511d3909cb30a75bb45eebc5
+End HEAD: 29b92292772ed73b511d3909cb30a75bb45eebc5 (uncommitted)
+Product paths (15):
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaUiClearance13.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PerformanceVerification.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PopupStoreVerificationRunner.cs
+Assets/Resources/Challenge/REWARD_DAILY.csv
+Assets/Resources/Challenge/REWARD_WEEKLY.csv
+Assets/Scripts/Manager/ChallengeManager.cs
+Assets/Scripts/UI/Kitchen/UIKitchenPreview.cs
+Assets/Scripts/UI/PandaUiPolish.cs
+Assets/Scripts/UI/UIImageAndImage.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaChallengeDisplay14Tests.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaChallengeDisplay14Tests.cs.meta
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaStatDisplay14Tests.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaStatDisplay14Tests.cs.meta
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaStatEvidence14.cs
+Assets/Editor/PandaRestaurant/StaffDataValidation/PandaStatEvidence14.cs.meta
+Scene save: none
+Prefab/font/material/GUID changes: none outside 3 new metas
+Asset move/delete/quarantine: none
+Stage/commit/push: none
+Git status snapshot:
+ M Assets/Editor/PandaRestaurant/StaffDataValidation/PandaUiClearance13.cs
+ M Assets/Editor/PandaRestaurant/StaffDataValidation/PerformanceVerification.cs
+ M Assets/Editor/PandaRestaurant/StaffDataValidation/PopupStoreVerificationRunner.cs
+ M Assets/Resources/Challenge/REWARD_DAILY.csv
+ M Assets/Resources/Challenge/REWARD_WEEKLY.csv
+ M Assets/Scripts/Manager/ChallengeManager.cs
+ M Assets/Scripts/UI/Kitchen/UIKitchenPreview.cs
+ M Assets/Scripts/UI/PandaUiPolish.cs
+ M Assets/Scripts/UI/UIImageAndImage.cs
+?? Assets/Editor/PandaRestaurant/StaffDataValidation/PandaChallengeDisplay14Tests.cs
+?? Assets/Editor/PandaRestaurant/StaffDataValidation/PandaChallengeDisplay14Tests.cs.meta
+?? Assets/Editor/PandaRestaurant/StaffDataValidation/PandaStatDisplay14Tests.cs
+?? Assets/Editor/PandaRestaurant/StaffDataValidation/PandaStatDisplay14Tests.cs.meta
+?? Assets/Editor/PandaRestaurant/StaffDataValidation/PandaStatEvidence14.cs
+?? Assets/Editor/PandaRestaurant/StaffDataValidation/PandaStatEvidence14.cs.meta
+?? Review/db364d76-9eb2-475e-a127-27139defc931/

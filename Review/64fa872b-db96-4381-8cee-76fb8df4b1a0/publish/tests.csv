@@ -1,0 +1,18 @@
+platform,testId,runId,method,expected,actual,result,durationMs,evidence,notes
+Unity2D,package.manifest,,SHA256SUMS verification,6 package files,All matched,PASS,,,No checksum changes
+Unity2D,observer.patch,,git apply check/apply/reverse/diff check,Observer-only READY and applied,1 Editor file,PASS,,,No product file
+Unity2D,editor.load,8e147c744634457b9fba39e742bc9027,Existing refresh-scripts,New Assembly-CSharp-Editor loaded,DLL newer than source,PASS,,,
+Unity2D,editor.safety,850fc82a3f6948eca97c9e26a9963e9a,album-inspect,CanStart clear,CanStart clear but generic QA refused old BackendManager object,PASS,,,Actual Play runner proceeded through CanStart
+Unity2D,ui-refresh,2ce4242703494cfeab634b5cf9b113d6,Gacha review request bridge,48 current tests,45 PASS 3 FAIL,FAIL,23159,ui-refresh-tests.json,UIChallengeTab.OnPercentUpdated not found
+Unity2D,gacha-errors,7fa7555ce66e423fa3ddeb607d9b8c6e,Gacha review request bridge,Selected gacha errors,0 tests; missing StaffGachaPaidActivationTests,BLOCKED,8,gacha-errors-tests.json,
+Unity2D,ui-deferred-refresh,c4aac6213d3842988431d3f3cece4016,Gacha review request bridge,36 tests,35 PASS 1 FAIL,FAIL,8525,ui-deferred-refresh-tests.json,18 mail cases all pass
+Unity2D,payment-layout,f3b94bce59a6418d91c690c58864299d,Gacha request bridge,Product/payment layout fixture,No selected tests,BLOCKED,0,Editor.log,No current result file
+Unity2D,gacha-ui,0c09fa7909fd4ffdae3c98ebb3e63dc5,Gacha request bridge,Gacha UI fixture,No selected tests,BLOCKED,0,Editor.log,No current result file
+Unity2D,gacha-review-ui,de59f2ec75ae4d06b323f15efcf3e792,Existing offline preview capture,10+1 and product screenshots,Undo witness 5 to 6,FAIL,1557,review-ui.json,No safe PNG sequence accepted
+Unity2D,play.2000x1000,a52aca8463804250a1efb47d5652a2e2,play_review 3 Play groups,26 screens and 9 samples,All 3 COMPLETE; 156 PNG,PASS,,Play_Reviewed_LOCAL.zip,Offline/restored true
+Unity2D,jane,cfe69398678843d78a84aa326bb4d712,Existing jane Play path,4 stages times first half full,12 PNG COMPLETE,PASS,,Play_Reviewed_LOCAL.zip,No duplicate visible description
+Unity2D,popup-reward,dc02444c4ce847bf9c8cec8d874d34c2,Popup original prefab memory renderer,Reward veil and buttons,38 frames; workspace unchanged,PASS,3170,Play_Reviewed_LOCAL.zip,Not Stage1 GameView
+Unity2D,panda-ui-r4,,Existing Unity Test Runner,9 cases,0 executed,NOT_RUN,,,No safe request bridge
+Unity2D,p01-p03,,Panda Page Observer,Points and movement,No execution,MANUAL_PENDING,,,No non-UI automation; Computer Use forbidden
+Unity2D,play.other-resolutions,,Existing Game View presets,4 additional resolutions,0 sessions,MANUAL_PENDING,,,No noninteractive preset control
+Unity2D,editor.restore,13a8e5ca62dc4698aa8f95cf5fdf8b03,album-inspect plus cleanup logs,No GamerId/session residue,GamerId present,FAIL,,album-inspection.json,Backend owner absent; code has no GamerId restore

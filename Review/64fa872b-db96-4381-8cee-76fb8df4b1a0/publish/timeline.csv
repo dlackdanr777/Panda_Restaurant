@@ -1,0 +1,11 @@
+utc,runId,phase,status,event,measured,notes
+2026-12-28T10:26:22.740Z,,Apply,PASS,R5 observer patch applied,TRUE,One file PerformanceVerification
+2026-12-28T10:29:33.587Z,8e147c744634457b9fba39e742bc9027,Compile,PASS,Existing refresh-scripts loaded new assemblies,TRUE,Original Editor only
+2026-12-28T10:29:57.084Z,850fc82a3f6948eca97c9e26a9963e9a,Safety,PASS,CanStart and Play preconditions clear,TRUE,Generic QA refusal for BackendManager object remained
+2026-12-28T10:30:42.578Z,2ce4242703494cfeab634b5cf9b113d6,Regression,FAIL,ui-refresh finished 45/48,TRUE,Three StaffAiShutdown callback failures
+2026-12-28T10:31:23.616Z, a52aca8463804250a1efb47d5652a2e2,Play,START,2000x1000 R5 Play session started,TRUE,album-views first
+2026-12-28T10:34:29.000Z,a52aca8463804250a1efb47d5652a2e2,Play,PASS,Three automatic groups completed 26 screens,TRUE,All groups COMPLETE and 156 PNG
+2026-12-28T10:37:12.456Z,c4aac6213d3842988431d3f3cece4016,Regression,FAIL,ui-deferred-refresh finished 35/36,TRUE,All 18 mail cases passed
+2026-12-28T10:55:54.380Z,cfe69398678843d78a84aa326bb4d712,Play,PASS,Jane J01-J04 12 PNG completed,TRUE,first half full; restored true
+2026-12-28T10:56:45.292Z,dc02444c4ce847bf9c8cec8d874d34c2,Render,PASS,Popup reward memory evidence 38 frames,TRUE,workspace unchanged; not GameView
+2026-12-28T11:00:24.229Z,13a8e5ca62dc4698aa8f95cf5fdf8b03,Restore,FAIL,Final inspection found GamerId residue,TRUE,No SDK/backend owner; queue clean

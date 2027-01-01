@@ -110,6 +110,11 @@ public class FurnitureSystem : MonoBehaviour
         return tableDataList;
     }
 
+    public bool HasFurnitureGroup(ERestaurantFloorType floorType)
+    {
+        return _furnitureGroupDic.ContainsKey(floorType);
+    }
+
     public List<DropGarbageArea> GetDropGarbageAreaList(ERestaurantFloorType floorType)
     {
         if(!_furnitureGroupDic.ContainsKey(floorType))
