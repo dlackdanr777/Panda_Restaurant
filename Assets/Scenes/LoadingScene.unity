@@ -318,6 +318,7 @@ GameObject:
   - component: {fileID: 806527774}
   - component: {fileID: 806527776}
   - component: {fileID: 806527775}
+  - component: {fileID: 1940000001}
   m_Layer: 5
   m_Name: Title Image
   m_TagString: Untagged
@@ -648,6 +649,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002000}
   - component: {fileID: 1562717612}
   - component: {fileID: 1562717614}
   - component: {fileID: 1562717613}
@@ -1167,6 +1169,29 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _loadingBar: {fileID: 1755665519}
+--- !u!114 &1940000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 806527773}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 806527775}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 7e7a83bfc1da70f42a222585001a8a9f, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  simplifiedChineseSprite: {fileID: 0}
+  traditionalChineseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+  simplifiedChineseHiddenOverlays: []
+  traditionalChineseHiddenOverlays: []
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -1176,3 +1201,39 @@ SceneRoots:
   - {fileID: 279004683}
   - {fileID: 70959339}
   - {fileID: 894572463}
+--- !u!114 &725000000000002000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1562717611}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1562717613}
+  key: ui.192bf2044af0ec2429c486b6372ba6e0.1562717613
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 40
+  japaneseMaximumSize: 40
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 40
+  simplifiedChineseMaximumSize: 40
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 40
+  traditionalChineseMaximumSize: 40

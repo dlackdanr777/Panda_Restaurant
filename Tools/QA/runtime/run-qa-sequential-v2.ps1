@@ -24,6 +24,11 @@ param(
  [ValidateSet('true','false')][string]$SoundEnabled='true',
  [string]$RandomConfigurationSeed='',
  [ValidateSet('true','false')][string]$SkipIntro='',
+ [ValidateSet('NORMAL_PLAY','UI_FOCUS','DIAGNOSTIC')][string]$ExecutionPurpose='',
+ [ValidateSet('true','false')][string]$UiObservation='',
+ [ValidateSet('true','false')][string]$UiDiagnostic='',
+ [string]$TestPurchaseJson='',
+ [ValidateSet('none','all-spends','restore')][string]$CommerceDiagnostic='none',
  [switch]$OwnedWorker
 )
 $ErrorActionPreference='Stop'
@@ -34,6 +39,16 @@ $toolchain=[ordered]@{projectRoot=(Get-QaIntegratedProjectRoot);powershell=(Asse
 
 $controlledDiagnostic=$RuntimeDiagnostic -cne 'none' -or ![string]::IsNullOrEmpty($ChipDiagnosticInput)
 $configuredRun=$TerminationJson -ne ''
+$commerceControlled=$CommerceDiagnostic -cne 'none'
+if($commerceControlled -and ($configuredRun -or $controlledDiagnostic -or $ExecutionManager -cne 'development-v4' -or
+   $RunCount -ne 1 -or $DurationSeconds -ne 60 -or $SeedMode -cne 'fixed' -or $GoalId -cne 'TABLE01_02' -or
+   $TutorialMode -cne 'skip' -or $PsychologyMode -cne 'off' -or $PsychologyScenario -cne 'base' -or $PsychologyRiskMode -cne 'continue' -or
+   $ExecutionPurpose -cne 'DIAGNOSTIC' -or $UiDiagnostic -cne 'false' -or $TestPurchaseJson -eq '' -or
+   $VerificationSlotScope -cnotmatch '^(?!0{32}$)[a-f0-9]{32}$' -or
+   ($CommerceDiagnostic -ceq 'all-spends' -and ($LoadSlot -ne 0 -or $SaveSlot -ne 1)) -or
+   ($CommerceDiagnostic -ceq 'restore' -and ($LoadSlot -ne 1 -or $SaveSlot -ne 0)))){throw 'Commerce diagnostic requires its exact private slot plan.'}
+$uiOptionCount=@(@($ExecutionPurpose,$UiObservation,$UiDiagnostic)|Where-Object {$_ -ne ''}).Count
+if($uiOptionCount -ne 0 -and ($uiOptionCount -ne 3 -or (!$configuredRun -and !$commerceControlled))){throw 'UI observation settings require a complete explicit configured-run triple.'}
 if(!$configuredRun -and ($DurationSeconds -lt 30 -or $RandomConfigurationSeed -ne '' -or $SoundEnabled -cne 'true' -or $SkipIntro -ne '')){throw 'New run options require explicit termination conditions; legacy duration remains at least 30 seconds.'}
 if($configuredRun -and ($controlledDiagnostic -or $VerificationSlotScope -ne '' -or $ExecutionManager -cne 'development-v4' -or $PlannedStopAfterSeconds -ne 0 -or $WatchdogTestAfterStage1Seconds -ne 0 -or $RunCount -gt 10 -or [long]$RunCount*$DurationSeconds -gt 3600)){
  throw 'Configured runs require the existing development route without controlled diagnostic timers or inputs.'
@@ -56,7 +71,7 @@ if($ChipDiagnosticInput -ne ''){
  if((Get-FileHash -LiteralPath $chipPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $ChipDiagnosticSha256){throw 'Chip input hash mismatch.'}
 }elseif($ChipDiagnosticSha256 -ne ''){throw 'Chip input hash without input name.'}
 $psychologyConfigSha256=if($RuntimeDiagnostic -ceq 'model-end'){'010d818bd21b7388d0ca9ac25f3073e5d2bbc4933f016d619b6fa0af342f6721'}else{''}
-$recordKind=if($controlledDiagnostic -or $VerificationSlotScope -ne ''){'CONTROLLED_QA'}else{'OBSERVED_QA'}
+$recordKind=if($controlledDiagnostic -or $VerificationSlotScope -ne '' -or $commerceControlled){'CONTROLLED_QA'}else{'OBSERVED_QA'}
 $reviewedPersonaIds=@('persona-efficient','persona-random-buy','persona-saver','persona-spender','persona-collector','persona-staff','persona-active','persona-relaxed','persona-explorer','persona-stress')
 if($PsychologyMode -cnotin @('off','on') -or $PsychologyScenario -cnotin @('base','conservative','positive') -or $PsychologyRiskMode -cnotin @('continue','stop-at-threshold')){throw 'BLOCKED: noncanonical psychology settings.'}
 if(($PsychologyMode -ceq 'on' -or $PsychologyScenario -cne 'base' -or $PsychologyRiskMode -cne 'continue') -and
@@ -85,13 +100,26 @@ if($GoalId -ceq 'TABLE01_05'){
  }
 }
 $script:QaPlayerCreationAttempted=$false
-$script:QaReviewedCoreSha256='421C5ABE72E1E2D70A3248BB59279F75958A9E74773F0FB87CB34E80C7C849A0'
+$script:QaReviewedCoreSha256='A2980406903BFC50F379C033155555F5DB5F578A656C8EED9E58C2FC065A3F2A'
 $workspace=Get-QaIntegratedProjectRoot
 $evidence=Join-Path $workspace 'QARuns\evidence'
 $qa=$workspace
 $runRoot=Join-Path $qa 'QARuns'
 $script:QaUiRequestRoot=Join-Path $runRoot 'ui-requests'
 if (!$PSBoundParameters.ContainsKey('BatchId')) { $BatchId=[Guid]::NewGuid().ToString('N') }
+# An exact per-invocation diagnostic arm is never a user setting. The owned
+# worker inherits only this request identity; no global environment is changed.
+$stopReceiverDiagnosticRequest=[Environment]::GetEnvironmentVariable('PANDA_QA_STOP_BEFORE_RECEIVER_DIAGNOSTIC')
+$stopReceiverDiagnosticArmed=![string]::IsNullOrEmpty($stopReceiverDiagnosticRequest)
+if($stopReceiverDiagnosticArmed -and (
+ !$PSBoundParameters.ContainsKey('BatchId') -or $stopReceiverDiagnosticRequest -cne $BatchId -or
+ !$configuredRun -or $ExecutionManager -cne 'development-v4' -or $RunCount -ne 1 -or
+ $ExecutionPurpose -cne 'DIAGNOSTIC' -or $UiDiagnostic -cne 'false' -or $LoadSlot -ne 0 -or $SaveSlot -ne 0 -or
+ $PsychologyMode -cne 'off' -or $PsychologyScenario -cne 'base' -or $PsychologyRiskMode -cne 'continue' -or
+ $TutorialMode -cne 'skip' -or $RuntimeDiagnostic -cne 'none' -or $VerificationSlotScope -ne '' -or
+ $ChipDiagnosticInput -ne '' -or $PlannedStopAfterSeconds -ne 0 -or $WatchdogTestAfterStage1Seconds -ne 0)){
+ throw 'BLOCKED: pre-receiver Stop diagnostic requires its exact explicit request and a single fresh configured DIAGNOSTIC run without other diagnostics.'
+}
 $batchDirectory=Join-Path $evidence "sequential-$BatchId"
 # The user's existing UI/script entry is the parent. It launches this same
 # reviewed script once as the worker; it never creates or claims the worker's
@@ -118,6 +146,9 @@ if(!$OwnedWorker){
    '-WatchdogTestAfterStage1Seconds',$WatchdogTestAfterStage1Seconds.ToString([Globalization.CultureInfo]::InvariantCulture),'-RuntimeDiagnostic',$RuntimeDiagnostic,'-VerificationSlotScope',$VerificationSlotScope,'-ChipDiagnosticInput',$ChipDiagnosticInput,'-ChipDiagnosticSha256',$ChipDiagnosticSha256,'-ExecutionManager',$ExecutionManager)){$worker.ArgumentList.Add($value)}
   if($configuredRun){foreach($value in @('-TerminationJson',$TerminationJson,'-SoundEnabled',$SoundEnabled,'-RandomConfigurationSeed',$RandomConfigurationSeed)){$worker.ArgumentList.Add($value)}}
   if($SkipIntro -ne ''){$worker.ArgumentList.Add('-SkipIntro');$worker.ArgumentList.Add($SkipIntro)}
+  if($ExecutionPurpose -ne ''){foreach($value in @('-ExecutionPurpose',$ExecutionPurpose,'-UiObservation',$UiObservation,'-UiDiagnostic',$UiDiagnostic)){$worker.ArgumentList.Add($value)}}
+  if($TestPurchaseJson -ne ''){$worker.ArgumentList.Add('-TestPurchaseJson');$worker.ArgumentList.Add($TestPurchaseJson)}
+  if($commerceControlled){$worker.ArgumentList.Add('-CommerceDiagnostic');$worker.ArgumentList.Add($CommerceDiagnostic)}
   $worker.Environment['PANDA_QA_SUPERVISED_MANAGER']='1'
   # Selecting an internal mode is not permission to weaken its prior gate.
   # The development arm must already have been explicitly present in parent.
@@ -154,7 +185,7 @@ if((Get-FileHash -LiteralPath $managerGate -Algorithm SHA256).Hash -cne 'FD73695
 $reviewedHelpers=[ordered]@{
  'qa-direct-memory-v1.ps1'='C289899580A2E9A65EE5922FC79EFBD1E83813B6664BA70BED3B95BB1338904F'
  'qa-shared-ui-plan-v1.ps1'='5B310AC464E0F291F40D7DBA69DF85E7C31F53131255F55F22212A3653C20BBD'
- 'qa-editor-stop-evidence-v1.ps1'='9FC2D6DEA04FE185F35136E2B38FB9B9F02959B8456C51D8E079FD5D55F69F41'
+ 'qa-editor-stop-evidence-v1.ps1'='7BE974A490DD4078D070B7E7FC92E7A2AE0E603E771AF1DCBADB5AA5CED78258'
  'qa-owned-collector-v1.ps1'='4665DCABD5762A4DCE7593971C3321BA9CD0C21C71668EDBD7FF8ED130259FB9'
 }
 foreach($name in $reviewedHelpers.Keys){
@@ -201,12 +232,19 @@ foreach($p in @($workspace,$qa,$runRoot,(Join-Path $qa 'QABuilds'),$build,$evide
  if(!(Test-Path -LiteralPath $p)){throw "Required QA path missing: $p"}
  if((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw "Reparse path rejected: $p"}
 }
-if((Get-FileHash -LiteralPath $checker -Algorithm SHA256).Hash -cne 'A5509E4063FCFE4A44304DD84CE664B503752B71CA1F91E296ECC6D2450DB0D3'){throw 'Build verifier changed.'}
+if((Get-FileHash -LiteralPath $checker -Algorithm SHA256).Hash -cne 'AD9EFF614E381CD3F06EEC5E88BF07640609698E6BAAA52D45612289825BA49B'){throw 'Build verifier changed.'}
 if((Get-FileHash -LiteralPath $collector -Algorithm SHA256).Hash -cne '7B06EB2F730784D2BD26AE1378768E0600F4E3BFCFCA34725BFE91A1D3534B3C'){throw 'Collector changed.'}
 $corePath=Join-Path $PSScriptRoot 'qa-sequential-core-v2.ps1'
 if(!(Test-Path -LiteralPath $corePath -PathType Leaf) -or ((Get-Item -LiteralPath $corePath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
    (Get-FileHash -LiteralPath $corePath -Algorithm SHA256).Hash -cne $script:QaReviewedCoreSha256){throw 'Reviewed common core missing, reparse or changed.'}
 . $corePath
+$testPurchaseOptions=$null
+if($TestPurchaseJson -ne ''){
+ if($TestPurchaseJson.Length -gt 4096){throw 'Purchase settings too large.'}
+ $testPurchaseOptions=Get-QaTestPurchaseOptions @{testPurchaseOptions=(ConvertFrom-Json -InputObject $TestPurchaseJson -AsHashtable)}
+ if(($CommerceDiagnostic -ceq 'all-spends' -and (!$testPurchaseOptions.enabled -or $testPurchaseOptions.budgetKrw -ne 11000)) -or
+    ($CommerceDiagnostic -ceq 'restore' -and ($testPurchaseOptions.enabled -or $testPurchaseOptions.budgetKrw -ne 0))){throw 'Controlled commerce requires its exact declared per-run budget.'}
+}
 $terminationConditions=$null
 if($configuredRun){
  $terminationConditions=ConvertFrom-Json -InputObject $TerminationJson -AsHashtable
@@ -244,6 +282,16 @@ if($ExecutionManager -ceq 'development-v4'){
     $WatchdogTestAfterStage1Seconds -ne 0 -or $PlannedStopAfterSeconds -ne 0){throw 'Development validation requires an identified development build and bounded reviewed plan.'}
 }
 $manifestHash=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$cecilPath=[Environment]::GetEnvironmentVariable('PANDA_QA_CECIL_PATH')
+$null=Assert-QaIntegratedTool 'cecil' $cecilPath
+[void][Reflection.Assembly]::LoadFrom($cecilPath)
+$policyAssembly=[Mono.Cecil.AssemblyDefinition]::ReadAssembly((Join-Path $build 'PandaRestaurant-Autoplay-QA_Data\Managed\Assembly-CSharp.dll'))
+try {
+ $policyType=@($policyAssembly.MainModule.Types|Where-Object Name -ceq 'AP01PlayerPolicies')
+ $versionField=@($policyType.Fields|Where-Object {$_.Name -ceq 'Version' -and $_.HasConstant})
+ if($versionField.Count -ne 1 -or [string]$versionField[0].Constant -cnotin @('1','2')){throw 'Selected build has no supported policy version.'}
+ $selectedPolicyVersion=[string]$versionField[0].Constant
+} finally {$policyAssembly.Dispose()}
 # The selected manifest hash is pinned in every immutable UI step and fully checked again before Player creation. SlotStore still requires that exact content hash.
 $buildHash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
 if($ExecutionManager -cin @('observe-job-v3','joblist-v3')){
@@ -265,6 +313,11 @@ $steps=@(for($i=0;$i -lt $RunCount;$i++){
   psychologyMode=$PsychologyMode;psychologyScenario=$PsychologyScenario;psychologyRiskMode=$PsychologyRiskMode;requestRunCount=$RunCount;recordKind=$recordKind;runtimeDiagnostic=$RuntimeDiagnostic;verificationSlotScope=$VerificationSlotScope;chipDiagnosticInput=$ChipDiagnosticInput;chipDiagnosticSha256=$ChipDiagnosticSha256;psychologyConfigSha256=$psychologyConfigSha256;toolchain=$toolchain}
  if($configuredRun){$step.terminationConditions=$terminationConditions;$step.soundEnabled=$SoundEnabled -ceq 'true';$step.randomConfigurationSeed=$RandomConfigurationSeed}
  if($SkipIntro -ne ''){$step.skipIntro=$SkipIntro -ceq 'true'}
+ if($ExecutionPurpose -ne ''){$step.executionPurpose=$ExecutionPurpose;$step.uiObservationEnabled=$UiObservation -ceq 'true';$step.uiDiagnostic=$UiDiagnostic -ceq 'true';$null=Get-QaUiObservationOptions $step}
+ if($null -ne $testPurchaseOptions){
+  $step.testPurchaseOptions=$testPurchaseOptions;$step.commerceDiagnostic=$CommerceDiagnostic;$step.policyVersion=$selectedPolicyVersion
+  $step.runOrdinal=$i+1;$step.sourceSettings=Get-QaSettingsSnapshot $step;$step.sourceSettingsOrigin='EXPLICIT_RUNNER_ARGUMENTS'
+ }
  $step
 })
 $uiIntentPath=Join-Path $script:QaUiRequestRoot ($BatchId+'.json')
@@ -273,6 +326,12 @@ if([IO.File]::Exists($uiIntentPath)){
  $ui=Get-Content -LiteralPath $uiIntentPath -Raw|ConvertFrom-Json
  $uiModel=Get-QaPsychologyOptions $ui
  Assert-QaTerminationPlanMatches $steps[0] $ui
+ Assert-QaUiObservationPlanMatches $steps[0] $ui
+ Assert-QaTestPurchasePlanMatches $steps[0] $ui
+ if($null -ne $ui.sourceSettings){
+  if(($ui.sourceSettings|ConvertTo-Json -Depth 20 -Compress) -cne ((Get-QaSettingsSnapshot $steps[0])|ConvertTo-Json -Depth 20 -Compress)){throw 'Original UI settings differ from runner settings.'}
+  foreach($s in $steps){$s.sourceSettingsOrigin=$ui.sourceSettingsOrigin}
+ }
  if($uiModel.mode -cne $PsychologyMode -or $uiModel.scenario -cne $PsychologyScenario -or $uiModel.riskMode -cne $PsychologyRiskMode){throw 'UI runtime model settings differ from manager arguments.'}
  if($ui.schemaVersion -ne 2 -or $ui.requestId -cne $BatchId -or $ui.batchId -cne $BatchId -or
     $ui.buildId -cne $BuildId -or $ui.seed -ne $Seed -or $ui.seconds -ne $DurationSeconds -or
@@ -292,6 +351,7 @@ $preflight={
  if($out.Count -ne 1 -or $out[0] -notmatch '^VALIDATION_ONLY_PASSED build='){throw 'Read-only build validation did not pass.'}
  if($null -ne (Get-QaTerminationConditions $s)){Assert-QaTerminationCapability (Join-Path $build 'PandaRestaurant-Autoplay-QA_Data\Managed\Assembly-CSharp.dll')}
  if($null -ne (Get-QaIntroSkipOption $s)){Assert-QaIntroSkipCapability (Join-Path $build 'PandaRestaurant-Autoplay-QA_Data\Managed\Assembly-CSharp.dll')}
+ if($null -ne (Get-QaTestPurchaseOptions $s)){Assert-QaTestPurchaseCapability (Join-Path $build 'PandaRestaurant-Autoplay-QA_Data\Managed\Assembly-CSharp.dll')}
  if($manifest.paths.Count -ne $manifest.sha256.Count -or $manifest.paths.Count -eq 0){throw 'Manifest entries malformed.'}
  $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
  for($j=0;$j -lt $manifest.paths.Count;$j++){
@@ -303,13 +363,45 @@ $preflight={
  }
  if($out[0] -notmatch ("files="+$manifest.paths.Count+"(?: |$)")){throw 'Manifest payload count mismatch.'}
  if((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -cne $s.buildHash){throw 'Executable changed.'}
+ if($stopReceiverDiagnosticArmed){
+  if($BatchId -cne $stopReceiverDiagnosticRequest -or $s.requestId -cne $BatchId -or $s.executionPurpose -cne 'DIAGNOSTIC' -or
+     $s.uiDiagnostic -isnot [bool] -or $s.uiDiagnostic -or $s.loadSlot -ne 0 -or $s.saveSlot -ne 0 -or
+     ![IO.Directory]::Exists($dir) -or ([IO.Path]::GetFullPath($dir) -cne [IO.Path]::GetFullPath((Join-Path $runRoot $s.runId)))){throw 'Pre-receiver diagnostic step identity differs.'}
+  $at=$dir;while($at){if((Get-Item -LiteralPath $at -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Pre-receiver diagnostic path reparse rejected.'};$at=[IO.Path]::GetDirectoryName($at)}
+  $assembly=[Mono.Cecil.AssemblyDefinition]::ReadAssembly((Join-Path $build 'PandaRestaurant-Autoplay-QA_Data\Managed\Assembly-CSharp.dll'))
+  try{
+   $boot=@($assembly.MainModule.Types|Where-Object Name -ceq 'AP01PlayerBootstrap')
+   if($boot.Count -ne 1 -or @($boot[0].Methods|Where-Object {$_.HasBody -and $_.Name -cin @('ReadStopReceiverDiagnostic','WriteStopReceiverDiagnosticState')}).Count -ne 2){throw 'Build has no pre-receiver Stop diagnostic capability.'}
+  }finally{$assembly.Dispose()}
+  $controlPath=Join-Path $dir 'stop-before-receiver-diagnostic.json'
+  Write-QaNewJson $controlPath ([ordered]@{schemaVersion=1;runId=$s.runId;buildSha256=$s.buildHash;action='WAIT_FOR_OWNED_STOP_BEFORE_READY'})
+  Write-QaNewJson (Join-Path $batchDirectory 'stop-before-receiver-diagnostic-arm.json') ([ordered]@{schemaVersion=1;requestId=$BatchId;runId=$s.runId;buildId=$s.buildId;recordClass='CONTROLLED_QA';purpose='STOP_BEFORE_RECEIVER_READY';controlSha256=(Get-FileHash -LiteralPath $controlPath -Algorithm SHA256).Hash.ToLowerInvariant();observedUtc=[DateTime]::UtcNow.ToString('o');maximumWaitSeconds=15;creationAttempted=$false;source='EXACT_REQUEST_OWNED_WORKER_PREFLIGHT'})
+ }
 }
 $start={
  param($s,$owner)
  if($ExecutionManager -cnotin @('observe-job-v3','joblist-v3','development-v4')){Assert-QaLegacyPlayerLaunchAllowed}
  $script:QaPlayerCreationAttempted=$true
  if($owner -isnot [QaNativeBatchOwner]){throw 'Native batch owner missing.'}
- $owner.Start($s.exe,$build,[string[]]@(Get-QaPlayerArguments $s))
+ $arguments=[string[]]@(Get-QaPlayerArguments $s)
+ if($null -ne $s.testPurchaseOptions){
+  # Record what the actual argument list will deliver, before creating this owned child.
+  $applied=[ordered]@{}
+  foreach($name in @('policyId','seed','tutorialMode','skipIntro','terminationConditions','psychologyMode','soundEnabled','uiObservationEnabled','executionPurpose','loadSlot','saveSlot','testPurchaseEnabled','budgetKrw','budgetUnit')){$applied[$name]=$null}
+  $lookup=@{};for($n=0;$n -lt $arguments.Count-1;$n+=2){$lookup[$arguments[$n]]=$arguments[$n+1]}
+  $p=ConvertFrom-Json -InputObject $lookup['-qaTestPurchaseJson'] -AsHashtable
+  $applied.policyId=$lookup['-qaPolicy'];$applied.seed=[int]$lookup['-qaSeed'];$applied.tutorialMode=if($lookup.ContainsKey('-qaTutorialMode')){$lookup['-qaTutorialMode']}else{'skip'}
+  $applied.skipIntro=if($lookup.ContainsKey('-qaSkipIntro')){$lookup['-qaSkipIntro'] -ceq 'true'}else{$null}
+  $applied.terminationConditions=if($lookup.ContainsKey('-qaTerminationJson')){ConvertFrom-Json -InputObject $lookup['-qaTerminationJson'] -AsHashtable}else{$null}
+  $applied.psychologyMode=if($lookup.ContainsKey('-qaPsychologyMode')){$lookup['-qaPsychologyMode']}else{'off'}
+  $applied.soundEnabled=if($lookup.ContainsKey('-qaSoundEnabled')){$lookup['-qaSoundEnabled'] -ceq 'true'}else{$null}
+  $applied.uiObservationEnabled=if($lookup.ContainsKey('-qaUiObservation')){$lookup['-qaUiObservation'] -ceq 'true'}else{$null};$applied.executionPurpose=$lookup['-qaExecutionPurpose']
+  $applied.loadSlot=if($lookup.ContainsKey('-qaLoadSlot')){[int]$lookup['-qaLoadSlot']}else{0};$applied.saveSlot=if($lookup.ContainsKey('-qaSaveSlot')){[int]$lookup['-qaSaveSlot']}else{0}
+  $applied.testPurchaseEnabled=$p.enabled;$applied.budgetKrw=$p.budgetKrw;$applied.budgetUnit=$p.budgetUnit
+  $sha=[Security.Cryptography.SHA256]::Create();try{$argvSha=([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($arguments|ConvertTo-Json -Compress))))).Replace('-','').ToLowerInvariant()}finally{$sha.Dispose()}
+  Write-QaNewJson (Join-Path (Join-Path $runRoot $s.runId) 'runner-applied-settings.json') ([ordered]@{runId=$s.runId;requestId=$s.requestId;settings=$applied;argvSha256=$argvSha})
+ }
+ $owner.Start($s.exe,$build,$arguments)
 }
 $collect={
  param($s,$dir,[bool]$allowWatchdogStop=$false,[bool]$observeFailedReport=$false)
@@ -320,8 +412,13 @@ $collect={
  $path=Join-Path $dir 'collected\player-report.json'
  $report=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
  if($report.runId -cne $s.runId -or $report.seed -ne $s.seed -or $report.durationSeconds -ne $s.seconds -or $report.goalId -cne $s.goalId){throw 'Collected report run configuration mismatch.'}
- if($report.policyId -cne $s.policyId -or $report.policyVersion -cne '1'){throw 'Collected report policy identity mismatch or absent.'}
+ if($report.policyId -cne $s.policyId -or $report.policyVersion -cne $selectedPolicyVersion){throw 'Collected report policy identity differs from selected build.'}
  if($report.buildHashSupplied -cne $s.buildHash -or $report.contentHashSupplied -cne $s.manifestHash -or !$report.buildManifestMatchedAtStartup){throw 'Collected build evidence mismatch.'}
+ if($null -ne $s.testPurchaseOptions){Assert-QaTestPurchasePlanMatches @{testPurchaseOptions=$report.testPurchase.options} $s}
+ if($null -ne (Get-QaUiObservationOptions $s)){
+  $actualUi=@{executionPurpose=$report.actualSettings.executionPurpose;uiObservationEnabled=$report.actualSettings.uiObservationEnabled;uiDiagnostic=$report.actualSettings.uiDiagnostic;loadSlot=$s.loadSlot;saveSlot=$s.saveSlot;psychologyMode=$s.psychologyMode}
+  Assert-QaUiObservationPlanMatches $actualUi $s
+ }
  if($null -ne $s.terminationConditions){
   $applied=@{terminationConditions=$report.termination.conditions;seconds=$report.durationSeconds;soundEnabled=$report.soundEnabled;randomConfigurationSeed=$report.randomConfigurationSeed}
   if($null -ne (Get-QaIntroSkipOption $s)){$applied.skipIntro=$report.actualSettings.skipIntro}
@@ -354,6 +451,10 @@ $collect={
  if($modelStop){
   if($allowWatchdogStop -or $s.plannedStopAfterSeconds -ne 0 -or $s.tutorialMode -cne 'skip'){throw 'Model stop cannot replace a requested timer/editor stop or tutorial proof.'}
  } elseif($allowWatchdogStop){
+  if($report.end -ceq 'Complete' -and $report.runnerEnd -ceq 'Complete' -and [string]::IsNullOrEmpty([string]$report.stopRequestSource)){
+   # A click after Finish started cannot turn a natural completion into Stop.
+   return @{valid=$true;path=$path;sourceStatus=$report.status;cleanupConfirmed=$true;outcome='COMPLETE_BEFORE_STOP_RECEIPT';slotOutcome=$null;termination=$report.termination}
+  }
   $null=Assert-QaEditorStopEvidence $report $s
  } elseif($s.tutorialMode -ceq 'observe-complete' -and $null -eq $s.terminationConditions) {
   Assert-QaTutorialGrowthEvidence $report ($s.plannedStopAfterSeconds -gt 0) ($s.seconds -ge 600)

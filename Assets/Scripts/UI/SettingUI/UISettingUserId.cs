@@ -58,7 +58,7 @@ public class UISettingUserId : MonoBehaviour
 #if PANDA_QA_PLAYER
         string shown = "QA";
 #else
-        string shown = _boundId ?? "ID \uD655\uC778 \uBD88\uAC00";
+        string shown = _boundId ?? PandaEnglish.Text("settings.userId.unavailable", "ID \uD655\uC778 \uBD88\uAC00");
 #endif
         if (_idText.text != shown) _idText.text = shown;
         if (_copyButton.interactable != (_boundId != null))
@@ -80,7 +80,8 @@ public class UISettingUserId : MonoBehaviour
             RefreshId();
             return;
         }
+
         GUIUtility.systemCopyBuffer = current;
-        PopupManager.Instance.ShowDisplayText("UserID \uBCF5\uC0AC\uB97C \uC644\uB8CC\uD588\uC2B5\uB2C8\uB2E4.");
+        PopupManager.Instance.ShowDisplayText(() => PandaEnglish.Text("settings.userId.copied", "UserID \ubcf5\uc0ac\uac00 \uc644\ub8cc\ub418\uc5c8\uc2b5\ub2c8\ub2e4."));
     }
 }

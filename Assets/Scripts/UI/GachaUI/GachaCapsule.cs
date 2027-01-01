@@ -51,7 +51,7 @@ public class GachaCapsule : MonoBehaviour
 
     public void SetSprite(Sprite sprite)
     {
-        _image.sprite = sprite;
+        PandaLocalizedImage.SetSprite(_image, sprite);
     }
 
     public void SetCapsuleColor(Capsule capsule)

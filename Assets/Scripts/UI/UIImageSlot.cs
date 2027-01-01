@@ -8,7 +8,7 @@ public class UIImageSlot : MonoBehaviour
 
     public void SetSprite(Sprite sprite)
     {
-        _image.sprite = sprite;
+        PandaLocalizedImage.SetSprite(_image, sprite);
         Utility.ChangeImagePivot(_image);
     }
 

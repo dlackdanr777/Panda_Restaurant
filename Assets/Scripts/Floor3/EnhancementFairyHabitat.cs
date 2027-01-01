@@ -1643,19 +1643,26 @@ public sealed partial class EnhancementFairyHabitat : MonoBehaviour
         if (!IsItemCardOpen) OnItemCardClosed();
     }
 
+    // The floor and its detached display checks use the same overlay settings.
+    private static GameObject CreateItemInspectionCanvas(Transform parent)
+    {
+        var cardCanvas = new GameObject("Fairy Item Inspection", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        cardCanvas.transform.SetParent(parent, false);
+        var canvas = cardCanvas.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 30000;
+        var scaler = cardCanvas.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = .5f;
+        return cardCanvas;
+    }
+
     private void ShowItemCard(View view)
     {
         if (_itemPopup == null)
         {
-            _cardCanvas = new GameObject("Fairy Item Inspection", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            _cardCanvas.transform.SetParent(transform, false);
-            var canvas = _cardCanvas.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 30000;
-            var scaler = _cardCanvas.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = .5f;
+            _cardCanvas = CreateItemInspectionCanvas(transform);
             _itemPopup = new GachaResultCardPopup(_cardCanvas.transform, _cardTemplate);
             _itemPopup.Closed += OnItemCardClosed;
             _itemPopup.BackgroundDismissed += OnItemCardBackgroundDismissed;

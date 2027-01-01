@@ -413,6 +413,7 @@ GameObject:
   - component: {fileID: 123219920}
   - component: {fileID: 123219922}
   - component: {fileID: 123219921}
+  - component: {fileID: 1940000002}
   m_Layer: 5
   m_Name: Logo
   m_TagString: Untagged
@@ -3531,6 +3532,7 @@ GameObject:
   - component: {fileID: 1377235005}
   - component: {fileID: 1377235007}
   - component: {fileID: 1377235006}
+  - component: {fileID: 727320000000000017}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -3917,6 +3919,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002000}
   - component: {fileID: 1549848121}
   - component: {fileID: 1549848123}
   - component: {fileID: 1549848122}
@@ -4469,6 +4472,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002001}
   - component: {fileID: 1718046369}
   - component: {fileID: 1718046371}
   - component: {fileID: 1718046370}
@@ -5713,6 +5717,7 @@ GameObject:
   - component: {fileID: 2077065223}
   - component: {fileID: 2077065225}
   - component: {fileID: 2077065224}
+  - component: {fileID: 727320000000000018}
   m_Layer: 5
   m_Name: Text
   m_TagString: Untagged
@@ -6127,6 +6132,29 @@ MonoBehaviour:
   label: {fileID: 233474919}
   key: no
   cycle: {fileID: 0}
+--- !u!114 &1940000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 123219919}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 123219921}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: 0f27e053bcf78924b98c2fb8717f243b, type: 3}
+  englishSprite: {fileID: 0}
+  japaneseSprite: {fileID: 0}
+  simplifiedChineseSprite: {fileID: 0}
+  traditionalChineseSprite: {fileID: 0}
+  englishHiddenOverlays: []
+  japaneseHiddenOverlays: []
+  simplifiedChineseHiddenOverlays: []
+  traditionalChineseHiddenOverlays: []
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -6135,3 +6163,86 @@ SceneRoots:
   - {fileID: 1482578258}
   - {fileID: 1730367240}
   - {fileID: 1062800245}
+--- !u!114 &725000000000002000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1549848120}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1549848122}
+  key: ui.f5c909e3fdd5d3c419f56161837cdfba.1549848122
+  cycle: {fileID: 0}
+  englishMarginOverride: 1
+  englishMargin: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &725000000000002001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1718046368}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1718046370}
+  key: ui.f5c909e3fdd5d3c419f56161837cdfba.1718046370
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 48
+  japaneseMaximumSize: 50
+--- !u!114 &727320000000000017
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1377235004}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1377235006}
+  key: gacha.skip
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 30
+--- !u!114 &727320000000000018
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2077065222}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 2077065224}
+  key: gacha.skip
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 30

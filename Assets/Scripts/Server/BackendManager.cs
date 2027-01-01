@@ -1262,12 +1262,8 @@ namespace Muks.BackEnd
 
                 void ShowFailurePopup()
                 {
-                    ShowPopup("네트워크 에러",
-                        state == BackendState.Indeterminate
-                            ? $"{operationName}의 서버 처리 여부를 확인할 수 없습니다.\n오류 코드: {errorCode}"
-                            : retryPolicy == BackendRetryPolicy.Default
-                                ? $"{operationName}에 실패했습니다.\n다시 시도해 주세요.\n오류 코드: {errorCode}"
-                                : $"{operationName}에 실패했습니다.\n오류 코드: {errorCode}");
+                    ShowPopup(() => PandaEnglish.Text("backend.error.network.title", "네트워크 에러"),
+                        () => PandaBackendPresentation.Failure(operationName, errorCode, state == BackendState.Indeterminate, retryPolicy == BackendRetryPolicy.Default));
                     if (retryPolicy == BackendRetryPolicy.Default)
                         SetPopupButton1("재시도", () => Send(HandleCallback));
                     else
@@ -1522,12 +1518,8 @@ namespace Muks.BackEnd
                         
                         if (usePopup)
                         {
-                            ShowPopup("네트워크 에러",
-                                state == BackendState.Indeterminate
-                                    ? $"{operationName}의 서버 처리 여부를 확인할 수 없습니다.\n오류 코드: {errorCode}"
-                                    : retryPolicy == BackendRetryPolicy.Default
-                                        ? $"{operationName}에 실패했습니다.\n다시 시도해 주세요.\n오류 코드: {errorCode}"
-                                        : $"{operationName}에 실패했습니다.\n오류 코드: {errorCode}");
+                            ShowPopup(() => PandaEnglish.Text("backend.error.network.title", "네트워크 에러"),
+                        () => PandaBackendPresentation.Failure(operationName, errorCode, state == BackendState.Indeterminate, retryPolicy == BackendRetryPolicy.Default));
                             if (retryPolicy == BackendRetryPolicy.SingleWrite)
                                 SetPopupButton1("확인", () => { });
                         }
@@ -1547,9 +1539,8 @@ namespace Muks.BackEnd
                 
                 if (usePopup)
                 {
-                    ShowPopup("오류 발생", retryPolicy == BackendRetryPolicy.SingleWrite
-                        ? $"{operationName}의 서버 처리 여부를 확인할 수 없습니다."
-                        : $"{operationName} 실행 중 오류가 발생했습니다: {ex.Message}");
+                    ShowPopup(() => PandaEnglish.Text("backend.error.title", "오류 발생"),
+                        () => PandaBackendPresentation.Exception(operationName, ex.Message, retryPolicy == BackendRetryPolicy.SingleWrite));
                     if (retryPolicy == BackendRetryPolicy.SingleWrite)
                         SetPopupButton1("확인", () => { });
                 }
@@ -3615,6 +3606,21 @@ namespace Muks.BackEnd
         /// <summary>
         /// 팝업을 표시합니다
         /// </summary>
+        public void ShowPopup(Func<string> title, Func<string> description)
+        {
+            if (PopupManager.Instance != null) PopupManager.Instance.ShowPopup(title, description);
+        }
+
+        public void SetPopupButton1(Func<string> text, Action clicked)
+        {
+            if (PopupManager.Instance != null) PopupManager.Instance.SetPopupButton1(text, clicked);
+        }
+
+        public void SetPopupButton2(Func<string> text, Action clicked)
+        {
+            if (PopupManager.Instance != null) PopupManager.Instance.SetPopupButton2(text, clicked);
+        }
+
         public void ShowPopup(string title, string description)
         {
             // 사용자 팝업 매니저 연동
@@ -4763,12 +4769,8 @@ namespace Muks.BackEnd
 
                 void ShowFailurePopup()
                 {
-                    ShowPopup("네트워크 에러",
-                        state == BackendState.Indeterminate
-                            ? $"{operationName}의 서버 처리 여부를 확인할 수 없습니다.\n오류 코드: {errorCode}"
-                            : retryPolicy == BackendRetryPolicy.Default
-                                ? $"{operationName}에 실패했습니다.\n다시 시도해 주세요.\n오류 코드: {errorCode}"
-                                : $"{operationName}에 실패했습니다.\n오류 코드: {errorCode}");
+                    ShowPopup(() => PandaEnglish.Text("backend.error.network.title", "네트워크 에러"),
+                        () => PandaBackendPresentation.Failure(operationName, errorCode, state == BackendState.Indeterminate, retryPolicy == BackendRetryPolicy.Default));
                     if (retryPolicy == BackendRetryPolicy.Default)
                         SetPopupButton1("재시도", () => Send(HandleCallback));
                     else
@@ -5060,12 +5062,8 @@ namespace Muks.BackEnd
                         
                         if (usePopup)
                         {
-                            ShowPopup("네트워크 에러",
-                                state == BackendState.Indeterminate
-                                    ? $"{operationName}의 서버 처리 여부를 확인할 수 없습니다.\n오류 코드: {errorCode}"
-                                    : retryPolicy == BackendRetryPolicy.Default
-                                        ? $"{operationName}에 실패했습니다.\n다시 시도해 주세요.\n오류 코드: {errorCode}"
-                                        : $"{operationName}에 실패했습니다.\n오류 코드: {errorCode}");
+                            ShowPopup(() => PandaEnglish.Text("backend.error.network.title", "네트워크 에러"),
+                        () => PandaBackendPresentation.Failure(operationName, errorCode, state == BackendState.Indeterminate, retryPolicy == BackendRetryPolicy.Default));
                             if (retryPolicy == BackendRetryPolicy.SingleWrite)
                                 SetPopupButton1("확인", () => { });
                         }
@@ -5085,9 +5083,8 @@ namespace Muks.BackEnd
                 
                 if (usePopup)
                 {
-                    ShowPopup("오류 발생", retryPolicy == BackendRetryPolicy.SingleWrite
-                        ? $"{operationName}의 서버 처리 여부를 확인할 수 없습니다."
-                        : $"{operationName} 실행 중 오류가 발생했습니다: {ex.Message}");
+                    ShowPopup(() => PandaEnglish.Text("backend.error.title", "오류 발생"),
+                        () => PandaBackendPresentation.Exception(operationName, ex.Message, retryPolicy == BackendRetryPolicy.SingleWrite));
                     if (retryPolicy == BackendRetryPolicy.SingleWrite)
                         SetPopupButton1("확인", () => { });
                 }
@@ -6977,6 +6974,21 @@ namespace Muks.BackEnd
         /// <summary>
         /// 팝업을 표시합니다
         /// </summary>
+        public void ShowPopup(Func<string> title, Func<string> description)
+        {
+            if (PopupManager.Instance != null) PopupManager.Instance.ShowPopup(title, description);
+        }
+
+        public void SetPopupButton1(Func<string> text, Action clicked)
+        {
+            if (PopupManager.Instance != null) PopupManager.Instance.SetPopupButton1(text, clicked);
+        }
+
+        public void SetPopupButton2(Func<string> text, Action clicked)
+        {
+            if (PopupManager.Instance != null) PopupManager.Instance.SetPopupButton2(text, clicked);
+        }
+
         public void ShowPopup(string title, string description)
         {
             // 사용자 팝업 매니저 연동

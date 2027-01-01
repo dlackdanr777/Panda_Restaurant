@@ -70,7 +70,7 @@ public class UIManagementLayout : MonoBehaviour
             {
                 _layoutGroups[i].LayoutGroup.gameObject.SetActive(true);
                 _layoutGroups[i].LayoutGroup.EnableLayout(_currentFloor);
-                _layoutTitle.SetText(_layoutGroups[i].Name);    
+                SetTitlePresentation(i);
             }
             else
             {
@@ -80,4 +80,20 @@ public class UIManagementLayout : MonoBehaviour
     }
 
 
+
+    // Shared by page selection and isolated UI verification; no layout/account initialization.
+    public void SetTitlePresentation(int pageIndex)
+    {
+        if (_layoutTitle == null || pageIndex < 0 || pageIndex >= _layoutGroups.Length) return;
+        string korean = _layoutGroups[pageIndex].Name;
+        string key;
+        switch (korean)
+        {
+            case "\uC218\uC775 \uD604\uD669": key = "income"; break;
+            case "\uC774\uB2EC\uC758 \uC9C1\uC6D0": key = "management.layout.staffOfMonth"; break;
+            case "\uB9CC\uC871\uB3C4": key = "ui.99c9720ab356a0642a771bea13969a05.1037778098"; break;
+            default: PandaEnglish.Clear(_layoutTitle, korean); return;
+        }
+        PandaEnglish.Bind(_layoutTitle, "management.layout:" + pageIndex, key, korean);
+    }
 }

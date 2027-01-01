@@ -44,8 +44,8 @@ public class UIPictorialBookCustomerSkin : MonoBehaviour
         _originalPosition = _skinImage.rectTransform.anchoredPosition;
 
         _customerView = customerView;
-        _nameText.text = string.Empty;
-        _descriptionText.text = string.Empty;
+        PandaEnglish.Clear(_nameText);
+        PandaEnglish.Clear(_descriptionText);
         _skinImage.sprite = null;
 
         _hideButton.onClick.AddListener(OnHideButtonClicked);
@@ -56,11 +56,11 @@ public class UIPictorialBookCustomerSkin : MonoBehaviour
 
     public void SetViewData(string name, string description, string effectText, CustomerTendencyType tendencyType, Sprite skinSprite)
     {
-        _nameText.text = name;
-        _descriptionText.text = description;
-        _effectText.text = effectText;
+        PandaEnglish.BindData(_nameText, _currentSkinData == null ? "customer" : "customerskin", _currentSkinData == null ? _customerData.Id : _currentSkinData.Id, "name", name);
+        PandaEnglish.BindData(_descriptionText, _currentSkinData == null ? "customer" : "customerskin", _currentSkinData == null ? _customerData.Id : _currentSkinData.Id, "description", description);
+        PandaEnglish.BindResolver(_effectText, "customerskin.effect:" + (_currentSkinData == null ? _customerData.Id : _currentSkinData.Id), () => Utility.GetCustomerSkinEffectDescription(_currentSkinData));
         _skinImage.sprite = skinSprite;
-        _tendencyTypeText.text = Utility.GetTendencyTypeToStr(tendencyType);
+        PandaEnglish.BindResolver(_tendencyTypeText, "customer.tendency:" + _customerData.Id, () => Utility.GetTendencyTypeToStr(tendencyType));
         SetScaleImage(1.3f, 13);
     }
 
@@ -146,9 +146,9 @@ public class UIPictorialBookCustomerSkin : MonoBehaviour
             _currentSkinData = null;
             _skinImage.sprite = customerData.ThumbnailSprite;
             _skinImage.color = Utility.GetColor(ColorType.None);
-            _nameText.text = customerData.Name;
-            _descriptionText.text = customerData.Description;
-            _effectText.text = Utility.GetCustomerSkinEffectDescription(null);
+            PandaEnglish.BindData(_nameText, "customer", customerData.Id, "name", customerData.Name);
+            PandaEnglish.BindData(_descriptionText, "customer", customerData.Id, "description", customerData.Description);
+            PandaEnglish.BindResolver(_effectText, "customer.defaultEffect:" + customerData.Id, () => Utility.GetCustomerSkinEffectDescription(null));
             _equipButton.gameObject.SetActive(equipSkinData != null);
             _usingButton.gameObject.SetActive(equipSkinData == null);
             UpdateFrame(customerData, null);

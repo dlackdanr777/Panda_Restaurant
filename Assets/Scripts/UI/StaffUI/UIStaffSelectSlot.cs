@@ -73,9 +73,15 @@ public class UIStaffSelectSlot : MonoBehaviour
         _image.sprite = sprite;
     }
 
+    public void SetName(StaffData data)
+    {
+        if (data != null) PandaEnglish.BindData(_nameText, "staff", data.Id, "name", data.Name);
+        else PandaEnglish.Clear(_nameText);
+    }
+
     public void SetText(string text)
     {
-        _nameText.text = text;
+        PandaEnglish.Clear(_nameText, text);
     }
 
     public void SetRank(Rank rank)

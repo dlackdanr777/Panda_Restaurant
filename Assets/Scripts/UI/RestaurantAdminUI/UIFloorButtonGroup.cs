@@ -55,6 +55,14 @@ public class UIFloorButtonGroup : MonoBehaviour
         UpdateButtonGroupVisibility();
     }
     
+    // Display-only input; game unlock conditions and click callbacks remain unchanged.
+    public void SetLocalizedPresentation(ERestaurantFloorType currentFloor, bool vipUnlocked)
+    {
+        _currentFloor = currentFloor;
+        _isVIPUnlocked = vipUnlocked;
+        UpdateButtonGroupVisibility();
+    }
+
     private void OnToggleButtonClicked()
     {
         if (!isActiveAndEnabled)
@@ -117,7 +125,7 @@ public class UIFloorButtonGroup : MonoBehaviour
         // 텍스트 업데이트
         if (_floorText != null)
         {
-            _floorText.text = floorText;
+            PandaEnglish.Bind(_floorText, "floor.destination", floorText == "VIP룸" ? "category.floor.Floor2" : "category.floor.Floor1", floorText);
         }
     }
 

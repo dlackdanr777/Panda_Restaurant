@@ -19,9 +19,19 @@ internal sealed class AP01PlayerMemorySession : IDisposable
     private AP01PlayerGameMemoryTransport game;
     private AP01PlayerStageMemoryRouter stages;
     private readonly List<AP01PlayerStageMemoryTransport> createdStages = new List<AP01PlayerStageMemoryTransport>();
+    private JObject savedCommerce;
+    private bool loadedLegacyCommerce;
     private bool closing, disposed, responsesBound, cleanupAttempted, restored;
+    private DateTime? checkpointUtc;
     internal BackendManager Backend { get; private set; }
     internal string SyntheticAccount => account;
+    internal AP01PlayerTestPayments Payments { get; private set; }
+
+    internal void ConfigurePayments(JObject options, string policyId, int seed)
+    {
+        if (!restored || !Current() || Payments != null) throw new InvalidOperationException("Restored current QA session required once for commerce.");
+        Payments = new AP01PlayerTestPayments(Current, Backend, contract.Config.RunId, account, options, policyId, seed, savedCommerce, loadedLegacyCommerce, contract.Config.ContentSha256);
+    }
 
     private AP01PlayerMemorySession(AP01QaPlayerContract contract)
     {
@@ -50,8 +60,36 @@ internal sealed class AP01PlayerMemorySession : IDisposable
     internal bool IsPreparedFor(AP01QaPlayerContract expected)
         => ReferenceEquals(contract, expected) && restored && Current() && Backend != null;
 
+    // One no-yield serialization boundary uses one timestamp. This does not
+    // stop Unity time, change gameplay timers, or extend beyond this checkpoint.
+    internal IDisposable BeginSlotCheckpoint()
+    {
+        if (!restored || !Current() || checkpointUtc.HasValue)
+            throw new InvalidOperationException("Current idle checkpoint clock scope required.");
+        checkpointUtc = DateTime.UtcNow;
+        return new CheckpointClockScope(this);
+    }
+    private DateTime ReadUtc() => checkpointUtc ?? DateTime.UtcNow;
+    private sealed class CheckpointClockScope : IDisposable
+    {
+        private AP01PlayerMemorySession session;
+        internal CheckpointClockScope(AP01PlayerMemorySession session) { this.session = session; }
+        public void Dispose()
+        {
+            if (session == null) return;
+            if (session.thread != System.Threading.Thread.CurrentThread.ManagedThreadId)
+                throw new InvalidOperationException("Checkpoint clock release requires its owner thread.");
+            session.checkpointUtc = null;
+            session = null;
+        }
+    }
+
     private void Install(JObject slot)
     {
+        savedCommerce = slot?["qaCommerce"] as JObject;
+        loadedLegacyCommerce = slot != null && savedCommerce == null;
+        if (slot?["qaCommerce"] != null && savedCommerce == null) throw new ArgumentException("Invalid QA commerce slot.");
+        savedCommerce = savedCommerce == null ? null : (JObject)savedCommerce.DeepClone();
         responses = new AP01PlayerMemoryResponses(contract.Owner, Current);
         responses.Bind();
         responsesBound = true;
@@ -80,9 +118,9 @@ internal sealed class AP01PlayerMemorySession : IDisposable
         }
         stages = new AP01PlayerStageMemoryRouter(createdStages[0], createdStages[1], createdStages[2], Current);
         Backend = BackendManager.CreateQaPlayerOwner(contract, game, stages, responses, Current,
-            () => DateTime.UtcNow, UserInfo.StaffPurchaseWallet,
-            _ => { throw new InvalidOperationException("Gacha is not enabled in the initial QA run."); },
-            _ => { throw new InvalidOperationException("Gacha effects are not enabled in the initial QA run."); });
+            ReadUtc, UserInfo.StaffPurchaseWallet,
+            candidates => Payments != null ? Payments.DrawStaff(candidates) : throw new InvalidOperationException("QA commerce is not prepared."),
+            execution => { if (Payments == null) throw new InvalidOperationException("QA commerce is not prepared."); Payments.OnStaffCommitted(execution); });
         liveness.EstablishOwner();
     }
 
@@ -95,6 +133,8 @@ internal sealed class AP01PlayerMemorySession : IDisposable
         var result = new JObject { ["game"] = game.SnapshotForSlot(),
             ["stage1"] = createdStages[0].SnapshotForSlot(), ["stage2"] = createdStages[1].SnapshotForSlot(),
             ["stage3"] = createdStages[2].SnapshotForSlot() };
+        if (Payments != null) result["qaCommerce"] = Payments.CaptureForSlot();
+        else if (savedCommerce != null) result["qaCommerce"] = savedCommerce.DeepClone();
         if (!Current()) throw new InvalidOperationException("The synthetic session changed during slot capture.");
         return result;
     }
@@ -133,6 +173,7 @@ internal sealed class AP01PlayerMemorySession : IDisposable
     {
         if (thread != System.Threading.Thread.CurrentThread.ManagedThreadId) throw new InvalidOperationException("QA session cleanup requires its owner thread.");
         if (disposed) return;
+        Payments?.Dispose();
         closing = true;
         var errors = new List<Exception>();
         try { game?.Dispose(); } catch (Exception e) { errors.Add(e); }

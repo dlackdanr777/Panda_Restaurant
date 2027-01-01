@@ -8,6 +8,20 @@ public class UIManagementEquipSlot : MonoBehaviour
 
     [SerializeField, Range(0f, 10f)] private float _columnInset = 3f;
 
+    public void SetData(string kind, string id, string korean, FoodType foodType)
+    {
+        PandaEnglish.BindResolver(_nameText, kind + ":" + id, () =>
+            PandaEnglish.DataText(kind, id, GetDisplayNameField(kind, id), korean));
+        _foodType.SetFoodType(foodType);
+    }
+
+    internal static string GetDisplayNameField(string kind, string id)
+    {
+        return (PandaLocale.Current == "ja" || PandaLocale.Current == "zh-Hans" || PandaLocale.Current == "zh-Hant")
+            && PandaLocale.HasTranslation(PandaLocale.Current, PandaEnglish.DataKey(kind, id, "cardName"))
+            ? "cardName" : "name";
+    }
+
     public void SetData(string text, FoodType foodType)
     {
         PandaUiPolish.Label(_nameText, TextAlignmentOptions.MidlineLeft, PandaUiPolish.Ink);

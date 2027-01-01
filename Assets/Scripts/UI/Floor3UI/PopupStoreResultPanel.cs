@@ -150,8 +150,12 @@ public sealed partial class PopupStoreResultPanel : MonoBehaviour
             string grade = result.Grade == PopupStoreGradeTier.None ? _noneGradeText
                 : string.Format(CultureInfo.InvariantCulture, _gradeFormat, result.Grade);
             string count = string.Format(CultureInfo.InvariantCulture, _countFormat, result.SuccessfulOrders);
-            _titleText.text = _title; _scoreText.text = score; _gradeText.text = grade;
-            _countText.text = count; _confirmText.text = _confirmLabel;
+            PandaEnglish.Bind(_titleText, result.SessionId, "popupstore.result.title", _title);
+            PandaEnglish.Bind(_scoreText, result.SessionId, "popupstore.result.score", _scoreFormat, result.Score);
+            if (result.Grade == PopupStoreGradeTier.None) PandaEnglish.Bind(_gradeText, result.SessionId, "popupstore.result.noGrade", _noneGradeText);
+            else PandaEnglish.Bind(_gradeText, result.SessionId, "popupstore.grade.final", _gradeFormat, result.Grade);
+            PandaEnglish.Bind(_countText, result.SessionId, "popupstore.result.count", _countFormat, result.SuccessfulOrders);
+            PandaEnglish.Bind(_confirmText, result.SessionId, "popupstore.result.confirm", _confirmLabel);
         }
         catch (Exception exception) { Fail("Result text could not be formatted: " + exception.Message); return false; }
 

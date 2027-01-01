@@ -8,6 +8,7 @@ public class UIImageAndText : MonoBehaviour
 {
     [SerializeField] private Image _image;
     [SerializeField] private TextMeshProUGUI _text;
+    public Image Image => _image;
     public TextMeshProUGUI Text => _text;
 
 
@@ -25,7 +26,7 @@ public class UIImageAndText : MonoBehaviour
 
     public void SetSprite(Sprite sprite)
     {
-        _image.sprite = sprite;
+        PandaLocalizedImage.SetSprite(_image, sprite);
     }
 
     public void SetText(string text)

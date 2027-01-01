@@ -94,12 +94,18 @@ public class UIAdPopup : MobileUIView
 
     public void SetAdButtonText(string text)
     {
-        _adButton.SetText(text);
+        if (text == "광고 요청") PandaEnglish.BindSource(_adButton.Text, "ad.action", text);
+        else PandaEnglish.Clear(_adButton.Text, text);
     }
 
     public void SetAdButtonInteractable(bool interactable)
     {
         _adButton.Interactable(interactable);
+    }
+
+    public void SetDiaButtonText(string text)
+    {
+        PandaEnglish.Clear(_diaButton.Text, text);
     }
 
     public void SetDiaButtonInteractable(bool interactable)
@@ -117,8 +123,8 @@ public class UIAdPopup : MobileUIView
         }
         _currentAdType = AdType.None;
         OnAddEvent(watchAdButton);
-        _text.SetText("광고를 요청하시겠습니까?");
-        _adButton.SetText("광고 요청");
+        SetLocalizedPresentation("source.ad.body.e0919441", "광고를 요청하시겠습니까?");
+        SetAdButtonText("광고 요청");
         _currentWatchAdButton = watchAdButton;
         PushUIAd();
         _defaultLayout.SetActive(true);
@@ -141,7 +147,7 @@ public class UIAdPopup : MobileUIView
         _currentAdType = AdType.Dia;
 
         OnAddEvent(watchAdButton);
-        _adButton.SetText("광고 요청");
+        SetAdButtonText("광고 요청");
         _currentWatchAdButton = watchAdButton;
         PushUIAd();
         _defaultLayout.SetActive(false);
@@ -154,12 +160,12 @@ public class UIAdPopup : MobileUIView
         _adCountText.SetText((ConstValue.DAILY_AD_DIA_REWARD_COUNT - UserInfo.DailyAdDiaRewardCount) + "/" + ConstValue.DAILY_AD_DIA_REWARD_COUNT.ToString());
         if (UserInfo.DailyAdDiaRewardCount < ConstValue.DAILY_AD_DIA_REWARD_COUNT)
         {
-            _text.SetText($"광고를 시청하고\n{Utility.SetStringColor($"다이아 {UIPaymentAdSlot.DiamondRewardAmount}개", ColorType.Positive)}를 받으시겠습니까?");
+            SetLocalizedPresentation("ad.body.diamonds", "광고를 시청하고\n<color={1}>다이아 {0}개</color>를 받으시겠습니까?", UIPaymentAdSlot.DiamondRewardAmount, Utility.ColorToHex(Utility.GetColor(ColorType.Positive)));
             _adButton.gameObject.SetActive(true);
         }
         else
         {
-            _text.SetText("오늘 보상을 모두 획득했어요");
+            SetLocalizedPresentation("source.ad.body.4cc1fc62", "오늘 보상을 모두 획득했어요");
             _adButton.gameObject.SetActive(false);
         }
     }
@@ -176,7 +182,7 @@ public class UIAdPopup : MobileUIView
         _currentAdType = AdType.Tip;
 
         OnAddEvent(watchAdButton);
-        _adButton.SetText("광고 요청");
+        SetAdButtonText("광고 요청");
         _currentWatchAdButton = watchAdButton;
         PushUIAd();
         _defaultLayout.SetActive(false);
@@ -186,7 +192,7 @@ public class UIAdPopup : MobileUIView
         _feverLayout.SetActive(false);
         _diaButton.gameObject.SetActive(false);
         _adCountText.gameObject.SetActive(false);
-        _text.SetText($"광고를 요청하시면\n{Utility.SetStringColor("팁", ColorType.Positive)}을 2배로 받으시겠습니까?");
+        SetLocalizedPresentation("ad.body.tip", "광고를 요청하시면\n<color={0}>팁</color>을 2배로 받으시겠습니까?", Utility.ColorToHex(Utility.GetColor(ColorType.Positive)));
         _adButton.gameObject.SetActive(true);
     }
 
@@ -201,7 +207,7 @@ public class UIAdPopup : MobileUIView
         _currentAdType = AdType.Coin;
 
         OnAddEvent(watchAdButton);
-        _adButton.SetText("광고 요청");
+        SetAdButtonText("광고 요청");
         _currentWatchAdButton = watchAdButton;
         PushUIAd();
         _defaultLayout.SetActive(false);
@@ -214,12 +220,12 @@ public class UIAdPopup : MobileUIView
         _adCountText.SetText((ConstValue.DAILY_AD_GOLD_REWARD_COUNT - UserInfo.DailyAdGoldRewardCount) + "/" + ConstValue.DAILY_AD_GOLD_REWARD_COUNT.ToString());
         if(UserInfo.DailyAdGoldRewardCount < ConstValue.DAILY_AD_GOLD_REWARD_COUNT)
         {
-            _text.SetText($"광고를 요청하시면\n{Utility.SetStringColor("보상", ColorType.Positive)}을 받으시겠습니까?");
+            SetLocalizedPresentation("ad.body.reward", "광고를 요청하시면\n<color={0}>보상</color>을 받으시겠습니까?", Utility.ColorToHex(Utility.GetColor(ColorType.Positive)));
             _adButton.gameObject.SetActive(true);
         }
         else
         {
-            _text.SetText("오늘 보상을 모두 획득했어요");
+            SetLocalizedPresentation("source.ad.body.4cc1fc62", "오늘 보상을 모두 획득했어요");
             _adButton.gameObject.SetActive(false);
         }
     }
@@ -241,9 +247,9 @@ public class UIAdPopup : MobileUIView
         _currentAdType = AdType.Fever;
 
         OnAddEvent(watchAdButton);
-        _text.SetText($"{Utility.SetStringColor("피버 게이지", ColorType.Positive)}를\n가득 충전하시겠습니까?");
-        _adButton.SetText("광고 요청");
-        _diaButton.SetText(_feverDia.ToString());
+        SetLocalizedPresentation("ad.body.fever", "<color={0}>피버 게이지</color>를\n가득 충전하시겠습니까?", Utility.ColorToHex(Utility.GetColor(ColorType.Positive)));
+        SetAdButtonText("광고 요청");
+        SetDiaButtonText(_feverDia.ToString());
         _currentWatchAdButton = watchAdButton;
         PushUIAd();
         _defaultLayout.SetActive(false);
@@ -260,13 +266,13 @@ public class UIAdPopup : MobileUIView
 
         if (ConstValue.AD_FEVER_COUNT <= UserInfo.FeverDiaCount && ConstValue.AD_FEVER_COUNT <= UserInfo.FeverAdCount)
         {
-            _text.SetText("오늘 보상을 모두 획득했어요");
+            SetLocalizedPresentation("source.ad.body.4cc1fc62", "오늘 보상을 모두 획득했어요");
             _adButton.gameObject.SetActive(false);
             _diaButton.gameObject.SetActive(false);
         }
         else
         {
-            _text.SetText($"{Utility.SetStringColor("피버 게이지", ColorType.Positive)}를\n가득 충전하시겠습니까?");
+            SetLocalizedPresentation("ad.body.fever", "<color={0}>피버 게이지</color>를\n가득 충전하시겠습니까?", Utility.ColorToHex(Utility.GetColor(ColorType.Positive)));
             _adButton.gameObject.SetActive(true);
             _diaButton.gameObject.SetActive(true);
         }
@@ -294,9 +300,9 @@ public class UIAdPopup : MobileUIView
         _currentAdType = AdType.Customer;
 
         OnAddEvent(watchAdButton);
-        _text.SetText($"{Utility.SetStringColor("손님", ColorType.Positive)}을 한꺼번에\n호출 하시겠습니까?");
-        _adButton.SetText("광고 요청");
-        _diaButton.SetText(_customerDia.ToString());
+        SetLocalizedPresentation("ad.body.customer", "<color={0}>손님</color>을 한꺼번에\n호출 하시겠습니까?", Utility.ColorToHex(Utility.GetColor(ColorType.Positive)));
+        SetAdButtonText("광고 요청");
+        SetDiaButtonText(_customerDia.ToString());
         _currentWatchAdButton = watchAdButton;
         PushUIAd();
         _defaultLayout.SetActive(false);
@@ -312,13 +318,13 @@ public class UIAdPopup : MobileUIView
 
         if (ConstValue.AD_CUSTOMER_COUNT <= UserInfo.AddCustomerAdCount && ConstValue.AD_CUSTOMER_COUNT <= UserInfo.AddCustomerDiaCount)
         {
-            _text.SetText("오늘 보상을 모두 획득했어요");
+            SetLocalizedPresentation("source.ad.body.4cc1fc62", "오늘 보상을 모두 획득했어요");
             _adButton.gameObject.SetActive(false);
             _diaButton.gameObject.SetActive(false);
         }
         else
         {
-            _text.SetText($"{Utility.SetStringColor("손님", ColorType.Positive)}을 한꺼번에\n호출 하시겠습니까?");
+            SetLocalizedPresentation("ad.body.customer", "<color={0}>손님</color>을 한꺼번에\n호출 하시겠습니까?", Utility.ColorToHex(Utility.GetColor(ColorType.Positive)));
             _adButton.gameObject.SetActive(true);
             _diaButton.gameObject.SetActive(true);
         }
@@ -334,6 +340,11 @@ public class UIAdPopup : MobileUIView
             _diaButtonImage.sprite = _disabledDiaSprite;
             _diaButton.Interactable(false);
         }
+    }
+
+    public void SetLocalizedPresentation(string key, string korean, params object[] args)
+    {
+        PandaEnglish.Bind(_text, "ad:" + key, key, korean, args);
     }
 
     private static bool IsFeverRuntimeActive()
@@ -362,15 +373,15 @@ public class UIAdPopup : MobileUIView
                 int seconds = TimeManager.Instance.GetTime(ConstValue.AD_TIME_FEVER);
                 int minutes = seconds / 60;
                 int remainingSeconds = seconds % 60;
-                _adButton.SetText(string.Format("{0:D2}:{1:D2}", minutes, remainingSeconds));
-                _diaButton.SetText(string.Format("{0:D2}:{1:D2}", minutes, remainingSeconds));
+                SetAdButtonText(string.Format("{0:D2}:{1:D2}", minutes, remainingSeconds));
+                SetDiaButtonText(string.Format("{0:D2}:{1:D2}", minutes, remainingSeconds));
             }
             else
             {
                 _diaButton.Interactable(true);
                 _adButton.Interactable(true);
-                _adButton.SetText("광고 요청");
-                _diaButton.SetText(_feverDia.ToString());
+                SetAdButtonText("광고 요청");
+                SetDiaButtonText(_feverDia.ToString());
             }
         }
 
@@ -383,23 +394,23 @@ public class UIAdPopup : MobileUIView
                 int seconds = TimeManager.Instance.GetTime(ConstValue.AD_TIME_CUSTOMER);
                 int minutes = seconds / 60;
                 int remainingSeconds = seconds % 60;
-                _adButton.SetText(string.Format("{0:D2}:{1:D2}", minutes, remainingSeconds));
-                _diaButton.SetText(string.Format("{0:D2}:{1:D2}", minutes, remainingSeconds));
+                SetAdButtonText(string.Format("{0:D2}:{1:D2}", minutes, remainingSeconds));
+                SetDiaButtonText(string.Format("{0:D2}:{1:D2}", minutes, remainingSeconds));
             }
             else
             {
                 _adButton.Interactable(true);
-                _adButton.SetText("광고 요청");
+                SetAdButtonText("광고 요청");
 
                 _diaButton.Interactable(true);
-                _diaButton.SetText(_customerDia.ToString());
+                SetDiaButtonText(_customerDia.ToString());
             }
         }
 
         else
         {
             _adButton.Interactable(true);
-            _adButton.SetText("광고 요청");
+            SetAdButtonText("광고 요청");
         }
     }
 

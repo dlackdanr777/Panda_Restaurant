@@ -55,8 +55,8 @@ public sealed partial class PopupStoreResultPanel
                 box.rectTransform.localScale = boxScale; box.preserveAspect = boxAspect; box.raycastTarget = boxRaycast;
                 if (boxButton != null) boxButton.interactable = boxInteractable;
             };
-            _titleText.text = "게임 종료";
-            _scoreText.text = "기록 점수 " + result.Score.ToString(CultureInfo.InvariantCulture);
+            PandaEnglish.Bind(_titleText, "popupstore.result", "popupstore.result.gameOver", "게임 종료");
+            PandaEnglish.Bind(_scoreText, "popupstore.result", "popupstore.result.recordScore", "기록 점수 {0}", result.Score);
             _scoreText.rectTransform.anchoredPosition = result.EligibleReward ? _phaseSummaryScorePosition : _phaseSummaryNoBoxScorePosition;
             _scoreText.rectTransform.sizeDelta = _phaseSummaryScoreSize; _scoreText.alignment = TextAlignmentOptions.Center;
             PopupStorePreviewTextStyle.Apply(_scoreText, _phaseSummaryScoreFontSize, _phaseSummaryMinimumScoreFontSize);
@@ -65,7 +65,7 @@ public sealed partial class PopupStoreResultPanel
             box.rectTransform.localScale = Vector3.one; box.preserveAspect = true; box.raycastTarget = false;
             box.sprite = result.EligibleReward ? hud.SpriteFor(result.Grade) : null; box.enabled = result.EligibleReward;
             if (boxButton != null) boxButton.interactable = false;
-            _editorPhaseRewardVisible = true; _confirmText.text = "받기";
+            _editorPhaseRewardVisible = true; PandaEnglish.Bind(_confirmText, "popupstore.result", "popupstore.result.claim", "받기");
             _lockedGroup = _inputGroup; _oldInteractable = _lockedGroup.interactable; _oldRaycasts = _lockedGroup.blocksRaycasts;
             _lockedGroup.interactable = false; _lockedGroup.blocksRaycasts = false;
             _shownOverlay = _overlay; _overlay.transform.SetAsLastSibling(); _overlay.gameObject.SetActive(true);

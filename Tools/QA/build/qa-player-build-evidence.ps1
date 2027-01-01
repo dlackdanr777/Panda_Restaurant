@@ -46,7 +46,7 @@ $expected=@($startup,'Assets/Scenes/FirstLoadingScene.unity','Assets/Scenes/Stag
 if($found.Count -ne $expected.Count){throw 'Unexpected serialized scene path markers.'};for($i=0;$i -lt $expected.Count;$i++){if($found[$i] -cne $expected[$i]){throw 'Unexpected serialized scene path order.'}}
 $level=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $data 'level0')));if(!$level.Contains('QA launch')){throw 'QA launch scene marker missing.'}
 $base=Join-Path $PSScriptRoot 'qa-83a-initializers-observed-baseline.txt'
-if((Get-FileHash -LiteralPath $base -Algorithm SHA256).Hash -cne 'BB281088DB18F41EE66EFCC1BE90235726C18FADE49415C4E9308AECD59347F1'){throw 'Initializer baseline mismatch.'}
+if((Get-FileHash -LiteralPath $base -Algorithm SHA256).Hash -cne '8DE5151893C8E5ED39EF46F3BD222781CB5AF85461A7782BE3414023ABB9517B'){throw 'Initializer baseline mismatch.'}
 $registryFile=Join-Path $data 'RuntimeInitializeOnLoads.json'
 if($service.generatedServiceInitializersAbsent -ne $true -or $service.initializerRegistryBeforeSha256 -cnotmatch '^[0-9a-f]{64}$' -or
    $service.initializerRegistryAfterSha256 -cnotmatch '^[0-9a-f]{64}$' -or
@@ -89,6 +89,14 @@ $allowedNative=@('D3D12/D3D12Core.dll','MonoBleedingEdge/EmbedRuntime/MonoPosixH
 if($native.Count -ne $allowedNative.Count -or @(Compare-Object -ReferenceObject $allowedNative -DifferenceObject $native -CaseSensitive).Count -ne 0){throw ('Native executable list mismatch: '+($native -join ', '))}
 $hashes=@(foreach($path in $relative){(Get-FileHash -LiteralPath (Join-Path $root $path) -Algorithm SHA256).Hash.ToLowerInvariant()})
 $manifest=[ordered]@{schemaVersion=1;buildId=$BuildId;companyName='PandaRestaurant_QA_8b3301a4';productName='Autoplay_QA_Player_8b3301a4';startupScene=$startup;paths=$relative;sha256=$hashes;serviceIsolationEvidenceSha256=$result.serviceIsolationEvidenceSha256;selectedSourceInputsSha256=$result.sourceManifestSha256}
+if($null -ne $result.PSObject.Properties['gameInputsSha256']){
+    $gameInputsFile=Join-Path $root 'game-inputs.json'
+    if($result.gameInputsPath -cne 'game-inputs.json' -or $result.gameInputsUnchanged -ne $true -or
+       $result.gameInputsSha256 -cnotmatch '^[0-9a-f]{64}$' -or ((Get-Item -LiteralPath $gameInputsFile -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+       (Get-FileHash -LiteralPath $gameInputsFile -Algorithm SHA256).Hash.ToLowerInvariant() -cne $result.gameInputsSha256){throw 'Game input manifest identity is missing or changed.'}
+    $manifest.gameInputsSha256=$result.gameInputsSha256
+    $manifest.gameInputsFingerprint=$result.gameInputsFingerprint
+}
 if($ValidateOnly){Write-Output "VALIDATION_ONLY_PASSED build=$BuildId files=$($relative.Count) initializerCount=$($actualInit.Count)";return}
 $dest=Join-Path $root 'qa-build-evidence.json';if(Test-Path -LiteralPath $dest){throw 'Refusing to overwrite evidence manifest.'}
 $json=$manifest|ConvertTo-Json -Depth 5;$bytes=[Text.UTF8Encoding]::new($false).GetBytes($json);$stream=$null

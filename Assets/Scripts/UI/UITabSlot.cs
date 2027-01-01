@@ -9,6 +9,7 @@ public class UITabSlot : MonoBehaviour
     [SerializeField] private Button _slotButton;
     [SerializeField] private Image _image;
     [SerializeField] private TextMeshProUGUI _typeText;
+    public TextMeshProUGUI TypeText => _typeText;
 
     [Space]
     [Header("Options")]

@@ -74,8 +74,8 @@ public sealed class PopupStoreStartPanel : MonoBehaviour
         if (!Refresh()) return;
         string remainingLabel = remaining < 0 ? "—" : remaining.ToString(CultureInfo.InvariantCulture);
         string limitLabel = limit < 0 ? "—" : limit.ToString(CultureInfo.InvariantCulture);
-        _ticketsText.text = Format(_ticketsFormat, remainingLabel, limitLabel);
-        _usageHudText.text = Format(_usageHudFormat, remainingLabel, limitLabel);
+        PandaEnglish.Bind(_ticketsText, "popupstore.tickets", "popupstore.tickets.today", _ticketsFormat, remainingLabel, limitLabel);
+        PandaEnglish.Bind(_usageHudText, "popupstore.tickets", "popupstore.tickets", _usageHudFormat, remainingLabel, limitLabel);
         if (!_hasInk) { _statusInk = _statusText.color; _hasInk = true; }
         PandaUiPolish.Label(_statusText, TextAlignmentOptions.Center, canStart ? _readyInk : _statusInk);
         _statusText.text = status ?? string.Empty;

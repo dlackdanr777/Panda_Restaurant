@@ -233,7 +233,7 @@ public class FirstTutorial : MonoBehaviour
         _uiNav.Push("UITutorial");
         _uiNav.Push("UITutorialDescription");
         _viewsOpened = true;
-        yield return _uiDescriptionNPC.ShowDescription1Text("안내가 중단되었습니다.\n건너뛰기를 눌러 마무리할 수 있습니다.");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc548\ub0b4\uac00 \uc911\ub2e8\ub418\uc5c8\uc2b5\ub2c8\ub2e4.\n\uac74\ub108\ub6f0\uae30\ub97c \ub20c\ub7ec \ub9c8\ubb34\ub9ac\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.", "tutorial.FirstTutorial.01");
         // Only the existing explicit skip confirmation requests completion; opening this view performs no grant/save.
         while (HasCurrentPresentation() && !_completionRequested)
             yield return YieldCache.WaitForSeconds(0.25f);
@@ -248,17 +248,17 @@ public class FirstTutorial : MonoBehaviour
         _uiNav.Push("UITutorialDescription");
         _viewsOpened = true;
         yield return YieldCache.WaitForSeconds(3);
-        yield return _uiDescriptionNPC.ShowDescription1Text("안녕하세요!");
-        yield return _uiDescriptionNPC.ShowDescription1Text("앞으로 레스토랑 운영을 도와드릴\n제인입니다!");
-        yield return _uiDescriptionNPC.ShowDescription1Text("레스토랑 운영은 처음이시죠?\n걱정 마세요!");
-        yield return _uiDescriptionNPC.ShowDescription1Text("기본부터 차근차근 알려드릴게요!");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc548\ub155\ud558\uc138\uc694!", "tutorial.FirstTutorial.02");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc55e\uc73c\ub85c \ub808\uc2a4\ud1a0\ub791 \uc6b4\uc601\uc744 \ub3c4\uc640\ub4dc\ub9b4\n\uc81c\uc778\uc785\ub2c8\ub2e4!", "tutorial.FirstTutorial.03");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\ub808\uc2a4\ud1a0\ub791 \uc6b4\uc601\uc740 \ucc98\uc74c\uc774\uc2dc\uc8e0?\n\uac71\uc815 \ub9c8\uc138\uc694!", "tutorial.FirstTutorial.04");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uae30\ubcf8\ubd80\ud130 \ucc28\uadfc\ucc28\uadfc \uc54c\ub824\ub4dc\ub9b4\uac8c\uc694!", "tutorial.FirstTutorial.05");
         yield return YieldCache.WaitForSeconds(1);
-        yield return _uiDescriptionNPC.ShowDescription2Text("우선 청소가 필요해보여요.");
-        yield return _uiDescriptionNPC.ShowDescription2Text("이런 더러운 곳은 아무도\n오지 않을거에요.");
+        yield return _uiDescriptionNPC.ShowDescription2Text("\uc6b0\uc120 \uccad\uc18c\uac00 \ud544\uc694\ud574\ubcf4\uc5ec\uc694.", "tutorial.FirstTutorial.06");
+        yield return _uiDescriptionNPC.ShowDescription2Text("\uc774\ub7f0 \ub354\ub7ec\uc6b4 \uacf3\uc740 \uc544\ubb34\ub3c4\n\uc624\uc9c0 \uc54a\uc744\uac70\uc5d0\uc694.", "tutorial.FirstTutorial.07");
         _punchHole.gameObject.SetActive(true);
         _punchHole.TweenScale(1.5f, 1, 0.35f, Muks.Tween.Ease.OutBack);
         yield return YieldCache.WaitForSeconds(1f);
-        yield return _uiDescriptionNPC.ShowDescription2Text($"{Utility.SetStringColor("더러운 곳을 터치", ColorType.Positive)}해서\n깨끗하게 치워볼까요?");
+        yield return _uiDescriptionNPC.ShowDescription2Text("<color={0}>\ub354\ub7ec\uc6b4 \uacf3\uc744 \ud130\uce58</color>\ud574\uc11c\n\uae68\ub057\ud558\uac8c \uce58\uc6cc\ubcfc\uae4c\uc694?", "tutorial.FirstTutorial.08", new object[] { Utility.ColorToHex(Utility.GetColor(ColorType.Positive)) });
         _uiTutorial.ScreenButtonSetActive(true);
         _punchHole.gameObject.SetActive(false);
         _uiTutorial.StartTouch(Step2TouchEvent);
@@ -279,11 +279,11 @@ public class FirstTutorial : MonoBehaviour
         _cobWeb4.gameObject.SetActive(false);
 
         yield return YieldCache.WaitForSeconds(1);
-        yield return _uiDescriptionNPC.ShowDescription1Text("이제 가게가 깔끔해졌어요!");
-        yield return _uiDescriptionNPC.ShowDescription1Text("그러면 이제 손님을 불러야겠죠?");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc774\uc81c \uac00\uac8c\uac00 \uae54\ub054\ud574\uc84c\uc5b4\uc694!", "tutorial.FirstTutorial.09");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uadf8\ub7ec\uba74 \uc774\uc81c \uc190\ub2d8\uc744 \ubd88\ub7ec\uc57c\uaca0\uc8e0?", "tutorial.FirstTutorial.10");
         _uiTutorial.PunchHoleSetActive(true);
         _uiTutorial.AddCustomerButtonSetActive(true);
-        yield return _uiDescriptionNPC.ShowDescription1Text($"오른쪽 하단에 \"{Utility.SetStringColor("호출버튼", ColorType.Positive)}\" 을 눌러볼까요?");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc624\ub978\ucabd \ud558\ub2e8\uc5d0 \"<color={0}>\ud638\ucd9c\ubc84\ud2bc</color>\" \uc744 \ub20c\ub7ec\ubcfc\uae4c\uc694?", "tutorial.FirstTutorial.11", new object[] { Utility.ColorToHex(Utility.GetColor(ColorType.Positive)) });
         UserInfo.GiveRecipe("FOOD01");
         _uiTutorial.AddCustomerHoleSetActive(true);
         while (!_uiTutorial.IsButtonClicked)
@@ -292,11 +292,11 @@ public class FirstTutorial : MonoBehaviour
         _uiTutorial.AddCustomerButtonSetActive(false);
         _uiTutorial.AddCustomerHoleSetActive(false);
         yield return YieldCache.WaitForSeconds(5);
-        yield return _uiDescriptionNPC.ShowDescription1Text("손님이 도착했어요!");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc190\ub2d8\uc774 \ub3c4\ucc29\ud588\uc5b4\uc694!", "tutorial.FirstTutorial.12");
 
 
         _uiTutorial.CustomerGuideButtonSetActive(true);
-        yield return _uiDescriptionNPC.ShowDescription2Text($"카운터 위에 \"{Utility.SetStringColor("벨 버튼", ColorType.Positive)}\"을 눌러서\n손님을 안내해볼까요?");
+        yield return _uiDescriptionNPC.ShowDescription2Text("\uce74\uc6b4\ud130 \uc704\uc5d0 \"<color={0}>\ubca8 \ubc84\ud2bc</color>\"\uc744 \ub20c\ub7ec\uc11c\n\uc190\ub2d8\uc744 \uc548\ub0b4\ud574\ubcfc\uae4c\uc694?", "tutorial.FirstTutorial.13", new object[] { Utility.ColorToHex(Utility.GetColor(ColorType.Positive)) });
         _uiTutorial.CustomerGuideHoleSetActive(true);
         while (!_uiTutorial.IsButtonClicked)
             yield return YieldCache.WaitForSeconds(0.02f);
@@ -306,36 +306,36 @@ public class FirstTutorial : MonoBehaviour
         _uiTutorial.OrderButtonSetActive(true);
         _uiTutorial.OrderHoleSetActive(false);
         yield return YieldCache.WaitForSeconds(1);
-        yield return _uiDescriptionNPC.ShowDescription3Text("손님이 주문을 했어요!");
-        yield return _uiDescriptionNPC.ShowDescription3Text("음식을 눌러서\n주문을 받아보세요!");
+        yield return _uiDescriptionNPC.ShowDescription3Text("\uc190\ub2d8\uc774 \uc8fc\ubb38\uc744 \ud588\uc5b4\uc694!", "tutorial.FirstTutorial.14");
+        yield return _uiDescriptionNPC.ShowDescription3Text("\uc74c\uc2dd\uc744 \ub20c\ub7ec\uc11c\n\uc8fc\ubb38\uc744 \ubc1b\uc544\ubcf4\uc138\uc694!", "tutorial.FirstTutorial.15");
         _uiTutorial.OrderHoleSetActive(true);
         while (!_uiTutorial.IsButtonClicked)
             yield return YieldCache.WaitForSeconds(0.02f);
 
-        yield return _uiDescriptionNPC.ShowDescription3Text("주문된 음식은 자동으로\n주방으로 배정됩니다.");
-        yield return _uiDescriptionNPC.ShowDescription3Text("주방으로 가볼까요?");
+        yield return _uiDescriptionNPC.ShowDescription3Text("\uc8fc\ubb38\ub41c \uc74c\uc2dd\uc740 \uc790\ub3d9\uc73c\ub85c\n\uc8fc\ubc29\uc73c\ub85c \ubc30\uc815\ub429\ub2c8\ub2e4.", "tutorial.FirstTutorial.16");
+        yield return _uiDescriptionNPC.ShowDescription3Text("\uc8fc\ubc29\uc73c\ub85c \uac00\ubcfc\uae4c\uc694?", "tutorial.FirstTutorial.17");
         _uiTutorial.CookTimerSetActive(true);
         _cameraController.MoveCamera(RestaurantType.Kitchen);
         yield return YieldCache.WaitForSeconds(3);
 
-        yield return _uiDescriptionNPC.ShowDescription1Text("조리는 시간이 지나면\n자동으로 완료돼요.");
-        yield return _uiDescriptionNPC.ShowDescription1Text($"주방장이나 유저가 직접 터치하면");
-        yield return _uiDescriptionNPC.ShowDescription1Text($"{Utility.SetStringColor("조리시간을 단축", ColorType.Positive)} 시킬 수 있습니다.");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc870\ub9ac\ub294 \uc2dc\uac04\uc774 \uc9c0\ub098\uba74\n\uc790\ub3d9\uc73c\ub85c \uc644\ub8cc\ub3fc\uc694.", "tutorial.FirstTutorial.18");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc8fc\ubc29\uc7a5\uc774\ub098 \uc720\uc800\uac00 \uc9c1\uc811 \ud130\uce58\ud558\uba74", "tutorial.FirstTutorial.19");
+        yield return _uiDescriptionNPC.ShowDescription1Text("<color={0}>\uc870\ub9ac\uc2dc\uac04\uc744 \ub2e8\ucd95</color> \uc2dc\ud0ac \uc218 \uc788\uc2b5\ub2c8\ub2e4.", "tutorial.FirstTutorial.20", new object[] { Utility.ColorToHex(Utility.GetColor(ColorType.Positive)) });
         _cameraController.MoveCamera(RestaurantType.Hall);
         yield return YieldCache.WaitForSeconds(1);
        _uiTutorial.CookTimerSetActive(false);
         _uiTutorial.ServingButtonSetActive(true);
         _uiTutorial.ServingHoleSetActive(true);
-        yield return _uiDescriptionNPC.ShowDescription1Text($"{Utility.SetStringColor("서빙 버튼", ColorType.Positive)}을 눌러서 음식을 손님에게 전달해보세요!");
+        yield return _uiDescriptionNPC.ShowDescription1Text("<color={0}>\uc11c\ube59 \ubc84\ud2bc</color>\uc744 \ub20c\ub7ec\uc11c \uc74c\uc2dd\uc744 \uc190\ub2d8\uc5d0\uac8c \uc804\ub2ec\ud574\ubcf4\uc138\uc694!", "tutorial.FirstTutorial.21", new object[] { Utility.ColorToHex(Utility.GetColor(ColorType.Positive)) });
         while (!_uiTutorial.IsButtonClicked)
             yield return YieldCache.WaitForSeconds(0.02f);
         _uiTutorial.ServingHoleSetActive(false);
         _uiTutorial.ServingButtonSetActive(false);
 
         yield return YieldCache.WaitForSeconds(8);
-        yield return _uiDescriptionNPC.ShowDescription1Text("손님이 만족한 것 같아요!");
-        yield return _uiDescriptionNPC.ShowDescription1Text($"손님이 떠난 자리에 {Utility.SetStringColor("코인과 쓰레기", ColorType.Positive)}를 치워볼까요?");
-        yield return _uiDescriptionNPC.ShowDescription1Text($"먼저 테이블을 치워주세요.");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc190\ub2d8\uc774 \ub9cc\uc871\ud55c \uac83 \uac19\uc544\uc694!", "tutorial.FirstTutorial.22");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc190\ub2d8\uc774 \ub5a0\ub09c \uc790\ub9ac\uc5d0 <color={0}>\ucf54\uc778\uacfc \uc4f0\ub808\uae30</color>\ub97c \uce58\uc6cc\ubcfc\uae4c\uc694?", "tutorial.FirstTutorial.23", new object[] { Utility.ColorToHex(Utility.GetColor(ColorType.Positive)) });
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uba3c\uc800 \ud14c\uc774\ube14\uc744 \uce58\uc6cc\uc8fc\uc138\uc694.", "tutorial.FirstTutorial.24");
         _uiTutorial.CustomHoleSetActive(true, 400, _table1.name, _table1.transform);
         bool isTableTouched = false;
         _tableTouchedHandler = () => isTableTouched = true;
@@ -350,7 +350,7 @@ public class FirstTutorial : MonoBehaviour
         _table1.OnTouchEventHandler -= _tableTouchedHandler;
         _tableTouchedHandler = null;
 
-        yield return _uiDescriptionNPC.ShowDescription1Text($"다음으로 바닥의 쓰레기를 치워볼까요?");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\ub2e4\uc74c\uc73c\ub85c \ubc14\ub2e5\uc758 \uc4f0\ub808\uae30\ub97c \uce58\uc6cc\ubcfc\uae4c\uc694?", "tutorial.FirstTutorial.25");
         {
             var pool = ObjectPoolManager.Instance.GetEnabledGarbagePool();
             if (pool.Count > 0)
@@ -370,7 +370,7 @@ public class FirstTutorial : MonoBehaviour
 
         {
             var pool = ObjectPoolManager.Instance.GetEnabledCoinPool();
-            yield return _uiDescriptionNPC.ShowDescription1Text($"마지막으로 바닥의 동전을 치워볼까요?");
+            yield return _uiDescriptionNPC.ShowDescription1Text("\ub9c8\uc9c0\ub9c9\uc73c\ub85c \ubc14\ub2e5\uc758 \ub3d9\uc804\uc744 \uce58\uc6cc\ubcfc\uae4c\uc694?", "tutorial.FirstTutorial.26");
             if (pool.Count > 0)
                 _uiTutorial.CustomHoleSetActive(true, 200, pool[0].gameObject.name, pool[0].gameObject.transform);
         }
@@ -389,17 +389,17 @@ public class FirstTutorial : MonoBehaviour
          
 yield return YieldCache.WaitForSeconds(1);
 
-        yield return _uiDescriptionNPC.ShowDescription1Text($"바닥의 쓰레기는 \"{Utility.SetStringColor("가게 만족도", ColorType.Positive)}\"를 떨어트려요.");
-        yield return _uiDescriptionNPC.ShowDescription1Text($"만족도가 낮으면, {Utility.SetStringColor("예민한 손님", ColorType.Positive)}은 그냥\n떠나버린답니다.");
-        yield return _uiDescriptionNPC.ShowDescription1Text($"{Utility.SetStringColor("그릇을 치우지 않은 테이블에는\n손님을 받을 수가 없어요.", ColorType.Positive)}");
-        yield return _uiDescriptionNPC.ShowDescription1Text("정리하신 테이블 위의 그릇은 싱크대로 모입니다.");
-        yield return _uiDescriptionNPC.ShowDescription1Text("싱크대로 가볼까요?");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\ubc14\ub2e5\uc758 \uc4f0\ub808\uae30\ub294 \"<color={0}>\uac00\uac8c \ub9cc\uc871\ub3c4</color>\"\ub97c \ub5a8\uc5b4\ud2b8\ub824\uc694.", "tutorial.FirstTutorial.27", new object[] { Utility.ColorToHex(Utility.GetColor(ColorType.Positive)) });
+        yield return _uiDescriptionNPC.ShowDescription1Text("\ub9cc\uc871\ub3c4\uac00 \ub0ae\uc73c\uba74, <color={0}>\uc608\ubbfc\ud55c \uc190\ub2d8</color>\uc740 \uadf8\ub0e5\n\ub5a0\ub098\ubc84\ub9b0\ub2f5\ub2c8\ub2e4.", "tutorial.FirstTutorial.28", new object[] { Utility.ColorToHex(Utility.GetColor(ColorType.Positive)) });
+        yield return _uiDescriptionNPC.ShowDescription1Text("<color={0}>\uadf8\ub987\uc744 \uce58\uc6b0\uc9c0 \uc54a\uc740 \ud14c\uc774\ube14\uc5d0\ub294\n\uc190\ub2d8\uc744 \ubc1b\uc744 \uc218\uac00 \uc5c6\uc5b4\uc694.</color>", "tutorial.FirstTutorial.29", new object[] { Utility.ColorToHex(Utility.GetColor(ColorType.Positive)) });
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc815\ub9ac\ud558\uc2e0 \ud14c\uc774\ube14 \uc704\uc758 \uadf8\ub987\uc740 \uc2f1\ud06c\ub300\ub85c \ubaa8\uc785\ub2c8\ub2e4.", "tutorial.FirstTutorial.30");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc2f1\ud06c\ub300\ub85c \uac00\ubcfc\uae4c\uc694?", "tutorial.FirstTutorial.31");
         _cameraController.MoveCamera(RestaurantType.Kitchen);
         yield return YieldCache.WaitForSeconds(2);
 
-        yield return _uiDescriptionNPC.ShowDescription1Text($"식당에서 치운 그릇은 싱크대에 쌓이게 됩니다.");
-        yield return _uiDescriptionNPC.ShowDescription1Text($"싱크대가 꽉차면\n그릇을 치울 수 없으니 그 전에 그릇을 치워주세요.");
-        yield return _uiDescriptionNPC.ShowDescription1Text($"싱크대를 꾹 누르면 설거지를 할 수 있어요.");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc2dd\ub2f9\uc5d0\uc11c \uce58\uc6b4 \uadf8\ub987\uc740 \uc2f1\ud06c\ub300\uc5d0 \uc313\uc774\uac8c \ub429\ub2c8\ub2e4.", "tutorial.FirstTutorial.32");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc2f1\ud06c\ub300\uac00 \uaf49\ucc28\uba74\n\uadf8\ub987\uc744 \uce58\uc6b8 \uc218 \uc5c6\uc73c\ub2c8 \uadf8 \uc804\uc5d0 \uadf8\ub987\uc744 \uce58\uc6cc\uc8fc\uc138\uc694.", "tutorial.FirstTutorial.33");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc2f1\ud06c\ub300\ub97c \uafb9 \ub204\ub974\uba74 \uc124\uac70\uc9c0\ub97c \ud560 \uc218 \uc788\uc5b4\uc694.", "tutorial.FirstTutorial.34");
 
         while (0 < _sink.GetSinkBowlCount())
         {
@@ -409,11 +409,11 @@ yield return YieldCache.WaitForSeconds(1);
         }
         _sink.TouchUpEvent();
         yield return YieldCache.WaitForSeconds(1);
-        yield return _uiDescriptionNPC.ShowDescription1Text($"완벽합니다!");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc644\ubcbd\ud569\ub2c8\ub2e4!", "tutorial.FirstTutorial.35");
         _cameraController.MoveCamera(RestaurantType.Hall);
         yield return YieldCache.WaitForSeconds(2);   
-        yield return _uiDescriptionNPC.ShowDescription1Text("이것으로 기본 튜토리얼을 마무리 하겠습니다.");
-        yield return _uiDescriptionNPC.ShowDescription1Text("모두의 레스토랑을 즐겁게 운영해봅시다!");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\uc774\uac83\uc73c\ub85c \uae30\ubcf8 \ud29c\ud1a0\ub9ac\uc5bc\uc744 \ub9c8\ubb34\ub9ac \ud558\uaca0\uc2b5\ub2c8\ub2e4.", "tutorial.FirstTutorial.36");
+        yield return _uiDescriptionNPC.ShowDescription1Text("\ubaa8\ub450\uc758 \ub808\uc2a4\ud1a0\ub791\uc744 \uc990\uac81\uac8c \uc6b4\uc601\ud574\ubd05\uc2dc\ub2e4!", "tutorial.FirstTutorial.37");
 
 
         yield return CompleteTutorialRoutine(false);

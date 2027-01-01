@@ -281,8 +281,7 @@ public class UIFurniture : MobileUIView
         _currentType = type;
         _currentTypeDataList = ViewCatalog(type, _currentFloorType, true);
         string typeLabel = Utility.FurnitureTypeStringConverter(type);
-        if (_typeText.text != typeLabel)
-            _typeText.text = typeLabel;
+        PandaEnglish.BindResolver(_typeText, "category.furniture:" + type, () => Utility.FurnitureTypeStringConverter(type));
 
         SetPreviewOptimized();
         RefreshSlots();
@@ -395,7 +394,10 @@ public class UIFurniture : MobileUIView
 
             SlotState state = ComputeSlotState(data);
             if (states[i].Equals(state))
+            {
+                slot.BindName("furniture", data.Id, data.Name);
                 continue;
+            }
 
             states[i] = state;
             if (state.State == StateUse || state.State == StateOperate)
@@ -414,6 +416,7 @@ public class UIFurniture : MobileUIView
     // 간소화된 ProcessEquippedSlot
     private void ProcessEquippedSlot(FurnitureData data, UIRestaurantAdminFoodTypeSlot slot, SlotState state)
     {
+        slot.BindName("furniture", data.Id, data.Name);
         ERestaurantFloorType floorType = state.State == StateUse ? (ERestaurantFloorType)state.A : ERestaurantFloorType.Error;
 
         string statusText = floorType switch
@@ -424,25 +427,26 @@ public class UIFurniture : MobileUIView
 
         if (floorType <= ERestaurantFloorType.Floor3)
         {
-            slot.SetUse(data.ThumbnailSprite, data.Name, statusText, floorType);
+            slot.SetUse(data.ThumbnailSprite, PandaEnglish.DataText("furniture", data.Id, "name", data.Name), statusText, floorType);
         }
         else
         {
-            slot.SetOperate(data.ThumbnailSprite, data.Name, statusText);
+            slot.SetOperate(data.ThumbnailSprite, PandaEnglish.DataText("furniture", data.Id, "name", data.Name), statusText);
         }
     }
 
     private void ProcessUnequippedSlot(FurnitureData data, UIRestaurantAdminFoodTypeSlot slot, SlotState state)
     {
+        slot.BindName("furniture", data.Id, data.Name);
         if (state.State == StateLock)
         {
-            slot.SetLock(data.ThumbnailSprite, data.Name);
+            slot.SetLock(data.ThumbnailSprite, PandaEnglish.DataText("furniture", data.Id, "name", data.Name));
             return;
         }
 
         if (state.State == StateLowScore)
         {
-            slot.SetLowReputation(data.ThumbnailSprite, data.Name, data.BuyScore.ToString());
+            slot.SetLowReputation(data.ThumbnailSprite, PandaEnglish.DataText("furniture", data.Id, "name", data.Name), data.BuyScore.ToString());
             return;
         }
 
@@ -451,20 +455,20 @@ public class UIFurniture : MobileUIView
         if (data.MoneyType == MoneyType.Gold)
         {
             if (state.State == StateBuyable)
-                slot.SetEnoughPrice(data.ThumbnailSprite, data.Name, priceText, data.MoneyType);
+                slot.SetEnoughPrice(data.ThumbnailSprite, PandaEnglish.DataText("furniture", data.Id, "name", data.Name), priceText, data.MoneyType);
             else
-                slot.SetNotEnoughMoneyPrice(data.ThumbnailSprite, data.Name, priceText);
+                slot.SetNotEnoughMoneyPrice(data.ThumbnailSprite, PandaEnglish.DataText("furniture", data.Id, "name", data.Name), priceText);
         }
         else if (data.MoneyType == MoneyType.Dia)
         {
             if (state.State == StateBuyable)
-                slot.SetEnoughPrice(data.ThumbnailSprite, data.Name, priceText, data.MoneyType);
+                slot.SetEnoughPrice(data.ThumbnailSprite, PandaEnglish.DataText("furniture", data.Id, "name", data.Name), priceText, data.MoneyType);
             else
-                slot.SetNotEnoughDiaPrice(data.ThumbnailSprite, data.Name, priceText);
+                slot.SetNotEnoughDiaPrice(data.ThumbnailSprite, PandaEnglish.DataText("furniture", data.Id, "name", data.Name), priceText);
         }
         else
         {
-            slot.SetEnoughPrice(data.ThumbnailSprite, data.Name, priceText, data.MoneyType);
+            slot.SetEnoughPrice(data.ThumbnailSprite, PandaEnglish.DataText("furniture", data.Id, "name", data.Name), priceText, data.MoneyType);
         }
     }
 
@@ -752,7 +756,7 @@ public class UIFurniture : MobileUIView
 #if UNITY_EDITOR
         if (_editorPurchaseOwner != null) { RequireEditorPurchase(); _editorPurchaseRejected(error); return; }
 #endif
-        PopupManager.Instance.ShowDisplayText(error);
+        PopupManager.Instance.ShowDisplayText(() => Utility.GetShopFailureDisplay(error));
     }
 
     protected virtual void CompletePurchasePresentation()
@@ -760,7 +764,7 @@ public class UIFurniture : MobileUIView
 #if UNITY_EDITOR
         if (_editorPurchaseOwner != null) { RequireEditorPurchase(); OnBuyEvent?.Invoke(); return; }
 #endif
-        PopupManager.Instance.ShowDisplayText("새로운 가구를 구매했어요!");
+        PopupManager.Instance.ShowDisplayText(() => PandaEnglish.Text("shop.furnitureBought", "새로운 가구를 구매했어요!"));
         OnBuyEvent?.Invoke();
     }
 

@@ -26,4 +26,10 @@ public class UIUpgradeStaffLevelArea : MonoBehaviour
     {
         _text2.text = text.Replace("(", "\n(");
     }
+
+    public void BindEffect(StaffData data, int level)
+    {
+        PandaEnglish.BindResolver(_text2, "staff:" + data.Id + ":level:" + level,
+            () => Utility.GetStaffEffectDescription(data, level).Replace("(", "\n("));
+    }
 }

@@ -126,6 +126,6 @@ public class UIFloor3 : MobileUIView
 
     private void OnButtonClicked()
     {
-        PopupManager.Instance.ShowDisplayText("업데이트 예정");
+        PopupManager.Instance.ShowDisplayText(() => PandaEnglish.Text("floor3.comingSoon", "업데이트 예정"));
     }
 }

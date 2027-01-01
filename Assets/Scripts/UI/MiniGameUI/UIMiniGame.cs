@@ -315,17 +315,17 @@ public class UIMiniGame : MobileUIView
         _descriptionTimeText.gameObject.SetActive(true);
 
 
-        yield return StartCoroutine(DescriptionRoutine(Utility.SetStringColor(Mathf.CeilToInt(_totalTime).ToString(), ColorType.Negative) + "초 동안"));
+        yield return StartCoroutine(DescriptionRoutine("minigame.stir.time", "{0}\ucd08 \ub3d9\uc548", Utility.SetStringColor(Mathf.CeilToInt(_totalTime).ToString(), ColorType.Negative)));
         _descriptionTimeText.gameObject.SetActive(false);
         _descriptionLeftTouchImage.gameObject.SetActive(true);
         _descriptionRightTouchImage.gameObject.SetActive(true);
 
-        yield return StartCoroutine(DescriptionRoutine("발바닥을 눌러 휘저으세요!!"));
+        yield return StartCoroutine(DescriptionRoutine("minigame.stir.instruction", "\ubc1c\ubc14\ub2e5\uc744 \ub20c\ub7ec \ud718\uc800\uc73c\uc138\uc694!!"));
         _descriptionLeftTouchImage.gameObject.SetActive(false);
         _descriptionRightTouchImage.gameObject.SetActive(false);
         _descriptionSuccessCountText.gameObject.SetActive(true);
 
-        yield return StartCoroutine(DescriptionRoutine("이번 목표는 " + Utility.SetStringColor(_successCount.ToString(), ColorType.Negative) + "!!!"));
+        yield return StartCoroutine(DescriptionRoutine("minigame.stir.target", "\uc774\ubc88 \ubaa9\ud45c\ub294 {0}!!!", Utility.SetStringColor(_successCount.ToString(), ColorType.Negative)));
         yield return YieldCache.WaitForSeconds(0.5f);
         _descriptionText.gameObject.SetActive(false);
         _descriptionSuccessCountText.gameObject.SetActive(false);
@@ -359,15 +359,15 @@ public class UIMiniGame : MobileUIView
     }
 
 
-    private IEnumerator DescriptionRoutine(string description)
+    private IEnumerator DescriptionRoutine(string key, string korean, params object[] args)
     {
         _onButtonClicked = false;
-        _descriptionText.SetText(description);
+        PandaEnglish.Bind(_descriptionText.Text, "minigame.stir:" + _currentData.Id, key, korean, args);
 
         yield return YieldCache.WaitForSeconds(0.01f);
-        _descriptionText.SetText(description + " ");
+        _descriptionText.Text.ForceMeshUpdate();
         yield return YieldCache.WaitForSeconds(0.01f);
-        _descriptionText.SetText(description);
+        PandaEnglish.Bind(_descriptionText.Text, "minigame.stir:" + _currentData.Id, key, korean, args);
 
         yield return YieldCache.WaitForSeconds(0.1f);
 
@@ -377,6 +377,12 @@ public class UIMiniGame : MobileUIView
         _onButtonClicked = false;
     }
 
+
+    // Display only: recipe grant and currency changes remain in the existing caller.
+    public static void BindCraftedResultPresentation(TMP_Text target, FoodData data)
+    {
+        PandaEnglish.BindResolver(target, "minigame.result:" + data.Id, () => PandaEnglish.Format("minigame.stir.crafted", "{0} \uc81c\uc791 \uc644\ub8cc", PandaEnglish.DataText("recipe", data.Id, "name", data.Name)));
+    }
 
     private IEnumerator EndRoutine()
     {
@@ -401,8 +407,8 @@ public class UIMiniGame : MobileUIView
             UserInfo.GiveRecipe(giveFoodData);
             UserInfo.AddMoney(-(long)_currentCount * 1000);
 
-            _itemImage.sprite = giveFoodData.Sprite;
-            _resultDescription.SetText(giveFoodData.Name + " 제작 완료");
+            PandaLocalizedImage.SetSprite(_itemImage, giveFoodData.Sprite);
+            BindCraftedResultPresentation(_resultDescription.Text, giveFoodData);
         }
 
         yield return YieldCache.WaitForSeconds(0.1f);

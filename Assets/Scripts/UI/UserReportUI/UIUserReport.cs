@@ -84,9 +84,28 @@ public class UIUserReport : MobileUIView
             : "로그인안됨";
 #endif
         _sendButton.interactable = _inquiry.CanSubmit;
-        _statusText.text = status;
+        SetLocalizedStatus(_inquiry.HasAccount,
+            _inquiry.IsOnCooldown && _inquiry.State != InquiryRequestState.Indeterminate && _inquiry.State != InquiryRequestState.Sending,
+            Mathf.CeilToInt(_inquiry.CooldownRemaining), _inquiry.StatusMessage);
+#if !PANDA_QA_PLAYER
+        SetUserIdPresentation(_inquiry.HasAccount, _userIdText.text);
+#endif
     }
 
+
+    public void SetUserIdPresentation(bool hasAccount, string userId)
+    {
+        if (!hasAccount) PandaEnglish.BindSource(_userIdText, "inquiry.user", "로그인안됨");
+        else PandaEnglish.Clear(_userIdText, userId);
+    }
+
+    public void SetLocalizedStatus(bool hasAccount, bool cooldown, int seconds, string koreanStatus)
+    {
+        PandaEnglish.BindResolver(_statusText, "inquiry.status", () =>
+            !hasAccount ? PandaEnglish.Text("inquiry.login", "로그인 후 이용해주세요.")
+            : cooldown ? PandaEnglish.Format("inquiry.cooldown", "문의가 접수되었습니다.\n{0}초 후 재전송 가능", seconds)
+            : PandaEnglish.SourceText("inquiry.status", koreanStatus));
+    }
 
     public override void Show()
     {

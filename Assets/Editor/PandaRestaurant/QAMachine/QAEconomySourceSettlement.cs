@@ -89,8 +89,8 @@ namespace PandaRestaurant.Editor.QAMachine
                 c.LevelPriceRatios = ratios.Split(',').Select(ParseFloat).ToArray();
                 if (c.LevelPriceRatios.Length != c.MaxRecipeLevel || c.MaxRecipeLevel != 10)
                     throw new InvalidDataException("Unsupported recipe level table shape.");
-                reader.RequireContains(Food, "level = Mathf.Clamp(level - 1, 0, MAX_LEVEL - 1)", "GetSellPrice level clamp");
-                Add(c, reader, "food.level-rule", "Rule", null, Food, "return (int)(_sellPrice * SELL_PRICE_RATIO[level]);", "GetSellPrice");
+                QAEconomySourceContracts.RequireRecipeSellPrice(foodText);
+                Add(c, reader, "food.level-rule", "Rule", null, Food, "public int GetSellPrice(", "GetSellPrice: bounded level-to-index, source base price * level ratio, Int32 truncation");
                 c.BaseTipMultiplier = ParseFloat(Capture(reader.Text(Game), @"BaseFoodTipMultiplier\s*=\s*([\d.]+f)", "base tip multiplier"));
                 c.TipCap = Int32.Parse(Capture(reader.Text(Game), @"MaxTipVolume\s*=>\s*Math.Max\((\d+),", "minimum tip cap"), CultureInfo.InvariantCulture);
                 Add(c, reader, "tip.base-multiplier", "Ratio", (decimal)c.BaseTipMultiplier, Game, "private const float BaseFoodTipMultiplier", "BaseFoodTipMultiplier");
@@ -121,10 +121,7 @@ namespace PandaRestaurant.Editor.QAMachine
                 c.NormalTipMultiplier2 = ParseFloat(Capture(satText, @"Normal && 30 <= _satisfaction\)\s*return ([\d.]+f)", "normal upper multiplier"));
                 Add(c, reader, "tip.satisfaction", "Rule", null, Sat, "public float AddCustomerTipMul", "Normal tendency boundaries and float multipliers");
                 reader.RequireContains(Sat, "if (tendencyType != CustomerTendencyType.Normal && _satisfaction <= -26)", "Normal tendency accepts the selected state");
-                reader.RequireContains(Table, "int totalPrice = CalculateSingleOrderPrice(cookingData.Price, data.CurrentCustomer.CurrentFoodPriceMul, GameManager.Instance.GetFoodPriceMul(data.FloorType, foodData.FoodType));", "single order price call");
-                reader.RequireContains(Table, "=> (int)(cookingPrice * customerMultiplier * restaurantMultiplier);", "shared production single-order float arithmetic");
-                reader.RequireContains(Table, "int tip = CalculateSingleOrderTip(foodData.GetSellPrice(foodLevel), GameManager.Instance.TipMul, _satisfactionSystem.AddCustomerTipMul(data.CurrentCustomer.NormalCustomerData.TendencyType));", "single order tip call");
-                reader.RequireContains(Table, "=> Mathf.FloorToInt(menuPrice * baseTipMultiplier * satisfactionMultiplier);", "shared production single-order tip floor");
+                QAEconomySourceContracts.RequireSingleOrderSettlement(reader.Text(Table));
                 reader.RequireContains(Table, "int foodPrice = (int)(data.TotalPrice * feverFoodPriceMultiplier);", "StartCoinAnime");
                 Add(c, reader, "settlement.float-truncation", "Rule", null, Table, "private static int CalculateSingleOrderPrice", "OnCustomerSeating invokes shared production Single intermediates then truncation; per order");
                 Add(c, reader, "settlement.drop-not-wallet", "Rule", null, Table, "private void StartCoinAnime", "Fever multiplication then int truncation; DropCoin is still pending");
@@ -136,8 +133,8 @@ namespace PandaRestaurant.Editor.QAMachine
                 reader.RequireContains(Tip, "double multiplier = 1d + (double)safePercent * 0.01d;", "tip payout bonus");
                 reader.RequireContains(Tip, "double calculated = Math.Floor((double)baseTip * multiplier);", "tip payout floor");
                 Add(c, reader, "tip.payout-separate", "Rule", null, Tip, "internal static int CalculateFoodPaymentTipPayout", "No tip payout skill selected, baseTip retained");
-                Add(c, reader, "tip.pool-not-wallet", "Rule", null, Stage, "_tip = Mathf.Clamp(_tip + value, 0, GameManager.Instance.MaxTipVolume);", "AddTip / separate manual TipCollection excluded");
-                reader.RequireContains(Stage, "UserInfo.AddMoney(addMoneyValue);", "TipCollection distinct wallet path");
+                QAEconomySourceContracts.RequireStageTips(reader.Text(Stage), reader.Text("Assets/Scripts/UserData/UserInfo.cs"));
+                Add(c, reader, "tip.pool-not-wallet", "Rule", null, Stage, "public void AddTip(", "AddTip: wide bounded tip pool / separate manual TipCollection excluded");
                 reader.RequireContains(Drop, "if (_coinList.Count <= 0)", "GiveCoin requires represented coins");
                 reader.RequireContains(Drop, "if (collected) return;", "closure-local duplicate guard");
                 reader.RequireContains(Drop, "collected = true;", "claim before account check");
@@ -167,7 +164,7 @@ namespace PandaRestaurant.Editor.QAMachine
                 Add(c, reader, "staff.empty-price-registry", "Rule", null, registry, "public float GetMultiplier", "No price skill effect -> multiplier one");
                 c.Status = "READY";
             }
-            catch (Exception error) when (error is IOException || error is FormatException || error is ArgumentException || error is OverflowException)
+            catch (Exception error) when (error is IOException || error is InvalidDataException || error is FormatException || error is ArgumentException || error is OverflowException)
             { c.Issues.Add(error.GetType().Name + ": " + error.Message); }
             c.Sources = reader.Sources.ToList();
             c.SourceFingerprint = QAEconomyStore.Hash(Encoding.UTF8.GetBytes(String.Join("\n", c.Sources.OrderBy(x => x.Path, StringComparer.Ordinal).Select(x => x.Path + "|" + x.Sha256))));

@@ -69,9 +69,9 @@ public class FurnitureTutorial : MonoBehaviour
         _uiTutorial.PunchHoleSetActive(true);
         _uiTutorial.CustomHoleSetActive(true, 400f, "",_punchHoleTarget, false);
         yield return YieldCache.WaitForSeconds(2);
-        yield return _uiDescriptionNPC.ShowDescription2Text("가구를 구매하면 평점이 오릅니다.");
-        yield return _uiDescriptionNPC.ShowDescription2Text("평점이 오르면 새로운 가구나\n레시피를 배울 수 있게 됩니다.");
-        yield return _uiDescriptionNPC.ShowDescription2Text("평점을 올리고 다양한 아이템을\n구매해보세요!");
+        yield return _uiDescriptionNPC.ShowDescription2Text("\uac00\uad6c\ub97c \uad6c\ub9e4\ud558\uba74 \ud3c9\uc810\uc774 \uc624\ub985\ub2c8\ub2e4.", "tutorial.FurnitureTutorial.01");
+        yield return _uiDescriptionNPC.ShowDescription2Text("\ud3c9\uc810\uc774 \uc624\ub974\uba74 \uc0c8\ub85c\uc6b4 \uac00\uad6c\ub098\n\ub808\uc2dc\ud53c\ub97c \ubc30\uc6b8 \uc218 \uc788\uac8c \ub429\ub2c8\ub2e4.", "tutorial.FurnitureTutorial.02");
+        yield return _uiDescriptionNPC.ShowDescription2Text("\ud3c9\uc810\uc744 \uc62c\ub9ac\uace0 \ub2e4\uc591\ud55c \uc544\uc774\ud15c\uc744\n\uad6c\ub9e4\ud574\ubcf4\uc138\uc694!", "tutorial.FurnitureTutorial.03");
 
         _uiTutorial.PunchHoleSetActive(false);
         _uiTutorial.PopEnabled = true;

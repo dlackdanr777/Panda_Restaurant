@@ -10,6 +10,8 @@ public class UI3LayerButton : MonoBehaviour
     [SerializeField] private Image _leftImage;
     [SerializeField] private TextMeshProUGUI _leftText;
     [SerializeField] private TextMeshProUGUI _centerText;
+    public TextMeshProUGUI CenterText => _centerText;
+    public TextMeshProUGUI LeftText => _leftText;
 
     public void AddListener(UnityAction action)
     {

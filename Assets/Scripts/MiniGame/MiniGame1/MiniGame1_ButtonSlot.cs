@@ -33,11 +33,11 @@ public class MiniGame1_ButtonSlot : MonoBehaviour
         _currentData = data;
         if (data == null)
         {
-            _itemImage.sprite = null;
+            PandaLocalizedImage.SetSprite(_itemImage, null);
             return;
         }
 
-        _itemImage.sprite = data.Sprite;
+        PandaLocalizedImage.SetSprite(_itemImage, data.Sprite);
     }
 
     public void FlipBack()

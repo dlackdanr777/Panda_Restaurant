@@ -26,7 +26,7 @@ public class MiniGame1SelectFrameItemImage : MonoBehaviour
         _itemImage.gameObject.SetActive(true);
         _correctImage.SetActive(false);
         _wrongImage.SetActive(false);
-        _itemImage.sprite = itemData.Sprite;
+        PandaLocalizedImage.SetSprite(_itemImage, itemData.Sprite);
     }
 
     public void ShowCorrectImage()

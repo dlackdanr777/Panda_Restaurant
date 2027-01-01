@@ -36,10 +36,14 @@ internal static class AP01PlayerSlotCheckpoint
 
         phase = "initial_owner_idle";
         RequireIdle();
+        using (memory.BeginSlotCheckpoint())
+        {
         phase = "waiting_snapshot_before";
         var waitingBefore = bridge.SlotWaitingSnapshot();
         phase = "game_values_before";
         var gameBefore = UserInfo.PlayerApParamObject(UserInfo.GetSaveUserData());
+        var staffBefore = CaptureStaffAccount(memory);
+        var commerceBefore = memory.Payments?.CaptureForSlot();
         phase = "stage_values_before";
         var stagesBefore = new[] { UserInfo.QaSlotStageValues(EStage.Stage1),
             UserInfo.QaSlotStageValues(EStage.Stage2), UserInfo.QaSlotStageValues(EStage.Stage3) };
@@ -76,7 +80,10 @@ internal static class AP01PlayerSlotCheckpoint
         phase = "memory_rows_snapshot";
         var rows = memory.SnapshotForSlot();
         phase = "game_receipt_matches_memory";
-        RequireSubset(ParseObject(gameTicket.Receipt.Payload.Json), (JObject)rows["game"]);
+        var confirmedGame = ParseObject(gameTicket.Receipt.Payload.Json);
+        RequireSubset(confirmedGame, (JObject)rows["game"]);
+        phase = "game_values_match_receipt";
+        RequireSubset(gameBefore, confirmedGame);
         for (int i = 0; i < stageTickets.Length; ++i)
         {
             phase = "stage_receipt_matches_memory_" + (i + 1);
@@ -85,6 +92,13 @@ internal static class AP01PlayerSlotCheckpoint
         phase = "game_values_unchanged";
         var gameAfter = UserInfo.PlayerApParamObject(UserInfo.GetSaveUserData());
         if (!JToken.DeepEquals(gameBefore, gameAfter)) throw new InvalidOperationException("GameData changed during slot capture.");
+        phase = "staff_values_match_receipt_and_unchanged";
+        if (!JToken.DeepEquals(staffBefore, CaptureStaffAccount(memory)) || confirmedGame["StaffAccount"]?.Type != JTokenType.String ||
+            !JToken.DeepEquals(staffBefore, ParseObject((string)confirmedGame["StaffAccount"])))
+            throw new InvalidOperationException("Common staff account changed or differs from its confirmed save.");
+        phase = "commerce_values_unchanged";
+        if (!JToken.DeepEquals(commerceBefore, rows["qaCommerce"]) || !JToken.DeepEquals(commerceBefore, memory.Payments?.CaptureForSlot()))
+            throw new InvalidOperationException("QA commerce changed during slot capture.");
         for (int i = 0; i < stagesBefore.Length; ++i)
         {
             phase = "stage_values_unchanged_" + (i + 1);
@@ -104,6 +118,7 @@ internal static class AP01PlayerSlotCheckpoint
             ["artifactFileName"] = result == "PUBLISHED" ? "slot-" + slot + ".json" : null });
         return result;
         }
+        }
         catch (Exception error)
         {
             Observe("failed", new JObject { ["checkpointPhase"] = phase, ["errorType"] = error.GetType().Name });
@@ -111,6 +126,17 @@ internal static class AP01PlayerSlotCheckpoint
             UnityEngine.Debug.LogError("AP01_SLOT_CHECKPOINT_FAILED phase=" + phase + " errorType=" + error.GetType().Name);
             throw;
         }
+    }
+
+    private static JObject CaptureStaffAccount(AP01PlayerMemorySession memory)
+    {
+        var runtime = memory.Backend.StaffRuntime;
+        var snapshot = runtime.Snapshot;
+        if (runtime.Mode != StaffAccountRuntimeMode.Common || snapshot == null ||
+            !StaffAccountSaveConverter.TrySerialize(snapshot, out string json, out _) ||
+            runtime.Mode != StaffAccountRuntimeMode.Common || !ReferenceEquals(snapshot, runtime.Snapshot))
+            throw new InvalidOperationException("Current common staff account required for slot capture.");
+        return ParseObject(json);
     }
 
     private static JObject ParseObject(string json)

@@ -192,13 +192,14 @@ public class UIMailbox : MobileUIView
             {
                 SetLoading(false);
                 RefreshUI();
-                PopupManager.Instance?.ShowDisplayText("보상 메모리 반영 완료 · 저장 확인은 별도입니다.");
+                PopupManager.Instance?.ShowDisplayText(() => PandaMailPresentation.Error("보상 메모리 반영 완료 · 저장 확인은 별도입니다."));
             },
             () =>
             {
                 SetLoading(false);
                 RefreshUI();
-                PopupManager.Instance?.ShowDisplayText(MailManager.Instance.LastReceiveError ?? "우편 수령 상태를 확인해 주세요.");
+                string sourceError = MailManager.Instance.LastReceiveError ?? "우편 수령 상태를 확인해 주세요.";
+                PopupManager.Instance?.ShowDisplayText(() => PandaMailPresentation.Error(sourceError));
             });
     }
 
@@ -206,7 +207,7 @@ public class UIMailbox : MobileUIView
     {
         _sortNewest = !_sortNewest;
         if (_sortButton != null)
-            _sortButton.SetText(_sortNewest ? "최신순" : "오래된순");
+            SetSortPresentation(_sortNewest);
         RefreshUI();
     }
 
@@ -217,7 +218,7 @@ public class UIMailbox : MobileUIView
         MailManager.Instance.DeleteAllReadMailAsync(onSuccess: () =>
         {
             SetLoading(false);
-            PopupManager.Instance?.ShowDisplayText("읽은 편지를 삭제했습니다.");
+            PopupManager.Instance?.ShowDisplayText(() => PandaMailPresentation.Error("읽은 편지를 삭제했습니다."));
         });
     }
 
@@ -248,7 +249,7 @@ public class UIMailbox : MobileUIView
             onSuccess: received =>
             {
                 RefreshUI();
-                PopupManager.Instance?.ShowDisplayText("보상 메모리 반영 완료 · 저장 확인은 별도입니다.");
+                PopupManager.Instance?.ShowDisplayText(() => PandaMailPresentation.Error("보상 메모리 반영 완료 · 저장 확인은 별도입니다."));
             },
             onFail: ShowReceiveFailure
         );
@@ -261,7 +262,7 @@ public class UIMailbox : MobileUIView
             onSuccess: received =>
             {
                 RefreshUI();
-                PopupManager.Instance?.ShowDisplayText("보상 메모리 반영 완료 · 저장 확인은 별도입니다.");
+                PopupManager.Instance?.ShowDisplayText(() => PandaMailPresentation.Error("보상 메모리 반영 완료 · 저장 확인은 별도입니다."));
             },
             onFail: ShowReceiveFailure
         );
@@ -270,7 +271,8 @@ public class UIMailbox : MobileUIView
     private void ShowReceiveFailure()
     {
         RefreshUI();
-        PopupManager.Instance?.ShowDisplayText(MailManager.Instance.LastReceiveError ?? "우편 수령 상태를 확인해 주세요.");
+        string sourceError = MailManager.Instance.LastReceiveError ?? "우편 수령 상태를 확인해 주세요.";
+                PopupManager.Instance?.ShowDisplayText(() => PandaMailPresentation.Error(sourceError));
     }
 
     #endregion
@@ -301,9 +303,9 @@ public class UIMailbox : MobileUIView
 
     private string BuildRewardSummary(MailData mail)
     {
-        if (mail.Items.Count == 0) return "보상 수령 완료";
+        if (mail.Items.Count == 0) return PandaEnglish.Text("mail.rewards.claimed", "보상 수령 완료");
 
-        System.Text.StringBuilder sb = new System.Text.StringBuilder("보상: ");
+        System.Text.StringBuilder sb = new System.Text.StringBuilder(PandaEnglish.Text("mail.rewards.prefix", "보상: "));
         foreach (var item in mail.Items)
             sb.Append($"{item.ItemName} x{item.ItemCount}  ");
         return sb.ToString().TrimEnd();
@@ -319,5 +321,14 @@ public class UIMailbox : MobileUIView
             _subscribedMailManager.OnMailListLoadCompleted -= OnMailListLoadCompleted;
         }
         _subscribedMailManager = null;
+    }
+    private void OnEnable()
+    {
+        if (_sortButton != null) SetSortPresentation(_sortNewest);
     }
+
+
+    public void SetSortPresentation(bool newest)
+        => PandaEnglish.BindResolver(_sortButton.Text,"mail.sort",()=>PandaEnglish.Text(newest?"mail.sort.newest":"mail.sort.oldest",newest?"최신순":"오래된순"));
+
 }

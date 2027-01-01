@@ -51,8 +51,8 @@ public sealed class PopupStorePhasePreviewPolish : MonoBehaviour
         var abandonText = abandonButton.GetComponentInChildren<TMP_Text>(true);
         if (continueText == null || abandonText == null || continueButton.image == null || abandonButton.image == null) return false;
         _owner = owner; _clock = owner.GetComponent<PopupStoreBusinessClock>(); _time = time; _normalTimeColor = time.color;
-        SetText(title, _exitTitle); SetText(body, _exitBody);
-        SetText(continueText, _continueLabel); SetText(abandonText, _abandonLabel);
+        SetText(title, "popupstore.exit.title", _exitTitle); SetText(body, "popupstore.exit.body", _exitBody);
+        SetText(continueText, "popupstore.exit.continue", _continueLabel); SetText(abandonText, "popupstore.exit.abandon", _abandonLabel);
         SetColor(continueButton.image, _continueTint); SetColor(abandonButton.image, _abandonTint);
         Move(body.rectTransform, _bodyVerticalOffset);
         Move(continueButton.transform as RectTransform, _buttonsVerticalOffset);
@@ -89,8 +89,8 @@ public sealed class PopupStorePhasePreviewPolish : MonoBehaviour
         IsWarning = false; _warningElapsed = 0;
         if (_time != null && !_time.color.Equals(_normalTimeColor)) _time.color = _normalTimeColor;
     }
-    private void SetText(TMP_Text target, string value)
-    { string old = target.text; _restore.Add(() => { if (target != null) target.text = old; }); target.text = value; }
+    private void SetText(TMP_Text target, string key, string value)
+    { string old = target.text; _restore.Add(() => { if (target != null) PandaEnglish.Clear(target, old); }); PandaEnglish.Bind(target, "popupstore.exit", key, value); }
     private void SetColor(Image target, Color value)
     { var old = target.color; _restore.Add(() => { if (target != null) target.color = old; }); target.color = value; }
     private void Move(RectTransform target, float offset)

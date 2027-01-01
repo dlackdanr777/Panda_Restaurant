@@ -3,10 +3,12 @@
 // Describes recorded accepted dispatches, not action completions or player intent.
 const names={Call:'손님 호출',Guide:'손님 안내',Order:'주문 받기',Serve:'음식 제공',Clean:'테이블 정리',Wash:'설거지',Collect:'코인 수거',OpenGoalShop:'목표 상점 열기',SelectGoal:'목표 가구 선택',BuyGoal:'목표 가구 구매 요청',EquipGoal:'목표 가구 배치 요청',CloseGoalShop:'목표 상점 닫기',
   RecipeOpen:'레시피 화면 열기 요청',RecipeSelect:'레시피 선택 요청',RecipeBuy:'레시피 구매 요청',RecipeClose:'레시피 화면 닫기 요청',
-  StaffUpgrade:'직원 성장 요청',StaffEquip:'직원 배치 요청',CloseStartupNotice:'출석 안내 닫기 요청',ConfirmCustomerIntroduction:'손님 소개 확인 요청',
+  StaffUpgrade:'직원 성장 요청',StaffEquip:'직원 배치 요청',QuestStaffGrant:'직원 무료 고용 요청',StaffDraw:'직원 뽑기 요청',
+  TestPurchase:'테스트 다이아 패키지 구매 요청',ExchangeGold:'다이아·Gold 교환 요청',CloseStartupNotice:'출석 안내 닫기 요청',ConfirmCustomerIntroduction:'손님 소개 확인 요청',
   CameraKitchen:'주방 화면 이동 요청',CameraHall:'홀 화면 이동 요청'};
 const recipe=new Set(['RecipeOpen','RecipeSelect','RecipeBuy','RecipeClose']);
-const staff=new Set(['StaffUpgrade','StaffEquip']);
+const staff=new Set(['StaffUpgrade','StaffEquip','QuestStaffGrant','StaffDraw']);
+const payment=new Set(['TestPurchase','ExchangeGold']);
 const view=new Set(['CameraKitchen','CameraHall']);
 const notice=new Set(['CloseStartupNotice','ConfirmCustomerIntroduction']);
 function knownName(action){return Object.hasOwn(names,action)?names[action]:null;}
@@ -60,7 +62,7 @@ function summarize(summary, plan) {
   const parseBool=x=>typeof x==='boolean'?x:typeof x==='string' && /^(true|false)$/i.test(x)?x.toLowerCase()==='true':null;
   for (const entry of plan.actions) {
     if (!entry || typeof entry.action!=='string' || !/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(entry.action)) continue;
-    const current=observed.get(entry.action)||{action:entry.action,label:labelFor(entry.action),group:shop.has(entry.action)?'SHOP':recipe.has(entry.action)?'RECIPE':staff.has(entry.action)?'STAFF':view.has(entry.action)?'VIEW':notice.has(entry.action)?'NOTICE':knownName(entry.action)?'BUSINESS':'OTHER',acceptedCount:0,firstObservedStageSeconds:null};
+    const current=observed.get(entry.action)||{action:entry.action,label:labelFor(entry.action),group:shop.has(entry.action)?'SHOP':recipe.has(entry.action)?'RECIPE':staff.has(entry.action)?'STAFF':payment.has(entry.action)?'LOCAL_PAYMENT':view.has(entry.action)?'VIEW':notice.has(entry.action)?'NOTICE':knownName(entry.action)?'BUSINESS':'OTHER',acceptedCount:0,firstObservedStageSeconds:null};
     current.acceptedCount++;
     if (typeof entry.playSeconds==='number' && Number.isFinite(entry.playSeconds) && entry.playSeconds>=0 && (current.firstObservedStageSeconds===null || entry.playSeconds<current.firstObservedStageSeconds)) current.firstObservedStageSeconds=entry.playSeconds;
     observed.set(entry.action,current);
@@ -83,8 +85,8 @@ function compare(a,b) {
   if (a?.tool!=='qa-persona-observation-v1'||b?.tool!=='qa-persona-observation-v1') throw new Error('Unsupported persona observations');
   if (!a.runId || !b.runId || a.runId===b.runId) throw new Error('Choose two distinct recorded runs');
   const keys=['gameBuildHash','contentHash','policyVersion','seed','profile','targetId','requestedSeconds','tutorialMode',
-    'plannedStopAfterSeconds','preparationLimitSeconds','watchdogSeconds','unityRandomSeedApplied','observedOpeningGold'];
-  const conditions=keys.map(key=>({key,first:a.inputs?.[key]??null,second:b.inputs?.[key]??null,status:a.inputs?.[key]==null||b.inputs?.[key]==null?'UNKNOWN':a.inputs[key]===b.inputs[key]?'SAME':'DIFFERENT'}));
+    'plannedStopAfterSeconds','preparationLimitSeconds','watchdogSeconds','unityRandomSeedApplied','observedOpeningGold','testPurchaseOptions','observedOpeningDiamonds','observedOpeningCumulativeSpentKrw'];
+  const conditions=keys.map(key=>({key,first:a.inputs?.[key]??null,second:b.inputs?.[key]??null,status:a.inputs?.[key]==null||b.inputs?.[key]==null?'UNKNOWN':JSON.stringify(a.inputs[key])===JSON.stringify(b.inputs[key])?'SAME':'DIFFERENT'}));
   const policy={first:a.inputs?.policyId??null,second:b.inputs?.policyId??null};
   const all=new Set([...a.actions.map(x=>x.action),...b.actions.map(x=>x.action)]);
   const actions=[...all].sort().map(action=>({action,label:labelFor(action),first:a.actions.find(x=>x.action===action)?.acceptedCount??0,second:b.actions.find(x=>x.action===action)?.acceptedCount??0}));

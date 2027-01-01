@@ -11,15 +11,34 @@ using PandaRestaurant.Editor.QAMachine.AutoPlay;
 internal static class AP01ReplayEvidence
 {
     internal const string FingerprintSchema = "QA_SYNTHETIC_ROWS_JSON_V1_ORDERED";
+    internal const string CommerceFingerprintSchema = "QA_SYNTHETIC_COMMERCE_JSON_V1_ORDERED";
     private const int MaxBytes = 4 * 1024 * 1024;
     internal static string Fingerprint(JObject rows)
     {
-        if (rows == null || rows.Count != 4 || !(rows["game"] is JObject) || !(rows["stage1"] is JObject)
-            || !(rows["stage2"] is JObject) || !(rows["stage3"] is JObject))
-            throw new InvalidOperationException("Synthetic profile rows are incomplete.");
-        byte[] bytes = new UTF8Encoding(false, true).GetBytes(rows.ToString(Formatting.None));
+        ValidateRows(rows);
+        // This existing schema binds the four game rows only. Commerce has a
+        // separate fingerprint because its provenance contains this run's ID.
+        var gameRows = (JObject)rows.DeepClone();
+        gameRows.Remove("qaCommerce");
+        byte[] bytes = new UTF8Encoding(false, true).GetBytes(gameRows.ToString(Formatting.None));
         if (bytes.Length > MaxBytes) throw new InvalidOperationException("Synthetic profile rows exceed the fingerprint bound.");
         return Hash(bytes);
+    }
+    internal static string CommerceFingerprint(JObject rows)
+    {
+        ValidateRows(rows);
+        if (!(rows["qaCommerce"] is JObject commerce)) return null;
+        byte[] bytes = new UTF8Encoding(false, true).GetBytes(commerce.ToString(Formatting.None));
+        if (bytes.Length > MaxBytes) throw new InvalidOperationException("Synthetic commerce exceeds the fingerprint bound.");
+        return Hash(bytes);
+    }
+    private static void ValidateRows(JObject rows)
+    {
+        if (rows == null || (rows.Count != 4 && (rows.Count != 5 || !(rows["qaCommerce"] is JObject)))
+            || !(rows["game"] is JObject) || !(rows["stage1"] is JObject)
+            || !(rows["stage2"] is JObject) || !(rows["stage3"] is JObject))
+            throw new InvalidOperationException("Synthetic profile rows are incomplete.");
+        if (rows["qaCommerce"] is JObject commerce) AP01PlayerSlotStore.ValidateCommerce(commerce);
     }
     private static string Hash(byte[] bytes)
     {

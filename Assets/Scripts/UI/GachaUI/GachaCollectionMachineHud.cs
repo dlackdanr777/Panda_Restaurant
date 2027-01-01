@@ -77,7 +77,12 @@ public sealed class GachaCollectionMachineHud : MonoBehaviour
         _progress = E.Label("Special Guarantee Progress", _gauge, _font, "", 12, 5, 1036, 31, 27, _theme.Ink);
         _progress.rectTransform.anchoredPosition = new Vector2(0, -6.8f);
         _progress.fontSizeMax = 25;
-        E.Label("Bonus Guarantee Notice", _gauge, _font, "10+1의 보너스는 보장 횟수에서 제외", 12, 36, 1036, 17, 15, _theme.Ink);
+        var notice = E.Label("Bonus Guarantee Notice", _gauge, _font, "10+1의 보너스는 보장 횟수에서 제외", 12, 36, 1036, 17, 15, _theme.Ink);
+        var noticeLabel = PandaEnglish.Bind(notice, "gacha.guarantee.notice", "gacha.bonus.notice", "10+1의 보너스는 보장 횟수에서 제외");
+        noticeLabel.ConfigureChineseLayout("zh-Hans", _theme.SimplifiedChineseGuaranteeNoticeFontSize,
+            _theme.SimplifiedChineseGuaranteeNoticePosition, _theme.SimplifiedChineseGuaranteeNoticeArea);
+        noticeLabel.ConfigureChineseLayout("zh-Hant", _theme.TraditionalChineseGuaranteeNoticeFontSize,
+            _theme.TraditionalChineseGuaranteeNoticePosition, _theme.TraditionalChineseGuaranteeNoticeArea);
     }
 
     public void BindExchangeButton(Button button, Action openExchange)
@@ -214,7 +219,7 @@ public sealed class GachaCollectionMachineHud : MonoBehaviour
             SetFill(Mathf.Lerp(_from,100,Mathf.Clamp01(elapsed / .2f)));
             if (!_showingGuaranteedText)
             {
-                _progress.text = "스페셜 보장!  100 / 100";
+                SetGuaranteedProgressPresentation(_progress);
                 _showingGuaranteedText = true;
             }
             _progress.rectTransform.localScale = Vector3.one * (1f + Mathf.Sin(elapsed / .55f * Mathf.PI) * .07f);
@@ -239,7 +244,13 @@ public sealed class GachaCollectionMachineHud : MonoBehaviour
         if (!_showingGuaranteedText && value == _shownValue && nextGuaranteed == _shownNextGuaranteed) return;
         _showingGuaranteedText = false;
         _shownValue = value; _shownNextGuaranteed = nextGuaranteed;
-        _progress.text = "스페셜 보장  " + value + " / 100" + (nextGuaranteed ? "  · 다음 뽑기 확정!" : "");
+        PandaEnglish.Bind(_progress, "gacha.guarantee", nextGuaranteed ? "gacha.guarantee.next" : "gacha.guarantee.progress",
+            nextGuaranteed ? "스페셜 보장  {0} / 100  · 다음 뽑기 확정!" : "스페셜 보장  {0} / 100", value);
+        var label = _progress.GetComponent<PandaLocalizedLabel>();
+        label.ConfigureChineseLayout("zh-Hans", _theme.SimplifiedChineseGuaranteeProgressFontSize,
+            _theme.SimplifiedChineseGuaranteeProgressPosition, _theme.SimplifiedChineseGuaranteeProgressArea);
+        label.ConfigureChineseLayout("zh-Hant", _theme.TraditionalChineseGuaranteeProgressFontSize,
+            _theme.TraditionalChineseGuaranteeProgressPosition, _theme.TraditionalChineseGuaranteeProgressArea);
     }
 
     private void SetFill(float progress)
@@ -267,4 +278,7 @@ public sealed class GachaCollectionMachineHud : MonoBehaviour
     {
         if (_exchange != null && _exchangeClick != null) _exchange.onClick.RemoveListener(_exchangeClick);
     }
+    public static void SetGuaranteedProgressPresentation(TMP_Text label)
+        => PandaEnglish.Bind(label,"gacha.guarantee","gacha.guarantee.complete","스페셜 보장!  100 / 100");
+
 }

@@ -35,6 +35,8 @@ internal static class AP01QaWindowsBuild
         public string sourceManifestPath;
         public string sourceManifestSha256;
         public string sourceManifestScope;
+        public string gameInputsPath, gameInputsSha256, gameInputsFingerprint;
+        public bool gameInputsUnchanged;
         public bool selectedSourceInputsUnchanged;
         public SettingsIdentity settingsIdentity;
         public string settingsIdentitySha256;
@@ -120,6 +122,14 @@ internal static class AP01QaWindowsBuild
         result.originalSettingsSha256 = originalSettingsHash;
         string settingsFile = Path.Combine(project, "ProjectSettings", "ProjectSettings.asset");
         byte[] originalSettingsFileBytes = File.ReadAllBytes(settingsFile);
+        var gameInputs = AP01QaGameInputs.Capture(project);
+        gameInputs["buildId"] = id;
+        gameInputs["capturedUtc"] = DateTime.UtcNow.ToString("O");
+        byte[] gameInputBytes = new UTF8Encoding(false).GetBytes(gameInputs.ToString(Newtonsoft.Json.Formatting.Indented));
+        result.gameInputsPath = "game-inputs.json";
+        result.gameInputsSha256 = Sha256(gameInputBytes);
+        result.gameInputsFingerprint = (string)gameInputs["fingerprint"];
+        WriteNew(Path.Combine(buildDirectory, result.gameInputsPath), gameInputBytes);
         result.projectSettingsFileBeforeSha256 = Sha256(originalSettingsFileBytes);
         UnityEngine.Object[] originalPreloadedAssets = (UnityEngine.Object[])PlayerSettings.GetPreloadedAssets().Clone();
         result.originalPreloadedAssetsSha256 = PreloadedAssetsHash(originalPreloadedAssets);
@@ -205,6 +215,8 @@ internal static class AP01QaWindowsBuild
                 result.originalSettingsRestored = memoryRestored && result.projectSettingsFileBeforeSha256 == result.projectSettingsFileAfterSha256;
                 result.settingsFileRestoration = qaSettingsWritten ? "EXACT_ORIGINAL_BYTES_AFTER_KNOWN_THREE_PROPERTY_CHECK" : "NO_QA_SETTINGS_WRITTEN";
                 if (!result.originalSettingsRestored) throw new InvalidOperationException("Original PlayerSettings file bytes did not restore.");
+                result.gameInputsUnchanged = (string)AP01QaGameInputs.Compare(gameInputs, AP01QaGameInputs.Capture(project))["state"] == "CURRENT";
+                if (!result.gameInputsUnchanged) throw new InvalidOperationException("Game input identity changed during build; rebuild the reviewed current input.");
             }
             catch (Exception error)
             {
@@ -317,22 +329,68 @@ internal static class AP01QaWindowsBuild
 
     private static void RestoreOwnedSettingsFile(string path, byte[] originalBytes)
     {
+        path = Path.GetFullPath(path);
         AP01QaProjectPaths.NoReparse(path);
-        using (var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        string originalHash = Sha256(originalBytes), expectedCurrentHash;
+        using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            if (file.Length > 4 * 1024 * 1024) throw new IOException("PlayerSettings file exceeds the scoped restoration limit.");
-            var currentBytes = new byte[(int)file.Length];
-            int read = 0, count;
-            while (read < currentBytes.Length && (count = file.Read(currentBytes, read, currentBytes.Length - read)) > 0) read += count;
-            if (read != currentBytes.Length || file.ReadByte() != -1) throw new IOException("PlayerSettings changed while reading.");
-            if (Sha256(currentBytes) == Sha256(originalBytes)) return;
+            byte[] currentBytes = ReadSettingsBytes(file);
+            expectedCurrentHash = Sha256(currentBytes);
+            if (expectedCurrentHash == originalHash) return;
             if (!string.Equals(WithoutOwnedSettingsValues(currentBytes), WithoutOwnedSettingsValues(originalBytes), StringComparison.Ordinal))
                 throw new InvalidOperationException("Unowned PlayerSettings properties changed; exact-byte restoration was not applied.");
-            // A memory-only snapshot, no backup file or project copy. Keep the
-            // same file and permissions and restore original BOM/newlines too.
-            file.Position = 0; file.SetLength(originalBytes.Length);
-            file.Write(originalBytes, 0, originalBytes.Length); file.Flush(true);
         }
+        // Unity may retain a mapped view after releasing its file handle.
+        // Replace the verified file atomically instead of truncating that view;
+        // no backup is created, and Windows retains the destination permissions.
+        string replacementPath = Path.Combine(Path.GetDirectoryName(path), ".qa-settings-restore-" + Guid.NewGuid().ToString("N") + ".tmp");
+        bool replacementCreated = false;
+        try
+        {
+            AP01QaProjectPaths.NoReparse(replacementPath);
+            using (var replacement = new FileStream(replacementPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                replacementCreated = true;
+                replacement.Write(originalBytes, 0, originalBytes.Length);
+                replacement.Flush(true);
+            }
+            AP01QaProjectPaths.NoReparse(path);
+            AP01QaProjectPaths.NoReparse(replacementPath);
+            if (Sha256(File.ReadAllBytes(replacementPath)) != originalHash)
+                throw new IOException("Owned PlayerSettings replacement bytes changed.");
+            // Deny writes until replacement while allowing the standard atomic
+            // rename. Recheck the exact validated bytes after the exclusive read.
+            using (var guard = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            {
+                if (Sha256(ReadSettingsBytes(guard)) != expectedCurrentHash)
+                    throw new InvalidOperationException("PlayerSettings changed after owned-property validation; restoration was not applied.");
+                AP01QaProjectPaths.NoReparse(path);
+                AP01QaProjectPaths.NoReparse(replacementPath);
+                File.Replace(replacementPath, path, null, false);
+            }
+            if (Sha256(File.ReadAllBytes(path)) != originalHash)
+                throw new IOException("PlayerSettings exact-byte restoration could not be confirmed.");
+        }
+        finally
+        {
+            if (replacementCreated && File.Exists(replacementPath))
+            {
+                AP01QaProjectPaths.NoReparse(replacementPath);
+                // Never remove an unexpectedly changed file at the owned name.
+                if (Sha256(File.ReadAllBytes(replacementPath)) == originalHash)
+                    File.Delete(replacementPath);
+            }
+        }
+    }
+
+    private static byte[] ReadSettingsBytes(Stream file)
+    {
+        if (file.Length > 4 * 1024 * 1024) throw new IOException("PlayerSettings file exceeds the scoped restoration limit.");
+        var bytes = new byte[(int)file.Length];
+        int read = 0, count;
+        while (read < bytes.Length && (count = file.Read(bytes, read, bytes.Length - read)) > 0) read += count;
+        if (read != bytes.Length || file.ReadByte() != -1) throw new IOException("PlayerSettings changed while reading.");
+        return bytes;
     }
     internal static string LastBuildDirectory { get; private set; }
     private static void PrepareBuildEvidence(string id, string project)

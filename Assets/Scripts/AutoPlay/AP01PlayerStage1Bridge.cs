@@ -29,6 +29,8 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         private readonly Dictionary<string, FurnitureData> preparationRoute = new Dictionary<string, FurnitureData>(StringComparer.Ordinal);
         private string lastPreparationEvidence;
         private FurnitureData shopTarget;
+        private AP01PlayerTestPayments payments;
+        internal void EnablePayments(AP01PlayerTestPayments service) { RequireOwner(); if (payments != null || service == null) throw new InvalidOperationException("Commerce already bound or missing."); payments = service; }
         private readonly double startedPlay, startedProcessing;
         private readonly Dictionary<string, TableData> tables = new Dictionary<string, TableData>();
         private readonly Dictionary<string, DropCoinArea> coins = new Dictionary<string, DropCoinArea>();
@@ -79,6 +81,11 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         private Action furnitureNavigationObserved;
         private Coroutine furnitureShortcut;
         private UIRestaurantAdmin furnitureAdmin;
+        private bool uiFocus;
+        private int uiFocusPhase;
+        private double uiFocusNext, uiFocusDeadline;
+        internal Action<string, string> UiFocusObserved;
+        internal void EnableUiFocus(double seconds) { RequireOwner(); uiFocus = true; uiFocusDeadline = Time.realtimeSinceStartupAsDouble + Math.Min(25, seconds); }
         private double nextCall;
         // Closed candidate API: no policy or user start path calls this yet.
         private CameraController candidateCamera;
@@ -260,6 +267,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                 GoalOwned = UserInfo.IsGiveFurniture(UserInfo.CurrentStage, goal.Id), TargetName = goal.Name };
             var equipped = UserInfo.GetEquipFurniture(UserInfo.CurrentStage, ERestaurantFloorType.Floor1, goal.Type);
             state.GoalEquipped = equipped != null && equipped.Id == goal.Id;
+            if (payments != null) { state.MinimumGoldReserve = payments.MinimumGold; state.DiamondReserve = payments.DiamondReserve; }
             ObservePreparationEvidence(state);
             ObservePopupEvidence(state);
             if (ObserveCustomerIntroduction(state)) return ObserveRuleState(state, pendingIntroduction != null
@@ -287,10 +295,11 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                 Offer(state, APAction.CloseStartupNotice, "UIAttendance");
                 return ObserveRuleState(state, "ATTENDANCE_ACTION_AVAILABLE");
             }
+            if (uiFocus && UiFocusStep(state)) return ObserveRuleState(state, "UI_FOCUS_VISIT");
             var target = openedShop ? shopTarget : ResolveTarget();
             if (target == null) throw new InvalidOperationException("진행 중인 상점 대상이 확인되지 않습니다.");
             bool targetOwned = UserInfo.IsGiveFurniture(UserInfo.CurrentStage, target.Id);
-            var targetEquippedData = UserInfo.GetEquipFurniture(UserInfo.CurrentStage, ERestaurantFloorType.Floor1, target.Type);
+            var targetEquippedData = UserInfo.GetEquipFurniture(UserInfo.CurrentStage, target.FloorType, target.Type);
             bool targetEquipped = targetEquippedData != null && targetEquippedData.Id == target.Id;
             state.TargetId = target.Id; state.TargetName = target.Name;
             state.TargetOwned = targetOwned; state.TargetEquipped = targetEquipped;
@@ -381,6 +390,9 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                     state.FurnitureOptions.Add(option.Id, FurnitureOption(option));
                 }
             }
+#endif
+#if PANDA_QA_EXPERIMENTAL_ACTIONS
+            PopulatePaymentActions(state);
 #endif
             foreach (var table in tableManager.GetTableDataList(ERestaurantFloorType.Floor1))
             {
@@ -720,6 +732,18 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                     detail = "출석 창 실제 닫기 버튼 이벤트 전달; 닫힘 완료는 별도 관찰, 물리 터치 아님";
                     return true;
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
+                case APAction.TestPurchase:
+                case APAction.ExchangeGold:
+                case APAction.StaffDraw:
+                    if (payments == null || !payments.CanAct || washHeld || openedShop || mainCanvas.IsRestaurantAdminOpenOrOpening || navigation.Count != 0 || !navigation.ViewsVisibleStateCheck()) return false;
+                    var paymentState = new APObservation(); PopulatePaymentActions(paymentState);
+                    if (!paymentState.PaymentOptions.TryGetValue(decision.TargetId, out var paymentOption)) return false;
+                    detail = paymentOption.Reason + "; local QA transaction, not a store purchase";
+                    if (decision.Action == APAction.TestPurchase && paymentOption.Kind == "TEST_PURCHASE")
+                        return payments.RequestPurchase(runId + ":policy:" + decision.Sequence, decision.TargetId, decision.Reason);
+                    if (decision.Action == APAction.ExchangeGold && paymentOption.Kind == "GOLD_EXCHANGE") return payments.ExchangeGold(decision.TargetId, decision.Reason);
+                    if (decision.Action == APAction.StaffDraw && paymentOption.Kind == "STAFF_GACHA" && Enum.TryParse(decision.TargetId, out StaffGachaPurchaseType drawType)) return payments.Draw(drawType, decision.Reason);
+                    return false;
                 case APAction.QuestStaffGrant:
                     if (!experimentalFurniture || washHeld || openedShop || mainCanvas.IsRestaurantAdminOpenOrOpening ||
                         navigation.Count != 0 || !navigation.ViewsVisibleStateCheck()) return false;
@@ -775,7 +799,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                     }
 #endif
                     bool candidateOwned = UserInfo.IsGiveFurniture(UserInfo.CurrentStage, candidate.Id);
-                    var candidateEquipped = UserInfo.GetEquipFurniture(UserInfo.CurrentStage, ERestaurantFloorType.Floor1, candidate.Type);
+                    var candidateEquipped = UserInfo.GetEquipFurniture(UserInfo.CurrentStage, candidate.FloorType, candidate.Type);
                     if (decision.TargetId != candidate.Id || openedShop || mainCanvas.IsRestaurantAdminOpenOrOpening || !navigation.ViewsVisibleStateCheck()
                         || (!candidateOwned && !CanBuy(candidate)) || (candidateOwned && candidateEquipped != null && candidateEquipped.Id == candidate.Id)) return false;
                     if (!BeginOwnedFurniture(candidate)) return false;
@@ -789,7 +813,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                 case APAction.EquipGoal:
                     if (shopTarget == null || decision.TargetId != shopTarget.Id || !openedShop || shop.SelectedData == null || shop.SelectedData.Id != shopTarget.Id) return false;
                     bool owned = UserInfo.IsGiveFurniture(UserInfo.CurrentStage, shopTarget.Id);
-                    var current = UserInfo.GetEquipFurniture(UserInfo.CurrentStage, ERestaurantFloorType.Floor1, shopTarget.Type);
+                    var current = UserInfo.GetEquipFurniture(UserInfo.CurrentStage, shopTarget.FloorType, shopTarget.Type);
                     if (decision.Action == APAction.BuyGoal && (owned || !CanBuy(shopTarget))) return false;
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
                     if (experimentalFurniture && decision.Action == APAction.BuyGoal &&
@@ -804,7 +828,12 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                     if (decision.Action == APAction.BuyGoal)
                         ChipDiagnostic?.RecordUiPurchase(diagnosticPurchaseData, decision.TargetId, diagnosticPurchaseBefore, false);
 #endif
-                    button.onClick.Invoke();
+                    JObject qaCommerceRow = shopTarget.MoneyType == MoneyType.Dia && payments != null
+                        ? payments.BeginFurniture(shopTarget, decision.Action == APAction.EquipGoal, decision.Reason,
+                            decision.Reason != null && decision.Reason.StartsWith("DIAGNOSTIC:", StringComparison.Ordinal)) : null;
+                    try { button.onClick.Invoke(); }
+                    finally { if (qaCommerceRow != null) payments.FinishFurniture(qaCommerceRow, shopTarget, decision.Action == APAction.EquipGoal,
+                        decision.Action == APAction.EquipGoal ? ObserveRuntimePlacement(shopTarget) : null); }
 #if PANDA_QA_REPLAY_DIAGNOSTICS
                     if (decision.Action == APAction.BuyGoal)
                         ChipDiagnostic?.RecordUiPurchase(diagnosticPurchaseData, decision.TargetId, diagnosticPurchaseBefore, true);
@@ -1073,6 +1102,39 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             }
         }
 #endif
+        private bool UiFocusStep(APObservation state)
+        {
+            state.VisibleProgress = "UI 집중점검 · 지원 화면 정상 방문 · 단계 " + uiFocusPhase;
+            if (Time.realtimeSinceStartupAsDouble >= uiFocusDeadline || uiFocusPhase >= 6)
+            {
+                if (furnitureLease != null && !TryPrepareOwnedFurnitureClose()) return true;
+                uiFocus = false; UiFocusObserved?.Invoke("VISIT_END", "정상 화면 정리 관측; 미방문 화면은 보고서에서 미도달"); return false;
+            }
+            if (!navigation.ViewsVisibleStateCheck() || PopupManager.IsShowPopup || Time.realtimeSinceStartupAsDouble < uiFocusNext) return true;
+            if (uiFocusPhase == 0)
+            {
+                if (!BeginOwnedFurniture(goal)) return true;
+                uiFocusPhase = 1; UiFocusObserved?.Invoke("FURNITURE_OPEN_REQUEST", goal.Id); return true;
+            }
+            if (uiFocusPhase == 1)
+            {
+                if (navigation.FirstView != shop || shop.VisibleState != VisibleState.Appeared) return true;
+                UiFocusObserved?.Invoke("FURNITURE_VIEW_OBSERVED", goal.Id); uiFocusPhase = 2; uiFocusNext = Time.realtimeSinceStartupAsDouble + 3; return true;
+            }
+            if (uiFocusPhase == 2)
+            {
+                if (!TryPopOwnedFurniture("UIFurniture")) return true;
+                uiFocusPhase = 3; uiFocusNext = Time.realtimeSinceStartupAsDouble + 2; return true;
+            }
+            if (navigation.FirstView != furnitureAdmin || !furnitureAdmin.IsReadyForDetail) return true;
+            if (uiFocusPhase == 3)
+            { furnitureAdmin.ShowStaffTab(); UiFocusObserved?.Invoke("STAFF_TAB_REQUEST", "기존 ShowStaffTab; 구매·고용 없음"); uiFocusPhase = 4; uiFocusNext = Time.realtimeSinceStartupAsDouble + 3; return true; }
+            if (uiFocusPhase == 4)
+            { furnitureAdmin.ShowRecipeTab(); UiFocusObserved?.Invoke("RECIPE_TAB_REQUEST", "기존 ShowRecipeTab; 구매 없음"); uiFocusPhase = 5; uiFocusNext = Time.realtimeSinceStartupAsDouble + 3; return true; }
+            if (uiFocusPhase == 5)
+            { furnitureAdmin.ShowFurnitureTab(); uiFocusPhase = 6; return true; }
+            return true;
+        }
         private bool BeginOwnedFurniture(FurnitureData candidate)
         {
             RequireOwner();
@@ -1098,7 +1160,8 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                         if (!ReferenceEquals(furnitureLease, lease) || !IsExactOwnedSession() ||
                             !lease.CanPushDetail(navigation.FirstView == admin, navigation.Count) || !navigation.ViewsVisibleStateCheck())
                         { lease.Revoke(); return; }
-                        admin.ShowUIFurniture(candidate.Type);
+                        if (candidate.FloorType == ERestaurantFloorType.Floor1) admin.ShowUIFurniture(candidate.Type);
+                        else if (!admin.ShowQuestFurniture(candidate.Id)) throw new InvalidOperationException("Existing VIP floor shop route did not accept the registered product.");
                         lease.DetailPushed(navigation.FirstView == shop, navigation.Count);
                     }
                     catch (Exception) { lease.Revoke(); }
@@ -1121,6 +1184,32 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                 return true;
             }
             catch { lease.Revoke(); throw; }
+        }
+
+        private JObject ObserveRuntimePlacement(FurnitureData item)
+        {
+            RequireOwner();
+            var scene = SceneManager.GetSceneByPath("Assets/Scenes/Stage1.unity");
+            var groups = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<FurnitureGroup>(true))
+                .Where(group => group != null && group.FloorType == item.FloorType).ToArray();
+            var rows = new JArray(); bool matched = groups.Length == 1;
+            if (matched && FloorFurnitureReference?.GetValue(groups[0]) is Furniture[] slots)
+            {
+                foreach (var slot in slots.Where(x => x != null && x.Type == item.Type))
+                {
+                    var field = slot is TableFurniture ? typeof(TableFurniture).GetField("_tableFurnitureData", BindingFlags.Instance | BindingFlags.NonPublic)
+                        : typeof(Furniture).GetField("_data", BindingFlags.Instance | BindingFlags.NonPublic);
+                    var actual = field?.GetValue(slot) as FurnitureData;
+                    bool same = actual != null && ReferenceEquals(actual, item) && slot.GetComponentInParent<FurnitureGroup>() == groups[0];
+                    matched &= same;
+                    rows.Add(new JObject { ["instanceId"] = slot.GetInstanceID(), ["type"] = slot.Type.ToString(),
+                        ["activeInHierarchy"] = slot.gameObject.activeInHierarchy, ["dataId"] = actual?.Id, ["sameCatalogObject"] = same });
+                }
+            }
+            else matched = false;
+            return new JObject { ["status"] = matched && rows.Count > 0 ? "OBSERVED_PLACED" : "INCOMPLETE",
+                ["floor"] = item.FloorType.ToString(), ["groupCount"] = groups.Length, ["instances"] = rows,
+                ["scope"] = "Existing scene furniture binding and applied catalog object; does not claim animation or VIP business simulation." };
         }
 
         private bool TryPopOwnedFurniture(string name)
@@ -1592,12 +1681,47 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             => data != null && data.Id == id && data.Type == type && data.FloorType == floor
                 && data.MoneyType == MoneyType.Gold && data.UnlockData != null;
         private static bool CanBuy(FurnitureData target) => target != null && target.UnlockData != null
-            && target.MoneyType == MoneyType.Gold && UserInfo.IsScoreValid(target) && UserInfo.IsMoneyValid(target)
+            && UserInfo.IsFloorValid(UserInfo.CurrentStage, target.FloorType) && UserInfo.IsScoreValid(target)
+            && (target.MoneyType == MoneyType.Gold ? UserInfo.IsMoneyValid(target) : target.MoneyType == MoneyType.Dia && UserInfo.IsDiaValid(target))
             && UnlockConditionManager.GetConditionEnabled(target.UnlockData);
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
         // Reuse the actual shop and placement route for the owned Stage1 floor.
         // Eligibility comes from the live catalog, scene bindings and game rules;
         // offering a candidate is not evidence that its purchase/effect completed.
+        private void PopulatePaymentActions(APObservation state)
+        {
+            if (payments == null || !payments.CanAct || openedShop || washHeld || navigation == null || navigation.Count != 0 ||
+                mainCanvas.IsRestaurantAdminOpenOrOpening || !navigation.ViewsVisibleStateCheck() || !UserInfo.IsFirstTutorialClear || UserInfo.IsTutorialStart) return;
+            var catalog = FurnitureDataManager.Instance.GetFurnitureDataList();
+            if (catalog == null || catalog.Count > 2048) return;
+            var eligible = catalog.Where(x => x != null && !string.IsNullOrWhiteSpace(x.Id) && x.BuyPrice >= 0 && x.UnlockData != null &&
+                !UserInfo.IsGiveFurniture(UserInfo.CurrentStage, x.Id) && UserInfo.IsFloorValid(UserInfo.CurrentStage, x.FloorType) && UserInfo.IsScoreValid(x) && UnlockConditionManager.GetConditionEnabled(x.UnlockData)).ToArray();
+            int required = 0;
+            bool goldNeed = payments.Allows("GOLD_EXCHANGE") && eligible.Any(x => x.FloorType == ERestaurantFloorType.Floor1 && x.MoneyType == MoneyType.Gold && x.BuyPrice > UserInfo.Money);
+            if (goldNeed)
+            {
+                var exchange = PaymentProductCatalog.GoldExchanges[0];
+                if (UserInfo.Dia - (long)exchange.DiamondCost >= payments.DiamondReserve)
+                { Offer(state, APAction.ExchangeGold, exchange.Id); state.PaymentOptions[exchange.Id] = new APTestSpendOption(exchange.Id, "GOLD_EXCHANGE", "Dia", exchange.DiamondCost, exchange.Gold, "Current eligible Gold investment exceeds wallet; existing exchange rate"); }
+                else required = Math.Max(required, checked(exchange.DiamondCost + payments.DiamondReserve));
+            }
+            if (payments.Allows("STAFF_GACHA") && StaffGachaPurchasePlanCalculator.TryGetPolicy(StaffGachaPurchaseType.Single, out int drawCost, out int drawCount))
+            {
+                var backend = Muks.BackEnd.BackendManager.ExistingInstance;
+                if (UserInfo.Dia - (long)drawCost >= payments.DiamondReserve && backend != null && backend.CanStartStaffPurchase(StaffGachaPurchaseType.Single, out _))
+                { const string id = "Single"; Offer(state, APAction.StaffDraw, id); state.PaymentOptions[id] = new APTestSpendOption(id, "STAFF_GACHA", "Dia", drawCost, drawCount, "Existing single staff draw cost, grade selection and duplicate reward rules"); }
+                else if (backend != null && backend.StaffRuntime.Mode == StaffAccountRuntimeMode.Common && backend.CurrentGameDataSaveCoordinator != null && backend.CurrentGameDataSaveCoordinator.CanStartPurchase &&
+                    Muks.BackEnd.StaffGachaPurchaseExecution.TryReadCandidates(backend.ReadStaffPurchaseCatalog(), backend.StaffRuntime.Snapshot, out _, out _)) required = required == 0 ? checked(drawCost + payments.DiamondReserve) : Math.Min(required, checked(drawCost + payments.DiamondReserve));
+            }
+            if (payments.Allows("VIP_FURNITURE"))
+            {
+                var vip = eligible.Where(x => x.FloorType == ERestaurantFloorType.Floor2 && x.MoneyType == MoneyType.Dia).OrderBy(x => x.BuyPrice).FirstOrDefault();
+                if (vip != null && UserInfo.Dia < (long)vip.BuyPrice + payments.DiamondReserve) required = required == 0 ? checked(vip.BuyPrice + payments.DiamondReserve) : Math.Min(required, checked(vip.BuyPrice + payments.DiamondReserve));
+            }
+            var product = payments.SelectTopUp(required);
+            if (product != null)
+            { Offer(state, APAction.TestPurchase, product.Id); state.PaymentOptions[product.Id] = new APTestSpendOption(product.Id, "TEST_PURCHASE", "KRW_VIRTUAL", product.PriceKrw, product.Diamonds, "Enabled per-run budget; cheapest local package covering an eligible supported spend need"); }
+        }
         private List<FurnitureData> ExperimentalFurnitureCandidates()
         {
             var results = new List<FurnitureData>();
@@ -1609,32 +1733,35 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             if (catalog.Count > 2048) throw new InvalidOperationException("Furniture catalog exceeds the bounded candidate contract.");
             var scene = SceneManager.GetSceneByPath("Assets/Scenes/Stage1.unity");
             if (!scene.IsValid() || !scene.isLoaded) return results;
-            var groups = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<FurnitureGroup>(true))
-                .Where(group => group != null && group.FloorType == ERestaurantFloorType.Floor1).ToArray();
-            if (groups.Length != 1 || !groups[0].gameObject.activeInHierarchy)
-                throw new InvalidOperationException("Owned Floor1 furniture group is unavailable or ambiguous.");
-            var floor = groups[0];
-            if (FloorFurnitureReference == null || FloorFurnitureReference.FieldType != typeof(Furniture[]) ||
-                !(FloorFurnitureReference.GetValue(floor) is Furniture[] placement) || placement.Length == 0 || placement.Length > 256)
-                throw new InvalidOperationException("Owned Floor1 serialized placement bindings are unavailable.");
-            var supportedTypes = new HashSet<FurnitureType>(placement
-                .Where(item => item != null && item.gameObject.scene == scene &&
-                    item.GetComponentInParent<FurnitureGroup>() == floor && (int)item.Type >= 0 && item.Type < FurnitureType.Length)
-                .Select(item => item.Type));
-            foreach (var group in catalog.Where(item => item != null && !string.IsNullOrWhiteSpace(item.Id))
-                .GroupBy(item => item.Id, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal))
+            foreach (var floorType in new[] { ERestaurantFloorType.Floor1, ERestaurantFloorType.Floor2 })
             {
-                if (group.Count() != 1) continue;
-                var item = group.Single();
-                if (!supportedTypes.Contains(item.Type) || item.FloorType != ERestaurantFloorType.Floor1 ||
-                    item.BuyPrice < 0 || item.UnlockData == null || item.MoneyType != MoneyType.Gold ||
-                    item.Sprite == null || item.ThumbnailSprite == null || string.IsNullOrWhiteSpace(item.Name) ||
-                    UserInfo.IsGiveFurniture(UserInfo.CurrentStage, item.Id) || !CanBuy(item)) continue;
-                if (item.Type <= FurnitureType.Table5 && !(item is TableFurnitureData)) continue;
-                var typedCatalog = FurnitureDataManager.Instance.GetFurnitureDataList(item.Type);
-                if (typedCatalog == null || typedCatalog.Count(entry => entry != null && entry.Id == item.Id) != 1 ||
-                    !typedCatalog.Any(entry => ReferenceEquals(entry, item))) continue;
-                results.Add(item);
+                if (floorType != ERestaurantFloorType.Floor1 && (payments == null || !payments.Allows("VIP_FURNITURE"))) continue;
+                if (!UserInfo.IsFloorValid(UserInfo.CurrentStage, floorType)) continue;
+                var groups = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<FurnitureGroup>(true))
+                    .Where(group => group != null && group.FloorType == floorType).ToArray();
+                if (groups.Length != 1) throw new InvalidOperationException("Owned furniture group is unavailable or ambiguous: " + floorType);
+                var floor = groups[0];
+                if (FloorFurnitureReference == null || FloorFurnitureReference.FieldType != typeof(Furniture[]) ||
+                    !(FloorFurnitureReference.GetValue(floor) is Furniture[] placement) || placement.Length == 0 || placement.Length > 256)
+                    throw new InvalidOperationException("Owned serialized placement bindings are unavailable: " + floorType);
+                var supportedTypes = new HashSet<FurnitureType>(placement
+                    .Where(item => item != null && item.gameObject.scene == scene && item.GetComponentInParent<FurnitureGroup>() == floor && (int)item.Type >= 0 && item.Type < FurnitureType.Length)
+                    .Select(item => item.Type));
+                foreach (var group in catalog.Where(item => item != null && !string.IsNullOrWhiteSpace(item.Id))
+                    .GroupBy(item => item.Id, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal))
+                {
+                    if (group.Count() != 1) continue;
+                    var item = group.Single();
+                    if (!supportedTypes.Contains(item.Type) || item.FloorType != floorType || item.BuyPrice < 0 || item.UnlockData == null ||
+                        (floorType == ERestaurantFloorType.Floor1 ? item.MoneyType != MoneyType.Gold : item.MoneyType != MoneyType.Dia) ||
+                        (item.MoneyType == MoneyType.Dia && (payments == null || UserInfo.Dia - (long)item.BuyPrice < payments.DiamondReserve)) ||
+                        item.Sprite == null || item.ThumbnailSprite == null || string.IsNullOrWhiteSpace(item.Name) ||
+                        UserInfo.IsGiveFurniture(UserInfo.CurrentStage, item.Id) || !CanBuy(item)) continue;
+                    if (item.Type <= FurnitureType.Table5 && !(item is TableFurnitureData)) continue;
+                    var typedCatalog = FurnitureDataManager.Instance.GetFurnitureDataList(item.Type);
+                    if (typedCatalog == null || typedCatalog.Count(entry => entry != null && entry.Id == item.Id) != 1 || !typedCatalog.Any(entry => ReferenceEquals(entry, item))) continue;
+                    results.Add(item);
+                }
             }
             return results;
         }
@@ -1657,7 +1784,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
                 if (sameSet.Length > 0 && sameSet.Select(other => other.Id).Distinct(StringComparer.Ordinal).Count() == sameSet.Length)
                     newSet = !sameSet.Any(other => UserInfo.IsGiveFurniture(UserInfo.CurrentStage, other.Id));
             }
-            return new APFurnitureOption(item.Id, item.Name, item.SetId, item.BuyPrice, item.AddScore, newSet);
+            return new APFurnitureOption(item.Id, item.Name, item.SetId, item.BuyPrice, item.AddScore, newSet, item.MoneyType.ToString(), item.FloorType.ToString());
         }
 #endif
         private static Button Clickable(RectTransform root)

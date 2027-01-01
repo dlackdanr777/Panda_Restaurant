@@ -368,7 +368,7 @@ public class UIStaff : MobileUIView
         _currentType = type;
         _currentTypeDataList = CreateDisplayDataList(
             StaffDataManager.Instance.GetStaffDataList(type, _currentFloorType));
-        _typeText.text = Utility.StaffTypeStringConverter(type);
+        SetRolePresentation(type);
 
         SetStaffPreviewOptimized(previousPreview);
         RefreshSlots();
@@ -520,5 +520,10 @@ public class UIStaff : MobileUIView
         UserInfo.OnGiveStaffHandler -= UpdateUIOptimized;
         UserInfo.OnChangeStaffSkinHandler -= UpdateUIOptimized;
         UserInfo.OnUpgradeStaffHandler -= UpdateSelectedStaff;
+    }
+
+    internal void SetRolePresentation(EquipStaffType type)
+    {
+        PandaEnglish.BindResolver(_typeText, "staff.role:" + type, () => Utility.StaffTypeStringConverter(type));
     }
 }

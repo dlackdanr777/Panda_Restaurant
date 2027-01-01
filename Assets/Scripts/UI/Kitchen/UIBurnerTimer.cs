@@ -17,7 +17,7 @@ public class UIBurnerTimer : MonoBehaviour
 
     public void SetImage(Sprite sprite)
     {
-        _foodImage.sprite = sprite;
+        PandaLocalizedImage.SetSprite(_foodImage, sprite);
     }
 
     public void SetActive(bool value)

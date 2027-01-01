@@ -1629,6 +1629,9 @@ public static partial class UserInfo
 
     public static bool TryBuyGold(int cost, int amount, out string error)
     {
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        long qaExchangeGoldBefore = _money;
+#endif
         if (cost <= 0 || amount <= 0 || !CanApplyMoneyDelta(_money, _totalAddMoney, _dailyAddMoney, _weeklyAddMoney, amount))
         {
             error = "골드 구매 금액 또는 누적 금액이 허용 범위를 벗어났습니다.";
@@ -1636,6 +1639,13 @@ public static partial class UserInfo
         }
         if (!DiamondWallet.TrySpend(cost, out error, () =>
             ApplyMoneyDelta(ref _money, ref _totalAddMoney, ref _dailyAddMoney, ref _weeklyAddMoney, amount))) return false;
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        AP01PlayerTransactionEvidence.Mutation(qaExchangeGoldBefore, _money, amount);
+        var qaExchangeObservers = QaPlayerGoldMutationObserved;
+        if (qaExchangeObservers != null)
+            foreach (Action<long, long, long> observer in qaExchangeObservers.GetInvocationList())
+                try { observer(qaExchangeGoldBefore, _money, amount); } catch (Exception) { }
+#endif
         DataBindMoney();
         PublishMoneyEvent();
         return true;

@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || (DEVELOPMENT_BUILD && UIUX_LAB)
+#if UNITY_EDITOR || (DEVELOPMENT_BUILD && UIUX_LAB) || (PANDA_QA_PLAYER && !UNITY_EDITOR)
 using System;
 using System.Collections.Generic;
 
@@ -8,6 +8,9 @@ namespace UiUxLab
     [Serializable] public sealed class UiNode
     {
         public int id, parent;
+        // Read-only center-ray evidence. IDs are supplied by the caller's
+        // identify function; no input is sent and no object names are stored.
+        public int rayHitId, rayReceiverId;
         public float[] rect = new float[4];
         public bool visible, active, text;
         public float angle = -1;

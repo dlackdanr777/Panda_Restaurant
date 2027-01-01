@@ -61,6 +61,30 @@ public class UIRecipeUpgrade : MobileUIView
     }
 
 
+    // Pure current-model display path; inventory and upgrade transactions stay in UpdateData.
+    public void SetLocalizedPresentation(FoodData data, int level)
+    {
+        _selectGroup.SetSprite(data.ThumbnailSprite);
+        PandaEnglish.BindData(_selectGroup.Text, "recipe", data.Id, "name", data.Name);
+        if (data.UpgradeEnable(level))
+        {
+            _levelText.text = "Lv." + level;
+            _lowerFrame.gameObject.SetActive(true);
+            _maxLevelGroup.gameObject.SetActive(false);
+            _currentLevelGroup.SetData(level, Utility.ConvertToMoney(data.GetSellPrice(level)), data.GetCookingTime(level) + "s", "recipe:" + data.Id);
+            _nextLevelGroup.SetData(level + 1, Utility.ConvertToMoney(data.GetSellPrice(level + 1)), data.GetCookingTime(level + 1) + "s", "recipe:" + data.Id);
+        }
+        else
+        {
+            _levelText.text = "Lv.Max";
+            _lowerFrame.gameObject.SetActive(false);
+            _maxLevelGroup.gameObject.SetActive(true);
+            _maxLevelGroup.SetData(level, Utility.ConvertToMoney(data.GetSellPrice(level)), data.GetCookingTime(level) + "s", "recipe:" + data.Id);
+            return;
+        }
+
+    }
+
     private void UpdateData()
     {
         if (_currentData == null)
@@ -74,24 +98,8 @@ public class UIRecipeUpgrade : MobileUIView
         _scoreButton.gameObject.SetActive(false);
         _needItemButton.gameObject.SetActive(false);
         int level = UserInfo.GetRecipeLevel(_currentData);
-        _selectGroup.SetSprite(_currentData.ThumbnailSprite);
-        _selectGroup.SetText(_currentData.Name);
-        if (_currentData.UpgradeEnable(level))
-        {
-            _levelText.text = "Lv." + level;
-            _lowerFrame.gameObject.SetActive(true);
-            _maxLevelGroup.gameObject.SetActive(false);
-            _currentLevelGroup.SetData(level, Utility.ConvertToMoney(_currentData.GetSellPrice(level)), _currentData.GetCookingTime(level) + "s");
-            _nextLevelGroup.SetData(level + 1, Utility.ConvertToMoney(_currentData.GetSellPrice(level + 1)), _currentData.GetCookingTime(level + 1) + "s");
-        }
-        else
-        {
-            _levelText.text = "Lv.Max";
-            _lowerFrame.gameObject.SetActive(false);
-            _maxLevelGroup.gameObject.SetActive(true);
-            _maxLevelGroup.SetData(level, Utility.ConvertToMoney(_currentData.GetSellPrice(level)), _currentData.GetCookingTime(level) + "s");
-            return;
-        }
+        SetLocalizedPresentation(_currentData, level);
+        if (!_currentData.UpgradeEnable(level)) return;
 
         if (!_currentData.IsNeedItem())
         {
@@ -126,7 +134,7 @@ public class UIRecipeUpgrade : MobileUIView
             if (!ItemManager.Instance.IsGachaItem(_currentData.NeedItem)) return;
             _needItemButton.gameObject.SetActive(true);
             _needItemButton.SetText(UserInfo.GetGiveItemCount(_currentData.NeedItem) + " / " + _currentData.GetNeedItemCount(level));
-            _needItemButtonImage.sprite = ItemManager.Instance.GetGachaItemData(_currentData.NeedItem).ThumbnailSprite;
+            PandaLocalizedImage.SetSprite(_needItemButtonImage, ItemManager.Instance.GetGachaItemData(_currentData.NeedItem).ThumbnailSprite);
         }
 
     }
@@ -142,7 +150,7 @@ public class UIRecipeUpgrade : MobileUIView
         {
             if (!ItemManager.Instance.IsGachaItem(recipe.NeedItem) || UserInfo.GetGiveItemCount(recipe.NeedItem) < recipe.GetNeedItemCount(level))
             {
-                PopupManager.Instance.ShowDisplayText("업그레이드에 필요한 아이템이 부족해요!");
+                PopupManager.Instance.ShowDisplayText(() => PandaEnglish.Text("recipe.upgradeNeedItem", "업그레이드에 필요한 아이템이 부족해요!"));
                 return;
             }
         }
@@ -186,7 +194,7 @@ public class UIRecipeUpgrade : MobileUIView
             return;
         }
         if (this == null || !ReferenceEquals(recipe, _currentData)) return;
-        PopupManager.Instance.ShowDisplayText("레시피 업그레이드를 완료했어요!");
+        PopupManager.Instance.ShowDisplayText(() => PandaEnglish.Text("recipe.upgraded", "레시피 업그레이드를 완료했어요!"));
         SoundManager.Instance.PlayEffectAudio(EffectType.UI, _upgradeSound);
         _flashEffect.Emit(1);
         UpdateData();

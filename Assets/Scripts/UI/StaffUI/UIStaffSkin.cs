@@ -80,9 +80,7 @@ public class UIStaffSkin : MonoBehaviour
     public void SetSkinList(StaffData customerData)
     {
         _customerData = customerData;
-        StaffGroupType groupType = StaffDataManager.Instance.GetStaffGroupType(customerData);
-        string typeText = Utility.StaffTypeStringConverter(groupType);
-        _typeText.SetText(typeText);
+        SetRolePresentation(StaffDataManager.Instance.GetStaffGroupType(customerData));
         if (_customerData == null)
         {
             Debug.LogError("고객 데이터가 없습니다.");
@@ -93,11 +91,13 @@ public class UIStaffSkin : MonoBehaviour
         {
             _skinImage.color = Utility.GetColor(ColorType.None);
             SetViewData(customerData.Name, customerData.Description, Utility.GetStaffSkinEffectDescription(null), customerData.ThumbnailSprite);
+            BindStaffText(customerData);
         }
         else
         {
             _skinImage.color = UserInfo.IsGiveStaffSkin(_currentSkinData.Id) ? Utility.GetColor(ColorType.None) : Utility.GetColor(ColorType.NoGive);
             SetViewData(_currentSkinData.Name, _currentSkinData.Description, Utility.GetStaffSkinEffectDescription(_currentSkinData), _currentSkinData.ThumbnailSprite);
+            BindSkinText(_currentSkinData);
         }
 
         List<StaffSkinData> skinList = SkinDataManager.Instance.GetStaffSkinDataList(customerData.Id);
@@ -196,8 +196,7 @@ public class UIStaffSkin : MonoBehaviour
     {
         _currentSkinData = null;
         _skinImage.sprite = customerData.ThumbnailSprite;
-        _nameText.text = customerData.Name;
-        _descriptionText.text = customerData.Description;
+        BindStaffText(customerData);
         _effectText.text = Utility.GetCustomerSkinEffectDescription(null);
 
         if (!UserInfo.IsGiveStaff(UserInfo.CurrentStage, customerData.Id))
@@ -217,6 +216,7 @@ public class UIStaffSkin : MonoBehaviour
         bool isSkinOwned = UserInfo.IsGiveStaffSkin(skinData.Id);
         _skinImage.color = isSkinOwned ? Utility.GetColor(ColorType.None) : Utility.GetColor(ColorType.NoGive);
         SetViewData(skinData.Name, skinData.Description, Utility.GetStaffSkinEffectDescription(skinData), skinData.ThumbnailSprite);
+        BindSkinText(skinData);
         DebugLog.Log($"스킨 보유 여부: {isSkinOwned}");
     }
 
@@ -263,13 +263,13 @@ public class UIStaffSkin : MonoBehaviour
         if (UserInfo.IsGiveStaff(UserInfo.CurrentStage, _customerData))
         {
             if (UserInfo.TrySetStaffSkin(UserInfo.CurrentStage, _customerData, _currentSkinData))
-                PopupManager.Instance.ShowDisplayText("스킨이 교체되었습니다.");
+                PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("gacha.error", "스킨이 교체되었습니다."));
             else
-                PopupManager.Instance.ShowDisplayText("직원 정보를 확인할 수 없어 스킨을 변경하지 못했습니다.");
+                PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("gacha.error", "직원 정보를 확인할 수 없어 스킨을 변경하지 못했습니다."));
         }
         else
         {
-            PopupManager.Instance.ShowDisplayText("직원을 보유하고 있지 않습니다.");
+            PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("gacha.error", "직원을 보유하고 있지 않습니다."));
         }
 
     }
@@ -301,17 +301,39 @@ public class UIStaffSkin : MonoBehaviour
         if (UserInfo.TryPurchaseStaffSkin(_currentSkinData, out string error))
         {
             UpdateUI();
-            PopupManager.Instance.ShowDisplayText("스킨을 구매했습니다.");
+            PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("gacha.error", "스킨을 구매했습니다."));
         }
         else
         {
-            PopupManager.Instance.ShowDisplayText(error);
+            PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("gacha.error", error));
         }
     }
 
     private void OnDestroy()
     {
+        if (!_initialized) return;
         UserInfo.OnChangeStaffSkinHandler -= UpdateUI;
         UserInfo.OnChangePandaTokensHandler -= UpdateUI;
+    }
+    // Pure current-role display; ownership and list selection stay in SetSkinList.
+    public void SetRolePresentation(StaffGroupType groupType)
+    {
+        string typeText = Utility.StaffTypeStringConverter(groupType);
+        PandaEnglish.BindResolver(_typeText, "staff.role:" + groupType, () => Utility.StaffTypeStringConverter(groupType));
     }
+
+    private void BindStaffText(StaffData data)
+    {
+        PandaEnglish.BindData(_nameText, "staff", data.Id, "name", data.Name);
+        PandaEnglish.BindData(_descriptionText, "staff", data.Id, "description", data.Description);
+        PandaEnglish.BindResolver(_effectText, "staff:default-skin", () => Utility.GetStaffSkinEffectDescription(null));
+    }
+
+    private void BindSkinText(StaffSkinData data)
+    {
+        PandaEnglish.BindData(_nameText, "staffskin", data.Id, "name", data.Name);
+        PandaEnglish.BindData(_descriptionText, "staffskin", data.Id, "description", data.Description);
+        PandaEnglish.BindResolver(_effectText, "staffskin:" + data.Id + ":effect", () => Utility.GetStaffSkinEffectDescription(data));
+    }
+
 }

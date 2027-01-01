@@ -1,6 +1,23 @@
 function Assert-QaEditorStopEvidence($report,$step) {
  if($report.stopRequestSource -cne 'EDITOR_REQUEST' -or $report.cleanupConfirmed -isnot [bool] -or !$report.cleanupConfirmed){throw 'Editor stop source or cleanup unavailable.'}
  if($report.end -ceq 'UserStop' -and $report.runnerEnd -ceq 'UserStop'){return 'STARTED_STAGE'}
+ # New Players identify the actual preparation boundary independently of
+ # whether Intro/Tutorial has appeared. No growth/restore success is implied.
+ if($null -ne $report.stopObservation){
+  $observation=$report.stopObservation;$termination=$report.termination
+  $fields=if($observation -is [Collections.IDictionary]){@($observation.Keys)}else{@($observation.psobject.Properties.Name)}
+  $snapshots=if($termination -is [Collections.IDictionary]){@($termination.Keys)}elseif($null -ne $termination){@($termination.psobject.Properties.Name)}else{@()}
+  $noGrowth=$null -eq $termination -or ($termination.outcome -ceq 'USER_STOP' -and
+      @('startSnapshot','targetSnapshot','finalSnapshot'|Where-Object {$_ -cnotin $snapshots}).Count -eq 0 -and
+      $null -eq $termination.startSnapshot -and $null -eq $termination.targetSnapshot -and $null -eq $termination.finalSnapshot)
+  if($fields.Count -ne 5 -or ($observation.schemaVersion -isnot [int] -and $observation.schemaVersion -isnot [long]) -or $observation.schemaVersion -ne 1 -or $observation.runId -cne $step.runId -or $report.runId -cne $step.runId -or
+     $observation.phase -cnotin @('INITIALIZATION','INTRO','TUTORIAL','PREPARATION') -or $observation.source -cne 'EDITOR_REQUEST' -or
+     $observation.growthStarted -isnot [bool] -or $observation.growthStarted -or !$noGrowth -or
+     $report.end -cne 'USER_STOP_BEFORE_STAGE' -or $report.runnerEnd -cne 'NOT_STARTED' -or $report.status -cne 'INCONCLUSIVE'){
+    throw 'Owned preparation Stop boundary was not established.'
+  }
+  return ('PREPARATION_'+$observation.phase)
+ }
  # A stop during owned tutorial setup has its own explicit result; it does not
  # assert that the Stage1 runner started or that any growth test completed.
  if($step.tutorialMode -ceq 'observe-complete' -and $report.end -ceq 'USER_STOP_BEFORE_STAGE' -and

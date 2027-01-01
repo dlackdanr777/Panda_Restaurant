@@ -159,6 +159,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002000}
   - component: {fileID: 6954114995348490577}
   - component: {fileID: 2312048798695793146}
   - component: {fileID: 1917093056414748601}
@@ -296,6 +297,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002001}
   - component: {fileID: 8944405308965427176}
   - component: {fileID: 6224085675883603918}
   - component: {fileID: 7580065764409522367}
@@ -525,6 +527,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002002}
   - component: {fileID: 928140464082596963}
   - component: {fileID: 1992574933418891269}
   - component: {fileID: 4717421424367988139}
@@ -828,6 +831,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002003}
   - component: {fileID: 6312798384047998265}
   - component: {fileID: 3924760178827745581}
   - component: {fileID: 1492306239104933308}
@@ -1432,6 +1436,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002004}
   - component: {fileID: 4105351095749257619}
   - component: {fileID: 3161379636254779757}
   - component: {fileID: 8831253960410164700}
@@ -1857,3 +1862,187 @@ RectTransform:
   m_AnchoredPosition: {x: 0.000030517578, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &725000000000002000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 587737403817089810}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1917093056414748601}
+  key: ui.aa77ba2d57e949342acd1e972dfb45ed.1917093056414748601
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 28
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 1
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 32
+  simplifiedChineseMaximumSize: 32
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 1
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 32
+  traditionalChineseMaximumSize: 32
+  simplifiedChineseLineSpacingOverride: 1
+  simplifiedChineseLineSpacing: -28
+  traditionalChineseLineSpacingOverride: 1
+  traditionalChineseLineSpacing: -28
+--- !u!114 &725000000000002001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1107106407464218158}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 7580065764409522367}
+  key: ui.aa77ba2d57e949342acd1e972dfb45ed.7580065764409522367
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 1
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 28
+  japaneseLineSpacingOverride: 1
+  japaneseLineSpacing: -9
+  japaneseSizeDeltaOverride: 1
+  japaneseSizeDelta: {x: 350.267, y: 96}
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 1
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 32
+  simplifiedChineseMaximumSize: 32
+  simplifiedChineseLineSpacingOverride: 1
+  simplifiedChineseLineSpacing: -9
+  simplifiedChineseSizeDeltaOverride: 1
+  simplifiedChineseSizeDelta: {x: 350.267, y: 96}
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 1
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 32
+  traditionalChineseMaximumSize: 32
+  traditionalChineseLineSpacingOverride: 1
+  traditionalChineseLineSpacing: -9
+  traditionalChineseSizeDeltaOverride: 1
+  traditionalChineseSizeDelta: {x: 350.267, y: 96}
+--- !u!114 &725000000000002002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1267103771246191187}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 4717421424367988139}
+  key: ui.aa77ba2d57e949342acd1e972dfb45ed.4717421424367988139
+  cycle: {fileID: 0}
+  englishWrappingOverride: 1
+  englishWrappingMode: 1
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 30
+--- !u!114 &725000000000002003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1852549590425042248}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1492306239104933308}
+  key: ui.aa77ba2d57e949342acd1e972dfb45ed.1492306239104933308
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 26
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 26
+  simplifiedChineseMaximumSize: 26
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 26
+  traditionalChineseMaximumSize: 26
+--- !u!114 &725000000000002004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4333439032909137830}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 8831253960410164700}
+  key: ui.aa77ba2d57e949342acd1e972dfb45ed.8831253960410164700
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 26
+  japaneseMaximumSize: 26
+  simplifiedChineseVerticalAlignmentOverride: 1
+  simplifiedChineseVerticalAlignment: 4096
+  simplifiedChineseWrappingOverride: 1
+  simplifiedChineseWrappingMode: 0
+  simplifiedChineseAutoSizeOverride: 1
+  simplifiedChineseMinimumSize: 26
+  simplifiedChineseMaximumSize: 26
+  traditionalChineseVerticalAlignmentOverride: 1
+  traditionalChineseVerticalAlignment: 4096
+  traditionalChineseWrappingOverride: 1
+  traditionalChineseWrappingMode: 0
+  traditionalChineseAutoSizeOverride: 1
+  traditionalChineseMinimumSize: 26
+  traditionalChineseMaximumSize: 26

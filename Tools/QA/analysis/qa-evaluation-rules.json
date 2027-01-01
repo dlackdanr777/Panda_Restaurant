@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "version": "qa-persona-evaluation-20261229-v1",
+  "scope": "Recorded optional real-game opportunities only. Choice compliance and completed effects are separate. These criteria do not predict human psychology, randomness distributions or long-term profit.",
+  "maximumOpportunities": 256,
+  "pointsPerOpportunity": 1,
+  "timeBasis": "PROCESSING_SECONDS",
+  "reactionToleranceSeconds": 0.35,
+  "rules": [
+    { "policyId": "persona-efficient", "name": "효율 투자형", "criterion": "HOMOGENEOUS_INCREMENT_PER_PRICE", "description": "같은 재화·효과 단위의 양수 증분 투자 대안에서 비용 대비 효과가 최대인 대안을 선택합니다. 무료 양수 효과는 유료보다 우선하며 동점은 모두 인정합니다.", "exceptions": "서로 다른 효과 단위는 환산하지 않습니다. 비교 가능한 투자 대안이 둘 미만이면 기회 없음입니다." },
+    { "policyId": "persona-random-buy", "name": "무작위 구매형", "criterion": "DECLARED_SEEDED_SELECTION", "description": "실행 전에 선언한 후보 집합·시드·선택 규칙의 원시 난수 변동과 실제 선택 연결을 대조합니다. 현재 정책은 균등 추첨이 아닌 시드 기반 안정 가중 선택입니다.", "exceptions": "적격 후보 선택만으로 무작위성은 입증되지 않습니다. 원시 시드·후보별 변동·선택 적용 근거가 없으면 평가 보류입니다. 짧은 표본 반복은 자동 실패가 아니며 장기 분포·인간 행동의 입증이 아닙니다." },
+    { "policyId": "persona-saver", "name": "저축형", "criterion": "OPTIONAL_SPEND_PRESERVES_RESERVE", "description": "선택적 지출과 대기를 함께 선택할 수 있을 때 실행 전에 선언한 보유금 하한을 지킵니다.", "exceptions": "의무 행동·무료 행동·지출 대안이 없는 대기는 평가하지 않습니다. 최종 잔액으로 점수를 대체하지 않습니다." },
+    { "policyId": "persona-spender", "name": "적극 소비형", "criterion": "USE_AFFORDABLE_OPTIONAL_INVESTMENT", "description": "보유금 하한을 지키는 유효 투자와 대기가 동시에 가능할 때 해당 투자 기회를 이용합니다.", "exceptions": "많이 쓰거나 비싼 것을 선택했다는 가산은 없습니다. 잔액 부족·하한 미충족은 미수행 감점이 아닙니다." },
+    { "policyId": "persona-collector", "name": "수집형", "criterion": "NEW_SET_OVER_OWNED_SET", "description": "새 세트·범주의 적격 상품과 기존 범주의 적격 상품이 동시에 있을 때 새 범주를 우선합니다.", "exceptions": "미보유 상태가 명시된 실제 구매 후보만 포함합니다. 효율형과 같은 상품을 골라도 기준 충족이 가능하며 인과효과를 뜻하지 않습니다." },
+    { "policyId": "persona-staff", "name": "직원 투자형", "criterion": "STAFF_OVER_OTHER_OPTIONAL_INVESTMENT", "description": "적격 직원 획득·배치·성장과 다른 적격 투자가 함께 있을 때 직원 행동을 우선합니다.", "exceptions": "무료 고용·무료 배치·유료 성장·유료 뽑기는 별도 종류로 남깁니다. 직원 후보가 없으면 미수행 감점이 아닙니다." },
+    { "policyId": "persona-active", "name": "활동형", "criterion": "ACCEPT_WITHIN_DECLARED_REACTION", "description": "유효 기회 최초 관측부터 실제 요청 접수까지의 동일 처리 시계 간격이 선언된 반응 지연과 허용 오차 안인지 판단합니다.", "exceptions": "모달·쿨다운·필수 대기는 제외하며 접수 횟수만으로 평가하지 않습니다. 접수 시각이 없으면 평가 보류입니다." },
+    { "policyId": "persona-relaxed", "name": "느긋한 플레이형", "criterion": "HONOR_FINITE_DECLARED_WAIT", "description": "유효 기회에서 유한하게 선언한 대기를 지킨 뒤 허용 오차 안에 요청을 접수했는지 판단합니다.", "exceptions": "무한 정지·자료 단절·게임 정체·입력 실패는 느긋한 성공이 아닙니다. 단순히 시간이 지났다는 이유로 성공시키지 않습니다." },
+    { "policyId": "persona-explorer", "name": "탐색형", "criterion": "NEW_ACTION_KIND_OVER_TRIED", "description": "실제로 미시도 행동 종류와 이미 접수한 종류를 함께 선택할 수 있을 때 새 행동 종류를 선택합니다.", "exceptions": "새 상품 ID만 바뀐 같은 행동은 탐색 종류 증가가 아닙니다. 이전 접수 행동 종류가 미수집이면 평가 보류입니다." },
+    { "policyId": "persona-stress", "name": "반복 스트레스형", "criterion": "VALID_REPEAT_WITH_ALTERNATIVE", "description": "직전 접수 행동 종류가 다시 적격이고 다른 종류도 있을 때 유효 반복 선택을 판단합니다. 실제 효과 확인은 별도 완료율입니다.", "exceptions": "쿨다운 연타·이미 끝난 무효 요청은 적격 반복이 아닙니다. 600초 실행 자체는 기준 충족이 아닙니다." }
+  ]
+}

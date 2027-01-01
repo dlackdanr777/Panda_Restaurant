@@ -45,6 +45,12 @@ public sealed class GachaResultCardPopup : IDisposable
         // A card click is consumed here; only the surrounding background dismisses.
         _card = UnityEngine.Object.Instantiate(template, _content, false);
         _card.name = "Inspected Result Card";
+        var sourceLabels = template.GetComponentsInChildren<PandaLocalizedLabel>(true);
+        var copiedLabels = _card.GetComponentsInChildren<PandaLocalizedLabel>(true);
+        if (sourceLabels.Length != copiedLabels.Length)
+            throw new InvalidOperationException("Cloned result card localization bindings differ from its template.");
+        for (int i = 0; i < sourceLabels.Length; i++)
+            sourceLabels[i].RestoreSourcePresentationOnClone(copiedLabels[i]);
         // The bonus may still be popping in when selected. Runtime tween state is
         // not cloned, so an enabled copied tween must not overwrite this static card.
         foreach (Muks.Tween.TweenData tween in _card.GetComponentsInChildren<Muks.Tween.TweenData>(true)) tween.Clear();

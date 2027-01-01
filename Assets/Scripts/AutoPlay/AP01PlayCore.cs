@@ -33,7 +33,7 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
     // adapter must establish those guarantees before connecting it to gameplay.
     internal enum APAction { Collect, EquipGoal, BuyGoal, Guide, Order, Serve, Call, Clean, OpenGoalShop, SelectGoal, CloseGoalShop, Wash, CloseStartupNotice, ConfirmCustomerIntroduction
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
-        , CameraKitchen, CameraHall, RecipeOpen, RecipeSelect, RecipeBuy, RecipeClose, StaffUpgrade, StaffEquip, QuestStaffGrant
+        , CameraKitchen, CameraHall, RecipeOpen, RecipeSelect, RecipeBuy, RecipeClose, StaffUpgrade, StaffEquip, QuestStaffGrant, TestPurchase, ExchangeGold, StaffDraw
 #endif
     }
     internal enum APEnd { None, TimeLimit, UserStop, InvalidObservation, WallClockTimeout, ConfiguredGoal }
@@ -85,6 +85,9 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
         internal long? RecipePrice;
         internal readonly Dictionary<string, APStaffOption> StaffOptions = new Dictionary<string, APStaffOption>(StringComparer.Ordinal);
         internal readonly Dictionary<string, APStaffEquipOption> StaffEquipOptions = new Dictionary<string, APStaffEquipOption>(StringComparer.Ordinal);
+        internal readonly Dictionary<string, APTestSpendOption> PaymentOptions = new Dictionary<string, APTestSpendOption>(StringComparer.Ordinal);
+        internal long? MinimumGoldReserve;
+        internal int? DiamondReserve;
 #endif
         // The bridge may mutate the object during Dispatch. Snapshot every
         // value used by the session before making a production call.
@@ -103,6 +106,8 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
             copy.RecipePrice = RecipePrice;
             foreach (var pair in StaffOptions) copy.StaffOptions.Add(pair.Key, pair.Value);
             foreach (var pair in StaffEquipOptions) copy.StaffEquipOptions.Add(pair.Key, pair.Value);
+            foreach (var pair in PaymentOptions) copy.PaymentOptions.Add(pair.Key, pair.Value);
+            copy.MinimumGoldReserve = MinimumGoldReserve; copy.DiamondReserve = DiamondReserve;
 #endif
             return copy;
         }
@@ -111,11 +116,19 @@ namespace PandaRestaurant.Editor.QAMachine.AutoPlay
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
     internal sealed class APFurnitureOption
     {
-        internal readonly string Id, Name, SetId;
+        internal readonly string Id, Name, SetId, Currency, Floor;
         internal readonly int Price, AddScore;
         internal readonly bool? IsNewSet;
-        internal APFurnitureOption(string id, string name, string setId, int price, int addScore, bool? isNewSet)
-        { Id = id; Name = name; SetId = setId; Price = price; AddScore = addScore; IsNewSet = isNewSet; }
+        internal APFurnitureOption(string id, string name, string setId, int price, int addScore, bool? isNewSet, string currency = "Gold", string floor = "Floor1")
+        { Id = id; Name = name; SetId = setId; Price = price; AddScore = addScore; IsNewSet = isNewSet; Currency = currency; Floor = floor; }
+    }
+    internal sealed class APTestSpendOption
+    {
+        internal readonly string Id, Kind, Currency, Reason;
+        internal readonly long Price, Grant;
+        internal readonly bool Controlled;
+        internal APTestSpendOption(string id, string kind, string currency, long price, long grant, string reason, bool controlled = false)
+        { Id = id; Kind = kind; Currency = currency; Price = price; Grant = grant; Reason = reason; Controlled = controlled; }
     }
     internal sealed class APStaffOption
     {

@@ -136,7 +136,9 @@ public sealed class PopupStoreCurrentGradeHud : MonoBehaviour
                     PopupStorePreviewTextStyle.Apply(_displayedText, 24, 22);
                 }
                 _displayedText.enabled = _showNextGrade && _showSecuredGradeLabel; _displayedText.raycastTarget = false;
-                _displayedText.text = "확보 " + (DisplayedGrade == PopupStoreGradeTier.None ? "없음" : DisplayedGrade + "상자");
+                PandaEnglish.BindResolver(_displayedText, "popupstore.secured", () => preview.SecuredGrade == PopupStoreGradeTier.None
+                    ? PandaEnglish.Text("popupstore.grade.securedNone", "확보 없음")
+                    : PandaEnglish.Format("popupstore.grade.secured", "확보 {0}상자", preview.SecuredGrade));
                 RenderEditorPhaseProgress(preview);
             }
             LastError = null;
@@ -170,7 +172,11 @@ public sealed class PopupStoreCurrentGradeHud : MonoBehaviour
         {
             _displayedText.raycastTarget = false;
             _displayedText.enabled = _showNextGrade;
-            if (_displayedText.text != nextLabel) _displayedText.text = nextLabel;
+            if (_displayedText.text != nextLabel) PandaEnglish.BindResolver(_displayedText, "popupstore.nextGrade", () =>
+                !hasGrade ? PandaEnglish.Text("popupstore.reward.none", _noneText) : current.Grade == PopupStoreGradeTier.SSS
+                    ? PandaEnglish.Text("popupstore.grade.highest", _highestGradeText)
+                    : PandaEnglish.Format("popupstore.grade.next", _nextGradeFormat,
+                        (PopupStoreGradeTier)((int)current.Grade + 1), Math.Max(0, current.NextTargetScore - current.Score)));
         }
         LastError = null;
         return true;
@@ -255,6 +261,12 @@ public sealed class PopupStoreCurrentGradeHud : MonoBehaviour
         DisplayedGrade = PopupStoreGradeTier.None;
     }
 
+    // Bind the existing phase field only; its creation, visibility and session-state choice stay in the caller.
+    public void BindPhaseProgressCaption(Func<string> caption)
+    {
+        PandaEnglish.BindResolver(_editorPhaseProgressText, "popupstore.phaseProgress", caption);
+    }
+
     private void RenderEditorPhaseProgress(PopupStorePhasePreview preview)
     {
         if (_editorPhaseProgressText == null && _phaseProgressText != null)
@@ -282,10 +294,10 @@ public sealed class PopupStoreCurrentGradeHud : MonoBehaviour
             rect.SetAsLastSibling();
         }
         var phase = preview.Session;
-        _editorPhaseProgressText.text = phase != null && phase.State == PopupStorePhaseState.Playing
+        BindPhaseProgressCaption(() => phase != null && phase.State == PopupStorePhaseState.Playing
             ? preview.GoalText
             : phase != null && phase.State == PopupStorePhaseState.Countdown
-                ? "다음 단계 · " + phase.CountdownValue : preview.TransitionText;
+                ? PandaEnglish.Format("popupstore.phase.nextCountdown", "다음 단계 · {0}", phase.CountdownValue) : preview.TransitionText);
         _editorPhaseProgressText.enabled = _showNextGrade;
     }
 

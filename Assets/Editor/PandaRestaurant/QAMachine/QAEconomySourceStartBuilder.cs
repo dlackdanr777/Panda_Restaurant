@@ -72,12 +72,12 @@ namespace PandaRestaurant.Editor.QAMachine
             var r = new QAEconomySourceReader(projectRoot);
             try
             {
-                var initialMoney = Match(r.Text(Initial), @"foreach\s*\(string field in new\[\]\s*\{\s*""Money"",\s*""TotalAddMoney"",\s*""DailyAddMoney"",\s*""WeeklyAddMoney""\s*\}\s*\)\s*param\.Add\(field,\s*(?<v>\d+)L\)", "new-save Gold");
+                var initialMoney = Match(r.Text(Initial), @"foreach\s*\(string field in new\[\]\s*\{\s*""Money"",\s*""TotalAddMoney"",\s*""DailyAddMoney"",\s*""WeeklyAddMoney""\s*\}\s*\)\s*#if PANDA_QA_PLAYER && !UNITY_EDITOR\s*UserInfo\.PlayerApAdd\(param,\s*field,\s*(?<v>\d+)L\);\s*#else\s*param\.Add\(field,\s*\k<v>L\)", "new-save Gold with equal QA/ordinary writes");
                 c.InitialGold = Number(initialMoney.Groups["v"].Value);
                 Need(r, Initial, "FirstTutorialStartRewardGrantedFieldName, false", "CreateInitialGameData");
                 Need(r, Initial, "\"IsFirstTutorialClear\", \"IsMiniGameTutorialClear\"", "CreateInitialGameData");
                 Need(r, Initial, "\"UnlockStage\", \"Dia\", \"Score\"", "CreateInitialGameData");
-                var initialScore = Match(r.Text(Initial), @"foreach\s*\(string field in new\[\]\s*\{\s*""UnlockStage"",\s*""Dia"",\s*""Score""[\s\S]*?\}\s*\)\s*param\.Add\(field,\s*(?<v>\d+)\)", "new-save score");
+                var initialScore = Match(r.Text(Initial), @"foreach\s*\(string field in new\[\]\s*\{\s*""UnlockStage"",\s*""Dia"",\s*""Score""[\s\S]*?\}\s*\)\s*#if PANDA_QA_PLAYER && !UNITY_EDITOR\s*UserInfo\.PlayerApAdd\(param,\s*field,\s*(?<v>\d+)\);\s*#else\s*param\.Add\(field,\s*\k<v>\)", "new-save score with equal QA/ordinary writes");
                 c.InitialScore = Number(initialScore.Groups["v"].Value);
                 Need(r, Initial, "\"GiveRecipeList\", \"RecipeCookCountList\", \"GiveGachaItemCountList\", \"GiveGachaItemLevelList\"", "CreateInitialGameData");
                 Need(r, Initial, "param.Add(field, new object[0]);", "CreateInitialGameData");
@@ -200,7 +200,7 @@ namespace PandaRestaurant.Editor.QAMachine
                     r.Evidence("Assets/Scripts/Tutorial/QuestProgressGuidance.cs", "Current-quest shop hints only.", "QuestProgressGuidance scope")));
                 c.SourceComplete = true;
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is OverflowException || e is ArgumentException || e is InvalidOperationException)
+            catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException || e is FormatException || e is OverflowException || e is ArgumentException || e is InvalidOperationException)
             { c.Issues.Add(Problem("START_SOURCE_UNCONFIRMED", e.Message)); }
             c.Sources = r.Sources.ToList();
             return c;

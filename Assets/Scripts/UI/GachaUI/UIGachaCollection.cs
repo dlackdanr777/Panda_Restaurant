@@ -332,6 +332,14 @@ public partial class UIGacha
                 products.Add(new TokenExchangeProductView
                 {
                     Id = product.Id, Name = product.Name, Description = product.Description,
+                    DataId = product.Data?.Id,
+                    DataKind = product.Data is GachaStaffData ? "staff" : product.Data is GachaRecipeData ? "recipe" : "item",
+                    Availability = available ? TokenExchangeAvailability.Available : soldOut ? TokenExchangeAvailability.SoldOut
+                        : busy ? TokenExchangeAvailability.Busy
+                        : product.Category == GachaExchangeCategory.Staff && account != null && account.Staff.Any(staff => staff.Id == product.Data.Id)
+                            ? TokenExchangeAvailability.Owned
+                        : account != null && account.PandaTokens < product.Price ? TokenExchangeAvailability.InsufficientTokens
+                        : TokenExchangeAvailability.Unavailable,
                     Sprite = product.Sprite != null ? product.Sprite :
                         product.Category == GachaExchangeCategory.Tickets ? _collectionExchange.Theme.Ticket : null,
                     Price = product.Price, Quantity = product.Quantity, DisplayVersion = version,
@@ -428,7 +436,7 @@ public partial class UIGacha
 #if UNITY_EDITOR
         if (_editorOfflineConfigured) { Debug.Log("[Offline collection] " + error); return; }
 #endif
-        if (!string.IsNullOrEmpty(error)) PopupManager.Instance.ShowDisplayText(error);
+        if (!string.IsNullOrEmpty(error)) PopupManager.Instance.ShowDisplayText(() => PandaEnglish.SourceText("gacha.error", error));
     }
 
     private void HideCollectionUI()

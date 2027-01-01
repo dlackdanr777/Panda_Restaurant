@@ -7,11 +7,14 @@ using UnityEngine.UI;
 using UnityEngine.Events;
 
 public enum TokenExchangeTab { Tickets, Staff, Items, Mixed }
+public enum TokenExchangeAvailability { Unavailable, Available, Busy, SoldOut, InsufficientTokens, Owned }
 
 /// <summary>A retained display projection; the service validates the product, price and display version.</summary>
 public sealed class TokenExchangeProductView
 {
     public string Id, Name, Description, Status;
+    public string DataKind, DataId;
+    public TokenExchangeAvailability Availability;
     public TokenExchangeTab Category;
     public Sprite Sprite;
     public Rank Rank;
@@ -455,8 +458,9 @@ public sealed class TokenExchangeView : MonoBehaviour
             card.Frame.sprite = _theme.ProductFrame(product?.Rank ?? Rank.Normal1);
             card.Frame.color = card.BaseFrameColor * (product == null ? _emptyTint :
                 product.Id == _selectedId ? _selectedTint : _normalTint);
-            card.Artwork.sprite = product?.Sprite; card.Artwork.enabled = card.Artwork.sprite != null;
-            card.Name.text = product?.Name ?? _emptySlotText;
+            PandaLocalizedImage.SetSprite(card.Artwork, product?.Sprite); card.Artwork.enabled = card.Artwork.sprite != null;
+            PandaEnglish.BindResolver(card.Name, "exchange:" + (product == null ? "empty" : product.DataKind + ":" + product.DataId) + ":name",
+                () => product == null ? PandaEnglish.Text("exchange.empty.slot", _emptySlotText) : ProductCardName(product));
             if (product == null)
             {
                 if (!card.Bound || card.HasAppliedPrice) { card.Price.text = ""; card.HasAppliedPrice = false; }
@@ -467,7 +471,8 @@ public sealed class TokenExchangeView : MonoBehaviour
                 card.HasAppliedPrice = true; card.AppliedPrice = product.Price;
             }
             card.Token.enabled = product != null;
-            card.Availability.text = product == null ? "" : CompactAvailability(product);
+            PandaEnglish.BindResolver(card.Availability, "exchange:" + (product?.Id ?? "empty") + ":availability",
+                () => product == null ? "" : CompactAvailability(product));
             bool sameOffer = product == null
                 ? card.OfferId == null
                 : card.OfferId == product.Id && card.OfferVersion == product.DisplayVersion;
@@ -489,23 +494,35 @@ public sealed class TokenExchangeView : MonoBehaviour
                 card.Stars[star].enabled = product != null && product.Category != TokenExchangeTab.Tickets && star <= (int)product.Rank;
             card.Bound = true;
         }
-        _name.text = selected?.Name ?? _emptySelectionText;
-        _description.text = _requestError ?? selected?.Description ?? _emptyDescriptionText;
+        string selectedIdentity = selected?.Id ?? "empty";
+        PandaEnglish.BindResolver(_name, "exchange:" + selectedIdentity + ":detail-name",
+            () => selected == null ? PandaEnglish.Text("exchange.empty.selection", _emptySelectionText) : ProductText(selected, "name"));
+        string shownError = _requestError;
+        bool isDefaultError = shownError == _requestFailedText;
+        PandaEnglish.BindResolver(_description, "exchange:" + selectedIdentity + ":description",
+            () => (shownError == null ? null : isDefaultError ? PandaEnglish.Text("exchange.failed", _requestFailedText) : PandaEnglish.SourceText("gacha.error", shownError))
+                ?? (selected == null ? PandaEnglish.Text("exchange.empty.description", _emptyDescriptionText) : ProductText(selected, "description")));
         int quantity = selected == null ? int.MinValue : selected.Quantity;
         if (!_detailBound || _appliedQuantity != quantity)
         {
-            _quantity.text = selected == null ? "" : _quantityPrefix + selected.Quantity;
+            bool hasQuantity = selected != null;
+            int shownQuantity = quantity;
+            PandaEnglish.BindResolver(_quantity, "exchange:quantity",
+                () => hasQuantity ? PandaEnglish.Format("exchange.quantity", _quantityPrefix + "{0}", shownQuantity) : "");
             _appliedQuantity = quantity;
         }
         SetSelectedPrice(selected);
-        _art.sprite = selected?.Sprite; _art.enabled = _art.sprite != null;
+        PandaLocalizedImage.SetSprite(_art, selected?.Sprite); _art.enabled = _art.sprite != null;
         _buy.interactable = !locked && selected != null && selected.CanPurchase && !selected.SoldOut;
-        _buyLabel.text = _requesting || _snapshot.Busy ? _busyText : _buyText;
+        bool busyForLabel = _requesting || _snapshot.Busy;
+        PandaEnglish.BindResolver(_buyLabel,"exchange.action",()=>busyForLabel ? PandaEnglish.Text("exchange.busy",_busyText) : PandaEnglish.Text("exchange.buy",_buyText));
         _refresh.interactable = !locked && _refreshCatalog != null && _snapshot.CanRefresh;
         if (!_detailBound || _appliedRefreshRemaining != _snapshot.RemainingRefreshes ||
             _appliedRefreshLimit != _snapshot.RefreshLimit)
         {
-            _refreshLabel.text = _refreshPrefix + _snapshot.RemainingRefreshes + "/" + _snapshot.RefreshLimit;
+            int shownRemaining = _snapshot.RemainingRefreshes, shownLimit = _snapshot.RefreshLimit;
+            PandaEnglish.BindResolver(_refreshLabel, "exchange:refresh-remaining",
+                () => PandaEnglish.Format("exchange.refresh.remaining", _refreshPrefix + "{0}/{1}", shownRemaining, shownLimit));
             _appliedRefreshRemaining = _snapshot.RemainingRefreshes; _appliedRefreshLimit = _snapshot.RefreshLimit;
         }
         _detailBound = true;
@@ -562,10 +579,13 @@ public sealed class TokenExchangeView : MonoBehaviour
     private string CompactAvailability(TokenExchangeProductView product)
     {
         if (product.CanPurchase || product.SoldOut) return "";
-        string status = product.Status ?? "";
-        if (status.Contains("부족")) return _insufficientText;
-        if (status.Contains("보유") || status.Contains("해금")) return _ownedText;
-        return _unavailableText;
+        switch (product.Availability)
+        {
+            case TokenExchangeAvailability.InsufficientTokens: return PandaEnglish.Text("exchange.insufficient", _insufficientText);
+            case TokenExchangeAvailability.Owned: return PandaEnglish.Text("exchange.owned", _ownedText);
+            case TokenExchangeAvailability.Busy: return PandaEnglish.Text("exchange.busy", _busyText);
+            default: return PandaEnglish.Text("exchange.unavailable", _unavailableText);
+        }
     }
 
     private void RequestPurchase()
@@ -608,6 +628,7 @@ public sealed class TokenExchangeView : MonoBehaviour
 
     private void OnDisable()
     {
+        PandaLocale.Changed -= RefreshLanguage;
         _entering = false;
         RestoreAuthoredPoses();
         _confirmedStampSounds.Clear();
@@ -650,5 +671,45 @@ public sealed class TokenExchangeView : MonoBehaviour
         foreach (var card in _cards) UpdateStamp(card, now);
     }
 
-    private void Update() { if (Application.isPlaying) TickPresentation(Time.realtimeSinceStartup); }
+    private void Update() { if (Application.isPlaying) TickPresentation(Time.realtimeSinceStartup); }
+    private void OnEnable()
+    {
+        PandaLocale.Changed -= RefreshLanguage;
+        PandaLocale.Changed += RefreshLanguage;
+        RefreshLanguage();
+    }
+
+
+    private void RefreshLanguage()
+    {
+        InvalidateAppliedState();
+        RebuildCards(); // Retained display only; never re-read or transact on a language change.
+    }
+
+
+    private static string ProductText(TokenExchangeProductView product, string field)
+    {
+        string korean = field == "name" ? product.Name : product.Description;
+        return !string.IsNullOrEmpty(product.DataId)
+            ? PandaEnglish.DataText(product.DataKind, product.DataId, field, korean)
+            : PandaEnglish.Text("exchange.product." + product.Id + "." + field, korean);
+    }
+
+    public static string ProductCardNameKey(TokenExchangeProductView product)
+    {
+        if (product == null) return "exchange.empty.slot";
+        string key = !string.IsNullOrEmpty(product.DataId) ? PandaEnglish.DataKey(product.DataKind,product.DataId,"name") : "exchange.product."+product.Id+".name";
+        if (!string.IsNullOrEmpty(product.DataId))
+        {
+            string card = PandaEnglish.DataKey(product.DataKind,product.DataId,"cardName");
+            if (PandaLocale.Current != "en" && PandaLocale.HasTranslation(PandaLocale.Current, card)) return card;
+            string compact = PandaEnglish.DataKey(product.DataKind,product.DataId,"shortName");
+            if (PandaLocale.HasTranslation(PandaLocale.Current, compact)) return compact;
+        }
+        return key;
+    }
+
+    private static string ProductCardName(TokenExchangeProductView product)
+        => PandaEnglish.Text(ProductCardNameKey(product),product.Name);
+
 }

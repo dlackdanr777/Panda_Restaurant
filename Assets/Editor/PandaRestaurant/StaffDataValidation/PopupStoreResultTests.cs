@@ -606,7 +606,12 @@ public sealed class PopupStoreResultTests
         internal float ComplaintDuration => (float)Read(Entrance, "_complaintDuration");
         internal TMP_Text Label(string name) => (TMP_Text)Read(Result, name);
 
-        internal Host(double[] patience = null)
+        internal Host(double[] patience = null) : this(patience, null) { }
+
+        // Evidence-only hook: fonts must be detached before any Awake/locale cache.
+        internal Host(double[] patience, Action<GameObject> beforeActivation) : this(patience, beforeActivation, null) { }
+
+        internal Host(double[] patience, Action<GameObject> beforeActivation, Action<string> validateStage)
         {
             _previousPopup = ReadStatic(typeof(PopupManager), "_uiPopup");
             _previousPopupOpen = ReadStatic(typeof(PopupManager), "_isShowPopup");
@@ -615,8 +620,14 @@ public sealed class PopupStoreResultTests
             try
             {
                 WriteStatic(typeof(PopupManager), "_uiPopup", null); WriteStatic(typeof(PopupManager), "_isShowPopup", false);
-                Root = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath), _scope.transform, false);
+                validateStage?.Invoke("host-before-prefab-load");
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+                validateStage?.Invoke("host-after-prefab-load");
+                Root = Object.Instantiate(prefab, _scope.transform, false);
                 Root.name = "popup-store-result-memory-instance";
+                validateStage?.Invoke("host-after-root-instantiation");
+                beforeActivation?.Invoke(Root);
+                validateStage?.Invoke("host-after-inactive-font-preparation");
                 Root.GetComponent<CanvasScaler>().enabled = false;
                 Root.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
                 Root.GetComponent<RectTransform>().sizeDelta = new Vector2(1920, 1080);
@@ -642,11 +653,16 @@ public sealed class PopupStoreResultTests
                     new MobileViewDicStruct { Name = UIPopupStore.ViewName, UIView = View },
                     new MobileViewDicStruct { Name = "OtherView", UIView = Other } });
                 Invoke(Navigation, "Init");
+                validateStage?.Invoke("host-before-activation");
                 _scope.SetActive(true);
+                validateStage?.Invoke("host-after-activation");
                 Navigation.PushNoAnime("UIFloor3");
+                validateStage?.Invoke("host-after-floor-navigation");
                 Entry.onClick.Invoke();
+                validateStage?.Invoke("host-after-popup-entry");
                 Assert.That(Navigation.FirstView, Is.SameAs(View));
                 RefreshServices();
+                validateStage?.Invoke("host-after-service-refresh");
             }
             catch { Dispose(); throw; }
         }

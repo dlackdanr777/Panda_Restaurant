@@ -39,6 +39,7 @@ public sealed class PopupStoreBusinessClock : MonoBehaviour
     private IPopupStorePhasePreviewClock _phasePreview;
     private bool _previewAdvancing;
     private bool _formatChecked, _hasDisplayedTime;
+    private string _displayedLocale;
     private string _checkedFormat, _formatError, _displayedFormat, _displayedPlaceholder, _displayedTimeLabel;
     private TMP_Text _displayedTimeText;
     private double _displayedSeconds;
@@ -559,7 +560,7 @@ public sealed class PopupStoreBusinessClock : MonoBehaviour
     {
         bool notStarted = _state == PopupStoreBusinessState.NotStarted;
         double seconds = Math.Ceiling(_remainingSeconds);
-        bool changed = !_hasDisplayedTime || _displayedTimeText != _timeText || _displayedSeconds != seconds
+        bool changed = _displayedLocale != PandaLocale.Current || !_hasDisplayedTime || _displayedTimeText != _timeText || _displayedSeconds != seconds
             || _displayedNotStarted != notStarted || _displayedFormat != _timeFormat
             || _displayedPlaceholder != _notStartedText;
         if (!changed && _timeText != null && _timeText.text == _displayedTimeLabel) return;
@@ -569,13 +570,17 @@ public sealed class PopupStoreBusinessClock : MonoBehaviour
             _displayedTimeLabel = notStarted ? _notStartedText ?? string.Empty
                 : string.Format(CultureInfo.InvariantCulture, _timeFormat, Math.Floor(seconds / 60d), seconds % 60d);
             _hasDisplayedTime = true;
+            _displayedLocale = PandaLocale.Current;
             _displayedTimeText = _timeText;
             _displayedSeconds = seconds;
             _displayedNotStarted = notStarted;
             _displayedFormat = _timeFormat;
             _displayedPlaceholder = _notStartedText;
         }
-        if (_timeText.text != _displayedTimeLabel) _timeText.text = _displayedTimeLabel;
+        if (_timeText.text != _displayedTimeLabel)
+            PandaEnglish.BindResolver(_timeText, "popupstore.clock", () => notStarted
+                ? PandaEnglish.Text("popupstore.clock.ready", _notStartedText ?? string.Empty)
+                : PandaEnglish.Format("popupstore.clock.time", _timeFormat, Math.Floor(seconds / 60d), seconds % 60d));
     }
 
     private void Publish(Action handlers)

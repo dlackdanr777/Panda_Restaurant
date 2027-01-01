@@ -36,28 +36,28 @@ public static class UnlockConditionManager
         switch (data.UnlockType)
         {
             case UnlockConditionType.None:
-                return "æ¯¿Ω";
+                return PandaEnglish.Text("unlock.none", "æ¯¿Ω");
 
             case UnlockConditionType.UnlockTargetFloor:
                 ERestaurantFloorType floor = Utility.GetFloorTypeByStr(data.UnlockId);
-                return Utility.GetFloorStrKrByType(floor) + " «ÿ¡¶";
+                return PandaEnglish.Format("unlock.floor", "{0} «ÿ¡¶", Utility.GetFloorStrKrByType(floor));
 
             case UnlockConditionType.NeedItem:
                 GachaItemData itemData = ItemManager.Instance.GetGachaItemData(data.UnlockId);
-                return itemData.Name + " »πµÊ";
+                return PandaEnglish.Format("unlock.obtain", "{0} »πµÊ", PandaEnglish.DataText("item", itemData.Id, "name", itemData.Name));
 
             case UnlockConditionType.NeedRecipe:
                 FoodData foodData = FoodDataManager.Instance.GetFoodData(data.UnlockId);
 
-                return foodData.Name + " »πµÊ";
+                return PandaEnglish.Format("unlock.obtain", "{0} »πµÊ", PandaEnglish.DataText("recipe", foodData.Id, "name", foodData.Name));
 
             case UnlockConditionType.NeedFurniture:
                 FurnitureData furnitureData = FurnitureDataManager.Instance.GetFurnitureData(data.UnlockId);  
-                return furnitureData.Name + " »πµÊ";
+                return PandaEnglish.Format("unlock.obtain", "{0} »πµÊ", PandaEnglish.DataText("furniture", furnitureData.Id, "name", furnitureData.Name));
 
             case UnlockConditionType.NeedKitchenUtensil:
                 KitchenUtensilData kitchenData = KitchenUtensilDataManager.Instance.GetKitchenUtensilData(data.UnlockId);
-                return kitchenData.Name + " »πµÊ";
+                return PandaEnglish.Format("unlock.obtain", "{0} »πµÊ", PandaEnglish.DataText("kitchen", kitchenData.Id, "name", kitchenData.Name));
 
             default:
                 throw new System.Exception("«ÿ¥Á ¡∂∞«¿Ã ¿ÃªÛ«’¥œ¥Ÿ: " + data.UnlockType);

@@ -1676,6 +1676,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002000}
   - component: {fileID: 408042829363176686}
   - component: {fileID: 315563235809944029}
   - component: {fileID: 448388796831209985}
@@ -2393,4 +2394,19 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   label: {fileID: 2295516345570990310}
   key: claim
+  cycle: {fileID: 0}
+--- !u!114 &725000000000002000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7664825942950289048}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 448388796831209985}
+  key: ui.5e10c922d4370f340979b2814ae22f53.448388796831209985
   cycle: {fileID: 0}

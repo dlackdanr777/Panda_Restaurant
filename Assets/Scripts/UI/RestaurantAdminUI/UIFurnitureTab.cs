@@ -65,6 +65,8 @@ public class UIFurnitureTab : UIRestaurantAdminTab
             BasicData newData = UserInfo.GetEquipFurniture(UserInfo.CurrentStage, _floorType, (FurnitureType)i);
             Sprite newSprite = newData?.ThumbnailSprite;
             _slots[i].UpdateUI(newSprite, _typeStringCache[i]);
+            FurnitureType currentType = (FurnitureType)i;
+            PandaEnglish.BindResolver(_slots[i].TypeText, "category.furniture:" + currentType, () => Utility.FurnitureTypeStringConverter(currentType));
         }
     }
 

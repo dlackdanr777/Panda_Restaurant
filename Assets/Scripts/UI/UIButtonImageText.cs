@@ -8,6 +8,7 @@ public class UIButtonImageText : MonoBehaviour
     [SerializeField] private Button _button;
     [SerializeField] private Image _image;
     [SerializeField] private TextMeshProUGUI _text;
+    public TextMeshProUGUI Text => _text;
 
     public void AddListener(UnityAction action)
     {
@@ -31,6 +32,6 @@ public class UIButtonImageText : MonoBehaviour
     
     public void SetImage(Sprite sprite)
     {
-        _image.sprite = sprite;
+        PandaLocalizedImage.SetSprite(_image, sprite);
     }
 }

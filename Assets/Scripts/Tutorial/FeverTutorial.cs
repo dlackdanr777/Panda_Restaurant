@@ -39,9 +39,9 @@ public class FeverTutorial : MonoBehaviour
         _uiTutorial.PopEnabled = true;
         
         yield return YieldCache.WaitForSeconds(1f);
-        yield return _descriptionNPC.ShowDescription4Text("피버 게이지가 전부 찼어요!");
-        yield return _descriptionNPC.ShowDescription4Text("피버타임을 활용해보세요.");
-        yield return _descriptionNPC.ShowDescription4Text("피버타임에는 모든 직원이\n두 배로 빨리 움직여요!");
+        yield return _descriptionNPC.ShowDescription4Text("\ud53c\ubc84 \uac8c\uc774\uc9c0\uac00 \uc804\ubd80 \ucc3c\uc5b4\uc694!", "tutorial.FeverTutorial.01");
+        yield return _descriptionNPC.ShowDescription4Text("\ud53c\ubc84\ud0c0\uc784\uc744 \ud65c\uc6a9\ud574\ubcf4\uc138\uc694.", "tutorial.FeverTutorial.02");
+        yield return _descriptionNPC.ShowDescription4Text("피버타임에는 모든 직원이\n두 배로 빨리 움직여요!", "tutorial.FeverTutorial.03");
 
         yield return YieldCache.WaitForSeconds(0.02f);
         _tutorialNav.Pop("UITutorialDescription");

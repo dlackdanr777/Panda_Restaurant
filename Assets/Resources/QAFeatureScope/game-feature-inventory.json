@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "listVersion": "game-features-20261229-v1",
+  "kind": "GAME_FEATURE_INVENTORY",
+  "scope": "현재 소스에서 존재를 확인한 18개 대표 기능의 수동 등록 목록. 전체 화면·콘텐츠·가격·신규 기능을 자동 발견하거나 게임 전체 지원을 보장하지 않습니다.",
+  "features": [
+    {
+      "id": "business",
+      "name": "손님 응대·영업·정산",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/Table/TableManager.cs",
+          "symbol": "TableManager"
+        }
+      ]
+    },
+    {
+      "id": "furniture-purchase",
+      "name": "1층 가구 구매·보유·배치",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UI/FurnitureUI/UIFurniture.cs",
+          "symbol": "UIFurniture"
+        }
+      ]
+    },
+    {
+      "id": "staff-placement",
+      "name": "직원 고용·배치",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UserData/StaffAccountRuntime.cs",
+          "symbol": "StaffAccount"
+        }
+      ]
+    },
+    {
+      "id": "staff-growth",
+      "name": "직원 유료 성장",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/Manager/StaffDataManager.cs",
+          "symbol": "StaffDataManager"
+        }
+      ]
+    },
+    {
+      "id": "recipe-growth",
+      "name": "레시피 구매·성장",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UserData/UserInfo.RecipeUpgrade.cs",
+          "symbol": "UserInfo"
+        }
+      ]
+    },
+    {
+      "id": "attendance",
+      "name": "출석 보상",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UI/AttendanceUI/UIAttendance.cs",
+          "symbol": "UIAttendance"
+        }
+      ]
+    },
+    {
+      "id": "first-tutorial",
+      "name": "첫 튜토리얼",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/Tutorial/GachaTutorial.cs",
+          "symbol": "GachaTutorial"
+        }
+      ]
+    },
+    {
+      "id": "popup-confirm",
+      "name": "게임 안내 팝업 확인",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/Manager/PopupManager.cs",
+          "symbol": "PopupManager"
+        }
+      ]
+    },
+    {
+      "id": "save",
+      "name": "게임 진행 저장",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UserData/UserInfo.QaSlot.cs",
+          "symbol": "UserInfo"
+        }
+      ]
+    },
+    {
+      "id": "restore",
+      "name": "게임 진행 불러오기",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UserData/UserInfo.ApLocalRestore.cs",
+          "symbol": "UserInfo"
+        }
+      ]
+    },
+    {
+      "id": "test-payment",
+      "name": "다이아 패키지 상품",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UI/PaymentUI/UIPaymentDia.cs",
+          "symbol": "UIPaymentDia"
+        }
+      ]
+    },
+    {
+      "id": "diamond-gold-exchange",
+      "name": "다이아를 골드로 교환",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UI/PaymentUI/UIPaymentGold.cs",
+          "symbol": "UIPaymentGold"
+        }
+      ]
+    },
+    {
+      "id": "staff-draw",
+      "name": "직원 뽑기·중복 보상",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UserData/UserInfoGachaEconomy.cs",
+          "symbol": "UserInfo"
+        }
+      ]
+    },
+    {
+      "id": "vip-furniture",
+      "name": "VIP층 다이아 가구 구매·배치",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UI/RestaurantAdminUI/UIRestaurantAdmin.cs",
+          "symbol": "ResolveShopFloor"
+        }
+      ]
+    },
+    {
+      "id": "challenge",
+      "name": "도전 과제",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UI/ChallengeUI/UIChallenge.cs",
+          "symbol": "UIChallenge"
+        }
+      ]
+    },
+    {
+      "id": "pictorial-book",
+      "name": "도감·꾸미기 조회",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UI/PictorialBookUI/UIPictorialBook.cs",
+          "symbol": "UIPictorialBook"
+        }
+      ]
+    },
+    {
+      "id": "popup-store",
+      "name": "3층 팝업스토어 영업",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/UI/Floor3UI/UIPopupStore.cs",
+          "symbol": "UIPopupStore"
+        }
+      ]
+    },
+    {
+      "id": "rewarded-ad",
+      "name": "보상 광고",
+      "active": true,
+      "sourceRefs": [
+        {
+          "path": "Assets/Scripts/Ad/AdManager.cs",
+          "symbol": "AdManager"
+        }
+      ]
+    }
+  ]
+}

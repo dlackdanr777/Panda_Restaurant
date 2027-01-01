@@ -42,7 +42,7 @@ public class UIRecipePreview : MonoBehaviour
 
     private void ShowSeconds(FoodData data, int level)
     {
-        _cookSpeedGroup.SetText(PandaLocale.Format("recipe.cook.seconds", "{0}\uCD08", data.GetCookingTime(level)));
+        PandaEnglish.Bind(_cookSpeedGroup.Text, "recipe:" + data.Id, "recipe.cook.seconds", "{0}\uCD08", data.GetCookingTime(level));
     }
 
     public static void MatchValueStyle(TMPro.TMP_Text value, TMPro.TMP_Text reference)
@@ -114,11 +114,41 @@ public class UIRecipePreview : MonoBehaviour
     private Action<FoodData> _onBuyButtonClicked;
     private FoodData _currentData;
     private TimeManager _subscribedTimeManager;
+    private bool _subscribedCookCount;
     public event Action BeforeMiniGameNavigation;
 
     public FoodData SelectedData => _currentData;
     public RectTransform BuyButtonRect => _buyButton != null ? _buyButton.transform as RectTransform : null;
     public RectTransform MiniGameButtonRect => _minigameButton != null ? _minigameButton.transform as RectTransform : null;
+
+    // Presentation-only: retains the current data ID without initializing gameplay.
+    public void SetLocalizedPresentation(FoodData data, int level = 1)
+    {
+        _uiFoodType.SetFoodType(data.FoodType);
+        PandaLocalizedImage.SetSprite(_buyImage, data.MoneyType == MoneyType.Gold ? _buyMoneySprite : _buyDiaSprite);
+        PandaLocalizedImage.SetSprite(_notEnoughImage, data.MoneyType == MoneyType.Gold ? _notEnoughMoneySprite : _notEnoughDiaSprite);
+        _selectGroup.SetLocalizedName(data);
+        PandaEnglish.BindResolver(_priceGroup.Text, "recipe:" + data.Id, () => Utility.ConvertToMoney(data.GetSellPrice(level)));
+        ShowSeconds(data, level);
+        PandaEnglish.BindResolver(_levelGroup.Text, "recipe:" + data.Id, () => data.UpgradeEnable(level) ? "Lv." + level : "Lv.Max");
+        PandaEnglish.BindResolver(_buyButton.Text, "recipe:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
+        PandaEnglish.BindResolver(_notEnoughMoneyButton.Text, "recipe:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
+        PandaEnglish.BindResolver(_scoreButton.Text, "recipe:" + data.Id, () => data.BuyScore.ToString());
+        PandaEnglish.Bind(_descriptionGroup.Text1, "recipe.description", "shop.description", "설명");
+        PandaEnglish.BindData(_descriptionGroup.Text2, "recipe", data.Id, "description", data.Description);
+    }
+
+    // Display only: availability, timers, ownership and account decisions remain in the callers.
+    public static void BindStartCookingPresentation(TMPro.TMP_Text target)
+    {
+        PandaEnglish.Bind(target, "recipe.cook", "recipe.startCooking", "조리 시작");
+    }
+
+    public void SetHiddenStats()
+    {
+        PandaEnglish.Bind(_priceGroup.Text, "recipe.hidden", "", "???");
+        PandaEnglish.Bind(_cookSpeedGroup.Text, "recipe.hidden", "", "???");
+    }
 
     public void Init(Action<FoodData> onBuyButonClicked, Action<FoodData> onUpgradeButtonClicked)
     {
@@ -132,6 +162,7 @@ public class UIRecipePreview : MonoBehaviour
         _selectGroup.OnButtonClicked(onUpgradeButtonClicked);
 
         UserInfo.OnAddCookCountHandler += UpdateUI;
+        _subscribedCookCount = true;
         _subscribedTimeManager = TimeManager.Instance;
         _subscribedTimeManager.OnUpdateTimeHandler += TimeManagerUpdateEvent;
         _subscribedTimeManager.OnAddTimeHandler += TimeManagerAddRemoveEvent;
@@ -160,8 +191,8 @@ public class UIRecipePreview : MonoBehaviour
             _priceTextGroup.gameObject.SetActive(false);
             _cookSpeedTextGroup.gameObject.SetActive(false);
             _uiFoodType.gameObject.SetActive(false);
-            _descriptionGroup.SetText1(string.Empty);
-            _descriptionGroup.SetText2(string.Empty);
+            PandaEnglish.Bind(_descriptionGroup.Text1, "recipe.empty", "", string.Empty);
+            PandaEnglish.Bind(_descriptionGroup.Text2, "recipe.empty", "", string.Empty);
             _selectGroup.ImageColor = new Color(1, 1, 1, 0);
             _selectGroup.SetText(string.Empty);
             return;
@@ -176,15 +207,10 @@ public class UIRecipePreview : MonoBehaviour
             _uiFoodType.gameObject.SetActive(true);
             _selectGroup.ImageColor = Color.white;
         }
-        _uiFoodType.SetFoodType(data.FoodType);
         int level = UserInfo.IsGiveRecipe(data) ? UserInfo.GetRecipeLevel(data) : 1;
 
         _selectGroup.SetSprite(data.ThumbnailSprite);
-        _selectGroup.SetText(data.Name);
-        _priceGroup.SetText(Utility.ConvertToMoney(data.GetSellPrice(level)));
-        ShowSeconds(data, level);
-        _descriptionGroup.SetText1("설명");
-        _descriptionGroup.SetText2(data.Description);
+        SetLocalizedPresentation(data, level);
 
         if (UserInfo.IsGiveRecipe(data))
         {
@@ -202,8 +228,7 @@ public class UIRecipePreview : MonoBehaviour
                 _selectGroup.SetSprite(_questionMarkSprite);
                 _scoreButton.gameObject.SetActive(true);
                 _scoreButton.SetText(data.BuyScore.ToString());
-                _priceGroup.SetText("???");
-                _cookSpeedGroup.SetText("???");
+                SetHiddenStats();
                 return;
             }
 
@@ -218,7 +243,7 @@ public class UIRecipePreview : MonoBehaviour
                 {
                     _needItemImage.gameObject.SetActive(true);
                     _needItemImage.SetSprite(gachaItemData.Sprite);
-                    _needItemImage.SetText(gachaItemData.Name);
+                    PandaEnglish.BindData(_needItemImage.Text, "item", gachaItemData.Id, "name", gachaItemData.Name);
                     return;
                 }
                 _miniGameClockId = data.Id + "_MiniGame";
@@ -238,7 +263,7 @@ public class UIRecipePreview : MonoBehaviour
                 {
                     _notEnoughMoneyButton.gameObject.SetActive(true);
                     _notEnoughImage.sprite = _notEnoughMoneySprite;
-                    _notEnoughMoneyButton.SetText(data.BuyPrice <= 0 ? "무료" : Utility.ConvertToMoney(data.BuyPrice));
+                    PandaEnglish.BindResolver(_notEnoughMoneyButton.Text, "recipe:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
                     return;
                 }
 
@@ -246,13 +271,13 @@ public class UIRecipePreview : MonoBehaviour
                 {
                     _notEnoughMoneyButton.gameObject.SetActive(true);
                     _notEnoughImage.sprite = _notEnoughDiaSprite;
-                    _notEnoughMoneyButton.SetText(data.BuyPrice <= 0 ? "무료" : Utility.ConvertToMoney(data.BuyPrice));
+                    PandaEnglish.BindResolver(_notEnoughMoneyButton.Text, "recipe:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
                     return;
                 }
 
 
                 _buyButton.gameObject.SetActive(true);
-                _buyButton.SetText(data.BuyPrice <= 0 ? "무료" : Utility.ConvertToMoney(data.BuyPrice));
+                PandaEnglish.BindResolver(_buyButton.Text, "recipe:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
                 _buyImage.sprite = moneyType == MoneyType.Gold ? _buyMoneySprite : _buyDiaSprite;
             }
         }
@@ -287,7 +312,7 @@ public class UIRecipePreview : MonoBehaviour
         {
             _notEnoughMoneyButton.gameObject.SetActive(true);
             _notEnoughImage.sprite = _notEnoughMoneySprite;
-            _notEnoughMoneyButton.SetText(priceText);
+            PandaEnglish.BindResolver(_notEnoughMoneyButton.Text, "recipe:" + _currentData.Id, () => _currentData.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(_currentData.BuyPrice));
             return;
         }
 
@@ -295,12 +320,12 @@ public class UIRecipePreview : MonoBehaviour
         {
             _notEnoughMoneyButton.gameObject.SetActive(true);
             _notEnoughImage.sprite = _notEnoughDiaSprite;
-            _notEnoughMoneyButton.SetText(priceText);
+            PandaEnglish.BindResolver(_notEnoughMoneyButton.Text, "recipe:" + _currentData.Id, () => _currentData.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(_currentData.BuyPrice));
             return;
         }
 
         _buyButton.gameObject.SetActive(true);
-        _buyButton.SetText(priceText);
+        PandaEnglish.BindResolver(_buyButton.Text, "recipe:" + _currentData.Id, () => _currentData.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(_currentData.BuyPrice));
         _buyImage.sprite = _currentData.MoneyType == MoneyType.Gold
             ? _buyMoneySprite
             : _buyDiaSprite;
@@ -373,13 +398,15 @@ public class UIRecipePreview : MonoBehaviour
             return;
         }
 
-        PopupManager.Instance.ShowDisplayText("캡슐 뽑기를 통해\n" + Utility.SetStringColor(itemData.Name, ColorType.Positive) + " 아이템이 필요합니다.");
+        PopupManager.Instance.ShowDisplayText(() => PandaEnglish.Format("recipe.needItem", "캡슐 뽑기를 통해\n<color={0}>{1}</color> 아이템이 필요합니다.", Utility.ColorToHex(Utility.GetColor(ColorType.Positive)), PandaEnglish.DataText("item", itemData.Id, "name", itemData.Name)));
     }
 
     private void RenderClock(int seconds)
     {
-        _minigameButton.SetText(seconds > 0 ? Utility.SecondsToTimeString(seconds)
-            : PandaLocale.Text("recipe.cook.start", "\uC870\uB9AC \uC2DC\uC791"));
+        if (seconds > 0)
+            PandaEnglish.Bind(_minigameButton.Text, "recipe.wait", "", Utility.SecondsToTimeString(seconds));
+        else
+            BindStartCookingPresentation(_minigameButton.Text);
     }
 
     private void TimeManagerUpdateEvent()
@@ -400,7 +427,8 @@ public class UIRecipePreview : MonoBehaviour
 
     private void OnDestroy()
     {
-        UserInfo.OnAddCookCountHandler -= UpdateUI;
+        if (_subscribedCookCount) UserInfo.OnAddCookCountHandler -= UpdateUI;
+        _subscribedCookCount = false;
         if (_subscribedTimeManager != null)
         {
             _subscribedTimeManager.OnUpdateTimeHandler -= TimeManagerUpdateEvent;

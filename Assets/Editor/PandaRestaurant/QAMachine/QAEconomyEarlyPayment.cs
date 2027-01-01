@@ -61,24 +61,20 @@ namespace PandaRestaurant.Editor.QAMachine
                 int commitAt = uiBody.IndexOf("UserInfo.TipCollection(UserInfo.CurrentStage, isAds);", StringComparison.Ordinal);
                 if (commitAt < 0 || commitAt >= uiBody.IndexOf("ObjectPoolManager.Instance.SpawnUIEffect", StringComparison.Ordinal))
                     throw new InvalidDataException("Tip commit/animation order is outside the supported contract.");
-                string body = Between(r.Text(stage), "public void TipCollection(bool isWatchingAds = false)", "public void TipCollection(int value");
-                if (!body.Contains("int addMoneyValue = isWatchingAds ? _tip * 2 : _tip;")
-                    || !body.Contains("UserInfo.AddMoney(addMoneyValue);") || !body.Contains("_tip = 0;")
-                    || body.IndexOf("UserInfo.AddMoney(addMoneyValue);", StringComparison.Ordinal) >= body.IndexOf("_tip = 0;", StringComparison.Ordinal))
-                    throw new InvalidDataException("Selected whole-pool tip credit/clear sequence is unconfirmed.");
+                QAEconomySourceContracts.RequireStageTips(r.Text(stage), r.Text(user));
                 r.RequireContains(user, "_stageInfos[stageIndex].TipCollection(isWatchingAds);", "selected stage bridge");
                 r.RequireContains(user, "public static void AddMoney(long value)", "same Gold wallet as settlement");
                 r.RequireContains(table, "UserInfo.AddTip(paymentStage, finalPaymentTip);", "meal tip into separate pool");
                 Add(c, r, "tip.normal-click", "SourceFact", "Rule", "Normal collect button rejects empty pool and selects isAds=false.", ui, "private void OnCollectTipButtonClicked()", "OnCollectTipButtonClicked");
                 Add(c, r, "tip.callback-commit", "SourceFact", "Gold", "Delayed callback reads the then-current stage/pool; whole-pool Gold credit precedes visual coin animation.", ui, "UserInfo.TipCollection(UserInfo.CurrentStage, isAds);", "GiveTipAnime delayed callback");
-                Add(c, r, "tip.whole-pool-credit", "SourceFact", "Gold", "Non-ad whole-pool value is credited once per synchronous call, then pool is cleared. No persistent receipt key is present.", stage, "public void TipCollection(bool isWatchingAds = false)", "TipCollection(bool)");
+                Add(c, r, "tip.whole-pool-credit", "SourceFact", "Gold", "Whole-pool collection delegates the current tip amount. It claims the pool before TryGrantCurrency(Gold), restores the claim on rejected grant, and keeps the successful non-ad amount equal to the collected tip. No persistent receipt key is present.", stage, "public void TipCollection(bool isWatchingAds = false)", "TipCollection(bool)");
                 Add(c, r, "tip.stage-bridge", "SourceFact", "Stage", "The call indexes the current selected stage. The UI delayed path does not capture the original stage/account identity.", user, "_stageInfos[stageIndex].TipCollection(isWatchingAds);", "UserInfo.TipCollection");
                 Add(c, r, "tip.separate-origin", "SourceFact", "Tip", "Meal tip enters a distinct pool; meal coin amount is not inclusive of this later tip collection.", table, "UserInfo.AddTip(paymentStage, finalPaymentTip);", "EndEat delayed tip callback");
-                Add(c, r, "tip.same-gold-wallet", "SourceFact", "Gold", "Tip and meal coin collection both call the same Gold AddMoney; Tip is not a second spendable currency in the model ledger.", user, "public static void AddMoney(long value)", "UserInfo.AddMoney");
+                Add(c, r, "tip.same-gold-wallet", "SourceFact", "Gold", "Tip TryGrantCurrency(Gold) and meal coin AddMoney share the validated Gold wallet mutation. Tip is not a second spendable currency in the model ledger.", user, "public static bool TryGrantCurrency(", "UserInfo.TryGrantCurrency");
                 Add(c, r, "tip.scope-no-source-identity", "AnalysisCondition", "Scope", "Model requires unchanged stage/account, no concurrent pool change and no reentrant collection. These are scope conditions, not source identity/idempotency protections.", ui, "Tween.Wait(_hideDuration, () =>", "GiveTipAnime limited comparison scope");
                 c.Status = "READY";
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is InvalidOperationException)
+            catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException || e is ArgumentException || e is InvalidOperationException)
             { c.Issues.Add(e.GetType().Name + ": " + e.Message); }
             c.Sources = r.Sources.ToList(); c.ContentHash = Hash(c); return c;
         }

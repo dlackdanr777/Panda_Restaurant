@@ -245,9 +245,8 @@ public sealed class QuestProgressGuidance : MonoBehaviour
             && _staffMachine.ResultCard.gameObject.activeInHierarchy)
         {
             var close = _staffMachine.ResultSkipButton;
-            var closeLabel = close != null ? close.GetComponentInChildren<TMPro.TextMeshProUGUI>(true) : null;
             RectTransform closeTarget = close != null && close.gameObject.activeInHierarchy && close.interactable
-                && closeLabel != null && closeLabel.text == "닫기" ? close.transform as RectTransform : null;
+                && _staffMachine.IsResultCloseReady ? close.transform as RectTransform : null;
             // The card animation still owns Skip until its real Close is ready.
             // Do not cover the reveal or describe an unconfirmed acquisition.
             if (closeTarget == null) { ReleaseOverlay(); return; }
@@ -372,11 +371,12 @@ public sealed class QuestProgressGuidance : MonoBehaviour
     private IEnumerator ExplainWallpaper()
     {
         int lifetime = _hintLifetime;
-        foreach (string page in WallpaperExplanationPages)
+        for (int pageIndex = 0; pageIndex < WallpaperExplanationPages.Length; pageIndex++)
         {
+            string page = WallpaperExplanationPages[pageIndex];
             if (lifetime != _hintLifetime || !_dialogueActive || !_ownsOverlay) yield break;
             if (!IsTableThreeViewCurrent()) { CancelPresentation(); yield break; }
-            yield return _description.ShowDescription2Text(page);
+            yield return _description.ShowDescription2Text(page, "tutorial.guidance.WallpaperExplanationPages." + pageIndex);
         }
         if (lifetime != _hintLifetime || !_dialogueActive || !_ownsOverlay) yield break;
         _dialogueActive = false;
@@ -401,6 +401,21 @@ public sealed class QuestProgressGuidance : MonoBehaviour
         return _ownsOverlay;
     }
 
+    private static string GuidancePageKey(string hintKey, string[] pages, int index)
+    {
+        foreach (var pair in StaffDrawPages)
+            if (ReferenceEquals(pair.Value, pages)) return "tutorial.guidance.StaffDrawPages." + pair.Key + "." + index;
+        foreach (var pair in StaffResultPages)
+            if (ReferenceEquals(pair.Value, pages)) return "tutorial.guidance.StaffResultPages." + pair.Key + "." + index;
+        if (ReferenceEquals(TableReadyPages, pages)) return "tutorial.guidance.TableReadyPages." + index;
+        if (ReferenceEquals(ManagerEquippedPages, pages)) return "tutorial.guidance.ManagerEquippedPages." + index;
+        if (ReferenceEquals(RecipeLearnPages, pages)) return "tutorial.guidance.RecipeLearnPages." + index;
+        if (ReferenceEquals(RecipeLearnedPages, pages)) return "tutorial.guidance.RecipeLearnedPages." + index;
+        if (ReferenceEquals(WallpaperExplanationPages, pages)) return "tutorial.guidance.WallpaperExplanationPages." + index;
+        if (ReferenceEquals(WallpaperFreePages, pages)) return "tutorial.guidance.WallpaperFreePages." + index;
+        return "tutorial.guidance." + hintKey + "." + index;
+    }
+
     private void ShowHint(string key, RectTransform target, string text)
     {
         ShowDialogueHint(key, target, new[] { text });
@@ -421,10 +436,11 @@ public sealed class QuestProgressGuidance : MonoBehaviour
 
     private IEnumerator ExplainInformationHint(int lifetime, string key, string[] pages)
     {
-        foreach (string page in pages)
+        for (int pageIndex = 0; pageIndex < pages.Length; pageIndex++)
         {
+            string page = pages[pageIndex];
             if (!IsInformationHintCurrent(lifetime, key)) yield break;
-            yield return _description.ShowDescription2Text(page);
+            yield return _description.ShowDescription2Text(page, GuidancePageKey(key, pages, pageIndex));
         }
         if (!IsInformationHintCurrent(lifetime, key)) yield break;
         _hintDialogue = null;
@@ -461,10 +477,11 @@ public sealed class QuestProgressGuidance : MonoBehaviour
 
     private IEnumerator ExplainActionHint(int lifetime, string key, RectTransform target, string[] pages)
     {
-        foreach (string page in pages)
+        for (int pageIndex = 0; pageIndex < pages.Length; pageIndex++)
         {
+            string page = pages[pageIndex];
             if (!IsActionHintCurrent(lifetime, key, target)) yield break;
-            yield return _description.ShowDescription2Text(page);
+            yield return _description.ShowDescription2Text(page, GuidancePageKey(key, pages, pageIndex));
         }
         CompleteActionHint(lifetime, key, target);
     }
@@ -747,9 +764,8 @@ public sealed class QuestProgressGuidance : MonoBehaviour
             && _staffMachine.ResultCard.gameObject.activeInHierarchy)
         {
             var close = _staffMachine.ResultSkipButton;
-            var closeLabel = close != null ? close.GetComponentInChildren<TMPro.TextMeshProUGUI>(true) : null;
             RectTransform closeTarget = close != null && close.gameObject.activeInHierarchy && close.interactable
-                && closeLabel != null && closeLabel.text == "닫기" ? close.transform as RectTransform : null;
+                && _staffMachine.IsResultCloseReady ? close.transform as RectTransform : null;
             // The card animation still owns Skip until its real Close is ready.
             // Do not cover the reveal or describe an unconfirmed acquisition.
             if (closeTarget == null) { ReleaseOverlay(); return; }
@@ -874,11 +890,12 @@ public sealed class QuestProgressGuidance : MonoBehaviour
     private IEnumerator ExplainWallpaper()
     {
         int lifetime = _hintLifetime;
-        foreach (string page in WallpaperExplanationPages)
+        for (int pageIndex = 0; pageIndex < WallpaperExplanationPages.Length; pageIndex++)
         {
+            string page = WallpaperExplanationPages[pageIndex];
             if (lifetime != _hintLifetime || !_dialogueActive || !_ownsOverlay) yield break;
             if (!IsTableThreeViewCurrent()) { CancelPresentation(); yield break; }
-            yield return _description.ShowDescription2Text(page);
+            yield return _description.ShowDescription2Text(page, "tutorial.guidance.WallpaperExplanationPages." + pageIndex);
         }
         if (lifetime != _hintLifetime || !_dialogueActive || !_ownsOverlay) yield break;
         _dialogueActive = false;
@@ -903,6 +920,21 @@ public sealed class QuestProgressGuidance : MonoBehaviour
         return _ownsOverlay;
     }
 
+    private static string GuidancePageKey(string hintKey, string[] pages, int index)
+    {
+        foreach (var pair in StaffDrawPages)
+            if (ReferenceEquals(pair.Value, pages)) return "tutorial.guidance.StaffDrawPages." + pair.Key + "." + index;
+        foreach (var pair in StaffResultPages)
+            if (ReferenceEquals(pair.Value, pages)) return "tutorial.guidance.StaffResultPages." + pair.Key + "." + index;
+        if (ReferenceEquals(TableReadyPages, pages)) return "tutorial.guidance.TableReadyPages." + index;
+        if (ReferenceEquals(ManagerEquippedPages, pages)) return "tutorial.guidance.ManagerEquippedPages." + index;
+        if (ReferenceEquals(RecipeLearnPages, pages)) return "tutorial.guidance.RecipeLearnPages." + index;
+        if (ReferenceEquals(RecipeLearnedPages, pages)) return "tutorial.guidance.RecipeLearnedPages." + index;
+        if (ReferenceEquals(WallpaperExplanationPages, pages)) return "tutorial.guidance.WallpaperExplanationPages." + index;
+        if (ReferenceEquals(WallpaperFreePages, pages)) return "tutorial.guidance.WallpaperFreePages." + index;
+        return "tutorial.guidance." + hintKey + "." + index;
+    }
+
     private void ShowHint(string key, RectTransform target, string text)
     {
         ShowDialogueHint(key, target, new[] { text });
@@ -923,10 +955,11 @@ public sealed class QuestProgressGuidance : MonoBehaviour
 
     private IEnumerator ExplainInformationHint(int lifetime, string key, string[] pages)
     {
-        foreach (string page in pages)
+        for (int pageIndex = 0; pageIndex < pages.Length; pageIndex++)
         {
+            string page = pages[pageIndex];
             if (!IsInformationHintCurrent(lifetime, key)) yield break;
-            yield return _description.ShowDescription2Text(page);
+            yield return _description.ShowDescription2Text(page, GuidancePageKey(key, pages, pageIndex));
         }
         if (!IsInformationHintCurrent(lifetime, key)) yield break;
         _hintDialogue = null;
@@ -963,10 +996,11 @@ public sealed class QuestProgressGuidance : MonoBehaviour
 
     private IEnumerator ExplainActionHint(int lifetime, string key, RectTransform target, string[] pages)
     {
-        foreach (string page in pages)
+        for (int pageIndex = 0; pageIndex < pages.Length; pageIndex++)
         {
+            string page = pages[pageIndex];
             if (!IsActionHintCurrent(lifetime, key, target)) yield break;
-            yield return _description.ShowDescription2Text(page);
+            yield return _description.ShowDescription2Text(page, GuidancePageKey(key, pages, pageIndex));
         }
         CompleteActionHint(lifetime, key, target);
     }

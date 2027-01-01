@@ -118,6 +118,16 @@ public class UIMainChallenge : MobileUIView
     }
 
 
+    public void SetLocalizedDescription(ChallengeData data, bool publishDataBinding = true)
+    {
+        PandaEnglish.BindResolver(_description, data == null ? "challenge:none" : "challenge:" + data.Id, () =>
+        {
+            string value = PandaEnglish.ChallengeText(data);
+            if (publishDataBinding) DataBind.SetTextValue("MainChallengeDescription", value);
+            return value;
+        });
+    }
+
     private void UpdateData()
     {
         if (!gameObject.activeInHierarchy)
@@ -127,8 +137,7 @@ public class UIMainChallenge : MobileUIView
 
         if (_currentData == null)
         {
-            _description.text = "현재 메인 과제가 없습니다.";
-            DataBind.SetTextValue("MainChallengeDescription", "현재 메인 과제가 없습니다.");
+            SetLocalizedDescription(null);
 
             _rewardValue.gameObject.SetActive(false);
             _moneyImage.gameObject.SetActive(false);
@@ -161,8 +170,7 @@ public class UIMainChallenge : MobileUIView
         }
 
         _rewardValue.gameObject.SetActive(true);
-        _description.text = _currentData.Description;
-        DataBind.SetTextValue("MainChallengeDescription", _currentData.Description);
+        SetLocalizedDescription(_currentData);
         _rewardValue.text = Utility.ConvertToMoney(_currentData.RewardMoney);
     }
 

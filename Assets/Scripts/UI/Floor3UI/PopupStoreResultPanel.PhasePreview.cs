@@ -77,8 +77,8 @@ public sealed partial class PopupStoreResultPanel
             string oldTitle = _titleText.text, oldScore = _scoreText.text, oldConfirm = _confirmText.text;
             bool scoreActive = _scoreText.gameObject.activeSelf;
             Action restoreAbandoned = null;
-            _titleText.text = "게임 종료";
-            _scoreText.text = "기록 점수 " + result.TotalScore.ToString(CultureInfo.InvariantCulture);
+            PandaEnglish.Bind(_titleText, "popupstore.result", "popupstore.result.gameOver", "게임 종료");
+            PandaEnglish.Bind(_scoreText, "popupstore.result", "popupstore.result.recordScore", "기록 점수 {0}", result.TotalScore);
             var position = _scoreText.rectTransform.anchoredPosition;
             var size = _scoreText.rectTransform.sizeDelta;
             var alignment = _scoreText.alignment;
@@ -92,7 +92,7 @@ public sealed partial class PopupStoreResultPanel
             _editorPhaseScoreStyle = new PopupStorePreviewTextStyle(_scoreText);
             _editorRestoreSummary = () => {
                 restoreAbandoned?.Invoke();
-                _titleText.text = oldTitle; _scoreText.text = oldScore; _confirmText.text = oldConfirm;
+                PandaEnglish.Clear(_titleText, oldTitle); PandaEnglish.Clear(_scoreText, oldScore); PandaEnglish.Clear(_confirmText, oldConfirm);
                 _scoreText.gameObject.SetActive(scoreActive);
                 _scoreText.rectTransform.anchoredPosition = position; _scoreText.rectTransform.sizeDelta = size;
                 _scoreText.alignment = alignment;
@@ -115,7 +115,7 @@ public sealed partial class PopupStoreResultPanel
             box.sprite = sprite; box.enabled = hasBox; box.preserveAspect = true; box.raycastTarget = false;
             if (boxButton != null) boxButton.interactable = false;
             _editorPhaseRewardVisible = true;
-            _confirmText.text = "받기";
+            PandaEnglish.Bind(_confirmText, "popupstore.result", "popupstore.result.claim", "받기");
             if (result.EndReason == PopupStorePhaseEndReason.Abandoned)
                 restoreAbandoned = ApplyAbandonedLayout();
             _lockedGroup = _inputGroup;
@@ -203,7 +203,7 @@ public sealed partial class PopupStoreResultPanel
         button.sizeDelta = _abandonedButtonSize;
         PopupStorePreviewTextStyle.Apply(_titleText, _abandonedTitleFontSize, _abandonedTitleFontSize);
         if (_abandonedInterior != null) _abandonedInterior.gameObject.SetActive(true);
-        _titleText.text = _abandonedTitle; _confirmText.text = _abandonedButtonLabel;
+        PandaEnglish.Bind(_titleText, "popupstore.result", "popupstore.result.abandoned", _abandonedTitle); PandaEnglish.Bind(_confirmText, "popupstore.result", "popupstore.result.leave", _abandonedButtonLabel);
         _scoreText.gameObject.SetActive(false);
         return () => {
             _panel.sizeDelta = panelSize; _panel.anchoredPosition = panelPosition;
@@ -274,12 +274,19 @@ public sealed partial class PopupStoreResultPanel
         if (_overlay.gameObject.activeSelf) _overlay.gameObject.SetActive(false);
     }
 
+    // Presentation only; account ownership and claim/retry decisions remain in the original caller.
+    public void SetAccountClaimCaption(string label)
+    {
+        PopupStoreEnglishPresentation.Bind(_confirmText, label);
+    }
+
     internal void SetAccountClaimStatus(string label, bool retry)
     {
         if ((GetComponent<PopupStorePhasePreview>()?.IsAccountMode != true && _accountRecovery == null)
             || !_shown || _confirmText == null) return;
-        _confirmText.text = EditorShownPhaseResult?.EndReason == PopupStorePhaseEndReason.Abandoned
-            ? _abandonedButtonLabel : label;
+        if (EditorShownPhaseResult?.EndReason == PopupStorePhaseEndReason.Abandoned)
+            PandaEnglish.Bind(_confirmText, "popupstore.result", "popupstore.result.leave", _abandonedButtonLabel);
+        else SetAccountClaimCaption(label);
         if (_confirmButton != null) _confirmButton.interactable = retry && !_appearing;
     }
 }

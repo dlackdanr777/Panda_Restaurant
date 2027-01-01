@@ -20,6 +20,391 @@ using Object = UnityEngine.Object;
 // These tests do not initialize the SDK or run a game's purchase/grant entry point.
 public sealed partial class StaffGachaOfflineSessionTests
 {
+    [Serializable] public sealed class PopupEnglishReport
+    {
+        public int eligibleItems, beforeFailures, afterFailures, sharedFailures, pictorialFailures, staffFailures;
+        public bool allPassed, reusesClone, reopenPassed, localeRestorePassed, accountUnchanged;
+        public readonly List<PopupEnglishMeasurement> measurements = new List<PopupEnglishMeasurement>();
+        public readonly List<string> captures = new List<string>();
+        public readonly List<string> checks = new List<string>();
+    }
+
+    [Serializable] public sealed class PopupEnglishMeasurement
+    {
+        public string usage, phase, dataId, key, text, resolution;
+        public float fontSize, pixelsPerUnit, projectedFontPixels, canvasScale, popupScale;
+        public int lines, visibleCharacters;
+        public bool outsideNameBox, truncated, overlap, tooSmall, wrongName, missingGlyph;
+        public float[] inkMinimum, inkMaximum;
+    }
+
+    // Extends the existing read-only popup fixture. It never enters Play, opens a
+    // gameplay scene, grants an item, or calls a purchase/ad/backend entry point.
+    public static PopupEnglishReport RunEnglishChecks(string outputDirectory)
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+            throw new InvalidOperationException("Popup English checks require EditMode.");
+        System.IO.Directory.CreateDirectory(outputDirectory);
+        var report = new PopupEnglishReport();
+        string accountBefore = PopupUserInfoState();
+        var scene = EditorSceneManager.NewPreviewScene();
+        var floor = new GameObject("Detached actual fairy display");
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(floor, scene);
+        floor.hideFlags = HideFlags.HideAndDontSave;
+        floor.transform.position = new Vector3(.12f, 46.34f, 0f);
+        var cameraObject = new GameObject("Popup display capture", typeof(Camera));
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(cameraObject, scene);
+        cameraObject.hideFlags = HideFlags.HideAndDontSave;
+        Camera camera = cameraObject.GetComponent<Camera>();
+        camera.scene = scene; camera.orthographic = true;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color32(54, 42, 35, 255);
+        GameObject canvasObject = (GameObject)typeof(EnhancementFairyHabitat)
+            .GetMethod("CreateItemInspectionCanvas", BindingFlags.Static | BindingFlags.NonPublic)
+            .Invoke(null, new object[] { floor.transform });
+        Canvas canvas = canvasObject.GetComponent<Canvas>();
+        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
+        Assert.That(canvas.renderMode, Is.EqualTo(RenderMode.ScreenSpaceOverlay));
+        Assert.That(canvas.sortingOrder, Is.EqualTo(30000));
+        Assert.That(scaler.referenceResolution, Is.EqualTo(new Vector2(1920, 1080)));
+        Assert.That(scaler.matchWidthOrHeight, Is.EqualTo(.5f));
+        try
+        {
+            using (PandaLocale.BeginPreview("en", new PandaLocale.MemoryPreferenceStore(), fontResolver: _ => null))
+            using (var resources = new PopupItemResources(scene))
+            using (var templateLayout = EN02SerializedLayout.BuildAtRect("Assets/Scenes/Stage1.unity", 1346693519,
+                canvasObject.transform, typeof(UIGachaCard), typeof(UIItemStar)))
+            {
+                var template = templateLayout.Get<UIGachaCard>(1346693520);
+                Assert.That(template, Is.Not.Null, "The item-machine template, not the generic sample card.");
+                TMP_Text sourceName = templateLayout.Get<TMP_Text>(1866684191);
+                Assert.That(sourceName, Is.SameAs(Reference<TextMeshProUGUI>(template, "_nameText")));
+                EN02SerializedLayout.SetDisplayActive(templateLayout.Root, false);
+                bool authoredEnglishWrap, authoredEnglishMargin; int authoredEnglishWrapping;
+                using (var sourceSettings = new SerializedObject(sourceName.GetComponent<PandaLocalizedLabel>()))
+                {
+                    authoredEnglishWrap = sourceSettings.FindProperty("englishWrappingOverride").boolValue;
+                    authoredEnglishWrapping = sourceSettings.FindProperty("englishWrappingMode").enumValueIndex;
+                    authoredEnglishMargin = sourceSettings.FindProperty("englishMarginOverride").boolValue;
+                }
+                Assert.That(authoredEnglishWrap && authoredEnglishWrapping == (int)TextWrappingModes.Normal, Is.True,
+                    "The runtime template must contain the Inspector fix before this check runs.");
+                var items = resources.Data.Where(EnhancementFairyCatalog.IsEligible).ToArray();
+                report.eligibleItems = items.Length;
+                Assert.That(items.Length, Is.GreaterThan(0));
+                string originalTemplate = PopupCardState(template);
+                // Overlay uses Screen's viewport. Offscreen captures use an otherwise
+                // identical camera viewport, the same scaler and the same final scale
+                // formula. The actual production factory/Init/ShowItem are unchanged.
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = camera; canvas.planeDistance = 10f;
+                foreach (Vector2Int size in new[] { new Vector2Int(1920,1080), new Vector2Int(1280,720), new Vector2Int(1024,768) })
+                {
+                    var texture = new RenderTexture(size.x, size.y, 24);
+                    camera.targetTexture = texture;
+                    try
+                    {
+                        typeof(CanvasScaler).GetMethod("Handle", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(scaler, null);
+                        Canvas.ForceUpdateCanvases();
+                        float expectedScale = Mathf.Sqrt(size.x / 1920f * (size.y / 1080f));
+                        Assert.That(canvas.scaleFactor, Is.EqualTo(expectedScale).Within(.001f));
+                        foreach (bool before in new[] { true, false })
+                        {
+                            var sourceLabel = sourceName.GetComponent<PandaLocalizedLabel>();
+                            using (var serialized = new SerializedObject(sourceLabel))
+                            {
+                                serialized.FindProperty("englishWrappingOverride").boolValue = before ? false : authoredEnglishWrap;
+                                serialized.FindProperty("englishWrappingMode").enumValueIndex = authoredEnglishWrapping;
+                                serialized.FindProperty("englishMarginOverride").boolValue = before ? false : authoredEnglishMargin;
+                                serialized.ApplyModifiedPropertiesWithoutUndo();
+                            }
+                            using (var popup = new GachaResultCardPopup(canvasObject.transform, template))
+                            {
+                                int cloneId = popup.Card.GetInstanceID();
+                                foreach (GachaItemData item in items)
+                                {
+                                    popup.ShowItem(item, false);
+                                    if (before) PandaEnglish.BindData(Reference<TextMeshProUGUI>(popup.Card, "_nameText"),
+                                        "item", item.Id, "name", item.Name); // Exact former SetName binding.
+                                    PopupEnglishLayout(popup);
+                                    var measurement = PopupEnglishMeasure(popup, item, before ? "before" : "after", size, canvas, camera);
+                                    report.measurements.Add(measurement);
+                                    bool failed = PopupEnglishFailed(measurement);
+                                    if (before) { if (failed) report.beforeFailures++; }
+                                    else { if (failed) report.afterFailures++; }
+                                    if (item.Id == "GOTCHA82" || item.Id == "GOTCHA55" || item.Id == "GOTCHA01")
+                                        PopupEnglishCapture(camera, texture, outputDirectory,
+                                            "fairy-" + measurement.phase + "-" + item.Id + "-" + measurement.resolution, report);
+                                    report.reusesClone = popup.Card.GetInstanceID() == cloneId;
+                                    Assert.That(report.reusesClone, Is.True, "A to B reuses the actual popup clone.");
+                                }
+                                if (!before)
+                                {
+                                    GachaItemData a = items[0], b = items[items.Length - 1];
+                                    popup.Hide(); popup.ShowItem(a, false); PopupEnglishLayout(popup);
+                                    report.reopenPassed = Reference<TextMeshProUGUI>(popup.Card, "_nameText").text == PopupEnglishName(a);
+                                    popup.ShowItem(b, false); PopupEnglishLayout(popup);
+                                    var name = Reference<TextMeshProUGUI>(popup.Card, "_nameText");
+                                    PandaLocale.SetLanguage("ko", false); PopupEnglishLayout(popup);
+                                    report.localeRestorePassed = name.text == b.Name && PopupEnglishOriginalStyle(name, sourceName, true);
+                                    foreach (string language in new[] { "ja", "zh-Hans", "zh-Hant" })
+                                    {
+                                        PandaLocale.SetLanguage(language, false); PopupEnglishLayout(popup);
+                                        report.localeRestorePassed &= name.text == PandaEnglish.DataText("item", b.Id, "name", b.Name)
+                                            && PopupEnglishOriginalStyle(name, sourceName, true);
+                                    }
+                                    PandaLocale.SetLanguage("en", false); PopupEnglishLayout(popup);
+                                    report.localeRestorePassed &= name.text == PopupEnglishName(b) && name.textWrappingMode == TextWrappingModes.Normal
+                                        && PopupEnglishOriginalStyle(name, sourceName, false);
+                                    Assert.That(report.reopenPassed && report.localeRestorePassed, Is.True);
+                                    DismissPopup(popup, canvasObject.transform);
+                                    Assert.That(PopupCardState(template), Is.EqualTo(originalTemplate));
+                                }
+                            }
+                        }
+                        scaler.matchWidthOrHeight = .2f; // Authored Gacha/PictorialBook Canvas settings.
+                        typeof(CanvasScaler).GetMethod("Handle", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(scaler, null);
+                        Canvas.ForceUpdateCanvases();
+                        PopupEnglishSharedRegressions(resources.Data, template, canvas, camera, texture,
+                            size, outputDirectory, report);
+                        scaler.matchWidthOrHeight = .5f;
+                    }
+                    finally { camera.targetTexture = null; Object.DestroyImmediate(texture); }
+                }
+                // Pictorial book remains bound to the canonical name, not cardName.
+                report.checks.Add("Source: Stage1 Item Gacha UI card 1346693520 / name TMP1866684191; the former EN02 sample was card322187146 / TMP700580678.");
+                report.checks.Add("Actual GachaResultCardPopup constructor clones the source, calls Init, then ShowItem/SetData, activates and BringToFront scales the clone.");
+                report.checks.Add("Three offscreen camera viewports reproduce the production overlay's .5 matched CanvasScaler and popup .85 fit exactly; they do not enter normal game Play or simulate touch input.");
+                report.checks.Add("Visible orange name panel is measured independently of the larger TMP rect. The white pill above is the star row, not the name panel.");
+                report.checks.Add("UIPictorialBookGachaItemView.SetLocalizedPresentation keeps canonical data.item.ID.name; its existing name/layout path is not changed.");
+            }
+            report.accountUnchanged = PopupUserInfoState() == accountBefore;
+            report.allPassed = report.afterFailures == 0 && report.sharedFailures == 0 && report.pictorialFailures == 0 && report.staffFailures == 0
+                && report.reusesClone && report.reopenPassed && report.localeRestorePassed && report.accountUnchanged;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(outputDirectory, "popup-english-checks.json"),
+                JsonConvert.SerializeObject(report, Formatting.Indented));
+            return report;
+        }
+        finally
+        {
+            Object.DestroyImmediate(floor); Object.DestroyImmediate(cameraObject);
+            EditorSceneManager.ClosePreviewScene(scene);
+        }
+    }
+
+    private static void PopupEnglishSharedRegressions(List<GachaItemData> items, UIGachaCard template, Canvas canvas,
+        Camera camera, RenderTexture texture, Vector2Int size, string output, PopupEnglishReport report)
+    {
+        using (var shared = new GachaResultCardPopup(canvas.transform, template))
+        {
+            foreach (GachaItemData item in items)
+            {
+                shared.ShowItem(item, false); PopupEnglishLayout(shared);
+                PopupEnglishMeasurement measured = PopupEnglishMeasure(shared, item, "after", size, canvas, camera);
+                measured.usage = "Item gacha result inspection";
+                report.measurements.Add(measured);
+                if (PopupEnglishFailed(measured)) report.sharedFailures++;
+                if (item.Id == "GOTCHA82") PopupEnglishCapture(camera, texture, output,
+                    "gacha-inspection-" + item.Id + "-" + measured.resolution, report);
+            }
+        }
+        PopupEnglishStaffRegression(canvas, camera, texture, size, output, report);
+        foreach (long controller in new long[] { 1921264920, 2033563515 })
+        using (var book = EN02SerializedLayout.Build("Assets/Scenes/Stage1.unity", controller, canvas.transform,
+            typeof(UIPictorialBookGachaItemView), typeof(UIItemStar)))
+        {
+            var view = book.Get<UIPictorialBookGachaItemView>(controller);
+            var selected = (RectTransform)view.transform;
+            foreach (GameObject go in book.Objects.Values.OfType<GameObject>().ToArray())
+                if (go.transform != selected && !go.transform.IsChildOf(selected) && !selected.IsChildOf(go.transform))
+                    go.SetActive(false);
+            for (Transform parent = selected; parent != null && (parent == book.Root.transform || parent.IsChildOf(book.Root.transform)); parent = parent.parent)
+            {
+                parent.gameObject.SetActive(true);
+                if (parent.localScale == Vector3.zero) parent.localScale = Vector3.one;
+            }
+            EN02SerializedLayout.SetDisplayActive(book.Root, true); book.RefreshViewport();
+            foreach (GachaItemData item in items)
+            {
+                view.SetLocalizedPresentation(item, 1, item.MaxLevel <= 1, true);
+                Reference<Image>(view, "_itemImage").sprite = item.Sprite;
+                Reference<GameObject>(view, "_blackImage").SetActive(false);
+                typeof(UIPictorialBookGachaItemView).GetMethod("SetStar", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(view, new object[] { item.Rank });
+                var name = Reference<TextMeshProUGUI>(view, "_itemNameText");
+                Canvas.ForceUpdateCanvases(); name.ForceMeshUpdate(true, true);
+                Bounds ink = EN02SerializedLayout.VisibleGlyphBounds(name);
+                Rect rect = name.rectTransform.rect;
+                Vector2 origin = RectTransformUtility.WorldToScreenPoint(camera, name.transform.TransformPoint(Vector3.zero));
+                float pixels = Vector2.Distance(origin, RectTransformUtility.WorldToScreenPoint(camera, name.transform.TransformPoint(Vector3.up)));
+                var measured = new PopupEnglishMeasurement
+                {
+                    usage = "Pictorial book canonical name " + controller, phase = "regression", dataId = item.Id,
+                    key = PandaEnglish.DataKey("item", item.Id, "name"), text = name.text,
+                    resolution = size.x + "x" + size.y, fontSize = name.fontSize, pixelsPerUnit = pixels,
+                    projectedFontPixels = pixels * name.fontSize, canvasScale = name.canvas.scaleFactor,
+                    lines = name.textInfo.lineCount, inkMinimum = new[] { ink.min.x, ink.min.y }, inkMaximum = new[] { ink.max.x, ink.max.y },
+                    outsideNameBox = ink.min.x < rect.xMin + name.margin.x - 1 || ink.max.x > rect.xMax - name.margin.z + 1
+                        || ink.min.y < rect.yMin + name.margin.w - 1 || ink.max.y > rect.yMax - name.margin.y + 1,
+                    truncated = name.isTextTruncated, tooSmall = name.fontSize < name.fontSizeMin - .1f,
+                    wrongName = name.text != PandaEnglish.DataText("item", item.Id, "name", item.Name),
+                    missingGlyph = !name.font.HasCharacters(PandaLocalizedLabel.VisibleCharacters(name.text), out _, true, false)
+                };
+                report.measurements.Add(measured);
+                if (PopupEnglishFailed(measured)) report.pictorialFailures++;
+                if (item.Id == "GOTCHA82") PopupEnglishCapture(camera, texture, output,
+                    "pictorial-canonical-" + controller + "-" + measured.resolution, report);
+            }
+        }
+        report.checks.Add(size + ": shared item result inspection checks all104 actual items using ShowItem; both actual PictorialBook consumers check all104 canonical names using SetLocalizedPresentation, separately from Floor3.");
+    }
+
+    private static void PopupEnglishStaffRegression(Canvas canvas, Camera camera, RenderTexture texture,
+        Vector2Int size, string output, PopupEnglishReport report)
+    {
+        StaffData[] staff = Resources.LoadAll<StaffData>("StaffData");
+        StaffData longest = staff.OrderByDescending(data => PandaEnglish.DataText("staff", data.Id, "name", data.Name).Length).First();
+        StaffData shortest = staff.Where(data => data.Id != longest.Id)
+            .OrderBy(data => PandaEnglish.DataText("staff", data.Id, "name", data.Name).Length).First();
+        using (var source = EN02SerializedLayout.BuildAtRect("Assets/Scenes/Stage1.unity", 1965755067,
+            canvas.transform, typeof(UIGachaCard), typeof(UIItemStar)))
+        {
+            var template = source.Get<UIGachaCard>(1965755068);
+            var sourceName = source.Get<TMP_Text>(413071612);
+            EN02SerializedLayout.SetDisplayActive(source.Root, false);
+            using (var popup = new GachaResultCardPopup(canvas.transform, template))
+            {
+                int clone = popup.Card.GetInstanceID();
+                foreach (StaffData data in new[] { longest, shortest, longest })
+                {
+                    var wrapper = GachaStaffData.Create(data);
+                    var receipt = (StaffGachaAcquisitionItem)Activator.CreateInstance(typeof(StaffGachaAcquisitionItem),
+                        BindingFlags.Instance | BindingFlags.NonPublic, null,
+                        new object[] { data.Id, data.Rank, true, 0 }, System.Globalization.CultureInfo.InvariantCulture);
+                    try
+                    {
+                        Assert.That(popup.ShowStaff(wrapper, receipt), Is.True);
+                        PopupEnglishLayout(popup);
+                        PopupEnglishMeasurement measured = PopupEnglishMeasure(popup, wrapper, "after", size, canvas, camera);
+                        measured.usage = "Staff result inspection representative";
+                        report.measurements.Add(measured);
+                        if (PopupEnglishFailed(measured)) report.staffFailures++;
+                        Assert.That(popup.Card.GetInstanceID(), Is.EqualTo(clone));
+                        if (data == longest) PopupEnglishCapture(camera, texture, output,
+                            "staff-inspection-" + data.Id + "-" + measured.resolution, report);
+                        var name = Reference<TextMeshProUGUI>(popup.Card, "_nameText");
+                        PandaLocale.SetLanguage("ko", false); PopupEnglishLayout(popup);
+                        Assert.That(name.text == data.Name && PopupEnglishOriginalStyle(name, sourceName, true), Is.True);
+                        PandaLocale.SetLanguage("en", false); PopupEnglishLayout(popup);
+                        Assert.That(name.text, Is.EqualTo(PopupEnglishName(wrapper)));
+                        AssertPopupCenteredAndDismissible(popup, canvas.transform);
+                        DismissPopup(popup, canvas.transform);
+                    }
+                    finally { Object.DestroyImmediate(wrapper); }
+                }
+            }
+        }
+        report.checks.Add(size + ": original staff template1965755068/name413071612 uses ShowStaff with a display-only receipt for longest/shortest/longest, Korean restoration, clone reuse, card-body consumption and backdrop dismissal; no grant or purchase is called.");
+    }
+
+    private static bool PopupEnglishOriginalStyle(TMP_Text actual, TMP_Text source, bool checkWrapping)
+    {
+        Vector4 expectedMargin = source.margin;
+        if (!checkWrapping && source.GetComponent<PandaLocalizedLabel>() != null)
+        using (var authored = new SerializedObject(source.GetComponent<PandaLocalizedLabel>()))
+            if (authored.FindProperty("englishMarginOverride").boolValue) expectedMargin = authored.FindProperty("englishMargin").vector4Value;
+        return actual.font == source.font && actual.fontSharedMaterial == source.fontSharedMaterial
+            && actual.rectTransform.anchoredPosition == source.rectTransform.anchoredPosition
+            && actual.rectTransform.sizeDelta == source.rectTransform.sizeDelta
+            && actual.rectTransform.anchorMin == source.rectTransform.anchorMin
+            && actual.rectTransform.anchorMax == source.rectTransform.anchorMax
+            && actual.rectTransform.pivot == source.rectTransform.pivot
+            && actual.enableAutoSizing == source.enableAutoSizing
+            && Mathf.Approximately(actual.fontSizeMin, source.fontSizeMin)
+            && Mathf.Approximately(actual.fontSizeMax, source.fontSizeMax)
+            && actual.margin == expectedMargin && actual.alignment == source.alignment
+            && actual.fontStyle == source.fontStyle && actual.overflowMode == source.overflowMode
+            && actual.maxVisibleCharacters == source.maxVisibleCharacters
+            && actual.maxVisibleWords == source.maxVisibleWords && actual.maxVisibleLines == source.maxVisibleLines
+            && (!checkWrapping || actual.textWrappingMode == source.textWrappingMode);
+    }
+
+    private static string PopupEnglishName(GachaData item)
+    {
+        string kind = item is GachaStaffData ? "staff" : "item";
+        string field = PandaLocale.HasTranslation("en", PandaEnglish.DataKey(kind, item.Id, "cardName")) ? "cardName"
+            : PandaLocale.HasTranslation("en", PandaEnglish.DataKey(kind, item.Id, "shortName")) ? "shortName" : "name";
+        return PandaEnglish.DataText(kind, item.Id, field, item.Name);
+    }
+
+    private static void PopupEnglishLayout(GachaResultCardPopup popup)
+    {
+        foreach (var resolver in popup.Card.GetComponentsInChildren<PandaEnglishResolver>(true)) resolver.Refresh();
+        Canvas.ForceUpdateCanvases(); popup.BringToFront(); Canvas.ForceUpdateCanvases();
+        foreach (TMP_Text text in popup.Card.GetComponentsInChildren<TMP_Text>(true)) text.ForceMeshUpdate(true, true);
+    }
+
+    private static PopupEnglishMeasurement PopupEnglishMeasure(GachaResultCardPopup popup, GachaData item,
+        string phase, Vector2Int size, Canvas canvas, Camera camera)
+    {
+        var name = Reference<TextMeshProUGUI>(popup.Card, "_nameText");
+        string kind = item is GachaStaffData ? "staff" : "item";
+        Bounds ink = EN02SerializedLayout.VisibleGlyphBounds(name);
+        Vector3 minimum = popup.Card.transform.InverseTransformPoint(name.transform.TransformPoint(ink.min));
+        Vector3 maximum = popup.Card.transform.InverseTransformPoint(name.transform.TransformPoint(ink.max));
+        // Source orange panel solid interior (all rank frames), conservatively inset
+        // inside pixel x378..930/y763..891 of the 1305x1710 artwork. Not the TMP box.
+        Rect visibleNameInterior = new Rect(-96f, -13f, 192f, 46f);
+        Vector2 origin = RectTransformUtility.WorldToScreenPoint(camera, name.transform.TransformPoint(Vector3.zero));
+        Vector2 unit = RectTransformUtility.WorldToScreenPoint(camera, name.transform.TransformPoint(Vector3.up));
+        float pixelsPerUnit = Vector2.Distance(origin, unit);
+        var result = new PopupEnglishMeasurement
+        {
+            usage = "Floor3 runtime fairy popup", phase = phase, dataId = item.Id,
+            key = PandaEnglish.DataKey(kind, item.Id, phase == "before" ? "name" :
+                PandaLocale.HasTranslation("en", PandaEnglish.DataKey(kind, item.Id, "cardName")) ? "cardName" :
+                PandaLocale.HasTranslation("en", PandaEnglish.DataKey(kind, item.Id, "shortName")) ? "shortName" : "name"),
+            text = name.text, resolution = size.x + "x" + size.y, fontSize = name.fontSize,
+            pixelsPerUnit = pixelsPerUnit, projectedFontPixels = pixelsPerUnit * name.fontSize,
+            canvasScale = canvas.scaleFactor, popupScale = popup.Card.transform.parent.localScale.x,
+            lines = name.textInfo.lineCount,
+            visibleCharacters = name.textInfo.characterInfo.Take(name.textInfo.characterCount).Count(c => c.isVisible),
+            inkMinimum = new[] { minimum.x, minimum.y }, inkMaximum = new[] { maximum.x, maximum.y },
+            outsideNameBox = minimum.x < visibleNameInterior.xMin - .5f || maximum.x > visibleNameInterior.xMax + .5f
+                || minimum.y < visibleNameInterior.yMin - .5f || maximum.y > visibleNameInterior.yMax + .5f,
+            truncated = name.isTextTruncated || name.overflowMode != TextOverflowModes.Overflow,
+            tooSmall = name.fontSize < 19.9f || pixelsPerUnit * name.fontSize < 19f,
+            wrongName = name.text != (phase == "before" ? PandaEnglish.DataText(kind, item.Id, "name", item.Name) : PopupEnglishName(item)),
+            missingGlyph = !name.font.HasCharacters(PandaLocalizedLabel.VisibleCharacters(name.text), out _, true, false)
+        };
+        for (int line = 0; line + 1 < name.textInfo.lineCount; line++)
+        {
+            Bounds a = EN02SerializedLayout.VisibleLineGlyphBounds(name, line);
+            Bounds b = EN02SerializedLayout.VisibleLineGlyphBounds(name, line + 1);
+            if (a.min.y < b.max.y - .1f) result.overlap = true;
+        }
+        if (name.textInfo.lineCount > 2) result.outsideNameBox = true;
+        return result;
+    }
+
+    private static bool PopupEnglishFailed(PopupEnglishMeasurement m)
+        => m.outsideNameBox || m.truncated || m.overlap || m.tooSmall || m.wrongName || m.missingGlyph;
+
+    private static void PopupEnglishCapture(Camera camera, RenderTexture target, string output,
+        string name, PopupEnglishReport report)
+    {
+        Canvas.ForceUpdateCanvases(); camera.Render();
+        RenderTexture previous = RenderTexture.active; RenderTexture.active = target;
+        var image = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+        try
+        {
+            image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0); image.Apply();
+            string path = System.IO.Path.Combine(output, name + ".png");
+            System.IO.File.WriteAllBytes(path, image.EncodeToPNG()); report.captures.Add(path);
+        }
+        finally { Object.DestroyImmediate(image); RenderTexture.active = previous; }
+    }
+
     private bool _resultRaycastOwnsPlaySettings;
     private bool _resultRaycastOriginalOptionsEnabled;
     private EnterPlayModeOptions _resultRaycastOriginalOptions;
@@ -645,26 +1030,50 @@ public sealed partial class StaffGachaOfflineSessionTests
     {
         private readonly Dictionary<FieldInfo, object> _saved = new Dictionary<FieldInfo, object>();
         private readonly GameObject _host;
+        private readonly object _instanceBefore, _spriteRegistryBefore;
         public readonly List<GachaItemData> Data;
-        public PopupItemResources()
+        public PopupItemResources(UnityEngine.SceneManagement.Scene destination = default)
         {
-            // Reuse the product resource parser on isolated registry collections, not another CSV schema.
-            foreach (string name in new[] { "_gachaItemDataList", "_gachaItemDataDic", "_upgradeTypeGachaItemDataDic" })
+            _instanceBefore = typeof(ItemManager).GetField("_instance", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+            _spriteRegistryBefore = typeof(ItemManager).GetField("_upgradeTypeSpriteDic", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+            try
             {
-                FieldInfo field = typeof(ItemManager).GetField(name, BindingFlags.Static | BindingFlags.NonPublic);
-                _saved.Add(field, field.GetValue(null));
-                field.SetValue(null, Activator.CreateInstance(field.FieldType));
+                // Reuse the product resource parser on isolated registry collections, not another CSV schema.
+                foreach (string name in new[] { "_gachaItemDataList", "_gachaItemDataDic", "_upgradeTypeGachaItemDataDic" })
+                {
+                    FieldInfo field = typeof(ItemManager).GetField(name, BindingFlags.Static | BindingFlags.NonPublic);
+                    _saved.Add(field, field.GetValue(null));
+                    field.SetValue(null, Activator.CreateInstance(field.FieldType));
+                }
+                _host = new GameObject("Detached item presentation resources");
+                _host.hideFlags = HideFlags.HideAndDontSave;
+                _host.SetActive(false);
+                if (destination.IsValid()) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(_host, destination);
+                var manager = _host.AddComponent<ItemManager>();
+                InvokePrivate(manager, "InitCsv");
+                Data = manager.GetGachaItemDataList().OrderBy(item => item.Id).ToList();
+                AssertOriginalSingletonAndSprites();
             }
-            _host = new GameObject("Detached item presentation resources");
-            _host.SetActive(false);
-            var manager = _host.AddComponent<ItemManager>();
-            InvokePrivate(manager, "InitCsv");
-            Data = manager.GetGachaItemDataList().OrderBy(item => item.Id).ToList();
+            catch
+            {
+                foreach (var pair in _saved) pair.Key.SetValue(null, pair.Value);
+                if (_host != null) Object.DestroyImmediate(_host);
+                throw;
+            }
         }
         public void Dispose()
         {
             foreach (var pair in _saved) pair.Key.SetValue(null, pair.Value);
+            foreach (var pair in _saved)
+                Assert.That(ReferenceEquals(pair.Key.GetValue(null), pair.Value), Is.True, "Restore the original ItemManager registry object.");
+            foreach (GachaItemData item in Data) if (item != null) Object.DestroyImmediate(item);
             if (_host != null) Object.DestroyImmediate(_host);
+            AssertOriginalSingletonAndSprites();
+        }
+        private void AssertOriginalSingletonAndSprites()
+        {
+            Assert.That(ReferenceEquals(typeof(ItemManager).GetField("_instance", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null), _instanceBefore), Is.True, "The detached parser cannot create or replace ItemManager.Instance.");
+            Assert.That(ReferenceEquals(typeof(ItemManager).GetField("_upgradeTypeSpriteDic", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null), _spriteRegistryBefore), Is.True, "Upgrade sprite registry remains unchanged.");
         }
     }
 }

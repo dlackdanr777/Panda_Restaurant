@@ -45,25 +45,12 @@ public class UIMailDetailPopup : MonoBehaviour
         _currentMail = mail;
         _onReceive = onReceive;
         DebugLog.Log($"메일 상세 팝업 Show: {mail.Title} (받기 가능: {!mail.IsReceived && !mail.IsExpired && mail.Items != null && mail.Items.Count > 0})");
-        // 발신자
-        if (_senderText != null)
-            _senderText.text = GetAuthorDisplayName(mail.Author);
-
-        // 제목
-        if (_titleText != null)
-            _titleText.text = mail.Title;
-
-        // 내용
-        if (_descriptionText != null)
-        {
-            string status = MailManager.Instance.GetReceiveStatusText(mail);
-            _descriptionText.text = mail.Content + (string.IsNullOrEmpty(status) ? string.Empty : "\n\n" + status);
-        }
+        SetLocalizedPresentation(mail, MailManager.Instance.GetReceiveStatusSourceText(mail), GetAuthorSourceName(mail.Author));
 
         // NPC 이미지
         if (_npcImage != null)
         {
-            bool isAdmin = mail.PostType == PostType.Coupon || mail.Author == "운영팀" || mail.Author == "운영자";
+            bool isAdmin = PandaMailPresentation.Role(mail.PostType, mail.Author) == PandaMailPresentation.SenderRole.Administration;
             if (isAdmin)
             {
                 _npcImage.sprite = _adminSprite;
@@ -103,7 +90,7 @@ public class UIMailDetailPopup : MonoBehaviour
                 Sprite icon = GetItemSprite(first.ItemName);
                 if (icon != null)
                 {
-                    _itemIcon.sprite = icon;
+                    PandaLocalizedImage.SetSprite(_itemIcon, icon);
                     _itemIcon.gameObject.SetActive(true);
                 }
                 else
@@ -131,15 +118,22 @@ public class UIMailDetailPopup : MonoBehaviour
         //         : string.Empty;
         // }
 
-        // 받기 버튼: 아이템 있는 미수령 편지만 표시
-        bool canReceive = MailManager.Instance.CanReceive(mail) && hasItem;
+        bool available = MailManager.Instance.CanReceive(mail);
+        bool isReceived = MailManager.Instance.IsReceiveDisplayComplete(mail);
+        SetReceiptPresentation(hasItem, isReceived, available);
+
+        gameObject.SetActive(true);
+    }
+
+    public void SetReceiptPresentation(bool hasItem, bool isReceived, bool available)
+    {
+        bool canReceive = available && hasItem;
         if (_receiveButton != null)
         {
             _receiveButton.gameObject.SetActive(canReceive);
             _receiveButton.interactable = canReceive;
         }
 
-        bool isReceived = MailManager.Instance.IsReceiveDisplayComplete(mail);
 
         // 읽음 아이콘: 아이템 없는 편지는 팝업을 여는 순간 읽은 것으로 표시
         // (실제 SetReceived/백엔드 저장은 UIMailbox.OnSlotClicked에서 처리)
@@ -155,7 +149,6 @@ public class UIMailDetailPopup : MonoBehaviour
             if (hasItem) _itemBackground.sprite = isReceived ? _receivedSlotSprite : _unreceivedSlotSprite;
         }
 
-        gameObject.SetActive(true);
     }
 
     /// <summary>팝업을 닫습니다</summary>
@@ -173,8 +166,17 @@ public class UIMailDetailPopup : MonoBehaviour
         _onReceive?.Invoke(_currentMail);
     }
 
-    /// <summary>발신자 ID를 표시 이름으로 변환합니다.</summary>
-    private string GetAuthorDisplayName(string author)
+    public void SetLocalizedPresentation(MailData mail, string receiveStatus, string senderSourceName = null)
+    {
+        if (mail == null) { PandaEnglish.Clear(_senderText); PandaEnglish.Clear(_titleText); PandaEnglish.Clear(_descriptionText); return; }
+        PandaMailPresentation.BindSender(_senderText, mail.Author, senderSourceName);
+        PandaEnglish.Clear(_titleText, mail.Title); // Server/history content remains verbatim.
+        PandaEnglish.BindResolver(_descriptionText, "mail:" + mail.InDate + ":body", () => mail.Content +
+            (string.IsNullOrEmpty(receiveStatus) ? string.Empty : "\n\n" + PandaMailPresentation.Status(receiveStatus)));
+    }
+
+    /// <summary>Normal data updates snapshot the source name once; locale callbacks never access a data manager.</summary>
+    private string GetAuthorSourceName(string author)
     {
         if (string.IsNullOrEmpty(author)) return author;
         if (author.StartsWith("STAFF", System.StringComparison.OrdinalIgnoreCase))
@@ -193,8 +195,8 @@ public class UIMailDetailPopup : MonoBehaviour
     {
         if (string.IsNullOrEmpty(itemId)) return null;
 
-        if (itemId == "Dia" || itemId == "다이아") return _diaSprite;
-        if (itemId == "Gold" || itemId == "코인")  return _goldSprite;
+        if (PandaMailPresentation.Currency(itemId) == PandaMailPresentation.CurrencyKind.Diamonds) return _diaSprite;
+        if (PandaMailPresentation.Currency(itemId) == PandaMailPresentation.CurrencyKind.Coins) return _goldSprite;
 
         try { return ItemManager.Instance.GetGachaItemData(itemId)?.Sprite; } catch { }
         try { return FoodDataManager.Instance.GetFoodData(itemId)?.ThumbnailSprite; } catch { }

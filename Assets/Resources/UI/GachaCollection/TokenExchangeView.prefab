@@ -2067,6 +2067,7 @@ GameObject:
   - component: {fileID: 5282280731442755263}
   - component: {fileID: 1077125836064848067}
   - component: {fileID: 1120425347973676906}
+  - component: {fileID: 726100000000000006}
   m_Layer: 5
   m_Name: Product Name
   m_TagString: Untagged
@@ -2338,6 +2339,7 @@ GameObject:
   - component: {fileID: 8613102726143155618}
   - component: {fileID: 7500704602431018748}
   - component: {fileID: 4169486824745643961}
+  - component: {fileID: 725000000000005000}
   m_Layer: 5
   m_Name: Original Wooden Title
   m_TagString: Untagged
@@ -3377,6 +3379,7 @@ GameObject:
   - component: {fileID: 4685562864656688690}
   - component: {fileID: 3114778367206528706}
   - component: {fileID: 7001576283617434793}
+  - component: {fileID: 727320000000000019}
   m_Layer: 5
   m_Name: SOLD OUT
   m_TagString: Untagged
@@ -3792,6 +3795,7 @@ GameObject:
   - component: {fileID: 8633189582222872571}
   - component: {fileID: 4287896317943038643}
   - component: {fileID: 3274293617094337136}
+  - component: {fileID: 727320000000000020}
   m_Layer: 5
   m_Name: SOLD OUT
   m_TagString: Untagged
@@ -4025,6 +4029,7 @@ GameObject:
   - component: {fileID: 2432831270548569674}
   - component: {fileID: 8290048250375467207}
   - component: {fileID: 3943073245515007114}
+  - component: {fileID: 726100000000000005}
   m_Layer: 5
   m_Name: Product Name
   m_TagString: Untagged
@@ -4451,6 +4456,7 @@ GameObject:
   - component: {fileID: 3596986004871105099}
   - component: {fileID: 2511150966346202066}
   - component: {fileID: 2850368537474906941}
+  - component: {fileID: 726100000000000004}
   m_Layer: 5
   m_Name: Product Name
   m_TagString: Untagged
@@ -5765,6 +5771,7 @@ GameObject:
   - component: {fileID: 1783318319382419898}
   - component: {fileID: 5328964875744487503}
   - component: {fileID: 7162972083370101111}
+  - component: {fileID: 726100000000000002}
   m_Layer: 5
   m_Name: Product Name
   m_TagString: Untagged
@@ -6400,6 +6407,7 @@ GameObject:
   - component: {fileID: 1726204254449252750}
   - component: {fileID: 1136873691608436676}
   - component: {fileID: 7792583946302291596}
+  - component: {fileID: 727320000000000021}
   m_Layer: 5
   m_Name: SOLD OUT
   m_TagString: Untagged
@@ -6734,6 +6742,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 725000000000002000}
   - component: {fileID: 3993559827769950931}
   - component: {fileID: 4714176103643385483}
   - component: {fileID: 7675198857826641451}
@@ -9121,6 +9130,7 @@ GameObject:
   - component: {fileID: 9146540986267853046}
   - component: {fileID: 8865033248609389325}
   - component: {fileID: 5719284771558243967}
+  - component: {fileID: 727320000000000022}
   m_Layer: 5
   m_Name: SOLD OUT
   m_TagString: Untagged
@@ -10067,6 +10077,7 @@ GameObject:
   - component: {fileID: 2656800108213314563}
   - component: {fileID: 3743776113858481166}
   - component: {fileID: 1972777385362649031}
+  - component: {fileID: 727320000000000023}
   m_Layer: 5
   m_Name: SOLD OUT
   m_TagString: Untagged
@@ -10204,6 +10215,7 @@ GameObject:
   - component: {fileID: 6483554283444379179}
   - component: {fileID: 4303117460680335654}
   - component: {fileID: 2225268188811141905}
+  - component: {fileID: 726100000000000003}
   m_Layer: 5
   m_Name: Product Name
   m_TagString: Untagged
@@ -12389,6 +12401,7 @@ GameObject:
   - component: {fileID: 7090835475232939529}
   - component: {fileID: 6710501155585825864}
   - component: {fileID: 1448106976101838339}
+  - component: {fileID: 726100000000000001}
   m_Layer: 5
   m_Name: Product Name
   m_TagString: Untagged
@@ -12601,6 +12614,7 @@ GameObject:
   - component: {fileID: 5660483248499200226}
   - component: {fileID: 9206669219449919543}
   - component: {fileID: 8897390101177672101}
+  - component: {fileID: 727320000000000024}
   m_Layer: 5
   m_Name: SOLD OUT
   m_TagString: Untagged
@@ -13392,3 +13406,306 @@ MonoBehaviour:
   label: {fileID: 3883261475548298900}
   key: trade
   cycle: {fileID: 0}
+--- !u!114 &725000000000002000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4502051979450389485}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 7675198857826641451}
+  key: ui.6d6a7792f83dd264ba362758ede37f99.7675198857826641451
+  cycle: {fileID: 0}
+--- !u!114 &725000000000005000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2061566729112002417}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa5c185dada80bb4baa491ac7addda4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  image: {fileID: 4169486824745643961}
+  spriteRenderer: {fileID: 0}
+  koreanSprite: {fileID: 21300000, guid: c8469a0bf8a64310b1aa2753f624455f, type: 3}
+  englishSprite: {fileID: 21300000, guid: ddf788bac92bf724c912d2882e7772ea, type: 3}
+  englishHiddenOverlays:
+  - {fileID: 5349001123371612579}
+--- !u!114 &726100000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8710836350855184005}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1448106976101838339}
+  key: 
+  cycle: {fileID: 0}
+  englishWrappingOverride: 1
+  englishWrappingMode: 1
+  englishLineSpacingOverride: 1
+  englishLineSpacing: -4
+  englishOverflowOverride: 1
+  englishOverflowMode: 0
+  englishVerticalAlignmentOverride: 1
+  englishVerticalAlignment: 4096
+--- !u!114 &726100000000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4011372316190822969}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 7162972083370101111}
+  key: 
+  cycle: {fileID: 0}
+  englishWrappingOverride: 1
+  englishWrappingMode: 1
+  englishLineSpacingOverride: 1
+  englishLineSpacing: -4
+  englishOverflowOverride: 1
+  englishOverflowMode: 0
+  englishVerticalAlignmentOverride: 1
+  englishVerticalAlignment: 4096
+--- !u!114 &726100000000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7134910266329967403}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 2225268188811141905}
+  key: 
+  cycle: {fileID: 0}
+  englishWrappingOverride: 1
+  englishWrappingMode: 1
+  englishLineSpacingOverride: 1
+  englishLineSpacing: -4
+  englishOverflowOverride: 1
+  englishOverflowMode: 0
+  englishVerticalAlignmentOverride: 1
+  englishVerticalAlignment: 4096
+--- !u!114 &726100000000000004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3014648017038595579}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 2850368537474906941}
+  key: 
+  cycle: {fileID: 0}
+  englishWrappingOverride: 1
+  englishWrappingMode: 1
+  englishLineSpacingOverride: 1
+  englishLineSpacing: -4
+  englishOverflowOverride: 1
+  englishOverflowMode: 0
+  englishVerticalAlignmentOverride: 1
+  englishVerticalAlignment: 4096
+--- !u!114 &726100000000000005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2812899743837136655}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 3943073245515007114}
+  key: 
+  cycle: {fileID: 0}
+  englishWrappingOverride: 1
+  englishWrappingMode: 1
+  englishLineSpacingOverride: 1
+  englishLineSpacing: -4
+  englishOverflowOverride: 1
+  englishOverflowMode: 0
+  englishVerticalAlignmentOverride: 1
+  englishVerticalAlignment: 4096
+--- !u!114 &726100000000000006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2046718306526855730}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1120425347973676906}
+  key: 
+  cycle: {fileID: 0}
+  englishWrappingOverride: 1
+  englishWrappingMode: 1
+  englishLineSpacingOverride: 1
+  englishLineSpacing: -4
+  englishOverflowOverride: 1
+  englishOverflowMode: 0
+  englishVerticalAlignmentOverride: 1
+  englishVerticalAlignment: 4096
+--- !u!114 &727320000000000019
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2631496577176160987}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 7001576283617434793}
+  key: exchange.soldOut
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 28
+  japaneseMaximumSize: 32
+--- !u!114 &727320000000000020
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2789250786488395502}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 3274293617094337136}
+  key: exchange.soldOut
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 28
+  japaneseMaximumSize: 32
+--- !u!114 &727320000000000021
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4143974776132017102}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 7792583946302291596}
+  key: exchange.soldOut
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 28
+  japaneseMaximumSize: 32
+--- !u!114 &727320000000000022
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5923474873592170455}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 5719284771558243967}
+  key: exchange.soldOut
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 28
+  japaneseMaximumSize: 32
+--- !u!114 &727320000000000023
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7125279953281144030}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 1972777385362649031}
+  key: exchange.soldOut
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 28
+  japaneseMaximumSize: 32
+--- !u!114 &727320000000000024
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8855436437131660411}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3168ac26a75b49b1c3f3c8dd349ece, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  label: {fileID: 8897390101177672101}
+  key: exchange.soldOut
+  cycle: {fileID: 0}
+  japaneseVerticalAlignmentOverride: 1
+  japaneseVerticalAlignment: 4096
+  japaneseWrappingOverride: 1
+  japaneseWrappingMode: 0
+  japaneseAutoSizeOverride: 1
+  japaneseMinimumSize: 28
+  japaneseMaximumSize: 32

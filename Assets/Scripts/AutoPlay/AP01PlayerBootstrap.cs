@@ -28,6 +28,18 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     private AP01TerminationConditions termination;
     private bool soundEnabled = true;
     private bool? skipIntro;
+    private string executionPurpose = "NORMAL_PLAY", stopPhase = "INITIALIZATION";
+    private bool uiObservationEnabled = true, uiDiagnostic;
+    private JObject stopReceiverDiagnostic;
+    private const double StopReceiverDiagnosticMaximumSeconds = 15;
+    private AP01PlayerUiObservation uiObservation;
+    private JObject inputEvidence;
+    private JObject testPurchaseOptions, actualSettings, evaluationRules, finalCommerce;
+    private AP01PlayerDecisionEvidence decisionEvidence;
+    private string commerceDiagnosticMode = "none";
+#if PANDA_QA_EXPERIMENTAL_ACTIONS
+    private AP01PlayerCommerceDiagnostic commerceDiagnostic;
+#endif
     private IntroScene observedIntro;
     private JObject introObservation;
     private double preparationStarted = -1, cleanupStarted = -1, cleanupEnded = -1, finishStarted = -1;
@@ -146,6 +158,19 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             if (soundArgument != null && soundArgument != "true" && soundArgument != "false") throw new ArgumentException("QA sound must be true or false.");
             string introArgument = OptionalArgument(args, "-qaSkipIntro");
             if (introArgument != null && introArgument != "true" && introArgument != "false") throw new ArgumentException("QA intro skip must be true or false.");
+            string purposeArgument = OptionalArgument(args, "-qaExecutionPurpose") ?? "NORMAL_PLAY";
+            string observationArgument = OptionalArgument(args, "-qaUiObservation") ?? "true";
+            string uiDiagnosticArgument = OptionalArgument(args, "-qaUiDiagnostic") ?? "false";
+            string purchaseArgument = OptionalArgument(args, "-qaTestPurchaseJson");
+            if (purchaseArgument != null && purchaseArgument.Length > 4096) throw new ArgumentException("Test-purchase settings are too large.");
+            var purchaseOptions = AP01QaRunSettings.ValidateTestPurchaseOptions(purchaseArgument == null ? null : JObject.Parse(purchaseArgument));
+            string commerceMode = OptionalArgument(args, "-qaCommerceDiagnostic") ?? "none";
+            string commerceOwner = OptionalArgument(args, "-qaCommerceDiagnosticRunId");
+            if ((commerceMode == "none") != (commerceOwner == null) ||
+                (commerceMode != "none" && (commerceOwner != config.RunId || (commerceMode != "all-spends" && commerceMode != "restore"))))
+                throw new ArgumentException("Invalid owned commerce diagnostic identity.");
+            if ((purposeArgument != "NORMAL_PLAY" && purposeArgument != "UI_FOCUS" && purposeArgument != "DIAGNOSTIC") ||
+                (observationArgument != "true" && observationArgument != "false") || (uiDiagnosticArgument != "true" && uiDiagnosticArgument != "false")) throw new ArgumentException("Invalid QA observation options.");
             string configurationSeed = OptionalArgument(args, "-qaRandomConfigurationSeed") ?? "";
             if (configurationSeed.Length > 64) throw new ArgumentException("Random configuration seed is too long.");
             string selectedPolicy = OptionalArgument(args, "-qaPolicy") ?? "goal";
@@ -179,6 +204,14 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 throw new ArgumentException("Verification slot scope requires an actual save or load request.");
 #endif
             string tutorialMode = OptionalArgument(args, "-qaTutorialMode") ?? "skip";
+            if (commerceMode != "none" && (purposeArgument != "DIAGNOSTIC" || uiDiagnosticArgument != "false" ||
+                verificationSlotScope == null || configuredTermination != null || config.DurationSeconds != 60 ||
+                tutorialMode != "skip" || psychologyMode != "off" || psychologyScenario != "base" || psychologyRiskMode != "continue" ||
+                (commerceMode == "all-spends" && (!(bool)purchaseOptions["enabled"] || (long)purchaseOptions["budgetKrw"] != 11000)) ||
+                (commerceMode == "restore" && ((bool)purchaseOptions["enabled"] || (long)purchaseOptions["budgetKrw"] != 0)) ||
+                (commerceMode == "all-spends" && (loadSlot != 0 || saveSlot != 1)) ||
+                (commerceMode == "restore" && (loadSlot != 1 || saveSlot != 0))))
+                throw new ArgumentException("Commerce diagnostic requires its bounded private slot and declared budget.");
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
             if (experimentalRun != null && (loadSlot != 0 || saveSlot != 0) &&
                 (!experimentalPersona || tutorialMode != "skip" || (configuredTermination == null && config.DurationSeconds != 60 && config.DurationSeconds != 600) ||
@@ -220,6 +253,24 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             bootstrap.termination = configuredTermination;
             bootstrap.soundEnabled = soundArgument != "false";
             bootstrap.skipIntro = introArgument == null ? (bool?)null : introArgument == "true";
+            bootstrap.executionPurpose = purposeArgument; bootstrap.uiObservationEnabled = observationArgument == "true"; bootstrap.uiDiagnostic = uiDiagnosticArgument == "true";
+            bootstrap.testPurchaseOptions = purchaseOptions; bootstrap.commerceDiagnosticMode = commerceMode;
+            bootstrap.evaluationRules = AP01PlayerDecisionEvidence.LoadRules(QaRoot);
+            bootstrap.actualSettings = AP01QaRunSettings.SettingsSnapshot(new JObject {
+                ["policyId"] = selectedPolicy, ["seed"] = seed, ["tutorialMode"] = tutorialMode,
+                ["skipIntro"] = bootstrap.skipIntro.HasValue ? (JToken)new JValue(bootstrap.skipIntro.Value) : JValue.CreateNull(),
+                ["terminationConditions"] = configuredTermination?.Configuration, ["psychologyMode"] = psychologyMode,
+                ["soundEnabled"] = soundArgument == null ? JValue.CreateNull() : new JValue(bootstrap.soundEnabled),
+                ["uiObservationEnabled"] = observationArgument == "true", ["executionPurpose"] = purposeArgument,
+                ["loadSlot"] = loadSlot, ["saveSlot"] = saveSlot, ["testPurchaseOptions"] = purchaseOptions.DeepClone() });
+            bootstrap.actualSettings["uiDiagnostic"] = bootstrap.uiDiagnostic;
+            if ((bootstrap.executionPurpose != "NORMAL_PLAY" && (loadSlot != 0 || saveSlot != 0 || psychologyMode != "off") && commerceMode == "none") ||
+                bootstrap.uiDiagnostic && (bootstrap.executionPurpose != "DIAGNOSTIC" || !bootstrap.uiObservationEnabled)) throw new ArgumentException("UI diagnostic/focus requires a fresh temporary QA run.");
+            bootstrap.stopReceiverDiagnostic = ReadStopReceiverDiagnostic(config.RunId, config.BuildSha256);
+            if (bootstrap.stopReceiverDiagnostic != null &&
+                (bootstrap.executionPurpose != "DIAGNOSTIC" || bootstrap.uiDiagnostic || loadSlot != 0 || saveSlot != 0 ||
+                 psychologyMode != "off" || psychologyScenario != "base" || psychologyRiskMode != "continue" || tutorialMode != "skip"))
+                throw new ArgumentException("Pre-receiver Stop diagnostic requires an explicit diagnostic temporary run without other model, slot or UI diagnostics.");
             bootstrap.introObservation = new JObject { ["requested"] = bootstrap.skipIntro.HasValue ? (JToken)new JValue(bootstrap.skipIntro.Value) : JValue.CreateNull(),
                 ["status"] = "PENDING", ["introSceneEntered"] = false, ["skipInvocationCount"] = 0, ["transitionObserved"] = false };
             bootstrap.randomConfigurationSeed = configurationSeed;
@@ -238,6 +289,12 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 bootstrap.RecordPsychologySafely);
             if (bootstrap.chipDiagnostic != null && (config.GoalId != "TABLE01_02" || psychologyMode != "off"))
                 throw new ArgumentException("Controlled chip compatibility currently uses the TABLE01_02 slice and the unchanged OFF policy.");
+            // Existing controlled game-input probes are diagnostics as well;
+            // preserve that purpose in the actual loaded-input/UI evidence.
+            if (bootstrap.chipDiagnostic != null || bootstrap.runtimeDiagnostic != null || replaySource != null)
+                bootstrap.executionPurpose = "DIAGNOSTIC";
+            if (bootstrap.stopReceiverDiagnostic != null && (bootstrap.chipDiagnostic != null || bootstrap.runtimeDiagnostic != null || replaySource != null || verificationSlotScope != null))
+                throw new ArgumentException("Pre-receiver Stop diagnostic cannot be combined with other controlled inputs.");
             if (configuredTermination != null && (bootstrap.chipDiagnostic != null || bootstrap.runtimeDiagnostic != null || replaySource != null || verificationSlotScope != null))
                 throw new ArgumentException("User termination settings cannot be combined with legacy diagnostic execution.");
             if (bootstrap.runtimeDiagnostic?.Purpose == "growth-stall" && AP01PlayerPolicies.FixedTraits(selectedDecisionPolicy) == null)
@@ -302,14 +359,24 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 ["goalId"] = config.GoalId, ["durationSeconds"] = config.DurationSeconds,
                 ["initialState"] = initial == null ? "TEMPORARY_NOT_YET_OBSERVED" : "SLOT_NOT_YET_RESTORED",
                 ["tutorialMode"] = tutorialMode,
+                ["executionPurpose"] = bootstrap.executionPurpose, ["uiObservationEnabled"] = bootstrap.uiObservationEnabled, ["uiDiagnostic"] = bootstrap.uiDiagnostic,
                 ["skipIntro"] = bootstrap.skipIntro.HasValue ? (JToken)new JValue(bootstrap.skipIntro.Value) : JValue.CreateNull(),
-                ["actualSettings"] = new JObject { ["skipIntro"] = bootstrap.skipIntro.HasValue ? (JToken)new JValue(bootstrap.skipIntro.Value) : JValue.CreateNull() },
+                ["actualSettings"] = bootstrap.actualSettings.DeepClone(),
+                ["testPurchaseOptions"] = purchaseOptions.DeepClone(),
+                ["personaEvaluationRules"] = new JObject { ["version"] = bootstrap.evaluationRules["version"], ["sha256"] = bootstrap.evaluationRules["sha256"],
+                    ["definitionLocation"] = "input-evidence.json:personaEvaluationRules" },
                 ["appliedTermination"] = configuredTermination?.Configuration,
                 ["soundEnabled"] = bootstrap.soundEnabled, ["randomConfigurationSeed"] = configurationSeed,
                 ["psychologyMode"] = psychologyMode, ["psychologyScenario"] = psychologyScenario,
                 ["psychologyRiskMode"] = psychologyRiskMode, ["psychology"] = bootstrap.psychology.Snapshot(),
                 ["qaRuleObservation"] = RuleObservationSupport()
             };
+            if (bootstrap.stopReceiverDiagnostic != null)
+            {
+                startRecord["recordClass"] = "DIAGNOSTIC";
+                startRecord["diagnosticPurpose"] = "STOP_BEFORE_RECEIVER_READY";
+                startRecord["stopReceiverDiagnostic"] = bootstrap.stopReceiverDiagnostic.DeepClone();
+            }
 #if PANDA_QA_EXPERIMENTAL_ACTIONS
             if (selectedDecisionPolicy is IAPExperimentalPersona persona)
             {
@@ -319,9 +386,9 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                     ["experimentalPolicyVersion"] = "2",
                     ["traits0To100"] = traits,
                     ["appliedTraits"] = new JArray("growth", "efficiency", "spending", "saving", "patience", "exploration", "activity", "collection", "repeatTolerance"),
-                    ["modelOnlyTraits"] = new JArray("paymentIntent"),
-                    ["virtualPaymentBudget"] = 0,
-                    ["scope"] = "Experimental assumptions: collection prefers eligible unowned goals, repeat tolerance affects accepted-action variety; payment intent is a model-only signal. Purchase consideration UNKNOWN; free-only, no offers, real payments or actual human inference."
+                    ["modelOnlyTraits"] = (bool)purchaseOptions["enabled"] ? new JArray() : new JArray("paymentIntent"),
+                    ["virtualPaymentBudget"] = purchaseOptions["budgetKrw"],
+                    ["scope"] = "Experimental seeded traits. paymentIntent affects eligible QA-only virtual purchase choices only when independently enabled within the per-run budget; no real payment or human inference."
                 };
             }
 #endif
@@ -330,6 +397,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             startRecord["replaySourceRunId"] = replaySource;
             startRecord["profileKind"] = loadSlot == 0 && saveSlot == 0 ? "fresh-temporary-no-slots" : "SLOT_PROFILE";
             startRecord["verificationSlotScope"] = verificationSlotScope;
+            if (commerceMode != "none") { startRecord["recordClass"] = "DIAGNOSTIC"; startRecord["diagnosticPurpose"] = "LOCAL_COMMERCE_" + commerceMode; }
             if (bootstrap.runtimeDiagnostic != null)
             {
                 startRecord["recordClass"] = "DIAGNOSTIC";
@@ -385,7 +453,8 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
         string[] allowed = { "-qaRunId", "-qaBuildSha256", "-qaContentSha256", "-qaSeed", "-qaSeconds",
             "-qaGoalId", "-qaStopRunId", "-qaStopAfterSeconds", "-qaPolicy", "-qaLoadSlot", "-qaSaveSlot", "-qaTutorialMode",
             "-qaPsychologyMode", "-qaPsychologyScenario", "-qaPsychologyRiskMode",
-            "-qaTerminationJson", "-qaSoundEnabled", "-qaRandomConfigurationSeed", "-qaSkipIntro"
+            "-qaTerminationJson", "-qaSoundEnabled", "-qaRandomConfigurationSeed", "-qaSkipIntro", "-qaExecutionPurpose", "-qaUiObservation", "-qaUiDiagnostic",
+            "-qaTestPurchaseJson", "-qaCommerceDiagnostic", "-qaCommerceDiagnosticRunId"
 #if PANDA_QA_WATCHDOG_FIXTURE
             , "-qaWatchdogFixtureRunId"
 #endif
@@ -452,6 +521,22 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
         else TracePhase("trace_started");
         TracePhase(tutorialObservation != null && tutorialObservation.mode == "observe-complete" ? "prepare_deadline_extended" : "prepare_deadline_standard");
         var preparationState = new AP01PreparationStateTrace(TracePhase);
+        if (stopReceiverDiagnostic != null)
+        {
+            double gateStarted = Time.realtimeSinceStartupAsDouble;
+            try { WriteStopReceiverDiagnosticState("entered", "WAITING_FOR_OWNED_STOP", false, 0); }
+            catch (Exception error) { Fail("STOP_RECEIVER_DIAGNOSTIC_ENTER", error); yield break; }
+            bool ownedStopObserved = false;
+            // Only an explicitly armed QA run waits here. The original startup
+            // budget keeps running; normal runs have no additional wait.
+            while (!(ownedStopObserved = PollEditorStop()) && Time.realtimeSinceStartupAsDouble - gateStarted < StopReceiverDiagnosticMaximumSeconds)
+                yield return null;
+            double gateSeconds = Math.Max(0, Time.realtimeSinceStartupAsDouble - gateStarted);
+            try { WriteStopReceiverDiagnosticState("released", ownedStopObserved ? "OWNED_STOP_OBSERVED" : "WAIT_EXPIRED", ownedStopObserved, gateSeconds); }
+            catch (Exception error) { Fail("STOP_RECEIVER_DIAGNOSTIC_RELEASE", error); yield break; }
+        }
+        try { WriteStopReceiverReady(); }
+        catch (Exception error) { Fail("STOP_RECEIVER_READY", error); yield break; }
         if (PollEditorStop())
         {
             stopRequestSource = "EDITOR_REQUEST";
@@ -470,6 +555,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             TracePhase("prepare_memory_create_return");
             TracePhase("prepare_memory_restore_enter");
             memory.RestoreAndLoadStages();
+            memory.ConfigurePayments(testPurchaseOptions, policyId, contract.Config.Seed);
             TracePhase("prepare_memory_restore_return");
             if (slotInitial != null) { slotInitial = null; slotLoadStatus = "RESTORED_SYNTHETIC_ROWS"; }
             if (contract.BindReadyMemorySession(memory) != AP01QaPlayerContract.Decision.Allowed ||
@@ -480,9 +566,13 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 ["scope"] = "After synthetic restore; full runtime state is not collected." };
 #if PANDA_QA_REPLAY_DIAGNOSTICS
             // Hash synthetic local rows only; no row contents or user account are written.
-            string initialRowsHash = AP01ReplayEvidence.Fingerprint(memory.SnapshotForSlot());
+            JObject initialRows = memory.SnapshotForSlot();
+            string initialRowsHash = AP01ReplayEvidence.Fingerprint(initialRows);
             initialObservation["initialRowsFingerprintSchema"] = AP01ReplayEvidence.FingerprintSchema;
             initialObservation["initialRowsSha256"] = initialRowsHash;
+            string initialCommerceHash = AP01ReplayEvidence.CommerceFingerprint(initialRows);
+            initialObservation["initialCommerceFingerprintSchema"] = initialCommerceHash == null ? null : AP01ReplayEvidence.CommerceFingerprintSchema;
+            initialObservation["initialCommerceSha256"] = initialCommerceHash;
             if (replayPlanJson != null)
             {
                 string buildId = Path.GetFileName(Path.GetDirectoryName(Application.dataPath));
@@ -536,6 +626,9 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             unityRandomSeedApplied = true;
             Debug.Log("AP01_QA_RANDOM_SEED_APPLIED before_intro " + contract.Config.Seed);
             bool loadStageDirectly = UserInfo.IsFirstTutorialClear;
+            stopPhase = loadStageDirectly ? "PREPARATION" : "INTRO";
+            uiObservation = new AP01PlayerUiObservation(Path.Combine(QaRoot, "QARuns", contract.Config.RunId), contract.Config.RunId, executionPurpose, uiObservationEnabled);
+            StartCoroutine(uiObservation.Observe(() => !cleaned && contract.GameInitializationDecision() == AP01QaPlayerContract.Decision.Allowed));
             if (loadStageDirectly) introObservation["status"] = "NOT_APPLICABLE";
             TracePhase(loadStageDirectly ? "prepare_stage_load_enter" : "prepare_intro_load_enter");
             SceneManager.LoadScene(loadStageDirectly ? "Stage1" : "IntroScene");
@@ -578,6 +671,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             try { ObserveIntro(); }
             catch (Exception error) { Fail("INTRO_OBSERVATION", error); yield break; }
             var stage = SceneManager.GetSceneByPath(StagePath);
+            if (stage.IsValid() && stage.isLoaded) stopPhase = "TUTORIAL";
             preparationState.Observe(stage.IsValid(), stage.IsValid() && stage.isLoaded, UserInfo.IsFirstTutorialClear, UserInfo.IsTutorialStart);
             if (tutorialObservation != null && stage.IsValid() && stage.isLoaded && UserInfo.IsFirstTutorialClear)
             {
@@ -681,7 +775,26 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
 #endif
             bridge = new AP01PlayerStage1Bridge(contract, contract.Owner, contract.Profile,
                 contract.Config.RunId, Cleanup, contract.Config.GoalId);
+            bridge.EnablePayments(memory.Payments);
             ruleBridge = bridge;
+            if (executionPurpose == "UI_FOCUS")
+            {
+                bridge.UiFocusObserved = (action, detail) => WriteSimulation(new JObject { ["type"] = "UI_FOCUS_ACTION", ["purpose"] = executionPurpose, ["action"] = action, ["detail"] = detail, ["scope"] = "Screen visit instrumentation, not a spontaneous persona decision." });
+                bridge.EnableUiFocus(contract.Config.DurationSeconds);
+            }
+            stopPhase = "GROWTH";
+            string inputDiagnosticLabel = uiDiagnostic ? "CONTROLLED_UI_FIXTURES" : null;
+#if PANDA_QA_REPLAY_DIAGNOSTICS
+            if (chipDiagnostic != null) inputDiagnosticLabel = "CONTROLLED_GAME_INPUT";
+#endif
+            if (commerceDiagnosticMode != "none") inputDiagnosticLabel = "CONTROLLED_LOCAL_COMMERCE_NO_START_STATE_OVERRIDE";
+            decisionEvidence = new AP01PlayerDecisionEvidence(Path.Combine(QaRoot, "QARuns", contract.Config.RunId),
+                contract.Config.RunId, policyId, contract.Config.Seed, executionPurpose != "NORMAL_PLAY" ? "DIAGNOSTIC" : "NORMAL_PLAY", evaluationRules);
+            inputEvidence = AP01PlayerInputEvidence.Capture(Path.Combine(QaRoot, "QARuns", contract.Config.RunId), contract.Config.RunId,
+                Path.GetFileName(Path.GetDirectoryName(Application.dataPath)), contract.Config.ContentSha256, executionPurpose,
+                inputDiagnosticLabel, memory.Payments.Snapshot(), evaluationRules);
+            WriteSimulation(new JObject { ["type"] = "INPUT_EVIDENCE", ["inputEvidence"] = inputEvidence.DeepClone() });
+            if (uiDiagnostic) uiObservation?.CreateDiagnostic();
             WriteSimulation(new JObject { ["type"] = "GROWTH_STARTED", ["growthGameClockOrigin"] = bridge.GrowthStartedGameClock,
                 ["growthRealtimeOrigin"] = bridge.GrowthStartedRealtime, ["preparationSeconds"] = bridge.GrowthStartedRealtime - preparationStarted,
                 ["clockBasis"] = "UNITY_TIME_GAME_VS_REALTIME_SAME_STAGE_BRIDGE_ORIGIN" });
@@ -724,6 +837,12 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
             }
             IAPOwnedGameBridge runnerBridge = bridge;
             IAPDecisionPolicy runnerPolicy = policy;
+#if PANDA_QA_EXPERIMENTAL_ACTIONS
+            if (commerceDiagnosticMode != "none") {
+                commerceDiagnostic = new AP01PlayerCommerceDiagnostic(commerceDiagnosticMode, contract.Config.RunId, policy, memory.Payments, memory.Backend, RecordPsychologySafely);
+                runnerPolicy = commerceDiagnostic;
+            }
+#endif
 #if PANDA_QA_REPLAY_DIAGNOSTICS
             if (chipDiagnostic != null) runnerBridge = chipDiagnostic.Connect(bridge);
             if (runtimeDiagnostic != null) runnerPolicy = runtimeDiagnostic.WrapPolicy(policy);
@@ -746,8 +865,13 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
                 }
             }, runnerPolicy, TracePhase, termination: termination);
             runner.Session.EventObserved = RecordActionSafely;
+            runner.Session.PolicyComparisonObserved = (state, excluded, selected) => {
+                decisionEvidence.Observe(state, excluded, selected, AP01PlayerPolicies.ReadDecisionContext(policy));
 #if PANDA_QA_POLICY_COMPARE_DIAGNOSTICS
-            runner.Session.PolicyComparisonObserved = RecordPolicyComparison;
+                RecordPolicyComparison(state, excluded, selected);
+#endif
+            };
+#if PANDA_QA_POLICY_COMPARE_DIAGNOSTICS
             policyComparisonCoverage.Register();
 #endif
 #if PANDA_QA_REPLAY_DIAGNOSTICS
@@ -1046,7 +1170,24 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     private void WritePolicyComparisonEvent(JObject record)
     {
         bool wrote = false;
-        try { wrote = WriteSimulation(record); }
+        try
+        {
+            if ((string)record?["type"] == "POLICY_COUNTERFACTUAL" &&
+                System.Text.Encoding.UTF8.GetByteCount(record.ToString(Newtonsoft.Json.Formatting.None)) > 7400)
+            {
+                // Retain the offered keys, real choice, prices and virtual choices.
+                // Repeated display names/virtual trait tables are secondary metadata;
+                // their omission is explicit, rather than breaking the bounded stream.
+                foreach (string collection in new[] { "furnitureOptions", "staffUpgradeOptions", "staffEquipOptions" })
+                    if (record[collection] is JArray rows)
+                        foreach (var row in rows.OfType<JObject>()) row.Remove("name");
+                if (record["personaVirtualChoices"] is JArray choices)
+                    foreach (var choice in choices.OfType<JObject>()) choice.Remove("traits0To100");
+                record["secondaryMetadataStatus"] = "PARTIAL_NAMES_AND_VIRTUAL_TRAITS_OMITTED_WITHIN_EXISTING_LINE_BOUND";
+                record["secondaryMetadataScope"] = "Candidate identities/prices/choices retained; names are in same-run input catalog. Virtual traits omitted here are not evidence. Actual persona traits and decision evidence are separate.";
+            }
+            wrote = WriteSimulation(record);
+        }
         catch (Exception error) { MarkSimulationFailure(error.GetType().Name); }
         policyComparisonCoverage.EventWriteResult(wrote);
         if (!wrote) MarkSimulationFailure("policy comparison event unavailable");
@@ -1663,7 +1804,7 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     }
 
     private void RecordActionSafely(APEvent e)
-    { try { RecordAction(e); } catch (Exception error) { MarkSimulationFailure(error.GetType().Name); } }
+    { try { decisionEvidence?.RecordAction(e, ruleBridge?.CurrentProcessingSeconds); RecordAction(e); } catch (Exception error) { MarkSimulationFailure(error.GetType().Name); } }
     private void RecordTransactionSafely(AP01PlayerTransactionEvidence.Event e)
     { try { RecordTransaction(e); } catch (Exception error) { MarkSimulationFailure(error.GetType().Name); } }
 
@@ -1789,6 +1930,80 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     }
 
     private bool PollEditorStop() => contract != null && TryReadOwnedEditorStop(QaRoot, contract.Config.RunId);
+
+    private static JObject ReadStopReceiverDiagnostic(string runId, string buildSha256)
+    {
+        string path = Path.Combine(QaRoot, "QARuns", runId, "stop-before-receiver-diagnostic.json");
+        if (Directory.Exists(path)) throw new IOException("Pre-receiver Stop diagnostic input is not a file.");
+        if (!File.Exists(path)) return null;
+        AP01QaProjectPaths.RequirePlainAncestors(path);
+        byte[] bytes;
+        using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            if (file.Length <= 0 || file.Length > 2048) throw new IOException("Pre-receiver Stop diagnostic input exceeds its bound.");
+            bytes = new byte[(int)file.Length];
+            int at = 0, count;
+            while (at < bytes.Length && (count = file.Read(bytes, at, bytes.Length - at)) > 0) at += count;
+            if (at != bytes.Length || file.ReadByte() != -1) throw new IOException("Pre-receiver Stop diagnostic input changed.");
+        }
+        JObject value;
+        using (var stream = new MemoryStream(bytes, false))
+        using (var text = new StreamReader(stream, new System.Text.UTF8Encoding(false, true), true))
+        using (var reader = new Newtonsoft.Json.JsonTextReader(text) { DateParseHandling = Newtonsoft.Json.DateParseHandling.None, MaxDepth = 8 })
+        {
+            value = JObject.Load(reader, new Newtonsoft.Json.Linq.JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+            if (reader.Read()) throw new IOException("Trailing pre-receiver Stop diagnostic input.");
+        }
+        if (value.Properties().Count() != 4 || value["schemaVersion"]?.Type != JTokenType.Integer || (int?)value["schemaVersion"] != 1 ||
+            value["runId"]?.Type != JTokenType.String || (string)value["runId"] != runId ||
+            value["buildSha256"]?.Type != JTokenType.String || (string)value["buildSha256"] != buildSha256 ||
+            value["action"]?.Type != JTokenType.String || (string)value["action"] != "WAIT_FOR_OWNED_STOP_BEFORE_READY")
+            throw new InvalidOperationException("Pre-receiver Stop diagnostic identity or action differs.");
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+            value["controlSha256"] = BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+        value["recordClass"] = "CONTROLLED_QA";
+        value["maximumWaitSeconds"] = StopReceiverDiagnosticMaximumSeconds;
+        return value;
+    }
+
+    private void WriteStopReceiverDiagnosticState(string suffix, string state, bool ownedStopObserved, double elapsedSeconds)
+    {
+        string directory = Path.Combine(QaRoot, "QARuns", contract.Config.RunId);
+        string ready = Path.Combine(directory, "stop-receiver-ready.json");
+        if (File.Exists(ready) || Directory.Exists(ready)) throw new IOException("Pre-receiver diagnostic cannot run after readiness.");
+        AP01QaProjectPaths.RequirePlainAncestors(directory);
+        var record = new JObject { ["schemaVersion"] = 1, ["runId"] = contract.Config.RunId,
+            ["recordClass"] = "CONTROLLED_QA", ["purpose"] = "STOP_BEFORE_RECEIVER_READY", ["state"] = state,
+            ["observedUtc"] = DateTime.UtcNow.ToString("O"), ["readyFilePresent"] = false,
+            ["ownedStopObserved"] = ownedStopObserved, ["elapsedSeconds"] = elapsedSeconds,
+            ["maximumWaitSeconds"] = StopReceiverDiagnosticMaximumSeconds,
+            ["controlSha256"] = stopReceiverDiagnostic["controlSha256"]?.DeepClone() };
+        using (var self = System.Diagnostics.Process.GetCurrentProcess())
+        { record["pid"] = self.Id; record["startUtcTicks"] = self.StartTime.ToUniversalTime().Ticks; }
+        if (ownedStopObserved)
+        {
+            string stop = Path.Combine(directory, "stop-request.json");
+            AP01QaProjectPaths.RequirePlainAncestors(stop);
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+                record["stopRequestSha256"] = BitConverter.ToString(hash.ComputeHash(File.ReadAllBytes(stop))).Replace("-", "").ToLowerInvariant();
+        }
+        string path = Path.Combine(directory, "stop-receiver-gate-" + suffix + ".json");
+        byte[] bytes = new System.Text.UTF8Encoding(false).GetBytes(record.ToString(Newtonsoft.Json.Formatting.None));
+        using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+        { file.Write(bytes, 0, bytes.Length); file.Flush(true); }
+        TracePhase("stop_receiver_diagnostic_" + suffix);
+        record["type"] = "STOP_RECEIVER_DIAGNOSTIC";
+        WriteSimulation(record);
+    }
+
+    private void WriteStopReceiverReady()
+    {
+        string file = Path.Combine(QaRoot, "QARuns", contract.Config.RunId, "stop-receiver-ready.json");
+        var ready = new JObject { ["schemaVersion"] = 1, ["runId"] = contract.Config.RunId, ["phase"] = "PREPARATION", ["stopPollingReady"] = true, ["observedUtc"] = DateTime.UtcNow.ToString("O") };
+        byte[] bytes = new System.Text.UTF8Encoding(false).GetBytes(ready.ToString(Newtonsoft.Json.Formatting.None));
+        using (var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { output.Write(bytes, 0, bytes.Length); output.Flush(true); }
+        TracePhase("stop_receiver_ready");
+    }
 
     // Only the current process's valid run marker and exact local run folder
     // are eligible. A missing, partial, malformed or mismatched request is ignored.
@@ -2022,6 +2237,10 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
     {
         if (cleaned) return;
         cleanupStarted = Time.realtimeSinceStartupAsDouble;
+        memory?.Payments?.Stop();
+        if (memory?.Payments != null) finalCommerce = memory.Payments.Snapshot();
+        decisionEvidence?.Complete();
+        uiObservation?.Stop();
         TracePhase("cleanup_enter");
         termination?.FinishObservation();
         ledger?.Seal();
@@ -2114,7 +2333,11 @@ internal sealed class AP01PlayerBootstrap : MonoBehaviour
         try { AP01PlayerRunReport.Emit(contract, runner, ledger, status, cleaned, failureDetail, stopRequestSource,
             policyId, unityRandomSeedApplied, slotLoadStatus, slotSaveStatus, tutorialObservation, psychology,
             observedPlaySeconds, observedProcessingSeconds, ruleBridge?.RuleObservationFailed ?? false,
-            termination, soundEnabled, randomConfigurationSeed, skipIntro, introObservation, TimingSnapshot()); reportEmitted = true; TracePhase("report_emit_return"); }
+            termination, soundEnabled, randomConfigurationSeed, skipIntro, introObservation, TimingSnapshot(),
+            new JObject { ["schemaVersion"] = 1, ["runId"] = contract.Config.RunId, ["phase"] = stopPhase, ["growthStarted"] = ruleBridge != null, ["source"] = stopRequestSource },
+            executionPurpose, uiObservationEnabled, uiDiagnostic, inputEvidence, uiObservation?.Summary(), actualSettings,
+            finalCommerce ?? new JObject { ["available"] = false, ["options"] = testPurchaseOptions?.DeepClone(), ["status"] = "NOT_STARTED" },
+            decisionEvidence?.Summary()); reportEmitted = true; TracePhase("report_emit_return"); }
         catch (Exception error) { Debug.LogError("AP01_REPORT_FAILED " + error.GetType().Name); exitCode = 1; }
         if (simulationLogWarning) exitCode = 1;
         WriteSimulation(new JObject { ["type"] = exitCode == 0 && cleaned && reportEmitted ? "END" : "ABNORMAL_FINISH",

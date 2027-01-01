@@ -45,10 +45,8 @@ public class UIManagementStaffPreview : MonoBehaviour
 
     private void UpdateData()
     {
-        _itemNameText.text = _data.Name;
-        _descriptionText.text = _data.Description;
-        _effectDescriptionText.text = Utility.GetStaffEffectDescription(_data);
-        _skillDescriptionText.text = Utility.GetStaffSkillDescription(_data);
+        int shownLevel = UserInfo.IsGiveStaff(UserInfo.CurrentStage, _data) ? UserInfo.GetStaffLevel(UserInfo.CurrentStage, _data) : 1;
+        SetLocalizedPresentation(_data, shownLevel);
         //SetStar(_data.GachaItemRank);
         _image.sprite = _data.Sprite;
     }
@@ -101,5 +99,12 @@ public class UIManagementStaffPreview : MonoBehaviour
     //             _specialFrameImage.gameObject.SetActive(false);
     //             break;
     //     }
-    // }
+    // }
+    public void SetLocalizedPresentation(StaffData data, int level)
+    {
+        PandaEnglish.BindData(_itemNameText, "staff", data.Id, "name", data.Name);
+        PandaEnglish.BindData(_descriptionText, "staff", data.Id, "description", data.Description);
+        PandaEnglish.BindResolver(_effectDescriptionText, "staff:"+data.Id+":effect", () => Utility.GetStaffEffectDescription(data,level));
+        PandaEnglish.BindResolver(_skillDescriptionText, "staff:"+data.Id+":skill", () => Utility.GetStaffSkillDescription(data));
+    }
 }

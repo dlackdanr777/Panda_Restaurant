@@ -194,9 +194,11 @@ internal static class AP01QaSlotProposal
         { env = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error }); if (reader.Read()) throw new IOException("JSON 끝에 추가 자료가 있습니다."); }
         string content = (string)env["contentSha256"], run = (string)env["sourceRunId"], utc = (string)env["savedUtc"];
         if (env.Count != 6 || (int?)env["schema"] != 2 || !IsHash(content) || !Guid.TryParseExact(run, "N", out var id) || id == Guid.Empty || id.ToString("N") != run ||
-            utc == null || !DateTime.TryParseExact(utc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dt) || dt.Kind != DateTimeKind.Utc || dt.ToString("O", CultureInfo.InvariantCulture) != utc || !(env["payload"] is JObject payload) || payload.Count != 4)
+            utc == null || !DateTime.TryParseExact(utc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dt) || dt.Kind != DateTimeKind.Utc || dt.ToString("O", CultureInfo.InvariantCulture) != utc || !(env["payload"] is JObject payload) ||
+            (payload.Count != 4 && (payload.Count != 5 || !(payload["qaCommerce"] is JObject))))
             throw new IOException("QA 슬롯 형식이 올바르지 않습니다.");
         foreach (string row in RowNames) if (!(payload[row] is JObject)) throw new IOException("QA 저장 행이 누락됐습니다.");
+        if (payload["qaCommerce"] is JObject commerce) ValidateCommerce(commerce);
         if (Encoding.UTF8.GetByteCount(payload.ToString(Formatting.None)) > 524288) throw new IOException("QA 저장 내용이 크기 제한을 넘었습니다.");
         RequireTypes((JObject)payload["game"], JTokenType.Integer, "Money", "Dia", "UnlockStage");
         RequireTypes((JObject)payload["game"], JTokenType.Boolean, "IsFirstTutorialClear");
@@ -214,6 +216,27 @@ internal static class AP01QaSlotProposal
         string expected = Hash(Encoding.UTF8.GetBytes(content + "\n" + run + "\n" + utc + "\n" + payload.ToString(Formatting.None)));
         if ((string)env["snapshotSha256"] != expected) throw new IOException("QA 슬롯 무결성이 일치하지 않습니다.");
         return env;
+    }
+    private static void ValidateCommerce(JObject commerce)
+    {
+        if ((commerce.Count != 5 && (commerce.Count != 6 || commerce["historicalSpendUnknown"]?.Type != JTokenType.Boolean)) ||
+            (commerce["historicalSpendUnknown"] != null && commerce["historicalSpendUnknown"].Type != JTokenType.Boolean) || commerce["schemaVersion"]?.Type != JTokenType.Integer ||
+            commerce["schemaVersion"].Value<long>() != 1 || commerce["cumulativeSpentKrw"]?.Type != JTokenType.Integer ||
+            commerce["cumulativeSpentKrw"].Value<long>() < 0 || !(commerce["processedPurchaseIds"] is JObject ids) || ids.Count > 4096 ||
+            commerce["sourceRunId"]?.Type != JTokenType.String || commerce["priceCatalogVersion"]?.Type != JTokenType.String)
+            throw new IOException("QA 가상 거래 저장 형식이 올바르지 않습니다.");
+        string source = (string)commerce["sourceRunId"], version = (string)commerce["priceCatalogVersion"];
+        if (!Guid.TryParseExact(source, "N", out var id) || id == Guid.Empty || id.ToString("N") != source ||
+            !BoundedCommerceText(version, 128)) throw new IOException("QA 가상 거래의 출처 또는 상품표 버전이 잘못됐습니다.");
+        foreach (var item in ids.Properties())
+            if (!BoundedCommerceText(item.Name, 200) || item.Value.Type != JTokenType.String ||
+                !BoundedCommerceText((string)item.Value, 100)) throw new IOException("QA 가상 구매 식별자가 잘못됐습니다.");
+    }
+    private static bool BoundedCommerceText(string value, int maximum)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > maximum) return false;
+        foreach (char c in value) if (char.IsControl(c)) return false;
+        return true;
     }
     private static void RequireTypes(JObject row, JTokenType type, params string[] names) { foreach (string name in names) if (row[name]?.Type != type) throw new IOException("QA 저장 항목이 없거나 형식이 잘못됐습니다: " + name); }
     private static void RejectIdentifiers(JToken node)

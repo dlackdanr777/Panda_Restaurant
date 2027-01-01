@@ -174,10 +174,10 @@ public class GachaTutorial : MonoBehaviour
         else
         {
 
-        yield return _descriptionNPC.ShowDescription1Text("가챠샵에 오신 걸 환영합니다!");
-        yield return _descriptionNPC.ShowDescription1Text("다이아를 사용해서 평소에 얻기 힘든\n아이템을 획득할 수 있어요.");
-        yield return _descriptionNPC.ShowDescription1Text("레시피, 스킨 그리고 가게 스탯을\n강화하는 아이템을 얻을 수 있어요.");
-        yield return _descriptionNPC.ShowDescription1Text("가챠를 한번 뽑아볼까요?");
+        yield return _descriptionNPC.ShowDescription1Text("\uac00\ucc60\uc0f5\uc5d0 \uc624\uc2e0 \uac78 \ud658\uc601\ud569\ub2c8\ub2e4!", "tutorial.GachaTutorial.01");
+        yield return _descriptionNPC.ShowDescription1Text("\ub2e4\uc774\uc544\ub97c \uc0ac\uc6a9\ud574\uc11c \ud3c9\uc18c\uc5d0 \uc5bb\uae30 \ud798\ub4e0\n\uc544\uc774\ud15c\uc744 \ud68d\ub4dd\ud560 \uc218 \uc788\uc5b4\uc694.", "tutorial.GachaTutorial.02");
+        yield return _descriptionNPC.ShowDescription1Text("\ub808\uc2dc\ud53c, \uc2a4\ud0a8 \uadf8\ub9ac\uace0 \uac00\uac8c \uc2a4\ud0ef\uc744\n\uac15\ud654\ud558\ub294 \uc544\uc774\ud15c\uc744 \uc5bb\uc744 \uc218 \uc788\uc5b4\uc694.", "tutorial.GachaTutorial.03");
+        yield return _descriptionNPC.ShowDescription1Text("\uac00\ucc60\ub97c \ud55c\ubc88 \ubf51\uc544\ubcfc\uae4c\uc694?", "tutorial.GachaTutorial.04");
         yield return YieldCache.WaitForSeconds(1f);
         _uiTutorial.PunchHoleSetActive(true);
         _uiTutorial.Gacha1ButtonSetActive(true, _itemGacha.SingleButton.transform as RectTransform);
@@ -210,8 +210,8 @@ public class GachaTutorial : MonoBehaviour
         _descriptionNPC.SkipButtonSetActive(false);
         _uiTutorial.ScreenButtonSetActive(true);
         yield return YieldCache.WaitForSeconds(1);
-        yield return _descriptionNPC.ShowDescription1Text("이제 레시피를 통해서 새로운 메뉴를 제작할 수 있어요.");
-        yield return _descriptionNPC.ShowDescription1Text("새 손님을 위해 바로 음식을 만들러 가봐요!");
+        yield return _descriptionNPC.ShowDescription1Text("\uc774\uc81c \ub808\uc2dc\ud53c\ub97c \ud1b5\ud574\uc11c \uc0c8\ub85c\uc6b4 \uba54\ub274\ub97c \uc81c\uc791\ud560 \uc218 \uc788\uc5b4\uc694.", "tutorial.GachaTutorial.05");
+        yield return _descriptionNPC.ShowDescription1Text("\uc0c8 \uc190\ub2d8\uc744 \uc704\ud574 \ubc14\ub85c \uc74c\uc2dd\uc744 \ub9cc\ub4e4\ub7ec \uac00\ubd10\uc694!", "tutorial.GachaTutorial.06");
         _mainNav.AllPop();
         yield return YieldCache.WaitForSeconds(1f);
         _uiTutorial.PunchHoleSetActive(true);
@@ -226,8 +226,8 @@ public class GachaTutorial : MonoBehaviour
             yield return YieldCache.WaitForSeconds(0.01f);
             
         yield return YieldCache.WaitForSeconds(1f);
-        yield return _descriptionNPC.ShowDescription1Text("가챠로 얻은 레시피는\n미니게임을 통해서 얻을 수 있습니다.");
-        yield return _descriptionNPC.ShowDescription1Text("한번 김치찌개를 만들어 볼까요?");
+        yield return _descriptionNPC.ShowDescription1Text("\uac00\ucc60\ub85c \uc5bb\uc740 \ub808\uc2dc\ud53c\ub294\n\ubbf8\ub2c8\uac8c\uc784\uc744 \ud1b5\ud574\uc11c \uc5bb\uc744 \uc218 \uc788\uc2b5\ub2c8\ub2e4.", "tutorial.GachaTutorial.07");
+        yield return _descriptionNPC.ShowDescription1Text("\ud55c\ubc88 \uae40\uce58\ucc0c\uac1c\ub97c \ub9cc\ub4e4\uc5b4 \ubcfc\uae4c\uc694?", "tutorial.GachaTutorial.08");
 
         yield return WaitForSave(BeginCompletionSave());
         // The saved tutorial is complete. Leave the real recipe control to the

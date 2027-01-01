@@ -63,9 +63,9 @@ public class RecipeTutorial : MonoBehaviour
         _uiDescriptionNPC.SkipButtonSetActive(false);
         _uiTutorial.ScreenButtonSetActive(true);
         yield return YieldCache.WaitForSeconds(2);
-        yield return _uiDescriptionNPC.ShowDescription2Text("새로운 레시피를 배우셨군요!");
-        yield return _uiDescriptionNPC.ShowDescription2Text("새로운 레시피를 배우면\n" + Utility.SetStringColor("새로운 손님", ColorType.Positive) + "이 등장합니다!");
-        yield return _uiDescriptionNPC.ShowDescription2Text("도감을 통해서 새로운 손님의\n등장조건을 확인할 수 있습니다.");
+        yield return _uiDescriptionNPC.ShowDescription2Text("\uc0c8\ub85c\uc6b4 \ub808\uc2dc\ud53c\ub97c \ubc30\uc6b0\uc168\uad70\uc694!", "tutorial.RecipeTutorial.01");
+        yield return _uiDescriptionNPC.ShowDescription2Text("\uc0c8\ub85c\uc6b4 \ub808\uc2dc\ud53c\ub97c \ubc30\uc6b0\uba74\n<color={0}>\uc0c8\ub85c\uc6b4 \uc190\ub2d8</color>\uc774 \ub4f1\uc7a5\ud569\ub2c8\ub2e4!", "tutorial.RecipeTutorial.02", new object[] { Utility.ColorToHex(Utility.GetColor(ColorType.Positive)) });
+        yield return _uiDescriptionNPC.ShowDescription2Text("\ub3c4\uac10\uc744 \ud1b5\ud574\uc11c \uc0c8\ub85c\uc6b4 \uc190\ub2d8\uc758\n\ub4f1\uc7a5\uc870\uac74\uc744 \ud655\uc778\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.", "tutorial.RecipeTutorial.03");
 
         _uiTutorial.PunchHoleSetActive(false);
         _uiTutorial.PopEnabled = true;

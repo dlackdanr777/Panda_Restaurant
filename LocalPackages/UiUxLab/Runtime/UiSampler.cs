@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || (DEVELOPMENT_BUILD && UIUX_LAB)
+#if UNITY_EDITOR || (DEVELOPMENT_BUILD && UIUX_LAB) || (PANDA_QA_PLAYER && !UNITY_EDITOR)
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -110,7 +110,7 @@ namespace UiUxLab
                 }
                 if (output.nodes.Count == 0) output.issues.Add("no_controls");
                 else if (targets == 0) output.issues.Add("no_targets");
-                if (_probes.Count != 0) Raycast(Mathf.Clamp(rayLimit, 0, 32), output);
+                if (_probes.Count != 0) Raycast(Mathf.Clamp(rayLimit, 0, 32), output, identify);
             }
             finally
             {
@@ -361,7 +361,7 @@ namespace UiUxLab
         }
 
         // 중앙점의 입력 경로만 조사한다. 클릭, 이벤트 전달, 초점 변경은 수행하지 않는다.
-        private void Raycast(int budget, UiFrame frame)
+        private void Raycast(int budget, UiFrame frame, Func<Transform, int> identify)
         {
             int n = _probes.Count;
             if (budget < n) frame.issues.Add("ray_budget");
@@ -382,8 +382,10 @@ namespace UiUxLab
                     for (int j = 0; j < _hits.Count; j++)
                         if (_hits[j].gameObject) { top = _hits[j].gameObject; break; }
                     if (!top) { if (!p.transparent) p.node.issues.Add("miss"); continue; }
+                    p.node.rayHitId = identify(top.transform);
                     var receiver = ExecuteEvents.GetEventHandler<IPointerDownHandler>(top);
                     if (!receiver) receiver = ExecuteEvents.GetEventHandler<IPointerClickHandler>(top);
+                    if (receiver) p.node.rayReceiverId = identify(receiver.transform);
                     bool own = receiver && p.target && receiver == p.target.gameObject;
                     if (own && p.transparent) p.node.issues.Add("ghost");
                     else if (!own && !p.transparent) p.node.issues.Add("blocked");

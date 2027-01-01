@@ -104,14 +104,14 @@ public class PopupManager : MonoBehaviour
         _uiPopup.Show(title, description);
     }
 
-    public void ShowCustomerEncounter(string customerName, string message, Sprite portrait, Action onConfirmed)
+    public void ShowCustomerEncounter(string customerName, string message, Sprite portrait, Action onConfirmed, string customerId = null, string encounterKey = null)
     {
         if (_sessionExpiryPopup) return;
 #if PANDA_QA_PLAYER && !UNITY_EDITOR
         qaPresentationSource = "PopupManager.ShowCustomerEncounter"; qaEncounterEvidence = null;
 #endif
         _isShowPopup = true;
-        _uiPopup.ShowCustomerEncounter(customerName, message, portrait);
+        _uiPopup.ShowCustomerEncounter(customerName, message, portrait, customerId, encounterKey);
         _uiPopup.SetButton1("\uD655\uC778", () =>
         {
             _isShowPopup = false;
@@ -143,6 +143,34 @@ public class PopupManager : MonoBehaviour
         });
     }
 
+
+    public void ShowPopup(Func<string> title, Func<string> description)
+    {
+        if (_sessionExpiryPopup) return;
+#if PANDA_QA_PLAYER && !UNITY_EDITOR
+        qaPresentationSource = "PopupManager.ShowPopup"; qaEncounterEvidence = null;
+#endif
+        _isShowPopup = true;
+        _uiPopup.Show(title, description);
+    }
+
+    public void SetPopupButton1(Func<string> label, Action callback)
+    {
+        if (_sessionExpiryPopup) return;
+        _uiPopup.SetButton1(label, () => { _isShowPopup = false; _uiPopup.Hide(); callback?.Invoke(); });
+    }
+
+    public void SetPopupButton2(Func<string> label, Action callback)
+    {
+        if (_sessionExpiryPopup) return;
+        _uiPopup.SetButton2(label, () => { _isShowPopup = false; _uiPopup.Hide(); callback?.Invoke(); });
+    }
+
+    public void ShowDisplayText(Func<string> description)
+    {
+        if (_sessionExpiryPopup) return;
+        _timeDisplay.Show(description);
+    }
 
     public void ShowDisplayText(string description)
     {

@@ -223,9 +223,15 @@ public sealed class StaffAiShutdownTests
 
     private static Delegate CreateCallback(Component target, string method, Type delegateType)
     {
+        // The event signature is the contract. Some UI callbacks carry the
+        // changed ChallengeType; requiring Type.EmptyTypes silently went stale.
+        var invoke = delegateType.GetMethod("Invoke");
+        Assert.That(invoke, Is.Not.Null, delegateType.FullName);
+        var parameterTypes = invoke.GetParameters().Select(x => x.ParameterType).ToArray();
         var info = target.GetType().GetMethod(method,
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, parameterTypes, null);
         Assert.That(info, Is.Not.Null, target.GetType().Name + "." + method);
+        Assert.That(info.ReturnType, Is.EqualTo(invoke.ReturnType), target.GetType().Name + "." + method + " return type");
         return Delegate.CreateDelegate(delegateType, target, info);
     }
 

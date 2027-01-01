@@ -125,9 +125,14 @@ public sealed class PopupStorePhasePreviewView : MonoBehaviour, ICanvasRaycastFi
         _inputGroup.interactable = true; _inputGroup.blocksRaycasts = true;
         _canPlay = canPlay;
         if (!wasVisible && !_invoking) _closeRequested = false;
-        _ticketStatusText.text = ticketStatus ?? string.Empty;
+        PopupStoreEnglishPresentation.Bind(_ticketStatusText, ticketStatus ?? string.Empty);
         RenderPage();
         PopupStoreSound.BeginRecipeBackground(this);
+    }
+
+    public void RenderTicketCount(int remaining, int limit)
+    {
+        PandaEnglish.Bind(_ticketStatusText, "popupstore.tickets", "popupstore.preview.tickets", "이용권 {0}/{1}", remaining < 0 ? "—" : remaining.ToString(), limit < 0 ? "—" : limit.ToString());
     }
 
     /// <summary>Account requests are asynchronous. Only release the local click latch once the host allows a retry.</summary>
@@ -136,9 +141,9 @@ public sealed class PopupStorePhasePreviewView : MonoBehaviour, ICanvasRaycastFi
         if (!_bound || !IsTutorialVisible) return;
         _canPlay = canRetry && !pending;
         if (!_invoking && !pending) _playRequested = false;
-        if (pending) _ticketStatusText.text = "시작 확인 중";
+        if (pending) PopupStoreEnglishPresentation.Bind(_ticketStatusText, "시작 확인 중");
         // A confirmed 0/1 is ordinary exhaustion, not a missing approval response.
-        else if (!confirmedTicketExhaustion && !canRetry && !string.IsNullOrEmpty(status)) _ticketStatusText.text = "시작 확인 필요";
+        else if (!confirmedTicketExhaustion && !canRetry && !string.IsNullOrEmpty(status)) PopupStoreEnglishPresentation.Bind(_ticketStatusText, "시작 확인 필요");
         RenderButtons();
     }
 
@@ -232,12 +237,12 @@ public sealed class PopupStorePhasePreviewView : MonoBehaviour, ICanvasRaycastFi
             LastCue = cue; CurrentStage = stage;
             _tutorialGroup.SetActive(false); _presentationGroup.SetActive(true);
             _inputGroup.interactable = true; _inputGroup.blocksRaycasts = true;
-            _cueImage.sprite = sprite; _cueImage.gameObject.SetActive(sprite != null);
+            PandaLocalizedImage.SetSprite(_cueImage, sprite); _cueImage.gameObject.SetActive(sprite != null);
             _cueImage.preserveAspect = true;
             bool digit = cue == "1" || cue == "2" || cue == "3";
             _cueImage.rectTransform.sizeDelta = digit ? new Vector2(420, 430) : new Vector2(1250, 310);
             _stageText.gameObject.SetActive(cue == "Stage");
-            if (cue == "Stage") _stageText.text = "STAGE " + stage;
+            if (cue == "Stage") PandaEnglish.BindResolver(_stageText, "popupstore.stage", () => PandaEnglish.Format("popupstore.stage.number", "STAGE {0}", CurrentStage));
         }
         if (_soundStage != stage || _soundCue != cue)
         {
@@ -285,7 +290,8 @@ public sealed class PopupStorePhasePreviewView : MonoBehaviour, ICanvasRaycastFi
             _lastLoggedPage = _currentPage;
             Debug.Log("POPUP_STORE_PHASE_TUTORIAL page=" + (_currentPage + 1), this);
         }
-        _titleText.text = page.Title; _bodyText.text = page.Body;
+        PandaEnglish.Bind(_titleText, "popupstore.tutorial:" + _currentPage, "popupstore.tutorial." + _currentPage + ".title", page.Title);
+        PandaEnglish.Bind(_bodyText, "popupstore.tutorial:" + _currentPage, "popupstore.tutorial." + _currentPage + ".body", page.Body);
         _pageText.text = (_currentPage + 1) + " / " + PageCount;
         foreach (var candidate in _pages)
             if (candidate.Illustration != null)
@@ -325,6 +331,7 @@ public sealed class PopupStorePhasePreviewView : MonoBehaviour, ICanvasRaycastFi
     }
     private static void ApplyScreenshot(RawImage image, AspectRatioFitter aspect, Sprite sprite, Rect crop)
     {
+        sprite = PandaLocalizedImage.ForCurrentLanguage(sprite);
         var rect = sprite.rect; var texture = sprite.texture;
         image.texture = texture;
         image.uvRect = new Rect((rect.x + crop.x * rect.width) / texture.width,
@@ -391,9 +398,28 @@ public sealed class PopupStorePhasePreviewView : MonoBehaviour, ICanvasRaycastFi
     private void OnNext() => TryNext();
     private void OnPlay() => TryPlay();
     private void OnClose() => TryClose();
-    private void OnDisable() => HideAll();
+    private void RefreshLocalizedScreenshot()
+    {
+        if (!IsTutorialVisible || _pages == null || _currentPage < 0 || _currentPage >= _pages.Length) return;
+        var page = _pages[_currentPage];
+        if (page == null || !page.ShowScreenshot) return;
+        ApplyScreenshot(_screenshot, _screenshotAspect, page.Screenshot, page.Crop);
+        if (page.ShowSecondCrop) ApplyScreenshot(_secondScreenshot, _secondScreenshotAspect, page.Screenshot, page.SecondCrop);
+    }
+    private void OnEnable()
+    {
+        PandaLocale.Changed -= RefreshLocalizedScreenshot;
+        PandaLocale.Changed += RefreshLocalizedScreenshot;
+        RefreshLocalizedScreenshot();
+    }
+    private void OnDisable()
+    {
+        PandaLocale.Changed -= RefreshLocalizedScreenshot;
+        HideAll();
+    }
     private void OnDestroy()
     {
+        PandaLocale.Changed -= RefreshLocalizedScreenshot;
         if (_previousButton != null) _previousButton.onClick.RemoveListener(OnPrevious);
         if (_nextButton != null) _nextButton.onClick.RemoveListener(OnNext);
         if (_playButton != null) _playButton.onClick.RemoveListener(OnPlay);

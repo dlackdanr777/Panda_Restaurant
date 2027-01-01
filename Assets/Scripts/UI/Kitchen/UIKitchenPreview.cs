@@ -45,6 +45,36 @@ public class UIKitchenPreview : MonoBehaviour
     public RectTransform BuyButtonRect => _buyButton != null ? _buyButton.transform as RectTransform : null;
 
 
+    // Presentation-only: no inventory, purchase, or server access.
+    public void SetLocalizedPresentation(KitchenUtensilData data)
+    {
+        _uiFoodType.SetFoodType(data.FoodType);
+        PandaLocalizedImage.SetSprite(_buyImage, data.MoneyType == MoneyType.Gold ? _buyMoneySprite : _buyDiaSprite);
+        PandaLocalizedImage.SetSprite(_notEnoughImage, data.MoneyType == MoneyType.Gold ? _notEnoughMoneySprite : _notEnoughDiaSprite);
+        PandaEnglish.BindData(_selectGroup.Text, "kitchen", data.Id, "name", data.Name);
+        PandaEnglish.BindResolver(_buyButton.Text, "kitchen:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
+        PandaEnglish.BindResolver(_notEnoughMoneyButton.Text, "kitchen:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
+        PandaEnglish.BindResolver(_scoreButton.Text, "kitchen:" + data.Id, () => data.BuyScore.ToString());
+        PandaEnglish.Bind(_scoreGroup.Text, "kitchen:" + data.Id, "shop.ratingBonus", "<color={0}>{1}</color> 점 증가", Utility.ColorToHex(Utility.GetColor(ColorType.Positive)), data.AddScore);
+
+        PandaEnglish.BindResolver(_setGroup.Text1, "kitchen:" + data.Id, () => Utility.FoodTypeStringConverter(data.FoodType));
+        PandaEnglish.BindResolver(_setGroup.Text2, "kitchen:" + data.Id, () => Utility.GetKitchenFoodTypeSetEffectDescription(data.FoodType));
+
+        if (data.EquipEffectType == EquipEffectType.AddCookSpeed)
+        {
+            _cookSpeedGroup.gameObject.SetActive(true);
+            _tipPerMinuteGroup.gameObject.SetActive(false);
+            PandaEnglish.BindResolver(_cookSpeedGroup.Text, "kitchen:" + data.Id, () => Utility.GetEquipEffectDescription(data.EquipEffectType, data.EffectValue));
+        }
+        else
+        {
+            _cookSpeedGroup.gameObject.SetActive(false);
+            _tipPerMinuteGroup.gameObject.SetActive(true);
+            PandaEnglish.BindResolver(_tipPerMinuteGroup.Text, "kitchen:" + data.Id, () => Utility.GetEquipEffectDescription(data.EquipEffectType, data.EffectValue));
+        }
+
+    }
+
     public void Init(Action<ERestaurantFloorType, ShopData> onEquipButtonClicked, Action<ShopData> onBuyButtonClicked)
     {
         _onEquipButtonClicked = onEquipButtonClicked;
@@ -80,7 +110,7 @@ public class UIKitchenPreview : MonoBehaviour
             _cookSpeedGroup.gameObject.SetActive(false);
             _uiFoodType.gameObject.SetActive(false);
             _selectGroup.ImageColor = new Color(1, 1, 1, 0);
-            _selectGroup.SetText(string.Empty);
+            PandaEnglish.Bind(_selectGroup.Text, "shop.empty", "", string.Empty);
             return;
         }
         else
@@ -92,20 +122,9 @@ public class UIKitchenPreview : MonoBehaviour
             _selectGroup.ImageColor = Color.white;
         }
 
-        _uiFoodType.SetFoodType(data.FoodType);
         _selectGroup.SetSprite(data.ThumbnailSprite);
-        _selectGroup.SetText(data.Name);
-        _scoreGroup.SetText("<color=" + Utility.ColorToHex(Utility.GetColor(ColorType.Positive)) + ">" + data.AddScore.ToString() + "</color> 점 증가");
-
-        _setGroup.SetText1(Utility.FoodTypeStringConverter(data.FoodType));
-        _setGroup.SetText2(Utility.GetKitchenFoodTypeSetEffectDescription(data.FoodType));
-
-        string effectText = Utility.GetEquipEffectDescription(data.EquipEffectType, data.EffectValue);
-        bool speed = data.EquipEffectType == EquipEffectType.AddCookSpeed;
-        var effectGroup = speed ? _cookSpeedGroup : _tipPerMinuteGroup;
-        _cookSpeedGroup.gameObject.SetActive(speed);
-        _tipPerMinuteGroup.gameObject.SetActive(!speed);
-        effectGroup.SetText(effectText);
+        SetLocalizedPresentation(data);
+        var effectGroup = data.EquipEffectType == EquipEffectType.AddCookSpeed ? _cookSpeedGroup : _tipPerMinuteGroup;
 
         if (UserInfo.IsGiveKitchenUtensil(UserInfo.CurrentStage, data))
         {
@@ -114,8 +133,8 @@ public class UIKitchenPreview : MonoBehaviour
             {
                 case ERestaurantFloorType.Floor1:
                     _usingButton.gameObject.SetActive(true);
-                    _usingButton.SetCenterText("배치중");
-                    _usingButton.SetLeftText(Utility.GetFloorStrEngByType(ERestaurantFloorType.Floor1));
+                    PandaEnglish.Bind(_usingButton.CenterText, "shop.placed", "shop.placed", "배치중");
+                    Utility.BindFloorDisplay(_usingButton.LeftText, ERestaurantFloorType.Floor1);
                     _usingButton.SetBackgroundColor(Utility.GetFloorColor(ERestaurantFloorType.Floor1));
                     _usingButton.SetLeftImageColor(Utility.GetFloorBoldColor(ERestaurantFloorType.Floor1));
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
@@ -124,8 +143,8 @@ public class UIKitchenPreview : MonoBehaviour
 
                 case ERestaurantFloorType.Floor2:
                     _usingButton.gameObject.SetActive(true);
-                    _usingButton.SetCenterText("배치중");
-                    _usingButton.SetLeftText(Utility.GetFloorStrEngByType(ERestaurantFloorType.Floor2));
+                    PandaEnglish.Bind(_usingButton.CenterText, "shop.placed", "shop.placed", "배치중");
+                    Utility.BindFloorDisplay(_usingButton.LeftText, ERestaurantFloorType.Floor2);
                     _usingButton.SetBackgroundColor(Utility.GetFloorColor(ERestaurantFloorType.Floor2));
                     _usingButton.SetLeftImageColor(Utility.GetFloorBoldColor(ERestaurantFloorType.Floor2));
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
@@ -133,8 +152,8 @@ public class UIKitchenPreview : MonoBehaviour
 
                 case ERestaurantFloorType.Floor3:
                     _usingButton.gameObject.SetActive(true);
-                    _usingButton.SetCenterText("배치중");
-                    _usingButton.SetLeftText(Utility.GetFloorStrEngByType(ERestaurantFloorType.Floor3));
+                    PandaEnglish.Bind(_usingButton.CenterText, "shop.placed", "shop.placed", "배치중");
+                    Utility.BindFloorDisplay(_usingButton.LeftText, ERestaurantFloorType.Floor3);
                     _usingButton.SetBackgroundColor(Utility.GetFloorColor(ERestaurantFloorType.Floor3));
                     _usingButton.SetLeftImageColor(Utility.GetFloorBoldColor(ERestaurantFloorType.Floor3));
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
@@ -142,13 +161,13 @@ public class UIKitchenPreview : MonoBehaviour
 
                 case ERestaurantFloorType.Length:
                     _equipButton.gameObject.SetActive(true);
-                    _equipButton.SetText("배치하기");
+                    PandaEnglish.Bind(_equipButton.Text, "shop.place", "shop.place", "배치하기");
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
                     break;
 
                 case ERestaurantFloorType.Error:
                     _equipButton.gameObject.SetActive(true);
-                    _equipButton.SetText("배치하기");
+                    PandaEnglish.Bind(_equipButton.Text, "shop.place", "shop.place", "배치하기");
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
                     break;
             }
@@ -163,10 +182,10 @@ public class UIKitchenPreview : MonoBehaviour
                     _scoreButton.gameObject.SetActive(true);
                     _scoreButton.SetText(data.BuyScore.ToString());
                     _selectGroup.SetSprite(_questionMarkSprite);
-                    _scoreGroup.SetText("???");
-                    effectGroup.SetText("???");
-                    _setGroup.SetText1("???");
-                    _setGroup.SetText2("???");
+                    PandaEnglish.Bind(_scoreGroup.Text, "shop.hidden", "", "???");
+                    PandaEnglish.Bind(effectGroup.Text, "shop.hidden", "", "???");
+                    PandaEnglish.Bind(_setGroup.Text1, "shop.hidden", "", "???");
+                    PandaEnglish.Bind(_setGroup.Text2, "shop.hidden", "", "???");
                     _effectSignGroup.Image1SetActive(false);
                     _effectSignGroup.Image2SetActive(false);
                     _scoreSignGroup.Image1SetActive(false);
@@ -182,7 +201,7 @@ public class UIKitchenPreview : MonoBehaviour
                 {
                     _notEnoughMoneyButton.gameObject.SetActive(true);
                     _notEnoughImage.sprite = _notEnoughMoneySprite;
-                    _notEnoughMoneyButton.SetText(data.BuyPrice <= 0 ? "무료" : Utility.ConvertToMoney(data.BuyPrice));
+                    PandaEnglish.BindResolver(_notEnoughMoneyButton.Text, "kitchen:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
                     return;
                 }
 
@@ -190,13 +209,13 @@ public class UIKitchenPreview : MonoBehaviour
                 {
                     _notEnoughMoneyButton.gameObject.SetActive(true);
                     _notEnoughImage.sprite = _notEnoughDiaSprite;
-                    _notEnoughMoneyButton.SetText(data.BuyPrice <= 0 ? "무료" : Utility.ConvertToMoney(data.BuyPrice));
+                    PandaEnglish.BindResolver(_notEnoughMoneyButton.Text, "kitchen:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
                     return;
                 }
 
 
                 _buyButton.gameObject.SetActive(true);
-                _buyButton.SetText(data.BuyPrice <= 0 ? "무료" : Utility.ConvertToMoney(data.BuyPrice));
+                PandaEnglish.BindResolver(_buyButton.Text, "kitchen:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
                 _buyImage.sprite = moneyType == MoneyType.Gold ? _buyMoneySprite : _buyDiaSprite;
             }
 
@@ -205,15 +224,15 @@ public class UIKitchenPreview : MonoBehaviour
                 _unlockGroup.gameObject.SetActive(true);
                 _selectGroup.ImageColor = Utility.GetColor(ColorType.None);
                 _selectGroup.SetSprite(_questionMarkSprite);
-                _scoreGroup.SetText("???");
-                effectGroup.SetText("???");
-                _setGroup.SetText1("???");
-                _setGroup.SetText2("???");
+                PandaEnglish.Bind(_scoreGroup.Text, "shop.hidden", "", "???");
+                PandaEnglish.Bind(effectGroup.Text, "shop.hidden", "", "???");
+                PandaEnglish.Bind(_setGroup.Text1, "shop.hidden", "", "???");
+                PandaEnglish.Bind(_setGroup.Text2, "shop.hidden", "", "???");
                 _effectSignGroup.Image1SetActive(false);
                 _effectSignGroup.Image2SetActive(false);
                 _scoreSignGroup.Image1SetActive(false);
                 _scoreSignGroup.Image2SetActive(false);
-                _unlockGroup.SetText(UnlockConditionManager.GetConditionStr(data.UnlockData));
+                PandaEnglish.BindResolver(_unlockGroup.Text, "kitchen:" + data.Id, () => UnlockConditionManager.GetConditionStr(data.UnlockData));
             }
         }
     }

@@ -9,6 +9,7 @@ public class UIAttendanceSlot : MonoBehaviour
     [SerializeField] private GameObject _normalImages;
     [SerializeField] private GameObject _specialImages;
     [SerializeField] private TextMeshProUGUI _dayText;
+    [SerializeField] private PandaLocalizedLabel _dayLocalizedLabel;
     [SerializeField] private TextMeshProUGUI _giftCountText;
     [SerializeField] private Image _giftImage;
     [SerializeField] private GameObject _checkImage;
@@ -32,7 +33,7 @@ public class UIAttendanceSlot : MonoBehaviour
         }
 
         _data = data;
-        _dayText.text = day + "일";
+        SetDayPresentation(day);
         _normalImages.gameObject.SetActive(true);
         _specialImages.gameObject.SetActive(false);
         _giftImage.sprite = data.MoneyType == MoneyType.Gold ? _coinSprite : _diaSprite;
@@ -53,7 +54,7 @@ public class UIAttendanceSlot : MonoBehaviour
         }
 
         _data = data;
-        _dayText.text = "개근상";
+        SetSpecialDayPresentation();
         _normalImages.gameObject.SetActive(false);
         _specialImages.gameObject.SetActive(true);
         _giftImage.sprite = data.MoneyType == MoneyType.Gold ? _coinSprite : _diaSprite;
@@ -62,6 +63,24 @@ public class UIAttendanceSlot : MonoBehaviour
         _checkImage.gameObject.SetActive(false);
         _notCheckImage.gameObject.SetActive(false);
         _todayArrow.gameObject.SetActive(false);
+    }
+
+    // Presentation only: this path does not initialize attendance or claim rewards.
+    public void SetDayPresentation(int day)
+    {
+        if (_dayLocalizedLabel)
+            _dayLocalizedLabel.Bind("attendance.day:" + day.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "attendance.day", "{0}일", day);
+        else
+            _dayText.text = day + "일";
+    }
+
+    public void SetSpecialDayPresentation()
+    {
+        if (_dayLocalizedLabel)
+            _dayLocalizedLabel.Bind("attendance.perfect", "attendance.perfect", "개근상");
+        else
+            _dayText.text = "개근상";
     }
 
     public void IsAttendanceCheckSlot(bool value)

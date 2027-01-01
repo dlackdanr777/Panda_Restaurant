@@ -108,7 +108,7 @@ namespace PandaRestaurant.Editor.QAMachine
                     "같은 일반 Floor1의 초기 미보유·진열·해금·평점 자격을 고정하고 가격 오름차순/ID ordinal 순 최대3개 선택. 잔액은 선택 후 별도 검사. 새 해금으로 목표를 교체하지 않는다.");
                 c.Status = "READY";
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidOperationException || e is ArgumentException || e is FormatException || e is OverflowException)
+            catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException || e is InvalidOperationException || e is ArgumentException || e is FormatException || e is OverflowException)
             { c.Issues.Add(Problem("EARLY_PURCHASE_SOURCE_BLOCKED", e.Message)); }
             c.Sources = r.Sources.ToList(); c.ContentHash = ContractHash(c); return c;
         }
@@ -361,15 +361,14 @@ namespace PandaRestaurant.Editor.QAMachine
             foreach (string ui in new[] { UI, KitchenUI })
             {
                 Need(r, ui, "data.BuyPrice < 0", "purchase rejects negative, permits zero price");
-                Need(r, ui, "if (!UserInfo.IsScoreValid(data))", "purchase score");
-                Need(r, ui, "UserInfo.AddMoney(-data.BuyPrice);", "Gold debit");
                 Need(r, ui, "UnlockConditionManager.GetConditionEnabled(data.UnlockData)", "display unlock");
             }
+            QAEconomySourceContracts.RequireFurniturePurchase(r.Text(UI), r.Text(User), r.Text("Assets/Scripts/AutoPlay/AP01PlayerGoldLedger.cs"));
+            QAEconomySourceContracts.RequireKitchenPurchase(r.Text(KitchenUI));
             Need(r, UI, "data.BuyPrice <= 0", "free display");
-            Need(r, UI, "if (UserInfo.IsGiveFurniture(stage, data.Id))", "nonrepurchasable");
             Need(r, KitchenUI, "if (UserInfo.IsGiveKitchenUtensil(stage, data.Id))", "nonrepurchasable");
             Need(r, Stage, "_giveFurnitureList.Add(data.Id);", "GiveFurniture"); Need(r, Stage, "_giveKitchenUtensilList.Add(data.Id);", "GiveKitchenUtensil");
-            Need(r, Game, "List<FurnitureData> furnitureDataList = UserInfo.GetGiveFurnitureDataList(UserInfo.CurrentStage);", "OnGiveFurnitureEffectCheck");
+            Need(r, Game, "furnitureDataList = UserInfo.GetGiveFurnitureDataList(UserInfo.CurrentStage);", "OnGiveFurnitureEffectCheck ordinary inventory assignment; declaration may be separate");
             Need(r, Game, "List<KitchenUtensilData> kitchenUtensilDataList = UserInfo.GetGiveKitchenUtensilDataList(UserInfo.CurrentStage);", "OnGiveKitchenUtensilEffectCheck");
             Need(r, Game, "addScore += data.AddScore;", "ownership full resummation");
             Need(r, User, "Score => GameManager.Instance.AddScore + _score", "Score");

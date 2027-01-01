@@ -106,9 +106,14 @@ public class UIManagement : MobileUIView
         _managementLayout.UpdateLayout(floorType);
         _setEffectGroup.UpdateUI(floorType);
 
-        _floorText.SetText(Utility.GetFloorStrKrByType(_currentFloor));
+        SetFloorPresentation(_currentFloor);
     }
     
+
+    public void SetFloorPresentation(ERestaurantFloorType floorType)
+    {
+        PandaEnglish.BindResolver(_floorText, "management.floor:" + floorType, () => Utility.GetFloorStrKrByType(floorType));
+    }
 
     private void OnChangeFloorType(int dir)
     {

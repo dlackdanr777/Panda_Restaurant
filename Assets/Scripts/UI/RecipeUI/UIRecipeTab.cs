@@ -179,12 +179,13 @@ public class UIRecipeTab : UIRestaurantAdminTab
             var data = _foodDataList[i];
             var slot = _slots[i];
             
+            slot.BindName("recipe", data.Id, data.Name);
             slot.SetFoodType(data.FoodType);
             slot.transform.SetSiblingIndex(i);
 
             if (UserInfo.IsGiveRecipe(data.Id))
             {
-                slot.SetNone(data.ThumbnailSprite, data.Name);
+                slot.SetNone(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name));
             }
             else
             {
@@ -198,7 +199,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
         // 평판 체크
         if (!UserInfo.IsScoreValid(data))
         {
-            slot.SetLowReputation(data.ThumbnailSprite, data.Name, data.BuyScore.ToString());
+            slot.SetLowReputation(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name), data.BuyScore.ToString());
             return;
         }
 
@@ -207,11 +208,11 @@ public class UIRecipeTab : UIRestaurantAdminTab
         {
             if (!UserInfo.IsGiveGachaItem(data.NeedItem))
             {
-                slot.SetNeedItem(data.ThumbnailSprite, data.Name, data.NeedItem);
+                slot.SetNeedItem(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name), data.NeedItem);
             }
             else
             {
-                slot.SetMiniGame(data.ThumbnailSprite, data.Name, data.NeedItem);
+                slot.SetMiniGame(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name), data.NeedItem);
             }
             return;
         }
@@ -222,15 +223,15 @@ public class UIRecipeTab : UIRestaurantAdminTab
         switch (data.MoneyType)
         {
             case MoneyType.Gold when !UserInfo.IsMoneyValid(data):
-                slot.SetNotEnoughMoneyPrice(data.ThumbnailSprite, data.Name, priceText);
+                slot.SetNotEnoughMoneyPrice(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name), priceText);
                 break;
             
             case MoneyType.Dia when !UserInfo.IsDiaValid(data):
-                slot.SetNotEnoughDiaPrice(data.ThumbnailSprite, data.Name, priceText);
+                slot.SetNotEnoughDiaPrice(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name), priceText);
                 break;
             
             default:
-                slot.SetEnoughPrice(data.ThumbnailSprite, data.Name, priceText, data.MoneyType);
+                slot.SetEnoughPrice(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name), priceText, data.MoneyType);
                 break;
         }
     }
@@ -313,11 +314,11 @@ public class UIRecipeTab : UIRestaurantAdminTab
         CompletePurchasePresentation();
     }
 
-    protected virtual void ShowPurchaseRejected(string error) => PopupManager.Instance.ShowDisplayText(error);
+    protected virtual void ShowPurchaseRejected(string error) => PopupManager.Instance.ShowDisplayText(() => Utility.GetShopFailureDisplay(error));
 
     protected virtual void CompletePurchasePresentation()
     {
-        PopupManager.Instance.ShowDisplayText("새로운 레시피를 배웠어요!");
+        PopupManager.Instance.ShowDisplayText(() => PandaEnglish.Text("recipe.learned", "새로운 레시피를 배웠어요!"));
         OnBuyEvent?.Invoke();
     }
 
@@ -530,12 +531,13 @@ public class UIRecipeTab : UIRestaurantAdminTab
             var data = _foodDataList[i];
             var slot = _slots[i];
             
+            slot.BindName("recipe", data.Id, data.Name);
             slot.SetFoodType(data.FoodType);
             slot.transform.SetSiblingIndex(i);
 
             if (UserInfo.IsGiveRecipe(data.Id))
             {
-                slot.SetNone(data.ThumbnailSprite, data.Name);
+                slot.SetNone(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name));
             }
             else
             {
@@ -549,7 +551,7 @@ public class UIRecipeTab : UIRestaurantAdminTab
         // 평판 체크
         if (!UserInfo.IsScoreValid(data))
         {
-            slot.SetLowReputation(data.ThumbnailSprite, data.Name, data.BuyScore.ToString());
+            slot.SetLowReputation(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name), data.BuyScore.ToString());
             return;
         }
 
@@ -558,11 +560,11 @@ public class UIRecipeTab : UIRestaurantAdminTab
         {
             if (!UserInfo.IsGiveGachaItem(data.NeedItem))
             {
-                slot.SetNeedItem(data.ThumbnailSprite, data.Name, data.NeedItem);
+                slot.SetNeedItem(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name), data.NeedItem);
             }
             else
             {
-                slot.SetMiniGame(data.ThumbnailSprite, data.Name, data.NeedItem);
+                slot.SetMiniGame(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name), data.NeedItem);
             }
             return;
         }
@@ -573,15 +575,15 @@ public class UIRecipeTab : UIRestaurantAdminTab
         switch (data.MoneyType)
         {
             case MoneyType.Gold when !UserInfo.IsMoneyValid(data):
-                slot.SetNotEnoughMoneyPrice(data.ThumbnailSprite, data.Name, priceText);
+                slot.SetNotEnoughMoneyPrice(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name), priceText);
                 break;
             
             case MoneyType.Dia when !UserInfo.IsDiaValid(data):
-                slot.SetNotEnoughDiaPrice(data.ThumbnailSprite, data.Name, priceText);
+                slot.SetNotEnoughDiaPrice(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name), priceText);
                 break;
             
             default:
-                slot.SetEnoughPrice(data.ThumbnailSprite, data.Name, priceText, data.MoneyType);
+                slot.SetEnoughPrice(data.ThumbnailSprite, PandaEnglish.DataText("recipe", data.Id, "name", data.Name), priceText, data.MoneyType);
                 break;
         }
     }
@@ -653,11 +655,11 @@ public class UIRecipeTab : UIRestaurantAdminTab
         CompletePurchasePresentation();
     }
 
-    protected virtual void ShowPurchaseRejected(string error) => PopupManager.Instance.ShowDisplayText(error);
+    protected virtual void ShowPurchaseRejected(string error) => PopupManager.Instance.ShowDisplayText(() => Utility.GetShopFailureDisplay(error));
 
     protected virtual void CompletePurchasePresentation()
     {
-        PopupManager.Instance.ShowDisplayText("새로운 레시피를 배웠어요!");
+        PopupManager.Instance.ShowDisplayText(() => PandaEnglish.Text("recipe.learned", "새로운 레시피를 배웠어요!"));
         OnBuyEvent?.Invoke();
     }
 

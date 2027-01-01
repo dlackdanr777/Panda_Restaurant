@@ -1,0 +1,200 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 032f60101e7d5a24ca52901259bace95, type: 3}
+  m_Name: PandaLocalizedSprites
+  m_EditorClassIdentifier: 
+  variants:
+  - source: {fileID: 21300000, guid: 07d4cb1080408d448bc87609622c323e, type: 3}
+    english: {fileID: 21300000, guid: 4630db20ac27ce7459820b5b7ae03144, type: 3}
+    japanese: {fileID: 21300000, guid: 8685c2a688b6fe24ca79a9bb36f1aadb, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 90331aa6a31f466b903c042f2b4469bc, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: c232ff07bbf84b98adb1d9f498c7acea, type: 3}
+  - source: {fileID: 21300000, guid: 46ca951716a30bc40adde964bb0f205e, type: 3}
+    english: {fileID: 21300000, guid: 8ccd60441d1287140aff669a34cb959b, type: 3}
+    japanese: {fileID: 21300000, guid: 7ceea0b402234cb428262b38eeb2b22b, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 35ac32c77b6c4e3980fb17c37b27b33b, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 0a0b7787ba5e4f97a66329a095413fca, type: 3}
+  - source: {fileID: 21300000, guid: a3e71aaec3328bb4fb272c958f60d8b0, type: 3}
+    english: {fileID: 21300000, guid: 5b24548f4f82cd04caf3fa57cb6c359e, type: 3}
+    japanese: {fileID: 21300000, guid: 43d0b759b52ee1d47913b52a762d9afa, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: ac4ef7a9cacb4fb0a3601fa403b13ab1, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: c6fe0d0005b742d18e3a4c53336efcae, type: 3}
+  - source: {fileID: 21300000, guid: 2d6a1196fac8dfc4c8d4cefdd79ccffe, type: 3}
+    english: {fileID: 21300000, guid: bb548a9e74184804ba95d75450426f0a, type: 3}
+    japanese: {fileID: 21300000, guid: 9bf9e4a490415f54c8b0ede2fb494c40, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 389c85b0014d477f98a446d63c44a6f2, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 389c85b0014d477f98a446d63c44a6f2, type: 3}
+  - source: {fileID: 21300000, guid: 00140299ac84a7449844bb9f7be9a4f9, type: 3}
+    english: {fileID: 21300000, guid: 5e717e23d6af4ce48b414128b7171a43, type: 3}
+    japanese: {fileID: 21300000, guid: ddccc8a62f0664241bb613cb0aee5bfe, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 4ebcd84bfc7a45e0bbeaa13899a7aa89, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 2dbaf1be88cd4707a4eeb12b30e802ec, type: 3}
+  - source: {fileID: 21300000, guid: 871e3cedab7b7c34caae22fe6c48e523, type: 3}
+    english: {fileID: 21300000, guid: a88e8c758b764a94586f84138cf28e44, type: 3}
+    japanese: {fileID: 21300000, guid: f74c33305b92ad842abe54e65bc3a8f4, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 5bc56419d4eb42af9a85d945612e7bce, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 36a275e485674b9ea8ddc41fdf59b44e, type: 3}
+  - source: {fileID: 21300000, guid: c8469a0bf8a64310b1aa2753f624455f, type: 3}
+    english: {fileID: 21300000, guid: ddf788bac92bf724c912d2882e7772ea, type: 3}
+    japanese: {fileID: 21300000, guid: ddf788bac92bf724c912d2882e7772ea, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: ddf788bac92bf724c912d2882e7772ea, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: ddf788bac92bf724c912d2882e7772ea, type: 3}
+  - source: {fileID: 21300000, guid: 2795940da5f54df2b7ada5724ef8c925, type: 3}
+    english: {fileID: 21300000, guid: e0b9a05df782c4f47aba16477daf0336, type: 3}
+    japanese: {fileID: 21300000, guid: b07b7cdea44b50740a100b8c5ba4fcde, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: bea635efb7397bb43aee054dc5d3ba00, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: bc26e2012f5782bc4d7df24b1124d40a, type: 3}
+  - source: {fileID: 21300000, guid: 46b26607e5b1dcb4e81d7b2efa12a2ef, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: c78800c1db21c9047a80e3e01acd5927, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 23f9e1f66f794e38896e030f0091fd51, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 55a1314158cb498287c9832f1ac579f1, type: 3}
+  - source: {fileID: 21300000, guid: 7226f71494decb14c92108da2072f9d7, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: fe6230560d48559448c45f707d7ed7be, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 99a29d6856694938a998c65500fb524c, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 5e2266b0655848aa859a1222a49768e9, type: 3}
+  - source: {fileID: 21300000, guid: efb0eff2d5acd764eb8f0a86af0e45ea, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: b213c3e257005804dadb504e2d92f068, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: b213c3e257005804dadb504e2d92f068, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: b213c3e257005804dadb504e2d92f068, type: 3}
+  - source: {fileID: 21300000, guid: 93fda621a9dea1f4b8add531b66c6a1a, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: fa09dc19877147f45b010b9ec99e98e5, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: b4e3546365664ed5bbe739a6321bc6e6, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 213e84a878e34bf699539b01be43b1de, type: 3}
+  - source: {fileID: 21300000, guid: 935e3e3b3141726439213df3a77ae2c4, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: fe9946880db905a48b3420811b139f85, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: e7c0f1de71a94f8fb85f986d20af206c, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 107cf6fc30584e8db7af6f42917dfaa2, type: 3}
+  - source: {fileID: 21300000, guid: 659ba389d54f1a34581181757245c60d, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: d5ea18624ab66494385e1503173e8ca2, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 937e5b1656594c3fbd88d2f90c7d279a, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 937e5b1656594c3fbd88d2f90c7d279a, type: 3}
+  - source: {fileID: 21300000, guid: 852f0d2c6f7ca0e41bb6c77d1163652a, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 18c7dc3bd6811d14895abd7e8d0a0c0c, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 1ec1c82906864ecd8656fcb8529304c7, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 565eeed751d14f0cb3a486f10cb5b805, type: 3}
+  - source: {fileID: 21300000, guid: d32b2900ec393ad4dbd23f04b51ae2ab, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 3f7b02537eee07347b6196160b95cce8, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: d0e48f6d38fb416aabb9077da569fe8c, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 45c13c41d00e4eb5bd21f7084be85856, type: 3}
+  - source: {fileID: 21300000, guid: 5cb2c6a92c5a4d7479baf3318df56f02, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 4c583dc26e98b9547b3df8b1ea0172a7, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 5812e3d668b1445c86867900395d0662, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: cceb4c65c8e34337951be5bb2f8bec86, type: 3}
+  - source: {fileID: 21300000, guid: e42e2de3ce7fe9947bbe6792a5d26c08, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: aab7e7c59746b0e49b5b2488317cc061, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 0231ecc2cf304f25ab0a815df3133f50, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: f6bc0a99c61245c68cf8b72e9040ca9a, type: 3}
+  - source: {fileID: 21300000, guid: 14761d1b10c753848a4bc9b8b2069103, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: c98c8c8476076de4d936f500a1810e7c, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: ceb52f7f2bfa4e0b8dbd63c29c6a439c, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: b2eb18000f4b4aaabe60005b3ee53144, type: 3}
+  - source: {fileID: 21300000, guid: 399150a34e0912f44a58177c23fcc09f, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 41bb2902f8987d94db640b84c93c15ad, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 123c0130814a4397b81a5edd084f5f09, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 986e8b18f8124622b584d5f9a8d30b00, type: 3}
+  - source: {fileID: 21300000, guid: 33b1d2f4b612cae4d8e1a56a1be6d18c, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 5754016612a41da4b85486f08481b950, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: f746f3ef565f4225a61b386b4a60bb79, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 09ccbdbd5d4e4524bcd77ca2161275f2, type: 3}
+  - source: {fileID: 21300000, guid: a7b863570c1d5714ba7491fd4d604fec, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 23ce650f7a0b2dc43a8419328d9d759c, type: 3}
+    simplifiedChinese: {fileID: 0}
+    traditionalChinese: {fileID: 0}
+  - source: {fileID: 21300000, guid: 878bdadb0574dc24d881e6685e18bbfb, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: bb02f968c70bbd743bccb662da2e030c, type: 3}
+    simplifiedChinese: {fileID: 0}
+    traditionalChinese: {fileID: 0}
+  - source: {fileID: 21300000, guid: e5001b3f208361c48b54227d35c85850, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 5b1c9f1fbd31fb8448c60baebdc3e788, type: 3}
+    simplifiedChinese: {fileID: 0}
+    traditionalChinese: {fileID: 0}
+  - source: {fileID: 21300000, guid: bf7d1f6e4f966b047a693e3ae0c1405d, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: e415fbf8e89a042438de8a2a50f51812, type: 3}
+    simplifiedChinese: {fileID: 0}
+    traditionalChinese: {fileID: 0}
+  - source: {fileID: 21300000, guid: 403a4e5f81d4eba45a93942b8ffbb564, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: be84b54564e95c2489d063b097eac959, type: 3}
+    simplifiedChinese: {fileID: 0}
+    traditionalChinese: {fileID: 0}
+  - source: {fileID: 21300000, guid: d9476564a3d112d42a60f50505c29192, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 804a725ed6d60b94fb0c287abe6b3fc9, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 53128d71559742ad959160a5832c7668, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 6b110668bfb34eeaaa0bc049749d66ff, type: 3}
+  - source: {fileID: 21300000, guid: 0163ba0559b958749b7a190db84cd6ae, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 115b3b26076d23d41b6c5addaa00d740, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 767df2fb72df438b97787ce3f43c70ec, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: fbd6e424d021418bbe6c13172310a7ef, type: 3}
+  - source: {fileID: 21300000, guid: 7d2c9ce500bfc44418f0a9be9ef32dd2, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 6ad2a0173db8dc64ea2664fcb080e919, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: e5c8f4181b304d08955558befd3c0059, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 36381e5b79ca4adba133afd054f1bcc0, type: 3}
+  - source: {fileID: 21300000, guid: 89185e55e7facb446bcc8c56363890a9, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 363801d53be18bb488f0d1570ddb65af, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: e00fb7336efe4bc5b7a95c0e4249feca, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: fff275358c9b401c94a974e2c1d19b45, type: 3}
+  - source: {fileID: 21300000, guid: 2ba0665b14c09334b91a51f3daf7bf1a, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: ff9023e1fbe78c64f81101205bb7be05, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: c263da50fd494aee85fb742efa33fd4d, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: c678020ef60243a19800787afbc99140, type: 3}
+  - source: {fileID: 21300000, guid: 2a586349ebaa1174c8274110e04fd331, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: d7547e4d9af614a45b0084feb1f7f04a, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 6920eece887f4d988a0d378a1d19c476, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: ba469e1e8e9f4e1a8c46d1dbd7bc4765, type: 3}
+  - source: {fileID: 21300000, guid: 5768c1cd9995cb74db9ea4fa87f51ec0, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 02750dc4fd0c9ce41899050b8be72b22, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 6ae7293758974a028ba5935ea478bccb, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 7549b6cb38f940d9b78b06ded011d47f, type: 3}
+  - source: {fileID: 21300000, guid: 5b27ac15c36bbea4b8dbb0b37bae7906, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: 756ee19a7b6cee246bf636a1f8447792, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: d75cafaa6b3444c9ad2291778d879ff8, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: c0666bf602c8495a94008c19cf69dabe, type: 3}
+  - source: {fileID: 21300000, guid: 13e80176214dd3349a5f677087fe325e, type: 3}
+    english: {fileID: 0}
+    japanese: {fileID: 21300000, guid: d40a7a556150d2c4fae5cf6345ae169f, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: a5449e57d5704ad29bfc2942267c7ee8, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: 684dcf0bef6e421e9f3dbdb51ec87219, type: 3}
+  - source: {fileID: 21300000, guid: 7e7a83bfc1da70f42a222585001a8a9f, type: 3}
+    english: {fileID: 21300000, guid: 41644f7e25634c93bee28c1180dfb911, type: 3}
+    japanese: {fileID: 21300000, guid: 90eab726b7314cc5bf2cf0bfbbc4662a, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 6570189b426c4f7899241a0474d26cc1, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: d2c0ee76bf1d488b8bed3faa4f4f9d21, type: 3}
+  - source: {fileID: 21300000, guid: 0f27e053bcf78924b98c2fb8717f243b, type: 3}
+    english: {fileID: 21300000, guid: 41644f7e25634c93bee28c1180dfb911, type: 3}
+    japanese: {fileID: 21300000, guid: 90eab726b7314cc5bf2cf0bfbbc4662a, type: 3}
+    simplifiedChinese: {fileID: 21300000, guid: 6570189b426c4f7899241a0474d26cc1, type: 3}
+    traditionalChinese: {fileID: 21300000, guid: d2c0ee76bf1d488b8bed3faa4f4f9d21, type: 3}

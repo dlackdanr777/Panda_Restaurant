@@ -22,14 +22,15 @@ public class UIStaffSkillEffect : MonoBehaviour
 
         if (data == null)
         {
-            _skillEffectGroup1.SetText1("???");
-            _skillEffectGroup2.SetText1("???");
-            _skillEffectGroup2.SetText2("???");
+            PandaEnglish.Clear(_skillEffectGroup1.Text1, "???");
+            PandaEnglish.Clear(_skillEffectGroup2.Text1, "???");
+            PandaEnglish.Clear(_skillEffectGroup2.Text2, "???");
             return;
         }
 
-        _skillEffectGroup1.SetText1(Utility.GetStaffEffectDescription(data));
-        _skillEffectGroup2.SetText1(Utility.GetStaffSkillDescription(data));
+        int level = UserInfo.IsGiveStaff(UserInfo.CurrentStage, data) ? UserInfo.GetStaffLevel(UserInfo.CurrentStage, data) : 1;
+        PandaEnglish.BindResolver(_skillEffectGroup1.Text1, "staff:" + data.Id + ":effect", () => Utility.GetStaffEffectDescription(data, level));
+        PandaEnglish.BindResolver(_skillEffectGroup2.Text1, "staff:" + data.Id + ":skill", () => Utility.GetStaffSkillDescription(data));
         _skillEffectGroup2.SetText2(data.Skill == null ? string.Empty : data.Skill.Cooldown + "s");
     }
 

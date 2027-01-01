@@ -38,6 +38,25 @@ public class UIFurniturePreview : MonoBehaviour
     private FurnitureData _currentData;
     private ERestaurantFloorType _currentType;
 
+    // Presentation-only: safe for language refresh and isolated layout inspection.
+    public void SetLocalizedPresentation(FurnitureData data)
+    {
+        _uiFoodType.SetFoodType(data.FoodType);
+        PandaLocalizedImage.SetSprite(_buyImage, data.MoneyType == MoneyType.Gold ? _buyMoneySprite : _buyDiaSprite);
+        PandaLocalizedImage.SetSprite(_notEnoughImage, data.MoneyType == MoneyType.Gold ? _notEnoughMoneySprite : _notEnoughDiaSprite);
+        PandaEnglish.BindData(_selectGroup.Text, "furniture", data.Id, "name", data.Name);
+        PandaEnglish.BindResolver(_buyButton.Text, "furniture:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
+        PandaEnglish.BindResolver(_notEnoughMoneyButton.Text, "furniture:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
+        PandaEnglish.BindResolver(_scoreButton.Text, "furniture:" + data.Id, () => data.BuyScore.ToString());
+        PandaEnglish.Bind(_scoreGroup.Text, "furniture:" + data.Id, "shop.ratingBonus", "<color={0}>{1}</color> 점 증가", Utility.ColorToHex(Utility.GetColor(ColorType.Positive)), data.AddScore);
+
+        PandaEnglish.BindResolver(_setGroup.Text1, "furniture:" + data.Id, () => Utility.FoodTypeStringConverter(data.FoodType));
+        PandaEnglish.BindResolver(_setGroup.Text2, "furniture:" + data.Id, () => Utility.GetFurnitureFoodTypeSetEffectDescription(data.FoodType));
+
+        string effectText = Utility.GetEquipEffectDescription(data.EquipEffectType, data.EffectValue);
+        PandaEnglish.BindResolver(_tipPerMinuteGroup.Text, "furniture:" + data.Id, () => Utility.GetEquipEffectDescription(data.EquipEffectType, data.EffectValue));
+    }
+
     public FurnitureData SelectedData => _currentData;
     public RectTransform BuyButtonRect => _buyButton != null ? _buyButton.transform as RectTransform : null;
     public RectTransform EquipButtonRect => _equipButton != null ? _equipButton.transform as RectTransform : null;
@@ -168,7 +187,7 @@ public class UIFurniturePreview : MonoBehaviour
             _tipPerMinuteGroup.gameObject.SetActive(false);
             _uiFoodType.gameObject.SetActive(false);
             _selectGroup.ImageColor = new Color(1, 1, 1, 0);
-            _selectGroup.SetText(string.Empty);
+            PandaEnglish.Bind(_selectGroup.Text, "shop.empty", "", string.Empty);
             return;
         }
         else
@@ -185,14 +204,7 @@ public class UIFurniturePreview : MonoBehaviour
         _uiFoodType.SetFoodType(data.FoodType);
 
         _selectGroup.SetSprite(data.ThumbnailSprite);
-        _selectGroup.SetText(data.Name);
-        _scoreGroup.SetText("<color=" + Utility.ColorToHex(Utility.GetColor(ColorType.Positive)) + ">" + data.AddScore.ToString() + "</color> 점 증가");
-
-        _setGroup.SetText1(Utility.FoodTypeStringConverter(data.FoodType));
-        _setGroup.SetText2(Utility.GetFurnitureFoodTypeSetEffectDescription(data.FoodType));
-
-        string effectText = Utility.GetEquipEffectDescription(data.EquipEffectType, data.EffectValue);
-        _tipPerMinuteGroup.SetText(effectText);
+        SetLocalizedPresentation(data);
 
         if (PreviewOwned(data))
         {
@@ -201,8 +213,8 @@ public class UIFurniturePreview : MonoBehaviour
             {
                 case ERestaurantFloorType.Floor1:
                     _usingButton.gameObject.SetActive(true);
-                    _usingButton.SetCenterText("배치중");
-                    _usingButton.SetLeftText(Utility.GetFloorStrEngByType(ERestaurantFloorType.Floor1));
+                    PandaEnglish.Bind(_usingButton.CenterText, "shop.placed", "shop.placed", "배치중");
+                    Utility.BindFloorDisplay(_usingButton.LeftText, ERestaurantFloorType.Floor1);
                     _usingButton.SetBackgroundColor(Utility.GetFloorColor(ERestaurantFloorType.Floor1));
                     _usingButton.SetLeftImageColor(Utility.GetFloorBoldColor(ERestaurantFloorType.Floor1));
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
@@ -210,8 +222,8 @@ public class UIFurniturePreview : MonoBehaviour
 
                 case ERestaurantFloorType.Floor2:
                     _usingButton.gameObject.SetActive(true);
-                    _usingButton.SetCenterText("배치중");
-                    _usingButton.SetLeftText(Utility.GetFloorStrEngByType(ERestaurantFloorType.Floor2));
+                    PandaEnglish.Bind(_usingButton.CenterText, "shop.placed", "shop.placed", "배치중");
+                    Utility.BindFloorDisplay(_usingButton.LeftText, ERestaurantFloorType.Floor2);
                     _usingButton.SetBackgroundColor(Utility.GetFloorColor(ERestaurantFloorType.Floor2));
                     _usingButton.SetLeftImageColor(Utility.GetFloorBoldColor(ERestaurantFloorType.Floor2));
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
@@ -220,8 +232,8 @@ public class UIFurniturePreview : MonoBehaviour
 
                 case ERestaurantFloorType.Floor3:
                     _usingButton.gameObject.SetActive(true);
-                    _usingButton.SetCenterText("배치중");
-                    _usingButton.SetLeftText(Utility.GetFloorStrEngByType(ERestaurantFloorType.Floor3));
+                    PandaEnglish.Bind(_usingButton.CenterText, "shop.placed", "shop.placed", "배치중");
+                    Utility.BindFloorDisplay(_usingButton.LeftText, ERestaurantFloorType.Floor3);
                     _usingButton.SetBackgroundColor(Utility.GetFloorColor(ERestaurantFloorType.Floor3));
                     _usingButton.SetLeftImageColor(Utility.GetFloorBoldColor(ERestaurantFloorType.Floor3));
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
@@ -229,13 +241,13 @@ public class UIFurniturePreview : MonoBehaviour
 
                 case ERestaurantFloorType.Length:
                     _equipButton.gameObject.SetActive(true);
-                    _equipButton.SetText("배치하기");
+                    PandaEnglish.Bind(_equipButton.Text, "shop.place", "shop.place", "배치하기");
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
                     break;
 
                 case ERestaurantFloorType.Error:
                     _equipButton.gameObject.SetActive(true);
-                    _equipButton.SetText("배치하기");
+                    PandaEnglish.Bind(_equipButton.Text, "shop.place", "shop.place", "배치하기");
                     _selectGroup.ImageColor = Utility.GetColor(ColorType.Give);
                     break;
             }
@@ -250,10 +262,10 @@ public class UIFurniturePreview : MonoBehaviour
                     _scoreButton.gameObject.SetActive(true);
                     _scoreButton.SetText(data.BuyScore.ToString());
                     _selectGroup.SetSprite(_questionMarkSprite);
-                    _scoreGroup.SetText("???");
-                    _tipPerMinuteGroup.SetText("???");
-                    _setGroup.SetText1("???");
-                    _setGroup.SetText2("???");
+                    PandaEnglish.Bind(_scoreGroup.Text, "shop.hidden", "", "???");
+                    PandaEnglish.Bind(_tipPerMinuteGroup.Text, "shop.hidden", "", "???");
+                    PandaEnglish.Bind(_setGroup.Text1, "shop.hidden", "", "???");
+                    PandaEnglish.Bind(_setGroup.Text2, "shop.hidden", "", "???");
                     _effectSignGroup.Image1SetActive(false);
                     _effectSignGroup.Image2SetActive(false);
                     _scoreSignGroup.Image1SetActive(false);
@@ -269,7 +281,7 @@ public class UIFurniturePreview : MonoBehaviour
                 {
                     _notEnoughMoneyButton.gameObject.SetActive(true);
                     _notEnoughImage.sprite = _notEnoughMoneySprite;
-                    _notEnoughMoneyButton.SetText(data.BuyPrice <= 0 ? "무료" : Utility.ConvertToMoney(data.BuyPrice));
+                    PandaEnglish.BindResolver(_notEnoughMoneyButton.Text, "furniture:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
                     return;
                 }
 
@@ -277,13 +289,13 @@ public class UIFurniturePreview : MonoBehaviour
                 {
                     _notEnoughMoneyButton.gameObject.SetActive(true);
                     _notEnoughImage.sprite = _notEnoughDiaSprite;
-                    _notEnoughMoneyButton.SetText(data.BuyPrice <= 0 ? "무료" : Utility.ConvertToMoney(data.BuyPrice));
+                    PandaEnglish.BindResolver(_notEnoughMoneyButton.Text, "furniture:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
                     return;
                 }
 
 
                 _buyButton.gameObject.SetActive(true);
-                _buyButton.SetText(data.BuyPrice <= 0 ? "무료" : Utility.ConvertToMoney(data.BuyPrice));
+                PandaEnglish.BindResolver(_buyButton.Text, "furniture:" + data.Id, () => data.BuyPrice <= 0 ? PandaEnglish.Text("shop.free", "무료") : Utility.ConvertToMoney(data.BuyPrice));
                 _buyImage.sprite = moneyType == MoneyType.Gold ? _buyMoneySprite : _buyDiaSprite;
             }
 
@@ -292,15 +304,15 @@ public class UIFurniturePreview : MonoBehaviour
                 _unlockGroup.gameObject.SetActive(true);
                 _selectGroup.ImageColor = Utility.GetColor(ColorType.None);
                 _selectGroup.SetSprite(_questionMarkSprite);
-                _scoreGroup.SetText("???");
-                _tipPerMinuteGroup.SetText("???");
-                _setGroup.SetText1("???");
-                _setGroup.SetText2("???");
+                PandaEnglish.Bind(_scoreGroup.Text, "shop.hidden", "", "???");
+                PandaEnglish.Bind(_tipPerMinuteGroup.Text, "shop.hidden", "", "???");
+                PandaEnglish.Bind(_setGroup.Text1, "shop.hidden", "", "???");
+                PandaEnglish.Bind(_setGroup.Text2, "shop.hidden", "", "???");
                 _effectSignGroup.Image1SetActive(false);
                 _effectSignGroup.Image2SetActive(false);
                 _scoreSignGroup.Image1SetActive(false);
                 _scoreSignGroup.Image2SetActive(false);
-                _unlockGroup.SetText(UnlockConditionManager.GetConditionStr(data.UnlockData));
+                PandaEnglish.BindResolver(_unlockGroup.Text, "furniture:" + data.Id, () => UnlockConditionManager.GetConditionStr(data.UnlockData));
             }
         }
     }
