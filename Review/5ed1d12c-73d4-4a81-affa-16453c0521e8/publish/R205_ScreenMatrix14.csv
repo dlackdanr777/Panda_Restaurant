@@ -1,0 +1,15 @@
+screen,combinations,captures,overflowWarnings,truncated,visualClipping,verdict
+P_Shop_Furniture,11,11,0,0,0,PASS
+P_Shop_Kitchen,11,11,0,0,0,PASS
+P_Shop_Staff,11,11,0,0,0,PASS
+P_Shop_Recipe,11,11,0,0,0,PASS
+P_UIPictorialBook_Customer,11,11,3,0,0,PASS
+P_UIPictorialBook_GachaItem,11,11,3,0,0,PASS
+P_UIPictorialBook_Status,11,11,0,0,0,PASS
+P_UIPictorialBook,11,11,3,0,0,PASS
+P_UIChallenge_Daily,11,11,0,0,0,PASS
+P_UIChallenge_AllTime,11,11,0,0,0,PASS
+P_UIFurniture,11,11,3,0,0,PASS
+P_UIKitchen,11,11,6,0,0,PASS
+P_UIStaff,11,11,6,0,0,PASS
+P_UIMainChallenge,11,11,3,0,0,PASS

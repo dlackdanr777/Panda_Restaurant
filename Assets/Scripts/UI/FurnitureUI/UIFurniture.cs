@@ -76,6 +76,16 @@ public class UIFurniture : MobileUIView
     private Vector3 _tmpScale;
 
     public FurnitureData SelectedData => _uiFurniturePreview != null ? _uiFurniturePreview.SelectedData : null;
+    public bool TryGetLivePreviewTable(FurnitureData selected, out TableData table)
+    {
+        table=null;
+        if(selected is not TableFurnitureData ||
+            (selected.FloorType!=_currentFloorType && selected.FloorType!=ERestaurantFloorType.None) ||
+            selected.Type<FurnitureType.Table1 || selected.Type>FurnitureType.Table5 || !_furnitureSystem)
+            return false;
+        table=_furnitureSystem.GetTableType(_currentFloorType,(TableType)(selected.Type-FurnitureType.Table1));
+        return table && table.TableFurniture;
+    }
     public int R17SelectionIndex()
     {
         var selected = SelectedData;

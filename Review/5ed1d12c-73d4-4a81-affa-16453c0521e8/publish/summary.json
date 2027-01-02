@@ -1,0 +1,461 @@
+{
+  "correlationId": "5ed1d12c-73d4-4a81-affa-16453c0521e8",
+  "status": "PASS_QA_ORIGINAL_DISK_MATCH_ORIGINAL_PLAY_NOT_RUN",
+  "qa": "D:/UnityQA/Panda_Restaurant/Project",
+  "occupancyRuns": [
+    "a7d8a9fa54e8431bafb66ae2cd2921c9",
+    "02979c1853fc405a9f0fb7c6ce40e4d8"
+  ],
+  "matrixScreens": 154,
+  "matrixGroups": 22,
+  "matrixOverflowWarnings": 27,
+  "matrixVisualClipping": 0,
+  "expectedAddonOverflow": 28,
+  "overflowDifference": "1 warning not reproduced in current final QA",
+  "designRegions": {
+    "passed": 13,
+    "defects": [],
+    "reviewed": 13
+  },
+  "liveRegressionRows": 46,
+  "liveRegressionFailures": 0,
+  "renderTexturesClosed": 0,
+  "candidateTables": 5,
+  "originalDiskMatch": "8/8",
+  "originalPlay": "NOT_RUN",
+  "externalCalls": {
+    "sdk": false,
+    "login": false,
+    "ads": false,
+    "iap": false
+  },
+  "offline": true,
+  "performance": {
+    "renderMsRange": [
+      1.522367741935484,
+      1.7319
+    ],
+    "allocatedBytes": 0,
+    "renderTextureMaxBytes": 460800,
+    "intervalTargetFps": 15
+  },
+  "matrix": [
+    {
+      "size": "1280x720",
+      "language": "ko",
+      "mode": "core",
+      "runId": "f29f542e2cc5442493eccb8fbe9d08d5",
+      "utc": "2027-01-01T23:22:25.8402579Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "1280x720",
+      "language": "ko",
+      "mode": "views",
+      "runId": "0ae193836a2c4471821f1aeec29ed05e",
+      "utc": "2027-01-01T23:22:45.9256868Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "1920x1080",
+      "language": "ko",
+      "mode": "core",
+      "runId": "8a1913809cd747d282f2cdb488d6bfcf",
+      "utc": "2027-01-01T23:23:11.7087142Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "1920x1080",
+      "language": "ko",
+      "mode": "views",
+      "runId": "1c964a50b19a4b09a0ab79dd6247d316",
+      "utc": "2027-01-01T23:23:32.0358638Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "2000x1000",
+      "language": "ko",
+      "mode": "core",
+      "runId": "98fc381c67e943279069ea7538502fa7",
+      "utc": "2027-01-01T23:21:40.8212524Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "2000x1000",
+      "language": "ko",
+      "mode": "views",
+      "runId": "4ffa1f30cccb4a4f9a1a2011a44f115e",
+      "utc": "2027-01-01T23:22:00.2850415Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "2160x1620",
+      "language": "ja",
+      "mode": "core",
+      "runId": "509de74b67e94168b1e82c918261fe4b",
+      "utc": "2027-01-01T23:27:48.9199890Z",
+      "overflowWarnings": 3,
+      "truncated": 0
+    },
+    {
+      "size": "2160x1620",
+      "language": "ja",
+      "mode": "views",
+      "runId": "cc52a5ed265b470fa35103c1f19a65d8",
+      "utc": "2027-01-01T23:28:09.4855780Z",
+      "overflowWarnings": 6,
+      "truncated": 0
+    },
+    {
+      "size": "2160x1620",
+      "language": "ko",
+      "mode": "core",
+      "runId": "d9048ccf2a6b4786a1306a1f6f96d1ac",
+      "utc": "2027-01-01T23:23:58.3084500Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "2160x1620",
+      "language": "ko",
+      "mode": "views",
+      "runId": "ae9d1aaf33e84b599000750d69482524",
+      "utc": "2027-01-01T23:24:18.8515541Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "2160x1620",
+      "language": "zh-Hans",
+      "mode": "core",
+      "runId": "aa6ff3dcf0e947bd91b2825e7a674d34",
+      "utc": "2027-01-01T23:28:35.9195507Z",
+      "overflowWarnings": 3,
+      "truncated": 0
+    },
+    {
+      "size": "2160x1620",
+      "language": "zh-Hans",
+      "mode": "views",
+      "runId": "7381d7831ba0414e99a4e85bbc419bb0",
+      "utc": "2027-01-01T23:28:56.5976703Z",
+      "overflowWarnings": 6,
+      "truncated": 0
+    },
+    {
+      "size": "2160x1620",
+      "language": "zh-Hant",
+      "mode": "core",
+      "runId": "a0d5a21b65bf40b592d36c9bd303eae2",
+      "utc": "2027-01-01T23:29:23.0638742Z",
+      "overflowWarnings": 3,
+      "truncated": 0
+    },
+    {
+      "size": "2160x1620",
+      "language": "zh-Hant",
+      "mode": "views",
+      "runId": "0dd3eddb880b411ea93d9a56368fdcf2",
+      "utc": "2027-01-01T23:29:43.7037128Z",
+      "overflowWarnings": 6,
+      "truncated": 0
+    },
+    {
+      "size": "2340x1080",
+      "language": "ko",
+      "mode": "core",
+      "runId": "ce100bba39a64533bb1783ebf4b98b09",
+      "utc": "2027-01-01T23:24:43.7574401Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "2340x1080",
+      "language": "ko",
+      "mode": "views",
+      "runId": "2a15618fc5ff4399ac030484950f7949",
+      "utc": "2027-01-01T23:25:04.2572976Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "2400x1080",
+      "language": "ko",
+      "mode": "core",
+      "runId": "58c494e9df0b4c52a5e1efb84a78e56e",
+      "utc": "2027-01-01T23:25:29.3886895Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "2400x1080",
+      "language": "ko",
+      "mode": "views",
+      "runId": "2e44678a86c34957a7c28ba58cca3783",
+      "utc": "2027-01-01T23:25:49.8019204Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "2520x1080",
+      "language": "ko",
+      "mode": "core",
+      "runId": "8f85db35ccf04e7494eb0cbb29ee9e7a",
+      "utc": "2027-01-01T23:26:14.8675017Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "2520x1080",
+      "language": "ko",
+      "mode": "views",
+      "runId": "29a65039699c48e2962e4675a173381d",
+      "utc": "2027-01-01T23:26:35.6908716Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "2560x1600",
+      "language": "ko",
+      "mode": "core",
+      "runId": "103198b51a424f9e8f34e4c0bb0a9434",
+      "utc": "2027-01-01T23:27:02.0766633Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    },
+    {
+      "size": "2560x1600",
+      "language": "ko",
+      "mode": "views",
+      "runId": "7b4b5db6f6154ea7873811fcbdc9d3cf",
+      "utc": "2027-01-01T23:27:22.4937026Z",
+      "overflowWarnings": 0,
+      "truncated": 0
+    }
+  ],
+  "overflowWarnings": [
+    {
+      "screen": "P_UIPictorialBook",
+      "index": "6",
+      "language": "ja",
+      "size": "2160x1620",
+      "runId": "509de74b67e94168b1e82c918261fe4b",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIPictorialBook_Customer",
+      "index": "16",
+      "language": "ja",
+      "size": "2160x1620",
+      "runId": "509de74b67e94168b1e82c918261fe4b",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIPictorialBook_GachaItem",
+      "index": "6",
+      "language": "ja",
+      "size": "2160x1620",
+      "runId": "509de74b67e94168b1e82c918261fe4b",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIFurniture",
+      "index": "4",
+      "language": "ja",
+      "size": "2160x1620",
+      "runId": "cc52a5ed265b470fa35103c1f19a65d8",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIKitchen",
+      "index": "3",
+      "language": "ja",
+      "size": "2160x1620",
+      "runId": "cc52a5ed265b470fa35103c1f19a65d8",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIKitchen",
+      "index": "5",
+      "language": "ja",
+      "size": "2160x1620",
+      "runId": "cc52a5ed265b470fa35103c1f19a65d8",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIStaff",
+      "index": "2",
+      "language": "ja",
+      "size": "2160x1620",
+      "runId": "cc52a5ed265b470fa35103c1f19a65d8",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIStaff",
+      "index": "11",
+      "language": "ja",
+      "size": "2160x1620",
+      "runId": "cc52a5ed265b470fa35103c1f19a65d8",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIMainChallenge",
+      "index": "3",
+      "language": "ja",
+      "size": "2160x1620",
+      "runId": "cc52a5ed265b470fa35103c1f19a65d8",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIPictorialBook",
+      "index": "6",
+      "language": "zh-Hans",
+      "size": "2160x1620",
+      "runId": "aa6ff3dcf0e947bd91b2825e7a674d34",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIPictorialBook_Customer",
+      "index": "16",
+      "language": "zh-Hans",
+      "size": "2160x1620",
+      "runId": "aa6ff3dcf0e947bd91b2825e7a674d34",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIPictorialBook_GachaItem",
+      "index": "6",
+      "language": "zh-Hans",
+      "size": "2160x1620",
+      "runId": "aa6ff3dcf0e947bd91b2825e7a674d34",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIFurniture",
+      "index": "4",
+      "language": "zh-Hans",
+      "size": "2160x1620",
+      "runId": "7381d7831ba0414e99a4e85bbc419bb0",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIKitchen",
+      "index": "3",
+      "language": "zh-Hans",
+      "size": "2160x1620",
+      "runId": "7381d7831ba0414e99a4e85bbc419bb0",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIKitchen",
+      "index": "5",
+      "language": "zh-Hans",
+      "size": "2160x1620",
+      "runId": "7381d7831ba0414e99a4e85bbc419bb0",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIStaff",
+      "index": "2",
+      "language": "zh-Hans",
+      "size": "2160x1620",
+      "runId": "7381d7831ba0414e99a4e85bbc419bb0",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIStaff",
+      "index": "11",
+      "language": "zh-Hans",
+      "size": "2160x1620",
+      "runId": "7381d7831ba0414e99a4e85bbc419bb0",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIMainChallenge",
+      "index": "3",
+      "language": "zh-Hans",
+      "size": "2160x1620",
+      "runId": "7381d7831ba0414e99a4e85bbc419bb0",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIPictorialBook",
+      "index": "6",
+      "language": "zh-Hant",
+      "size": "2160x1620",
+      "runId": "a0d5a21b65bf40b592d36c9bd303eae2",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIPictorialBook_Customer",
+      "index": "16",
+      "language": "zh-Hant",
+      "size": "2160x1620",
+      "runId": "a0d5a21b65bf40b592d36c9bd303eae2",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIPictorialBook_GachaItem",
+      "index": "6",
+      "language": "zh-Hant",
+      "size": "2160x1620",
+      "runId": "a0d5a21b65bf40b592d36c9bd303eae2",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIFurniture",
+      "index": "4",
+      "language": "zh-Hant",
+      "size": "2160x1620",
+      "runId": "0dd3eddb880b411ea93d9a56368fdcf2",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIKitchen",
+      "index": "3",
+      "language": "zh-Hant",
+      "size": "2160x1620",
+      "runId": "0dd3eddb880b411ea93d9a56368fdcf2",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIKitchen",
+      "index": "5",
+      "language": "zh-Hant",
+      "size": "2160x1620",
+      "runId": "0dd3eddb880b411ea93d9a56368fdcf2",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIStaff",
+      "index": "2",
+      "language": "zh-Hant",
+      "size": "2160x1620",
+      "runId": "0dd3eddb880b411ea93d9a56368fdcf2",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIStaff",
+      "index": "11",
+      "language": "zh-Hant",
+      "size": "2160x1620",
+      "runId": "0dd3eddb880b411ea93d9a56368fdcf2",
+      "truncated": "False"
+    },
+    {
+      "screen": "P_UIMainChallenge",
+      "index": "3",
+      "language": "zh-Hant",
+      "size": "2160x1620",
+      "runId": "0dd3eddb880b411ea93d9a56368fdcf2",
+      "truncated": "False"
+    }
+  ],
+  "screenComparisonCsv": "publish/R205_ScreenMatrix14.csv"
+}

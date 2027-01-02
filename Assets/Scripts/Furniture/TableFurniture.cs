@@ -175,6 +175,52 @@ public class TableFurniture : Furniture
         SetRendererScale();
     }
 
+    internal int LivePreviewPartCount => 5;
+    internal bool IsLivePreviewCurrent(TableFurnitureData data)
+    {
+        if(_tableFurnitureData)return data && data.Id==_tableFurnitureData.Id;
+        return data && _type==FurnitureType.Table1 && data.Sprite==_defalutSprite;
+    }
+    internal SpriteRenderer GetLivePreviewRenderer(int index)
+    {
+        return index switch
+        {
+            0 => _spriteRenderer,
+            1 => _leftChairSpriteRenderer,
+            2 => _rightChairSpriteRenderer,
+            3 => _leftChairArmrestSpriteRenderer,
+            4 => _rightChairArmrestSpriteRenderer,
+            _ => null
+        };
+    }
+    internal Sprite GetLivePreviewSprite(TableFurnitureData data,int index)
+    {
+        if(!data)return null;
+        return index switch
+        {
+            0 => data.Sprite,
+            1 => data.ChairSprite,
+            2 => data.RightChairSprite?data.RightChairSprite:data.ChairSprite,
+            3 => data.LeftChairArmrestSprite,
+            4 => data.RightChairArmrestSprite,
+            _ => null
+        };
+    }
+    internal bool GetLivePreviewFlipX(TableFurnitureData data,int index)
+        => index==2 && !data.RightChairSprite;
+    internal Vector3 GetLivePreviewWorldPosition(int index,TableFurnitureData data)
+    {
+        var renderer=GetLivePreviewRenderer(index);
+        var sprite=GetLivePreviewSprite(data,index);
+        if(!renderer||!sprite)return renderer?renderer.transform.position:Vector3.zero;
+        var chairIndex=index>=3?index-2:index;
+        var reference=GetLivePreviewRenderer(chairIndex);
+        if(!reference||!reference.transform.parent)return renderer.transform.position;
+        float x=GetBatchXOffset(sprite,reference.transform);
+        float y=GetBatchYOffset(_batchType,sprite,reference.transform);
+        return reference.transform.parent.TransformPoint(new Vector3(x,y,reference.transform.localPosition.z));
+    }
+
     private void SetRendererScale()
     {
         // Vector3 scale = tableData == null || tableData.Scale <= 0 ? _tmpScale : tableData.Scale * _tmpScale;
@@ -263,13 +309,14 @@ public class TableFurniture : Furniture
 
 
     private float GetBatchYOffset(FurnitureBatchTypeY typeY, SpriteRenderer renderer)
+        => GetBatchYOffset(typeY,renderer?renderer.sprite:null,renderer?renderer.transform:null);
+    private float GetBatchYOffset(FurnitureBatchTypeY typeY, Sprite sprite, Transform transform)
     {
-        if (renderer == null || renderer.sprite == null)
+        if (!sprite || !transform)
             return 0f;
 
-        Sprite sprite = renderer.sprite;
         float height = sprite.bounds.size.y;
-        float scaleY = renderer.transform.lossyScale.y;
+        float scaleY = transform.lossyScale.y;
 
         float pivotY = sprite.pivot.y / sprite.rect.height;
 
@@ -289,19 +336,19 @@ public class TableFurniture : Furniture
 
             case FurnitureBatchTypeY.None:
             default:
-                return renderer.transform.localPosition.y;
+                return transform.localPosition.y;
         }
     }
 
 /// <summary> 스프라이트의 피벗을 고려하여 X 좌표 오프셋을 계산하고 반환하는 함수 </summary>>
     private float GetBatchXOffset(SpriteRenderer renderer)
+        => GetBatchXOffset(renderer?renderer.sprite:null,renderer?renderer.transform:null);
+    private float GetBatchXOffset(Sprite sprite, Transform transform)
     {
-        if (renderer == null || renderer.sprite == null)
+        if (!sprite || !transform)
             return 0f;
-
-        Sprite sprite = renderer.sprite;
         float width = sprite.bounds.size.x;
-        float scaleX = renderer.transform.lossyScale.x;
+        float scaleX = transform.lossyScale.x;
 
         // 실제 피벗 X 비율 (0~1 사이 값)
         float pivotX = sprite.pivot.x / sprite.rect.width;

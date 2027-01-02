@@ -192,7 +192,7 @@ public sealed class PandaDetailLayout17 : MonoBehaviour
         Center(selected, new Vector2(r.center.x, r.center.y + 22 * iconScale), iconScale);
         if (kind == 0) Center(attribute, new Vector2(r.center.x, r.center.y - 122 * iconScale), iconScale);
         Rect a = p.card;
-        float infoScale = Mathf.Min((a.width - 24) / 626f, (a.height - 26) / 562f);
+        float infoScale = Mathf.Min((a.width - 24) / 626f, (a.height - 26) / 562f) * 1.08f;
         float cy = a.center.y, cx = a.center.x;
         Center(effects, new Vector2(cx, cy - 151 * infoScale), infoScale);
         Center(setInfo, new Vector2(cx, cy + 69 * infoScale), infoScale);

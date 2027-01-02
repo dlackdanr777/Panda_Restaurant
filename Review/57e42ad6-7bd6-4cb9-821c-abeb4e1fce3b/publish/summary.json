@@ -1,0 +1,12 @@
+{
+  "correlationId": "57e42ad6-7bd6-4cb9-821c-abeb4e1fce3b",
+  "reviewed": 13,
+  "passed": 13,
+  "defects": [],
+  "unverified": 0,
+  "expectedOverflow": 28,
+  "actualOverflow": 27,
+  "truncated": 0,
+  "actualReview": "reviewed03",
+  "note": "Approved sampleUI PNG matches the actual white name plate; design plan wording conflicted and the supplied image was used."
+}
