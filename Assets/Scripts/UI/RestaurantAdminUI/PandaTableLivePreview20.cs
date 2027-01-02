@@ -20,11 +20,16 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
         public SpriteRenderer source;
         public SpriteRenderer target;
         public int part;
+        public bool suppressed;
     }
 
     readonly List<RendererCopy> copies=new();
     readonly HashSet<SpriteRenderer> sources=new();
-    readonly List<SpriteRenderer> occupants=new();
+    readonly Vector3[] corners=new Vector3[4];
+    readonly Dictionary<Sprite,Bounds> localBounds=new();
+    int screenWidth,screenHeight;
+    Vector2 panelSize;
+    bool rendering, stopPending;
     TableData table;
     TableFurnitureData candidate;
     TableFurniture furniture;
@@ -45,6 +50,7 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
     public int RenderTextureCount => texture?1:0;
     public int Width => texture?texture.width:0;
     public int Height => texture?texture.height:0;
+    // Color plane only. Measure depth, alignment and driver overhead in the profiler.
     public int EstimatedBytes => texture?texture.width*texture.height*4:0;
 #if UNITY_EDITOR
     public double AverageRenderMilliseconds => renderedFrames>0?renderMilliseconds/renderedFrames:0;
@@ -64,27 +70,67 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
 
     public bool TryRender(TableFurnitureData data)
     {
+        if(rendering)return false;
+#if UNITY_EDITOR
+        long before=GC.GetAllocatedBytesForCurrentThread();
+#endif
+        try { return UpdatePreview(data); }
+        finally
+        {
+#if UNITY_EDITOR
+            allocatedBytes+=GC.GetAllocatedBytesForCurrentThread()-before;
+#endif
+        }
+    }
+
+    bool UpdatePreview(TableFurnitureData data)
+    {
         if(!layout || !layout.furniture || !captureCamera || !output ||
             !layout.furniture.TryGetLivePreviewTable(data,out var targetTable) || !targetTable.TableFurniture)
         {
             Stop();
             return false;
         }
-        if(table!=targetTable || candidate!=data || rebuild)
+        if(!output.gameObject.activeInHierarchy || captureCamera.CompareTag("MainCamera"))
+        {
+            Stop();
+            return false;
+        }
+        if(table!=targetTable || furniture!=targetTable.TableFurniture || rebuild || !texture ||
+            !texture.IsCreated() || !worldCamera)
         {
             Prepare(targetTable,data);
-            if(!Active) return false;
+            if(!texture)return false;
         }
-        if(!output.rectTransform.gameObject.activeInHierarchy)return Active;
+        if(candidate!=data){candidate=data;dirty=true;}
+        if(panelSize!=output.rectTransform.rect.size || screenWidth!=Screen.width || screenHeight!=Screen.height)
+        {
+            if(!EnsureTexture()){Stop();return false;}
+            dirty=true;
+        }
         float now=Time.unscaledTime;
         if(!dirty && (Time.timeScale==0 || now<nextRender))return Active;
         nextRender=now+1f/Mathf.Max(1,framesPerSecond);
-        if(RefreshFrame())dirty=false;
+        bool success=false;
+        rendering=true;
+        dirty=false;
+        try { success=RefreshFrame(); }
+        finally
+        {
+            rendering=false;
+            if(stopPending)success=false;
+            if(!success)Stop();
+        }
+        if(!success)return false;
+        output.texture=texture;
+        output.enabled=true;
         return Active;
     }
 
     public void Stop()
     {
+        if(rendering){stopPending=true;return;}
+        stopPending=false;
         if(table)
         {
             table.OnChangeTableStateHandler-=InvalidateState;
@@ -97,7 +143,7 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
             output.enabled=false;
             output.raycastTarget=false;
         }
-        if(captureCamera)
+        if(captureCamera && !captureCamera.CompareTag("MainCamera"))
         {
             captureCamera.targetTexture=null;
             captureCamera.enabled=false;
@@ -109,6 +155,7 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
             Destroy(texture);
             texture=null;
         }
+        localBounds.Clear();
         dirty=true;rebuild=true;nextRender=0;
     }
 
@@ -120,6 +167,7 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
             table.OnServiceChangedHandler-=InvalidateService;
         }
         ReleaseCopies();
+        localBounds.Clear();
         table=target;candidate=data;furniture=table.TableFurniture;
         table.OnChangeTableStateHandler+=InvalidateState;
         table.OnServiceChangedHandler+=InvalidateService;
@@ -131,19 +179,14 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
             if(!source)continue;
             AddCopy(source,i);
         }
-        var party=table.CurrentParty;
-        if(party!=null)
-            foreach(var member in party.Members)
-                if(member.Customer)
-                    occupants.AddRange(member.Customer.GetComponentsInChildren<SpriteRenderer>(true));
         worldCamera=Camera.main;
         if(!worldCamera) {Stop();return;}
         ConfigureCamera();
         if(!EnsureTexture()) { Stop(); return; }
-        output.texture=texture;
+        output.texture=null;
         output.color=Color.white;
         output.raycastTarget=false;
-        output.enabled=true;
+        output.enabled=false;
         dirty=true;rebuild=false;
     }
 
@@ -177,45 +220,51 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
     bool RefreshFrame()
     {
         if(!texture||!furniture||!candidate||!captureCamera||!worldCamera)return false;
+        bool replace=!furniture.IsLivePreviewCurrent(candidate);
         Bounds frame=default;
         bool frameReady=false;
-        foreach(var copy in copies)
-        {
-            if(!copy.source)
-            {
-                copy.target.enabled=false;
-                continue;
-            }
-            CopyRenderer(copy.source,copy.target);
-            if(copy.part>=0)
-            {
-                var sprite=furniture.GetLivePreviewSprite(candidate,copy.part);
-                if(copy.source.gameObject.activeInHierarchy&&copy.source.enabled)
-                    frame=Expand(frame,VisualWorldBounds(copy.source),ref frameReady);
-                if(furniture.IsLivePreviewCurrent(candidate))
-                {
-                    copy.target.enabled=false;
-                    continue;
-                }
-                copy.target.sprite=sprite;
-                copy.target.flipX=furniture.GetLivePreviewFlipX(candidate,copy.part);
-                if(!sprite){copy.target.enabled=false;continue;}
-                copy.target.transform.SetPositionAndRotation(
-                    furniture.GetLivePreviewWorldPosition(copy.part,candidate),
-                    copy.source.transform.rotation);
-                copy.target.transform.localScale=copy.source.transform.lossyScale;
-            }
-            copy.target.enabled=true;
-        }
-        if(!frameReady)return false;
-        foreach(var occupant in occupants)
-            if(occupant&&occupant.gameObject.activeInHierarchy&&occupant.enabled)
-                frame=Expand(frame,VisualWorldBounds(occupant),ref frameReady);
-        if(!frameReady||!PositionCamera(frame))return false;
+        int required=0;
         try
         {
+            foreach(var copy in copies)
+            {
+                var source=copy.source;
+                var target=copy.target;
+                if(!source||!target)return false;
+                if(copy.part<3)
+                {
+                    if(!source.enabled||!source.gameObject.activeInHierarchy||!source.sprite||
+                        source.forceRenderingOff)return false;
+                    required++;
+                    frame=Expand(frame,VisualWorldBounds(source),ref frameReady);
+                }
+                if(!replace)continue;
+                var sprite=furniture.GetLivePreviewSprite(candidate,copy.part);
+                if(!sprite)
+                {
+                    if(copy.part<3)return false;
+                    continue;
+                }
+                CopyRenderer(source,target);
+                target.sprite=sprite;
+                target.flipX=furniture.GetLivePreviewFlipX(candidate,copy.part);
+                if(copy.part==1||copy.part==2)
+                    target.sortingLayerID=SortingLayer.NameToID(candidate.IsChairForward?"ForwardChair":"Chair");
+                target.transform.SetPositionAndRotation(furniture.GetLivePreviewWorldPosition(copy.part,candidate),
+                    source.transform.rotation);
+                target.transform.localScale=source.transform.lossyScale;
+                target.enabled=true;
+            }
+            if(required!=3||!frameReady||!PositionCamera(frame))return false;
+            // Scope suppression to this synchronous render. No changes to scene layers or active flags.
+            if(replace)
+                foreach(var copy in copies)
+                    if(!copy.source.forceRenderingOff)
+                    {
+                        copy.suppressed=true;
+                        copy.source.forceRenderingOff=true;
+                    }
 #if UNITY_EDITOR
-            long before=GC.GetAllocatedBytesForCurrentThread();
             double now=Time.realtimeSinceStartupAsDouble;
             if(lastRenderTime>0)
             {
@@ -223,20 +272,23 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
                 intervalMinimum=Math.Min(intervalMinimum,interval);
                 intervalMaximum=Math.Max(intervalMaximum,interval);
             }
-            Stopwatch watch=Stopwatch.StartNew();
+            long start=Stopwatch.GetTimestamp();
 #endif
             captureCamera.Render();
             renderedFrames++;
 #if UNITY_EDITOR
-            watch.Stop();
-            renderMilliseconds+=watch.Elapsed.TotalMilliseconds;
-            allocatedBytes+=GC.GetAllocatedBytesForCurrentThread()-before;
+            renderMilliseconds+=(Stopwatch.GetTimestamp()-start)*1000.0/Stopwatch.Frequency;
             lastRenderTime=now;
 #endif
         }
         finally
         {
-            foreach(var copy in copies)if(copy.target)copy.target.enabled=false;
+            foreach(var copy in copies)
+            {
+                if(copy.suppressed && copy.source)copy.source.forceRenderingOff=false;
+                copy.suppressed=false;
+                if(copy.target)copy.target.enabled=false;
+            }
         }
         return true;
     }
@@ -248,32 +300,38 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
         return current;
     }
 
-    static Bounds VisualWorldBounds(SpriteRenderer renderer)
+    Bounds VisualWorldBounds(SpriteRenderer renderer)
     {
-        if(!renderer||!renderer.sprite)return renderer?renderer.bounds:default;
-        var vertices=renderer.sprite.vertices;
-        if(vertices==null||vertices.Length==0)return renderer.bounds;
-        Vector3 min=renderer.transform.TransformPoint(vertices[0]);
-        Vector3 max=min;
-        for(int i=1;i<vertices.Length;++i)
+        var sprite=renderer.sprite;
+        if(!localBounds.TryGetValue(sprite,out var bounds))
         {
-            var point=renderer.transform.TransformPoint(vertices[i]);
-            min=Vector3.Min(min,point);max=Vector3.Max(max,point);
+            var vertices=sprite.vertices;
+            if(vertices.Length==0)return renderer.bounds;
+            bounds=new Bounds(vertices[0],Vector3.zero);
+            for(int i=1;i<vertices.Length;i++)bounds.Encapsulate((Vector3)vertices[i]);
+            localBounds.Add(sprite,bounds);
         }
-        return new Bounds((min+max)*.5f,max-min);
+        var t=renderer.transform;
+        var c=bounds.center;
+        if(renderer.flipX)c.x=-c.x;
+        if(renderer.flipY)c.y=-c.y;
+        var x=t.TransformVector(Vector3.right*bounds.extents.x);
+        var y=t.TransformVector(Vector3.up*bounds.extents.y);
+        return new Bounds(t.TransformPoint(c),2f*new Vector3(Mathf.Abs(x.x)+Mathf.Abs(y.x),
+            Mathf.Abs(x.y)+Mathf.Abs(y.y),Mathf.Abs(x.z)+Mathf.Abs(y.z)));
     }
 
     bool PositionCamera(Bounds frame)
     {
         float aspect=texture.width/(float)texture.height;
-        float vertical=frame.extents.y+.65f;
+        float vertical=frame.extents.y+.95f;
         float horizontal=frame.extents.x+.55f;
         float size=Mathf.Max(vertical,horizontal/Mathf.Max(.1f,aspect));
         if(!float.IsFinite(size)||size<=0)return false;
         captureCamera.orthographicSize=size;
         captureCamera.transform.rotation=worldCamera.transform.rotation;
         captureCamera.transform.position=new Vector3(
-            frame.center.x,frame.center.y+.20f,worldCamera.transform.position.z);
+            frame.center.x,frame.center.y+.45f,worldCamera.transform.position.z);
         return true;
     }
 
@@ -297,13 +355,15 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
     bool EnsureTexture()
     {
         if(!output)return false;
-        var corners=new Vector3[4];
+        panelSize=output.rectTransform.rect.size;
+        screenWidth=Screen.width;
+        screenHeight=Screen.height;
         output.rectTransform.GetWorldCorners(corners);
         float aspect=Mathf.Max(.1f,Mathf.Abs(corners[3].x-corners[0].x)/
             Mathf.Max(.1f,Mathf.Abs(corners[1].y-corners[0].y)));
         int width=Mathf.Clamp(Mathf.RoundToInt(Mathf.Abs(corners[3].x-corners[0].x)),256,512);
         int height=Mathf.Clamp(Mathf.RoundToInt(width/Mathf.Max(.1f,aspect)),128,320);
-        if(texture&&texture.width==width&&texture.height==height)
+        if(texture&&texture.IsCreated()&&texture.width==width&&texture.height==height)
         {
             captureCamera.targetTexture=texture;
             return true;
@@ -320,11 +380,11 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
 
     void InvalidateState(ETableState state)
     {
-        dirty=true;rebuild=true;
+        dirty=true;
     }
     void InvalidateService()
     {
-        dirty=true;rebuild=true;
+        dirty=true;
     }
 
     void ReleaseCopies()
@@ -333,7 +393,7 @@ public sealed class PandaTableLivePreview20 : MonoBehaviour
             if(copy.target)Destroy(copy.target.gameObject);
         copies.Clear();
         sources.Clear();
-        occupants.Clear();
+
         if(cloneRoot)Destroy(cloneRoot.gameObject);
         cloneRoot=null;
     }

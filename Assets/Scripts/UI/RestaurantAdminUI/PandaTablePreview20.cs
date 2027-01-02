@@ -21,6 +21,8 @@ public sealed class PandaTablePreview20 : MonoBehaviour
     bool originalNameAutoSize;
     float originalNameMinSize,originalNameMaxSize;
     Graphic cardGraphic;
+    readonly Vector3[] roomCorners=new Vector3[4],infoCorners=new Vector3[4];
+    bool wasLive;
     TMPro.TextMeshProUGUI nameLabel;
     RectSnapshot card, nameState, attribute;
     readonly Dictionary<Sprite,Sprite> cropped=new();
@@ -117,11 +119,12 @@ public sealed class PandaTablePreview20 : MonoBehaviour
         var size=layout.room.rectTransform.rect.size;
         if(size.x<=0 || size.y<=0){ Restore();return; }
         bool liveReady=live&&live.TryRender(t);
-        if(shown && previous==t && lastSize==size && tint==icon.color && !icon.enabled)
+        if(shown && previous==t && lastSize==size && tint==icon.color && !icon.enabled && wasLive==liveReady)
         {
-            if(liveReady)return;
-            if(!live)return;
+            if(cardGraphic)cardGraphic.enabled=false;
+            return;
         }
+        wasLive=liveReady;
         for(int i=0;i<5;i++)if(!parts[i]){Restore();return;}
         SavePresentation();
         ApplyPresentation();
@@ -217,21 +220,21 @@ public sealed class PandaTablePreview20 : MonoBehaviour
     void ApplyPresentation()
     {
         var roomRect=layout.room.rectTransform;
-        Vector3[] roomCorners=new Vector3[4],infoCorners=new Vector3[4];
         roomRect.GetWorldCorners(roomCorners);
         layout.effects.GetWorldCorners(infoCorners);
         Vector3 roomBottomLeft=roomCorners[0],roomTopLeft=roomCorners[1],roomTopRight=roomCorners[2];
         Vector3 infoBottomLeft=infoCorners[0],infoTopLeft=infoCorners[1],infoTopRight=infoCorners[2];
         var selected=layout.selected;
-        selected.pivot=new Vector2(.5f,0);
+        selected.pivot=new Vector2(.5f,.5f);
         selected.anchorMin=selected.anchorMax=new Vector2(.5f,.5f);
         selected.localScale=Vector3.one;
         var scale=selected.parent.lossyScale;
         selected.sizeDelta=new Vector2(
             Vector3.Distance(infoTopLeft,infoTopRight)*.68f/Mathf.Max(scale.x,.0001f),
-        Vector3.Distance(roomBottomLeft,roomTopLeft)*.18f/Mathf.Max(scale.y,.0001f));
-        selected.position=Vector3.Lerp(infoTopLeft,infoTopRight,.62f)-(infoTopLeft-infoBottomLeft)*.28f;
-        if(cardGraphic)cardGraphic.enabled=originalCardEnabled;
+        Vector3.Distance(roomBottomLeft,roomTopLeft)*.115f/Mathf.Max(scale.y,.0001f));
+        selected.position=Vector3.Lerp(infoTopLeft,infoTopRight,.62f);
+        selected.position=new Vector3(selected.position.x,Mathf.Lerp(roomTopLeft.y,roomBottomLeft.y,.092f),selected.position.z);
+        if(cardGraphic)cardGraphic.enabled=false;
         if(nameLabel)
         {
             var label=nameLabel.rectTransform;

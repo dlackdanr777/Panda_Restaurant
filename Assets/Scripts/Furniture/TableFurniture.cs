@@ -216,6 +216,7 @@ public class TableFurniture : Furniture
         var chairIndex=index>=3?index-2:index;
         var reference=GetLivePreviewRenderer(chairIndex);
         if(!reference||!reference.transform.parent)return renderer.transform.position;
+        if(index>=3)sprite=GetLivePreviewSprite(data,chairIndex);
         float x=GetBatchXOffset(sprite,reference.transform);
         float y=GetBatchYOffset(_batchType,sprite,reference.transform);
         return reference.transform.parent.TransformPoint(new Vector3(x,y,reference.transform.localPosition.z));

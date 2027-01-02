@@ -15,6 +15,29 @@ public sealed class PandaDetailSurface17 : MaskableGraphic
     bool _wallet, _vip;
     static Color32 RGB(byte r, byte g, byte b) => new Color32(r, g, b, 255);
 
+    Rect selection;
+    readonly Vector3[] corners = new Vector3[4];
+
+    public void MarkSelection(RectTransform slot)
+    {
+        Rect next = default;
+        if (slot && slot.gameObject.activeInHierarchy && _kind == 0)
+        {
+            slot.GetWorldCorners(corners);
+            var a = rectTransform.InverseTransformPoint(corners[1]);
+            var b = rectTransform.InverseTransformPoint(corners[3]);
+            var clip = _plan.list;
+            next = Rect.MinMaxRect(Mathf.Max(clip.xMin, Mathf.Round(a.x + _plan.width*.5f) - 9),
+                Mathf.Max(clip.yMin, Mathf.Round(_plan.height*.5f - a.y) - 10),
+                Mathf.Min(clip.xMax, Mathf.Round(b.x + _plan.width*.5f) + 9),
+                Mathf.Min(clip.yMax, Mathf.Round(_plan.height*.5f - b.y) + 10));
+            if (next.width < 40 || next.height < 40) next = default;
+        }
+        if (next == selection) return;
+        selection = next;
+        SetVerticesDirty();
+    }
+
     public void Present(PandaDetailPlan17 plan, Rect full, int kind, bool wallet, bool vip)
     {
         _plan = plan;
@@ -68,6 +91,19 @@ public sealed class PandaDetailSurface17 : MaskableGraphic
             for (float r = y + 84; r < _full.yMax; r += 86)
                 Box(mesh, _full.x, r, _full.width, 3, RGB(158, 96, 57));
             Panel(mesh, p.selector, _paper);
+            if (_kind == 0 && selection.width > 0)
+            {
+                Round(mesh, selection, 16, RGB(83, 139, 48));
+                Round(mesh, new Rect(selection.x+4,selection.y+4,selection.width-8,selection.height-8),
+                    12, RGB(201, 237, 146));
+                float x=selection.center.x, checkY=selection.y+1;
+                if(checkY-12 >= p.list.yMin)
+                {
+                    Round(mesh,new Rect(x-12,checkY-12,24,24),12,RGB(67,123,31));
+                    for(int i=0;i<6;i++) Box(mesh,x-8+i,checkY-1+i,3,3,Color.white);
+                    for(int i=0;i<10;i++) Box(mesh,x-3+i,checkY+4-i,3,3,Color.white);
+                }
+            }
         }
     }
 

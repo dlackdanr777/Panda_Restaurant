@@ -86,10 +86,7 @@ public sealed class PandaDetailLayout17 : MonoBehaviour
         if (safe.width > safe.height * 3.19f)
             safe = new Rect(safe.center.x - safe.height * 1.595f, safe.y, safe.height * 3.19f, safe.height);
         bool vip = titles[1].parent.gameObject.activeSelf;
-        bool bar = balances != null && balances.Length == 4 && balances[0] != null &&
-            balances[0].gameObject.scene == gameObject.scene && balances[0].parent != null &&
-            balances[0].parent.parent != null && balances[0].parent.parent.parent == ownerCanvas.transform.parent &&
-            balances[0].parent.gameObject.activeInHierarchy && balances[1] && balances[2] && balances[3];
+        bool bar = HasWallet();
         float targetScale = restScale;
 #if UNITY_EDITOR
         // The offline staff navigation harness uses 1.0. Never write to the animated Main scale.
@@ -128,9 +125,17 @@ public sealed class PandaDetailLayout17 : MonoBehaviour
             _lastRevision = revision;
             _queued = true;
         }
-        if (!_queued || !scroll.isActiveAndEnabled || !grid.isActiveAndEnabled) return;
-        _queued = false;
-        Reveal(SelectionIndex());
+        if (_queued && scroll.isActiveAndEnabled && grid.isActiveAndEnabled)
+        {
+            _queued = false;
+            Reveal(SelectionIndex());
+        }
+        if (kind == 0 && _applied)
+        {
+            int index = current is TableFurnitureData ? SelectionIndex() : -1;
+            surface.MarkSelection(index >= 0 && index < scroll.content.childCount
+                ? scroll.content.GetChild(index) as RectTransform : null);
+        }
     }
 
     private void Arrange(Rect full)
@@ -194,7 +199,7 @@ public sealed class PandaDetailLayout17 : MonoBehaviour
         Rect a = p.card;
         float infoScale = Mathf.Min((a.width - 24) / 626f, (a.height - 26) / 562f) * 1.08f;
         float cy = a.center.y, cx = a.center.x;
-        Center(effects, new Vector2(cx, cy - 151 * infoScale), infoScale);
+        Center(effects, new Vector2(cx, cy - (kind == 0 ? 119 : 151) * infoScale), infoScale);
         Center(setInfo, new Vector2(cx, cy + 69 * infoScale), infoScale);
         Center(unlock, new Vector2(cx, cy + 69 * infoScale), infoScale);
         Center(buttons, new Vector2(cx, cy + 226 * infoScale), infoScale * 1.17f);
@@ -258,6 +263,22 @@ public sealed class PandaDetailLayout17 : MonoBehaviour
     }
 
     // The live currency views animate their own scale and text. Borrow only their anchored positions.
+    private bool HasWallet()
+    {
+        if (balances == null || balances.Length != 4 || !balances[0]) return false;
+        var parent = balances[0].parent as RectTransform;
+        if (!parent || !parent.gameObject.activeInHierarchy || parent.rect.width <= 0) return false;
+        bool original = parent.parent && parent.parent.parent == ownerCanvas.transform.parent;
+        if (!original && (kind != 0 || parent.root != ownerCanvas.transform.root)) return false;
+        for (int i = 0; i < balances.Length; ++i)
+        {
+            var item = balances[i];
+            if (!item || item.parent != parent || item.gameObject.scene != gameObject.scene) return false;
+            if (!original && (item.anchorMin != Vector2.one || item.anchorMax != Vector2.one)) return false;
+        }
+        return true;
+    }
+
     private void PositionBar()
     {
         if (_barOwner && _barOwner != this)

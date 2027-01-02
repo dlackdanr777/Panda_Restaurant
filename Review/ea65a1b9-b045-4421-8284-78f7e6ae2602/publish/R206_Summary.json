@@ -1,0 +1,58 @@
+{
+  "correlationId": "ea65a1b9-b045-4421-8284-78f7e6ae2602",
+  "featureId": "PandaFurnitureLiveTable",
+  "status": "PARTIAL_R206_RENDER_PASS_DESIGN_MATRIX_BLOCKED",
+  "qaProduct": "PASS with 2 visual defects remaining",
+  "validPairRuns": [
+    "2ea2228460014f5986bbe83b8f7b30ab",
+    "8eed7a387b5948159a9c2cd73a36bf78",
+    "2512a206861941e1a474528c237c428e"
+  ],
+  "pairCount": 15,
+  "pairStates": {
+    "0": "Empty",
+    "1": "Eating",
+    "2": "PartyMealsInProgress"
+  },
+  "pairVisual": "15/15 direct review PASS",
+  "regressionRows": 46,
+  "regressionFailures": 0,
+  "designRegions": 15,
+  "designPass": 13,
+  "designFixRequired": 2,
+  "designDefects": [
+    "detail.wallet",
+    "shop.name"
+  ],
+  "transitionFrames": 6,
+  "transitionCheck": "PASS; base 100, replace 0, return 100",
+  "matrixR206": "NOT_RUN/BLOCKED before first Play: QA COMPILE_FLAG at 1280x720 ko",
+  "originalDiskApplied": 5,
+  "originalEditorCompile": "NOT_RUN; no original log/assembly update after disk merge",
+  "originalPlay": "NOT_RUN",
+  "offline": true,
+  "externalCalls": {
+    "sdk": false,
+    "login": false,
+    "ads": false,
+    "iap": false
+  },
+  "performance": {
+    "cameraRenderMsObservedRange": [
+      1.8226200000000001,
+      2.03886
+    ],
+    "allocatedBytesRange": [
+      0,
+      0
+    ],
+    "renderTextureColorBytesMax": 460800,
+    "fullFrameMetrics": "NOT_RUN",
+    "rtClosed": 0
+  },
+  "git": {
+    "stage": 0,
+    "commit": false,
+    "push": false
+  }
+}
