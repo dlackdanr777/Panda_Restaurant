@@ -2,11 +2,11 @@
   "correlationId": "28b6f418-f033-4841-a184-2eab7de49672",
   "featureId": "PandaFurnitureLiveTable",
   "status": "BLOCKED_QA_INSTALL_NOT_RUN",
-  "head": "4633a3f952e822f5cc53b5c660d35a562a76b6ed",
+  "head": "4daec31a9d6934aca4bb5d263605fd3dac7666c7",
   "packageZipSha256": "2F96FAFFCABB17F0B7E35C154B63601C0E7404FAD5602E64D453A97960D1EDB8",
-  "qaPatch": "APPLIED_ONCE; reverse-check failed only after a QA temporary source newline edit, then static source cleanup",
+  "qaPatch": "R2062 applied once and retained; reverse check fails only from temporary QA source newline change, not product source reset",
   "hostTests": "27 PASS",
-  "staticCompile": "PASS 0 errors after QA-generated csproj added four new runtime/editor source entries",
+  "staticCompile": "PASS 0 errors; generated QA csproj updated for new R2062 runtime/editor source",
   "unityCompile": "BLOCKED COMPILE_FLAG, log not advanced by supported pulse/UI refresh",
   "installMenu": "NOT_RUN",
   "pandaInstallApply": "NOT_RUN",
@@ -30,5 +30,9 @@
     "stage": 0,
     "commit": false,
     "push": false
-  }
+  },
+  "recoveryZipSha256": "DDC9F7AC60CC42CA14D0702C9D00DA63108DD67FD8AB442250100AD6C5EA30A6",
+  "recoveryHostTests": "6 PASS",
+  "recoveryStatus": "ERROR_LINE_35; new recovery adapter field absent, QA close not authorized",
+  "recoveryClose": "ATTEMPTED_NORMAL_UI_ONCE; timeout/unconfirmed, QA process/window still present; no retry"
 }
