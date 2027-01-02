@@ -1,0 +1,34 @@
+{
+  "correlationId": "28b6f418-f033-4841-a184-2eab7de49672",
+  "featureId": "PandaFurnitureLiveTable",
+  "status": "BLOCKED_QA_INSTALL_NOT_RUN",
+  "head": "4633a3f952e822f5cc53b5c660d35a562a76b6ed",
+  "packageZipSha256": "2F96FAFFCABB17F0B7E35C154B63601C0E7404FAD5602E64D453A97960D1EDB8",
+  "qaPatch": "APPLIED_ONCE; reverse-check failed only after a QA temporary source newline edit, then static source cleanup",
+  "hostTests": "27 PASS",
+  "staticCompile": "PASS 0 errors after QA-generated csproj added four new runtime/editor source entries",
+  "unityCompile": "BLOCKED COMPILE_FLAG, log not advanced by supported pulse/UI refresh",
+  "installMenu": "NOT_RUN",
+  "pandaInstallApply": "NOT_RUN",
+  "pandaInstallVerify": "NOT_RUN",
+  "qaSceneChanged": false,
+  "playRecoveryRuns": [
+    "5ac024f708004aed8b00a63ad0350ed5",
+    "6bfca4f8426d44739bfb67b238cf96a4",
+    "c5bc50c36f194084b0822a0717c063f3"
+  ],
+  "playRecovery": "3/3 PASS at 1280x720 ko core from prior R2061 source state",
+  "views1280": "f1a09d9a5163423b96ddb763172b9d82 PASS 4/4",
+  "uiNormalEntry": "R206.1 wallet normal entry verified 4 balances, _hasBar=true; R2062 installer not run",
+  "designR2062": "NOT_RUN",
+  "pairs15": "NOT_RUN for R2062 UI",
+  "regression46": "NOT_RUN for R2062 UI",
+  "matrix154": "NOT_RUN after R2062 patch",
+  "originalDiskApplied": 0,
+  "originalPlay": "NOT_RUN",
+  "git": {
+    "stage": 0,
+    "commit": false,
+    "push": false
+  }
+}
